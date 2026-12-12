@@ -16,12 +16,13 @@ const BANNED = new RegExp(`${BANNED_WORD.source}|${["P", "QC"].join("")}`, "i");
 test.describe("about: one page", () => {
   const SECTIONS: [id: string, heading: string][] = [
     ["project", "The project"], ["independence", "Independence and conflicts"], ["governance", "Governance"], ["licenses", "Licences"],
+    ["credits", "Credits"],
   ];
   const OPERATIONS: [label: string, href: string][] = [
     ["Status", "/status/"], ["Notices", "/notices/"], ["Audit log", "/audit/"], ["Orchestrator", "/orchestrator/"], ["Data export", "/data/"],
   ];
 
-  test("/about/ holds the four merged sections in order, then Operations with one line per page", async ({ page }) => {
+  test("/about/ includes project credits before Operations with one line per page", async ({ page }) => {
     await page.goto("/about/");
     await expect(page.locator("main h1")).toHaveCount(1);
     await expect(page.locator("main h1")).toHaveText("About sphincs.review");
@@ -34,6 +35,9 @@ test.describe("about: one page", () => {
     await expect(page.locator("[data-quorum-table]")).toBeVisible();
     await expect(page.locator("[data-decisions]")).toBeVisible();
     await expect(page.locator("[data-license-matrix]")).toBeVisible();
+    const credit = page.locator("[data-about='credits']").getByRole("link", { name: "shrincs.review", exact: true });
+    await expect(credit).toBeVisible();
+    await expect(credit).toHaveAttribute("href", "https://shrincs.review/");
 
     const ops = page.locator("[data-operations] > li");
     await expect(ops).toHaveCount(OPERATIONS.length);
@@ -54,7 +58,7 @@ test.describe("about: one page", () => {
     const side = page.locator("nav[data-on-this-page='side']");
     const fold = page.locator("details[data-on-this-page='fold']");
     for (const list of [side, fold]) {
-      expect(await list.locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual(["#project", "#independence", "#governance", "#licenses", "#operations"]);
+      expect(await list.locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual([...SECTIONS.map(([id]) => `#${id}`), "#operations"]);
       await expect(list.locator("[aria-current]")).toHaveCount(0);
     }
     await page.setViewportSize({ width: 1440, height: 900 });

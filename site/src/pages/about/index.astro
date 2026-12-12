@@ -1,6 +1,6 @@
 ---
 // /about/ is ONE page for the whole About section (owner amendment 6): the project, independence and conflicts,
-// governance and licences as headed sections with stable ids, then Operations. Each section is a component under
+// governance and licences as headed sections with stable ids, then Credits and Operations. Each section is a component under
 // components/about/, so the old addresses (/about/independence/, /about/governance/, /about/licenses/) serve the
 // same content. The "On this page" list is a plain list of anchors beside the text, folded away on narrow screens.
 import "../../styles/pages-info.css";
@@ -9,6 +9,7 @@ import Project from "../../components/about/Project.astro";
 import Independence from "../../components/about/Independence.astro";
 import Governance from "../../components/about/Governance.astro";
 import Licenses from "../../components/about/Licenses.astro";
+import Credits from "../../components/about/Credits.astro";
 import Operations from "../../components/about/Operations.astro";
 
 const sections = [
@@ -16,6 +17,7 @@ const sections = [
   { id: "independence", label: "Independence and conflicts" },
   { id: "governance", label: "Governance" },
   { id: "licenses", label: "Licences" },
+  { id: "credits", label: "Credits" },
   { id: "operations", label: "Operations" },
 ];
 ---
@@ -36,6 +38,7 @@ const sections = [
       <Independence />
       <Governance />
       <Licenses />
+      <Credits />
       <Operations />
     </div>
     <nav class="otp pi-otp" aria-labelledby="otp-title" data-on-this-page="side">
