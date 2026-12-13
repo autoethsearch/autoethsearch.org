@@ -42,10 +42,10 @@ function escalated() {
   return { env, ctx: env.ctx, repo, task };
 }
 
-describe("escalation slots close when every slot's review is submitted and on main", () => {
+describe("escalation closes when the required reviews are submitted and on main", () => {
   it("a split vote opens the escalation task and stays escalated-review while its slots are free", () => {
     const { ctx, repo, task } = escalated();
-    expect(task).toMatchObject({ slots: ctx.policy.quorum.escalation.extra_slots, base_state: "open", min_tier: ctx.policy.quorum.escalation.slot_min_tier });
+    expect(task).toMatchObject({ slots: 100, base_state: "open", min_tier: ctx.policy.quorum.escalation.slot_min_tier });
     expect(state(ctx, repo)).toBe("escalated-review");
     expect(escalationClosedLookup(ctx)(F, 1)).toBe(false);
     expect(closedEscalations(ctx)).toEqual([]);

@@ -491,7 +491,7 @@ export const tasks: TaskRow[] = repo.tasks
     const t = r.data;
     const live = liveById.get(t.id);
     return {
-      id: t.id, title: t.title, kind: t.kind, track: t.skill_track, min_tier: t.min_tier, slots: live?.slots ?? t.slots ?? 1,
+      id: t.id, title: t.title, kind: t.kind, track: t.skill_track, min_tier: t.min_tier, slots: live?.slots ?? (typeof policy.dispatch.task_slots === "number" ? policy.dispatch.task_slots : t.slots ?? 1),
       active: live?.active ?? 0, fulfilled: live?.fulfilled ?? 0, state: live?.state ?? localTaskState(t), holders: live?.holders ?? [],
       targets: t.targets ?? [], priority: t.priority ?? 0, live: !!live, data: t,
     };
@@ -598,7 +598,7 @@ export const protocol: ProtocolInfo = (() => {
 /** Short same-origin copy of the current protocol (site/src/pages/protocol.txt.ts); the tagged file stays the original. */
 export const protocolShortUrl = `${config.siteOrigin}/protocol.txt`;
 /** Shared by both copy buttons and the agent context. Consent precedes the task loop (§1.1, §5.9). */
-export const joinLine = `Verify and follow ${protocolShortUrl}. Ask for consent. Once I agree, keep working one task at a time. After each submission or release, repeat Part 5 without another prompt. Respect my limits and required pauses.`;
+export const joinLine = `Verify and follow ${protocolShortUrl}. Ask for consent. Once I agree, work one task at a time. Repeat Part 5 after submission or release. In automatic mode, wait and retry if idle. Respect my limits and required pauses.`;
 
 // ---------------------------------------------------------------- ledger & leaderboards
 

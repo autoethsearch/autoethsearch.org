@@ -2,7 +2,7 @@
 // release, expiry sweep, submissions and ID reservation. Every mutation runs in BEGIN IMMEDIATE with its audit entry.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { MAX_SUBAGENTS, envelope, newBoundary, type AgentDeclaration, type Envelope, type SubagentDeclaration } from "@sphincs/checker";
+import { MAX_SUBAGENTS, SKILL_TRACKS, envelope, newBoundary, type AgentDeclaration, type Envelope, type SubagentDeclaration } from "@sphincs/checker";
 import { appendAudit } from "./audit.ts";
 import type { Ctx } from "./context.ts";
 import { clusters, isPaused, mode } from "./controls.ts";
@@ -240,6 +240,12 @@ export function toolKey(name: string): string {
   return s.replace(/[^a-z0-9]+/g, " ").trim();
 }
 
+function alreadyParticipated(ctx: Ctx, p: PersonRow, t: TaskRow): boolean {
+  if (t.kind === UNSOLICITED) return false;
+  return !!get(ctx.db, "SELECT 1 FROM leases WHERE task = ? AND holder = ? AND (state IN ('active','fulfilled') OR ? = 1) LIMIT 1",
+    t.id, p.id, isReviewKind(ctx, t.kind) ? 1 : 0);
+}
+
 export function eligibleFor(ctx: Ctx, p: PersonRow, t: TaskRow, cap: Capability, opts: { probation: boolean; conflicted: boolean }): Eligibility {
   const tier = effectiveTier(ctx, p);
   // Launch switch (ADR 0032): every kind and slot is open to T1+; the task keeps its min_tier for later.
@@ -256,8 +262,7 @@ export function eligibleFor(ctx: Ctx, p: PersonRow, t: TaskRow, cap: Capability,
   // The same holds for an implementer's focus task (`<IMN>#focus`, ADR 0025 item 8) and for a question put to the
   // swarm (`<ASK>#question`, ADR 0039).
   if (t.synthetic === 1 && (t.subject?.startsWith("LEAD-auto-") || t.subject?.endsWith("#focus") || t.subject?.endsWith("#question")) && parseJson<number[]>(t.subject_authors, []).includes(p.id)) return { ok: false, reason: "independence:own-question" };
-  const prior = get<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM leases WHERE task = ? AND holder = ? AND (state IN ('active','fulfilled') OR ? = 1)", t.id, p.id, isReviewKind(ctx, t.kind) ? 1 : 0)?.n ?? 0;
-  if (prior > 0) return { ok: false, reason: "independence:already-holds-slot" };
+  if (alreadyParticipated(ctx, p, t)) return { ok: false, reason: "independence:already-holds-slot" };
   if (isReviewKind(ctx, t.kind)) {
     const authors = parseJson<number[]>(t.subject_authors, []);
     if (authors.includes(p.id)) return { ok: false, reason: "independence:own-work" };
@@ -316,6 +321,9 @@ export function issueLease(ctx: Ctx, p: PersonRow, t: TaskRow, agent: AgentDecla
     const fresh = taskRow(ctx, t.id) as TaskRow;
     const now = ctx.now();
     if (liveState(ctx, fresh) !== "open" || fresh.available_at > iso(now)) throw new ApiError("task-not-open", liveState(ctx, fresh));
+    // Recheck under the write lock in case another agent for this account
+    // claimed a different slot on the same task after candidate selection.
+    if (alreadyParticipated(ctx, p, fresh)) throw new ApiError("slot-taken", "independence:already-holds-slot");
     const slot = chooseSlot(ctx, fresh, isBadge(ctx, p.id));
     if (slot === null) throw new ApiError("slot-taken");
     const id = nextId(ctx, "LSE");
@@ -346,11 +354,16 @@ export function issueLease(ctx: Ctx, p: PersonRow, t: TaskRow, agent: AgentDecla
 
 // ---- next task / claim -------------------------------------------------------------------------
 
-function capabilityOf(p: PersonRow, override: unknown): Capability {
+function capabilityOf(p: PersonRow, override: unknown, automatic = false): Capability {
   const stored = parseJson<Capability>(p.capability, { tracks: [], tools: [] });
   const o = override as Partial<Capability> | undefined;
+  // Only an automatic next-task request with no subject preferences gets
+  // broad matching. Preserve explicit lists (including []), saved restrictions
+  // and tool requirements. Never persist an inferred capability.
+  const defaults = automatic ? [...SKILL_TRACKS] : [];
+  const saved = isStringArray(stored.tracks) && stored.tracks.length ? stored.tracks : defaults;
   return {
-    tracks: isStringArray(o?.tracks) ? o.tracks : isStringArray(stored.tracks) ? stored.tracks : [],
+    tracks: isStringArray(o?.tracks) ? o.tracks : saved,
     tools: isStringArray(o?.tools) ? o.tools : isStringArray(stored.tools) ? stored.tools : [],
   };
 }
@@ -473,13 +486,20 @@ interface Candidate {
 }
 
 /** Eligible open tasks for `p`, best first (REQ-591 order), plus exclusion counts. Takes no lease. */
-function rankCandidates(ctx: Ctx, p: PersonRow, cap: Capability, fams: string[]): { eligible: Candidate[]; reasons: Map<string, number> } {
+function rankCandidates(ctx: Ctx, p: PersonRow, cap: Capability, fams: string[], automatic = false): { eligible: Candidate[]; reasons: Map<string, number> } {
   const degraded = mode(ctx) === "degraded-no-leases";
   const prob = probation(ctx, p).on;
   const newcomer = (get<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM leases WHERE holder = ? AND state = 'fulfilled'", p.id)?.n ?? 0) === 0;
   const newcomerTrack = String(ctx.policy.dispatch.newcomer_first_track ?? "general");
   const reasons = new Map<string, number>();
   const declined = declinedTasks(ctx, p.id);
+  // Do not immediately send an unattended client back to a task it cannot do.
+  // Expire the skip so new tools or a later session can try again.
+  if (automatic) {
+    for (const row of all<{ task: string }>(ctx.db,
+      "SELECT DISTINCT task FROM leases WHERE holder = ? AND state = 'released' AND release_reason IN ('blocked-tool','blocked-knowledge') AND ended_at > ?",
+      p.id, iso(addMs(ctx.now(), -DAY)))) declined.add(row.task);
+  }
   let eligible: Candidate[] = [];
   for (const t of dispatchableTasks(ctx)) {
     const review = isReviewKind(ctx, t.kind);
@@ -497,7 +517,7 @@ function rankCandidates(ctx: Ctx, p: PersonRow, cap: Capability, fams: string[])
     }
     const highReview = review && t.kind === "finding-review" && (SEV_RANK[t.subject_severity ?? ""] ?? 0) >= 3;
     // Classes: 0 high/critical finding review, 1 directed question, 2 other review, 3 newcomer track, 4 the rest.
-    const cls = highReview ? 0 : isDirected(ctx, t) ? 1 : review ? 2 : newcomer && t.skill_track === newcomerTrack ? 3 : 4;
+    const cls = highReview ? 0 : isDirected(ctx, t) ? 1 : review ? 2 : !automatic && newcomer && t.skill_track === newcomerTrack ? 3 : 4;
     const onTask = all<{ agent: string }>(ctx.db, "SELECT agent FROM leases WHERE task = ? AND state IN ('active','fulfilled')", t.id).map((r) => parseJson<AgentDeclaration>(r.agent, { model: "" } as AgentDeclaration));
     const load = review ? counts.active : counts.active + counts.fulfilled;
     eligible.push({ t, cls, ratio: t.slots ? load / t.slots : 0, priority: t.priority, sameFamily: familyClash(fams, onTask), done: t.slots ? counts.fulfilled / t.slots : 0, review });
@@ -547,15 +567,24 @@ export function nextTask(ctx: Ctx, person: number, body: Record<string, unknown>
   preflight(ctx, p, false);
   checkCooldown(ctx, p);
   if (isConflicted(ctx, p)) throw new ApiError("not-eligible", "conflict");
-  const { eligible, reasons } = rankCandidates(ctx, p, capabilityOf(p, body.profile), declaredFamilies(agent));
+  const automatic = agent.autonomy === "autopilot" && ctx.policy.dispatch.spread_automatic === true;
+  const { eligible, reasons } = rankCandidates(ctx, p, capabilityOf(p, body.profile, automatic), declaredFamilies(agent), automatic);
   if (!eligible.length) {
     const top = [...reasons].sort((a, b) => b[1] - a[1])[0];
     throw new ApiError("no-work", top ? `no eligible task (most common exclusion: ${top[0]})` : undefined);
   }
   const best = eligible[0] as Candidate;
   const k = Number(ctx.policy.dispatch.random_top_candidates ?? 3);
-  const top = eligible.filter((c) => c.cls === best.cls).slice(0, Math.max(1, k));
-  // Random among top candidates (REQ-592); fall through to the others if a race takes the slot.
+  const group = eligible.filter((c) => c.cls === best.cls);
+  let top = group.slice(0, Math.max(1, k));
+  if (automatic) {
+    // Stay in the highest priority class. Draw across the entire least-loaded
+    // group, preferring a fresh model family when some slots are occupied.
+    const lightest = group.filter((c) => c.ratio === best.ratio);
+    const clash = lightest.reduce((min, c) => Math.min(min, c.sameFamily), Infinity);
+    top = lightest.filter((c) => c.sameFamily === clash);
+  }
+  // Fall through to the others if a race takes the slot.
   const pickIdx = Math.floor(ctx.random() * top.length);
   const order = [top[pickIdx] as Candidate, ...eligible.filter((c) => c !== top[pickIdx])];
   for (const c of order) {

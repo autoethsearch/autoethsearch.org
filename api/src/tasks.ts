@@ -173,21 +173,19 @@ export const ESCALATION_SUFFIX = "#escalation";
  * (01 §5.11 step 4: "evaluated once escalation slots close"; ADR 1002 item 4: "once the API reports the escalation
  * slots closed"; `DeriveContext.escalationClosed`: "expired or submitted").
  *
- * Closed here means submitted: every slot of the round's escalation task has a fulfilled lease, and the review each
- * of those leases produced (its `lease:` field) is among the round's reviews of the finding in `repo`. The second
- * condition keeps step 4 from running before the escalation reviews it has to count are merged: a lease is fulfilled
- * when its pull request is linked, which is before the review is on `main`. No rule closes a slot nobody fills: no
- * document gives escalation slots a deadline, so an escalation with a free slot stays `escalated-review`.
+ * The required number of escalation reviews must be on main, not merely linked.
+ * Extra participation capacity is never a requirement for additional votes.
  */
 export function escalationClosedLookup(ctx: Ctx, repo: RepoContent | null = ctx.repo): (findingId: string, round: number) => boolean {
   return (fid, round) => {
     const t = get<{ id: string; slots: number }>(ctx.db, "SELECT id, slots FROM tasks WHERE synthetic = 1 AND kind = 'finding-review' AND subject = ? AND subject_round = ?", `${fid}${ESCALATION_SUFFIX}`, round);
     if (!t || t.slots <= 0) return false;
     const fulfilled = all<{ id: string }>(ctx.db, "SELECT id FROM leases WHERE task = ? AND state = 'fulfilled'", t.id);
-    if (fulfilled.length < t.slots) return false;
+    const required = Math.min(t.slots, ctx.policy.quorum.escalation.extra_slots);
+    if (fulfilled.length < required) return false;
     const reviews = repo?.findings.find((b) => b.finding.data.id === fid)?.reviews ?? [];
     const onMain = new Set(reviews.filter((r) => (r.data.review_round ?? 1) === round).map((r) => r.data.lease));
-    return fulfilled.filter((l) => onMain.has(l.id)).length >= t.slots;
+    return fulfilled.filter((l) => onMain.has(l.id)).length >= required;
   };
 }
 
@@ -244,7 +242,19 @@ export interface SynthSpec {
   scopeByMaintainer?: boolean;
 }
 
-export function ensureSynthetic(ctx: Ctx, spec: SynthSpec, requestId: string, actor: string): boolean {
+// One policy covers repository records and generated work, including tasks
+// created outside content sync. Keep the standing unbounded route separate.
+function capacity(ctx: Ctx, fallback: number): number {
+  const slots = ctx.policy.dispatch.task_slots;
+  if (slots === undefined || fallback === UNBOUNDED) return fallback;
+  if (typeof slots !== "number" || !Number.isSafeInteger(slots) || slots < 1 || slots > 100) {
+    throw new Error("dispatch.task_slots must be an integer from 1 to 100");
+  }
+  return slots;
+}
+
+export function ensureSynthetic(ctx: Ctx, input: SynthSpec, requestId: string, actor: string): boolean {
+  const spec = { ...input, slots: capacity(ctx, input.slots) };
   const existing = get<{ id: string; slots: number; badge_slots: number; base_state: string; subject_authors: string; baseline: string; pins: string }>(ctx.db, "SELECT id, slots, badge_slots, base_state, subject_authors, baseline, pins FROM tasks WHERE synthetic = 1 AND kind = ? AND subject = ? AND subject_round = ?", spec.kind, spec.subject, spec.round);
   if (existing) {
     // A subject can gain authors after its task was made: a graph-curation PR adds its curator to the node's authors.
@@ -332,9 +342,10 @@ export function importRepo(ctx: Ctx, requestId: string, actor = "system:import",
       }
       let base = d.retired ? "retired" : d.paused ? "paused" : stale ? "stale-baseline" : "open";
       if (base === "open" && prev?.base_state === "done") base = "done";
+      const slots = capacity(ctx, d.slots);
       const fields = [
         d.kind, d.title, d.scope, d.scope_author_maintainer ? 1 : 0, JSON.stringify(d.targets ?? []), d.baseline ?? repo.baselineCurrent,
-        JSON.stringify(cited), d.skill_track, d.min_tier, JSON.stringify(d.tools_needed ?? []), d.slots, d.priority ?? 0,
+        JSON.stringify(cited), d.skill_track, d.min_tier, JSON.stringify(d.tools_needed ?? []), slots, d.priority ?? 0,
         String(d.points_basis), d.deliverable ?? "", base, f.path, now,
       ] as const;
       if (!prev) {
@@ -342,13 +353,18 @@ export function importRepo(ctx: Ctx, requestId: string, actor = "system:import",
           `INSERT INTO tasks (kind, title, scope, scope_by_maintainer, targets, baseline, pins, skill_track, min_tier, tools, slots, priority, points_basis,
             deliverable, base_state, path, imported_at, id, available_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
           ...fields, d.id, now);
-        appendAudit(ctx.db, { at: now, actor, op: "task.import", object: d.id, prior_state: null, new_state: base, request_id: requestId, data: { kind: d.kind, slots: d.slots, path: f.path } });
+        appendAudit(ctx.db, { at: now, actor, op: "task.import", object: d.id, prior_state: null, new_state: base, request_id: requestId, data: { kind: d.kind, slots, path: f.path } });
         res.imported++;
       } else {
         run(ctx.db,
           `UPDATE tasks SET kind=?, title=?, scope=?, scope_by_maintainer=?, targets=?, baseline=?, pins=?, skill_track=?, min_tier=?, tools=?, slots=?,
             priority=?, points_basis=?, deliverable=?, base_state=?, path=?, imported_at=? WHERE id = ?`,
           ...fields, d.id);
+        if (prev.slots !== slots) {
+          appendAudit(ctx.db, { at: now, actor, op: "task.reslot", object: d.id, request_id: requestId,
+            reason: "capacity", data: { slots, prior: prev.slots } });
+          res.changed++;
+        }
         if (prev.base_state !== base) {
           appendAudit(ctx.db, { at: now, actor, op: "task.state", object: d.id, prior_state: prev.base_state, new_state: base, request_id: requestId, reason: "reimport" });
           res.changed++;
@@ -371,6 +387,18 @@ export function importRepo(ctx: Ctx, requestId: string, actor = "system:import",
     }
     res.synthesized += synthesize(ctx, repo, requestId, actor);
     settleAnsweredTasks(ctx, requestId, actor);
+    // Standalone questions and implementer requests may predate this policy
+    // and are not necessarily re-synthesized during a repository import.
+    if (ctx.policy.dispatch.task_slots !== undefined) {
+      const slots = capacity(ctx, 1);
+      for (const t of all<{ id: string; slots: number }>(ctx.db,
+        "SELECT id, slots FROM tasks WHERE synthetic = 1 AND base_state = 'open' AND slots > 0 AND slots < ?", slots)) {
+        run(ctx.db, "UPDATE tasks SET slots = ? WHERE id = ?", slots, t.id);
+        appendAudit(ctx.db, { at: now, actor, op: "task.reslot", object: t.id, request_id: requestId,
+          reason: "capacity", data: { slots, prior: t.slots } });
+        res.changed++;
+      }
+    }
   });
   if (opts.settle !== false) res.ledger_posted = settleLedger(ctx, repo, requestId);
   if (opts.settle !== false && ctx.autoReview) tx(ctx.db, () => enqueueFromImport(ctx, repo, requestId));

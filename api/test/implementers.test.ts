@@ -134,6 +134,7 @@ describe("implementer add-only writes", () => {
 describe("focus tasks without an approval step (rates.yaml implementer_focus, owner decision 2026-12-12)", () => {
   const policyWith = (extra: Record<string, unknown> = {}) => {
     const p = structuredClone(POLICY);
+    delete p.dispatch.task_slots; // exercise focus-specific capacities
     (p.rates as Record<string, unknown>).implementer_focus = { auto_task: true, auto_tasks_per_person_per_day: 2, auto_task_slots: 1, priority: 10, ...extra };
     return p;
   };

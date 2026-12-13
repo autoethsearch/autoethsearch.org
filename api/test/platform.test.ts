@@ -416,7 +416,7 @@ describe("public reads", () => {
     expect(((await (await env.req("GET", "/api/v1/tasks/TASK-000002")).json()) as any).active).toBe(0); // cached
     env.clock.advance(16_000);
     const after = (await (await env.req("GET", "/api/v1/tasks/TASK-000002")).json()) as any;
-    expect(after).toMatchObject({ active: 1, state: "full" });
+    expect(after).toMatchObject({ slots: 100, active: 1, state: "open" });
     expect(after.holders[0]).toMatchObject({ id: 470, login: "pub" });
     const leases = (await (await env.req("GET", "/api/v1/leases")).json()) as any;
     expect(leases.leases).toHaveLength(1);

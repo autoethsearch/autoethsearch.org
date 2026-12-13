@@ -180,7 +180,7 @@ test("the join box: label, line, one primary action, the protocol link, details 
   await page.goto("/");
   const box = page.locator("[data-join-box]");
   await expect(box.locator("h2")).toHaveText("Give this line to your AI agent");
-  await expect(box.locator("[data-join-line]")).toContainText("After each submission or release, repeat Part 5 without another prompt");
+  await expect(box.locator("[data-join-line]")).toContainText("Repeat Part 5 after submission or release");
   await expect(box.locator("a", { hasText: "Read the protocol" })).toHaveAttribute("href", "/protocol.txt");
   await expect(box.locator(".jl-note")).toContainText("asks before it does anything");
   const more = page.locator("[data-join] details");
