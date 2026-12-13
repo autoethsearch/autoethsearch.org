@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { matchGlob } from "../src/glob.ts";
 import { ORG_ONLY_TICK, checkCommits, checkFileSizes, checkOrgOnlyTick, checkPaths, checkPr, checkPrNaming, checkTreeEntries, classifyPaths, isPlatformPath, parseBranch, parseTrailers, withRenameSources } from "../src/pr.ts";
 import { policy } from "./fixtures.ts";
@@ -158,18 +159,44 @@ describe("platform brand assets (ADR 0022)", () => {
   const caps = (policy.paths as unknown as { platform_brand_assets: Record<string, number> }).platform_brand_assets;
   const real = (path: string) => ({ path, bytes: statSync(path).size });
 
-  it("lists exactly the generated assets in site/brand/SHA256SUMS, each under its cap", () => {
-    const listed = readFileSync("site/brand/SHA256SUMS", "utf8").trim().split("\n").map((l) => l.split(/\s+/)[1]).sort();
-    expect(Object.keys(caps).sort()).toEqual(listed);
-    for (const [p, cap] of Object.entries(caps)) {
-      expect(cap).toBeGreaterThan(0);
-      expect(cap).toBeLessThanOrEqual(100 * 1024);
-      expect(statSync(p).size).toBeLessThanOrEqual(cap);
+  const sourceLimits: Record<string, number> = {
+    "site/src/assets/dm-sans.woff2": 36980,
+    "site/src/assets/instrument-serif-italic.woff2": 15684,
+    "site/src/assets/sphinx.webp": 618246,
+  };
+
+  it("allows only the generated assets and the three pinned design inputs", () => {
+    const generated = readFileSync("site/brand/SHA256SUMS", "utf8").trim().split("\n").map(l => l.split(/\s+/)[1]!);
+    const inputsPresent = Object.keys(sourceLimits).some(p => existsSync(p));
+    const sources = readFileSync("site/brand/SOURCES.sha256", "utf8").trim().split("\n").map(line => {
+      const [digest, path] = line.split(/\s+/);
+      expect(digest).toMatch(/^[a-f0-9]{64}$/);
+      // The gate uses policy from main, so these paths are reserved before the asset PR lands.
+      if (inputsPresent) {
+        const bytes = readFileSync(path!);
+        expect(bytes.length).toBe(caps[path!]!);
+        expect(createHash("sha256").update(bytes).digest("hex")).toBe(digest);
+      }
+      return path!;
+    });
+    expect(sources.sort()).toEqual(Object.keys(sourceLimits).sort());
+    expect(Object.keys(caps).sort()).toEqual([...generated, ...sources].sort());
+    for (const p of generated) {
+      expect(caps[p]).toBeGreaterThan(0);
+      expect(caps[p]).toBeLessThanOrEqual(100 * 1024);
+      expect(statSync(p).size).toBeLessThanOrEqual(caps[p]!);
+    }
+    for (const [path, bytes] of Object.entries(sourceLimits)) {
+      expect(caps[path]).toBe(bytes);
+      const file = { path, bytes, binary: true };
+      expect(checkFileSizes([file], policy, { platformBrand: true })).toEqual([]);
+      expect(rules(checkFileSizes([{ ...file, bytes: bytes + 1 }], policy, { platformBrand: true }))).toEqual(["size.brand-asset"]);
+      expect(checkFileSizes([file], policy).length).toBeGreaterThan(0);
     }
   });
 
   it("allows them in a platform PR from an m/ branch, bounded by size", () => {
-    const files = Object.keys(caps).map(real);
+    const files = Object.keys(caps).map(path => sourceLimits[path] ? { path, bytes: sourceLimits[path] } : real(path));
     const pr = (branch: string, fs: { path: string; bytes: number }[]) =>
       checkPr({ branch, title: "site: brand", commits: [{ message: msg("none") }], files: fs }, policy);
     expect(pr("m/site", files).issues).toEqual([]);
