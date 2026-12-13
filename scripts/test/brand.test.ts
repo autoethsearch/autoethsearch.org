@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { COLORS, crc32, generate, MANIFEST, manifestText, OG, ROOT, sha256, ICON_TREE } from "../brand/generate.ts";
+import { COLORS, crc32, generate, MANIFEST, manifestText, OG, ROOT, sha256 } from "../brand/generate.ts";
 
 // The brand assets are generated from committed geometry (scripts/brand/generate.ts). Running the generator here
 // (Node) must give the same bytes as the committed files written by `bun scripts/brand/generate.ts`.
@@ -55,28 +55,31 @@ describe("brand assets", () => {
   // RGB of one pixel of an opaque PNG.
   const pixel = (png: ReturnType<typeof parsePng>, x: number, y: number) => [...png.raw.subarray(y * (png.width * 3 + 1) + 1 + x * 3, y * (png.width * 3 + 1) + 4 + x * 3)];
 
-  it("the share image shows a balanced authentication path", () => {
-    const og = parsePng(files.get("site/public/og.png")!);
-    expect(pixel(og, 4, 4)).toEqual(COLORS.bg);
-    expect(pixel(og, 946, 160)).toEqual(COLORS.ok);
-    expect(pixel(og, 920, 460)).toEqual(COLORS.accent);
-    expect(pixel(og, 894, 360)).toEqual(COLORS.path);
-    const svg = new TextDecoder().decode(files.get("site/brand/og.svg")!);
-    expect(svg.match(/<rect /g)!.length).toBeGreaterThan(40); // the tree is drawn, not only the two lines of text
-  });
-
-  it("the icons are a small Merkle tree on the background: root verified, the signing leaf and its parent in the accent", () => {
-    for (const [path, size] of [["site/public/favicon-32.png", 32], ["site/public/apple-touch-icon.png", 180]] as const) {
-      const png = parsePng(files.get(path)!), u = size / 32;
-      const at = (n: readonly [number, number, number]) => pixel(png, Math.floor(n[0] * u), Math.floor(n[1] * u));
-      for (const [x, y] of [[0, 0], [size - 1, 0], [0, size - 1], [size - 1, size - 1]]) expect(pixel(png, x!, y!), `${path} corner ${x},${y}`).toEqual(COLORS.bg);
-      expect(at(ICON_TREE.root), `${path} root`).toEqual(COLORS.ok);
-      ICON_TREE.mid.forEach((m, k) => expect(at(m), `${path} mid ${k}`).toEqual(k === ICON_TREE.signing >> 1 ? COLORS.accent : COLORS.soft));
-      ICON_TREE.leaves.forEach((l, k) => expect(at(l), `${path} leaf ${k}`).toEqual(k === ICON_TREE.signing ? COLORS.accent : COLORS.soft));
+  it("draws the header headdress and diamond on the share card and both icons", () => {
+    for (const [file, cx, cy, span] of [
+      ["og.png", 943, 315, 281],
+      ["favicon-32.png", 16, 16, 32 * 0.94],
+      ["apple-touch-icon.png", 90, 90, 180 * 0.8],
+    ] as const) {
+      const png = parsePng(files.get("site/public/" + file)!);
+      const at = (x: number, y: number) => pixel(png, Math.floor(cx + (x - 21) * span / 42), Math.floor(cy + (y - 20) * span / 42));
+      expect(pixel(png, 0, 0)).toEqual(COLORS.bg);
+      expect(at(21, 33)).toEqual(COLORS.ink);
+      expect(at(9, 12)).toEqual([98, 65, 211]);
+      expect(at(33, 12)).toEqual([98, 65, 211]);
+      expect(at(18, 14)).toEqual([129, 98, 251]);
+      expect(at(24, 14)).toEqual([185, 172, 255]);
     }
   });
 
-  it("every colour of the brand assets is a token of the site's dark theme", () => {
+  it("keeps every generated file within its platform asset limit", () => {
+    for (const [path, limit] of [
+      ["site/public/og.png", 98304], ["site/brand/og.svg", 32768], ["site/public/favicon.svg", 4096],
+      ["site/public/apple-touch-icon.png", 8192], ["site/public/favicon-32.png", 4096],
+    ] as const) expect(files.get(path)!.length, path).toBeLessThanOrEqual(limit);
+  });
+
+  it("the background, wordmark and orbital lines use the site palette", () => {
     const css = readFileSync(join(ROOT, "site/src/styles/global.css"), "utf8").toLowerCase();
     const hex = (c: readonly number[]) => `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
     const tokens: Record<string, string> = { bg: "--color-paper", line: "--color-line-strong", ink: "--color-ink", soft: "--color-muted", accent: "--color-accent", ok: "--color-good", spent: "--color-spent" };

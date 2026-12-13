@@ -1,11 +1,9 @@
 // Brand assets for the static site: the share image (og.png, 1200x630) and the icon set (favicon.svg,
 // favicon-32.png, apple-touch-icon.png), plus site/brand/og.svg as the design reference.
 //
-// The share image is the site's own look: its dark background, its title and tagline, and the drawing of the home
-// page's Fig. 1, an example Merkle tree with one signature's path hashed up to the root. The
-// colours are the dark theme's tokens (site/src/styles/global.css); the icons are the accent tile of its buttons.
+// The share card and icons use the purple headdress and diamond from the site header.
 //
-// Everything comes from the geometry in this file: a tiny stroke font for the glyphs we need, rectangles and
+// Everything comes from the geometry in this file: a tiny stroke font for the glyphs we need, polygons, rectangles and
 // stroked polylines. The same geometry is written out as SVG and rasterised here (4x4 or 8x8 supersampling, exact
 // union per sample), so the SVG and the PNG depict the same design. No fonts, no network, no dependencies.
 //
@@ -25,7 +23,7 @@ interface Glyph {
   paths: Pt[][];
 }
 type Rgb = [number, number, number];
-type Shape = { kind: "rect"; x: number; y: number; w: number; h: number; r: number; color: Rgb } | { kind: "stroke"; paths: Pt[][]; width: number; color: Rgb };
+type Shape = { kind: "polygon"; points: Pt[]; color: Rgb } | { kind: "rect"; x: number; y: number; w: number; h: number; r: number; color: Rgb } | { kind: "stroke"; paths: Pt[][]; width: number; color: Rgb };
 interface Scene {
   w: number;
   h: number;
@@ -33,16 +31,12 @@ interface Scene {
   shapes: Shape[];
 }
 
-// The dark theme's tokens: --bg, --line-strong, --text, --muted, --accent, --ok, --spent; `path` is the accent at
-// about a third over the background, the fill of a hash on the path in Fig. 1.
 export const COLORS = {
   bg: [16, 15, 28] as Rgb, line: [82, 79, 106] as Rgb, ink: [246, 245, 255] as Rgb, soft: [194, 192, 215] as Rgb,
   accent: [184, 165, 255] as Rgb, path: [69, 58, 109] as Rgb, ok: [118, 220, 203] as Rgb, spent: [74, 80, 88] as Rgb,
 };
 export const TITLE = "sphincs.review";
 export const TAGLINE = "Ethereum leanSPHINCS review";
-/** The tree of the home page's Fig. 1: eight leaves, the fourth selected. */
-export const TREE = { leaves: 8, signing: 3 };
 export const OG = { width: 1200, height: 630 };
 
 // ---- stroke font ------------------------------------------------------------------------------------------
@@ -145,89 +139,62 @@ function text(s: string, x: number, baseline: number, scale: number, strokeUnits
 
 const rect = (x: number, y: number, w: number, h: number, color: Rgb): Shape => ({ kind: "rect", x, y, w, h, r: 0, color });
 
-/** A square node centred on `c`: a solid or dashed outline `t` thick around a fill, or the fill alone. */
-function node(c: Pt, size: number, fill: Rgb, outline?: { color: Rgb; t: number; dashed?: boolean }): Shape[] {
-  const x = c[0] - size / 2, y = c[1] - size / 2;
-  if (!outline) return [rect(x, y, size, size, fill)];
-  const { color, t } = outline;
-  if (!outline.dashed) return [rect(x, y, size, size, color), rect(x + t, y + t, size - 2 * t, size - 2 * t, fill)];
-  // Three dashes a side, the outer two closing the corners.
-  const dash = (size - 2 * 4) / 3, out: Shape[] = [rect(x, y, size, size, fill)];
-  for (let k = 0; k < 3; k++) {
-    const o = k * (dash + 4);
-    out.push(rect(x + o, y, dash, t, color), rect(x + o, y + size - t, dash, t, color), rect(x, y + o, t, dash, color), rect(x + size - t, y + o, t, dash, color));
+// The headdress and diamond from the header, in its 42-unit view box.
+// Use the same coordinates for every icon size and the share card.
+function mark(cx: number, cy: number, size: number): Shape[] {
+  const scale = size / 42;
+  function facet(color: Rgb, points: Pt[]): Shape {
+    return { kind: "polygon", color, points: points.map(([x, y]) => [cx + (x - 21) * scale, cy + (y - 20) * scale]) };
   }
-  return out;
+  const stripes: Pt[][] = [
+    [[6, 8], [15, 10], [11, 15], [4, 17]],
+    [[3, 21], [11, 18], [12, 22], [2, 26]],
+    [[1, 30], [13, 25], [12, 36], [1, 31]],
+  ];
+  return [
+    facet([148, 117, 255], [[21, 1], [36, 8], [41, 31], [30, 36], [27, 26], [29, 15], [21, 5], [13, 15], [15, 26], [12, 36], [1, 31], [6, 8]]),
+    ...stripes.flatMap((points) => [
+      facet([98, 65, 211], points),
+      facet([98, 65, 211], points.map(([x, y]) => [42 - x, y])),
+    ]),
+    facet(COLORS.ink, [[21, 6], [29, 15], [27, 29], [21, 39], [15, 29], [13, 15]]),
+    facet([185, 172, 255], [[21, 6], [29, 15], [21, 19]]),
+    facet([185, 172, 255], [[21, 20], [27, 17], [21, 29]]),
+    facet([129, 98, 251], [[21, 6], [13, 15], [21, 19]]),
+    facet([129, 98, 251], [[21, 20], [15, 17], [21, 29]]),
+  ];
 }
 
-/** Balanced height-three authentication path matching the home page. */
-function treeShapes(): Shape[] {
-  const at = (level: number, index: number): Pt => [738 + (index + 0.5) * (416 / (TREE.leaves >> level)), 460 - 100 * level];
-  const shapes: Shape[] = [];
-  for (let level = 0; level < 3; level++) {
-    for (let i = 0; i < TREE.leaves >> level; i++) {
-      const on = i === (TREE.signing >> level);
-      shapes.push({kind:"stroke", paths:[[at(level,i), at(level+1,i>>1)]], width:on ? 5 : 3, color:on ? COLORS.accent : COLORS.line});
-    }
-  }
-  for (let level = 0; level <= 3; level++) {
-    const path = TREE.signing >> level;
-    for (let i = 0; i < TREE.leaves >> level; i++) {
-      const fill = level === 3 ? COLORS.ok : i !== path ? COLORS.bg : level ? COLORS.path : COLORS.accent;
-      shapes.push(...node(at(level,i), 30, fill, {color:level === 3 ? COLORS.ok : i === path || i === (path^1) ? COLORS.accent : COLORS.line, t:3, dashed:i === (path^1)}));
-    }
-  }
-  return shapes;
+function star(cx: number, cy: number, radius: number, color: Rgb): Shape {
+  const points: Pt[] = [[0,-1],[0.2,-0.2],[1,0],[0.2,0.2],[0,1],[-0.2,0.2],[-1,0],[-0.2,-0.2]];
+  return { kind: "polygon", color, points: points.map(([x,y]) => [cx + x * radius, cy + y * radius]) };
 }
 
 export function ogScene(): Scene {
-  const { width: W, height: H } = OG;
-  const left = 80, titleSpan = 590, tagSpan = 560;
-  const titleStroke = 0.62, tagStroke = 0.72;
-  const titleScale = titleSpan / (textWidth(TITLE) + titleStroke);
-  const tagScale = tagSpan / (textWidth(TAGLINE) + tagStroke);
+  const { width: w, height: h } = OG;
+  const scale = 630 / (textWidth(TITLE) + 0.79);
+  const x = 68;
+  const cx = 943, cy = 315;
   return {
-    w: W,
-    h: H,
-    label: `${TITLE}: ${TAGLINE}`,
+    w, h, label: TITLE + ": " + TAGLINE,
     shapes: [
-      rect(0, 0, W, H, COLORS.bg),
-      ...treeShapes(),
-      text(TITLE, left + (titleStroke * titleScale) / 2, 250, titleScale, titleStroke, COLORS.ink),
-      rect(left, 290, 96, 8, COLORS.accent),
-      text(TAGLINE, left + (tagStroke * tagScale) / 2, 352, tagScale, tagStroke, COLORS.soft),
+      rect(0, 0, w, h, COLORS.bg),
+      { kind: "stroke", paths: [arc(cx,cy,212,212,0,4)], width: 2, color: COLORS.path },
+      { kind: "stroke", paths: [arc(cx,cy,184,184,0,4)], width: 2, color: [46, 39, 78] },
+      star(793, 165, 18, COLORS.accent), star(1093, 465, 14, COLORS.accent),
+      star(1116, 145, 8, COLORS.soft), star(811, 498, 7, COLORS.soft),
+      ...mark(cx, cy, 281),
+      text("sphincs", x, 311, scale, 0.79, COLORS.ink),
+      text(".review", x + (textWidth("sphincs") + TRACKING) * scale, 311, scale, 0.79, COLORS.accent),
+      text(TAGLINE, x, 402, 589 / textWidth(TAGLINE), 0.75, COLORS.soft),
     ],
   };
 }
 
-/** Where the icon's seven nodes sit, in 32nds of the icon: [x, y, size]. Leaf `ICON_TREE.signing` is the key in use. */
-export const ICON_TREE = {
-  root: [16, 6, 8] as const,
-  mid: [[8, 16, 7], [24, 16, 7]] as const,
-  leaves: [[4, 26, 6], [12, 26, 6], [20, 26, 6], [28, 26, 6]] as const,
-  signing: 1,
-};
-
-/** Square icon: a small balanced Merkle tree on the background, the signing leaf and its path in the accent, the root verified. */
 export function iconScene(size: number): Scene {
-  const u = size / 32, { root, mid, leaves, signing } = ICON_TREE;
-  const at = (n: readonly [number, number, number]): Pt => [n[0] * u, n[1] * u];
-  const onPath = (m: number) => m === signing >> 1;
-  const edges: Pt[][] = [], path: Pt[][] = [];
-  mid.forEach((m, k) => (onPath(k) ? path : edges).push([at(root), at(m)]));
-  leaves.forEach((l, k) => (k === signing ? path : edges).push([at(mid[k >> 1]!), at(l)]));
   return {
-    w: size,
-    h: size,
-    label: TITLE,
-    shapes: [
-      rect(0, 0, size, size, COLORS.bg),
-      { kind: "stroke", paths: edges, width: 1.5 * u, color: COLORS.line },
-      { kind: "stroke", paths: path, width: 2 * u, color: COLORS.accent },
-      ...leaves.flatMap((l, k) => node(at(l), l[2] * u, k === signing ? COLORS.accent : COLORS.soft)),
-      ...mid.flatMap((m, k) => node(at(m), m[2] * u, onPath(k) ? COLORS.accent : COLORS.soft)),
-      ...node(at(root), root[2] * u, COLORS.ok),
-    ],
+    w: size, h: size, label: TITLE,
+    shapes: [rect(0, 0, size, size, COLORS.bg), ...mark(size / 2, size / 2, size * (size > 32 ? 0.8 : 0.94))],
   };
 }
 
@@ -239,6 +206,10 @@ const hex = (c: Rgb): string => `#${c.map((v) => v.toString(16).padStart(2, "0")
 export function toSvg(s: Scene): string {
   const body = s.shapes.map((sh) => {
     if (sh.kind === "rect") return `<rect x="${num(sh.x)}" y="${num(sh.y)}" width="${num(sh.w)}" height="${num(sh.h)}"${sh.r ? ` rx="${num(sh.r)}"` : ""} fill="${hex(sh.color)}"/>`;
+    if (sh.kind === "polygon") {
+      const points = sh.points.map(([x, y]) => num(x) + "," + num(y)).join(" ");
+      return '<polygon points="' + points + '" fill="' + hex(sh.color) + '"/>';
+    }
     const d = sh.paths.map((p) => p.map(([x, y], i) => `${i ? "L" : "M"}${num(x)} ${num(y)}`).join("")).join("");
     return `<path d="${d}" fill="none" stroke="${hex(sh.color)}" stroke-width="${num(sh.width)}" stroke-linecap="round" stroke-linejoin="round"/>`;
   });
@@ -271,6 +242,27 @@ export function rasterise(s: Scene, ss: number): Uint8Array {
           if (dx * dx + dy * dy > r * r) continue;
         }
         mask[(py * W + px) * n + j * ss + i] = 1;
+      }
+    } else if (sh.kind === "polygon") {
+      // Scan each subpixel row. Use half-open edges so shared vertices count once.
+      const points = sh.points;
+      x0 = Math.max(0, Math.floor(Math.min(...points.map(([x]) => x))));
+      y0 = Math.max(0, Math.floor(Math.min(...points.map(([,y]) => y))));
+      x1 = Math.min(W, Math.ceil(Math.max(...points.map(([x]) => x))));
+      y1 = Math.min(H, Math.ceil(Math.max(...points.map(([,y]) => y))));
+      for (let py = y0; py < y1; py++) for (let j = 0; j < ss; j++) {
+        const y = py + off(j);
+        const crossings: number[] = [];
+        points.forEach(([ax, ay], index) => {
+          const [bx, by] = points[(index + 1) % points.length]!;
+          if ((ay > y) !== (by > y)) crossings.push(ax + (y - ay) * (bx - ax) / (by - ay));
+        });
+        crossings.sort((a, b) => a - b);
+        for (let k = 0; k + 1 < crossings.length; k += 2) {
+          const start = Math.max(x0 * ss, Math.ceil(crossings[k]! * ss - 0.5));
+          const end = Math.min(x1 * ss, Math.ceil(crossings[k + 1]! * ss - 0.5));
+          for (let i = start; i < end; i++) mask[(py * W + Math.floor(i / ss)) * n + j * ss + i % ss] = 1;
+        }
       }
     } else {
       const rad = sh.width / 2, r2 = rad * rad;
@@ -436,7 +428,7 @@ export function generate(): Map<string, Uint8Array> {
     ["site/public/og.png", png(og, 4)],
     ["site/public/favicon.svg", enc(toSvg(iconScene(32)))],
     ["site/public/favicon-32.png", png(iconScene(32), 8)],
-    ["site/public/apple-touch-icon.png", png(iconScene(180), 8)],
+    ["site/public/apple-touch-icon.png", png(iconScene(180), 4)],
   ]);
 }
 
