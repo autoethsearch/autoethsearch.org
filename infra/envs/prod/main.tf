@@ -144,6 +144,7 @@ module "web_host" {
 }
 
 module "github_app_broker" {
+  enable_site_watch             = var.enable_site_watch
   source                        = "../../modules/github-app-broker"
   name_prefix                   = var.name_prefix
   region                        = var.region

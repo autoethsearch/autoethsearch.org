@@ -264,3 +264,8 @@ variable "review_ci_workflow_id" {
     error_message = "Set review_ci_workflow_id before enabling merge-group verification."
   }
 }
+
+variable "enable_site_watch" {
+  type    = bool
+  default = false
+}

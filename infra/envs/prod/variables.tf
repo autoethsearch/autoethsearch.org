@@ -389,3 +389,9 @@ variable "orchestrator_dry_run" {
   type        = bool
   default     = true
 }
+
+variable "enable_site_watch" {
+  description = "Monitor published pages and refresh a lagging site through the fixed GitHub App dispatch."
+  type        = bool
+  default     = false
+}

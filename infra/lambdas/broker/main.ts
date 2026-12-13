@@ -12,8 +12,8 @@ let broker: Broker | undefined;
 
 export function brokerFromEnv(env: Record<string, string | undefined> = process.env, deps: Partial<ConstructorParameters<typeof Broker>[1]> = {}): Broker {
   const e = readEnv(REQUIRED_ENV, OPTIONAL_ENV, { ...env, CONTENT_REPO: env.CONTENT_REPO ?? DEFAULT_REPO });
-  const mode: BrokerMode = e.BROKER_MODE === "reconciler" ? "reconciler" : "installation-token";
-  if (e.BROKER_MODE && e.BROKER_MODE !== "reconciler" && e.BROKER_MODE !== "installation-token") throw new Error("BROKER_MODE must be reconciler or installation-token");
+  const mode: BrokerMode = e.BROKER_MODE === "site-watch" ? "site-watch" : e.BROKER_MODE === "reconciler" ? "reconciler" : "installation-token";
+  if (e.BROKER_MODE && e.BROKER_MODE !== "site-watch" && e.BROKER_MODE !== "reconciler" && e.BROKER_MODE !== "installation-token") throw new Error("BROKER_MODE must be site-watch, reconciler or installation-token");
   return new Broker(
     { app: e.BROKER_APP, mode, scope: parseScope(e.BROKER_SCOPE, mode), keyId: e.KMS_KEY_ID, appId: e.GITHUB_APP_ID, installationId: e.GITHUB_INSTALLATION_ID, contentRepo: e.CONTENT_REPO, apiBase: e.GITHUB_API_BASE },
     { signer: deps.signer ?? new KmsSigner(), fetch: deps.fetch, sleep: deps.sleep, now: deps.now },
@@ -25,6 +25,7 @@ export async function handler(event: BrokerEvent): Promise<unknown> {
   const log = makeLogger({ fn: "broker", app: broker.config.app, mode: broker.config.mode });
   try {
     const r = await broker.handle(event);
+    if ("fresh" in r) log.info(r.fresh ? "site-watch.fresh" : "site-watch.stale", { decision: r.action });
     log.info("broker.ok", { action: typeof event?.action === "string" ? event.action : "token" });
     return r;
   } catch (e) {

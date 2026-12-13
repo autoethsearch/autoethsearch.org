@@ -217,11 +217,12 @@ describe("workflow files", () => {
   it("site.yml: read-only build, separate publish job that runs no repo code (T-25)", () => {
     const wf = parsed.get("site.yml")!;
     const on = wf.on as Record<string, { branches?: string[] }>;
-    expect(Object.keys(on).sort()).toEqual(["push", "schedule", "workflow_dispatch"]);
+    expect(Object.keys(on).sort()).toEqual(["push", "repository_dispatch", "schedule", "workflow_dispatch"]);
     expect(on.push!.branches).toEqual(["main"]);
+    expect(on.repository_dispatch).toEqual({ types: ["refresh-public-site"] });
     expect(wf.on).toMatchObject({ schedule: [{ cron: "6,16,26,36,46,56 * * * *" }] });
     // Manual dispatch can target any branch, so both jobs refuse non-main refs.
-    expect(wf.jobs!.build!.if).toBe("github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || vars.SITE_TARGET == 'aws')");
+    expect(wf.jobs!.build!.if).toBe("github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || vars.SITE_TARGET == 'aws') && (github.event_name != 'repository_dispatch' || (github.repository == 'leansphincs/sphincs.review' && github.actor == 'sphincs-review-bot[bot]' && vars.SITE_TARGET == 'aws'))");
     expect(wf.jobs!["site-publish"]!.if).toBe("github.ref == 'refs/heads/main' && github.repository == 'leansphincs/sphincs.review' && vars.SITE_TARGET == 'aws'");
     expect(Object.keys(wf.jobs!).sort()).toEqual(["build", "site-publish"]);
     expect(raw.get("site.yml")).toContain("bun scripts/ops/live-snapshot.ts");
@@ -270,7 +271,7 @@ describe("workflow files", () => {
     const monitor = parsed.get("site-freshness.yml")!;
     expect(monitor.on).toMatchObject({ schedule: [{ cron: "4,14,24,34,44,54 * * * *" }] });
     expect(Object.keys(monitor.on as Record<string, unknown>).sort()).toEqual(["schedule", "workflow_dispatch"]);
-    const buildGate = parsed.get("site.yml")!.jobs!.build!.if;
+    const buildGate = String(parsed.get("site.yml")!.jobs!.build!.if).split(" && (github.event_name != 'repository_dispatch'")[0];
     expect(monitor.jobs!["check-pages"]!.if).toBe(`github.repository == 'leansphincs/sphincs.review' && ${buildGate}`);
   });
 

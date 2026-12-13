@@ -203,7 +203,7 @@ export function routesFor(eventName: string, action: string | null, p: Json): Ro
 }
 
 /** Site workflow runs that trigger site-deployer; same triggers as site-deployer/attestation.ts ALLOWED_TRIGGERS. */
-export const SITE_TRIGGERS: readonly string[] = ["push", "workflow_dispatch", "schedule"];
+export const SITE_TRIGGERS: readonly string[] = ["push", "workflow_dispatch", "schedule", "repository_dispatch"];
 export const SITE_BRANCH = "main";
 
 /** Extra fan-out for main.ts: merge-queue, site-deployer and the orchestrator event queue (ADR 5024). */

@@ -1,3 +1,4 @@
+import { SITE_REPO, watchSite, type WatchResult } from "./site-watch.ts";
 // Per-caller GitHub token broker (03 §2.3 D "Where private keys live" step 3; 01 REQ-762; ADR 5023).
 // One zip, deployed once per caller; each deployment has a FIXED scope from its own environment. The caller's event
 // can never widen or choose the scope, the repository or the installation: only `action` is read from it.
@@ -26,7 +27,7 @@ export const RESYNC_SCOPE: Record<string, "read"> = { issues: "read", pull_reque
 const LEVELS: Record<string, number> = { read: 1, write: 2, admin: 3 };
 const PERMISSION_NAME = /^[a-z_]{1,64}$/;
 
-export type BrokerMode = "installation-token" | "reconciler";
+export type BrokerMode = "installation-token" | "reconciler" | "site-watch";
 
 export interface BrokerConfig {
   app: string; // informational: "bot" | "orchestrator"
@@ -76,7 +77,7 @@ export class BrokerRequestError extends Error {
 
 /** Parse and validate BROKER_SCOPE. Only `read`/`write` levels; `administration`, `workflows` etc. are refused. */
 export function parseScope(json: string | undefined, mode: BrokerMode): Record<string, "read" | "write"> {
-  if (mode === "reconciler") return {};
+  if (mode === "reconciler" || mode === "site-watch") return {};
   let v: unknown;
   try {
     v = JSON.parse(json ?? "");
@@ -140,7 +141,13 @@ export class Broker {
     return new GitHubClient({ tokens, repo: this.config.contentRepo, baseUrl: this.config.apiBase, fetch: this.deps.fetch, sleep: this.deps.sleep, budget: 60, maxWaitMs: 10_000 });
   }
 
-  async handle(event: BrokerEvent): Promise<TokenResult | DeliveriesResult | RedeliverResult | UnverifiedResult> {
+  async handle(event: BrokerEvent): Promise<WatchResult | TokenResult | DeliveriesResult | RedeliverResult | UnverifiedResult> {
+    if (this.config.mode === "site-watch") {
+      if (event?.action !== "check-site" || this.config.contentRepo !== SITE_REPO || this.config.app !== "bot" || this.config.apiBase)
+        throw new BrokerRequestError("Invalid site monitor configuration or request");
+      return watchSite(this.deps.fetch ?? fetch, this.now(), async () =>
+        (await this.mint({ actions: "read", contents: "write" })).token);
+    }
     const action = typeof event?.action === "string" ? event.action : this.config.mode === "reconciler" ? "" : "token";
     if (this.config.mode === "installation-token") {
       if (action !== "token") throw new BrokerRequestError(`unsupported action for an installation-token broker`);

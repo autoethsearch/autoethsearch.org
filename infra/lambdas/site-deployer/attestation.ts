@@ -35,8 +35,8 @@ export const FULCIO = {
   runInvocationUri: "1.3.6.1.4.1.57264.1.21",
 } as const;
 
-/** site.yml runs on push to main, scheduled snapshot refresh and manual dispatch (the publish job refuses non-main refs). */
-export const ALLOWED_TRIGGERS: readonly string[] = ["push", "workflow_dispatch", "schedule"];
+/** site.yml runs on push to main, scheduled refresh, fixed repository dispatch and manual dispatch (the publish job refuses non-main refs). */
+export const ALLOWED_TRIGGERS: readonly string[] = ["push", "workflow_dispatch", "schedule", "repository_dispatch"];
 
 const OID_SHA = { "2.16.840.1.101.3.4.2.1": "sha256", "2.16.840.1.101.3.4.2.2": "sha384", "2.16.840.1.101.3.4.2.3": "sha512" } as Record<string, string>;
 const OID_SIGNED_DATA = "1.2.840.113549.1.7.2";

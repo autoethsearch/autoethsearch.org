@@ -197,7 +197,7 @@ describe("attestation verification", () => {
   it("rejects the wrong issuer", () => reject({ digest: DIGEST, id: { issuer: "https://accounts.example.com" } }, /^identity: issuer/));
   it("rejects a self-hosted runner", () => reject({ digest: DIGEST, id: { runner: "self-hosted" } }, /runner environment/));
   it("rejects a trigger outside the site workflow allowlist", () => reject({ digest: DIGEST, id: { trigger: "pull_request" } }, /build trigger/));
-  it.each(["workflow_dispatch", "schedule"])("accepts a %s run on main", (trigger) => {
+  it.each(["workflow_dispatch", "schedule", "repository_dispatch"])("accepts a %s run on main", (trigger) => {
     expect(verifyAttestation(makeBundle({ digest: DIGEST, id: { trigger } }), expected(DIGEST), ROOTS).sha).toBe(SHA1);
   });
   it("rejects a commit other than the pointer's", () => reject({ digest: DIGEST, id: { sha: SHA2 } }, /source commit/));

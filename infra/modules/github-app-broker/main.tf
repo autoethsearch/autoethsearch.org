@@ -29,7 +29,9 @@ locals {
   # Fixed scope per broker; the broker never trusts a scope requested in the caller's event.
   # `enabled` uses only plan-time-known values; caller ARNs may be unknown until apply.
   fixed_broker_defs = {
-    hygiene = { enabled = true, app = "bot", caller = aws_iam_role.fn["hygiene"].arn, mode = "installation-token", permissions = local.hygiene_permissions }
+    # EventBridge invokes this broker directly. Its internal token is never returned.
+    site-watch = { enabled = var.enable_site_watch, app = "bot", caller = "", mode = "site-watch", permissions = {} }
+    hygiene    = { enabled = true, app = "bot", caller = aws_iam_role.fn["hygiene"].arn, mode = "installation-token", permissions = local.hygiene_permissions }
     # Keep check publication on the bot when queue traffic moves to another installation.
     merge = { enabled = true, app = local.queue_app, caller = aws_iam_role.fn["merge-queue"].arn, mode = "installation-token", permissions = merge({ contents = "write", pull_requests = "write" }, local.queue_app == "queue" ? { checks = "read", merge_queues = "read" } : {}) }
     # Read-only access for gate reads.
@@ -373,7 +375,7 @@ resource "aws_lambda_function" "broker" {
   architectures                  = ["arm64"]
   memory_size                    = 256
   timeout                        = 30
-  reserved_concurrent_executions = var.broker_reserved_concurrency
+  reserved_concurrent_executions = each.key == "site-watch" ? 1 : var.broker_reserved_concurrency
 
   environment {
     # infra/lambdas/broker/main.ts: BROKER_SCOPE is required unless BROKER_MODE=reconciler.
@@ -413,7 +415,7 @@ resource "aws_lambda_function" "broker" {
 
 # Each broker's resource policy allows exactly one caller role.
 resource "aws_lambda_permission" "broker_caller" {
-  for_each      = local.brokers
+  for_each      = { for name, cfg in local.brokers : name => cfg if cfg.mode != "site-watch" }
   statement_id  = "only-caller"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.broker[each.key].function_name
