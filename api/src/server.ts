@@ -45,7 +45,11 @@ const db = openDb(process.env.DB_PATH ?? process.env.DATABASE_PATH ??join(repoRo
 const brokerInvoker = process.env.BROKER_REPORTER_FUNCTION_NAME ? await lambdaInvoker(process.env) : null;
 const readCredential = process.env.GITHUB_APP_READ_TOKEN || (brokerInvoker ? brokerReadToken(brokerInvoker, process.env.BROKER_REPORTER_FUNCTION_NAME!) : null);
 const github = new HttpGitHubClient(need("GITHUB_CLIENT_ID"), need("GITHUB_CLIENT_SECRET"), `${siteOrigin}/auth/github/callback`, readCredential);
+// Include the first import when recording the existing backlog. The first merge after
+// startup must be eligible immediately, even when the checkout was already current.
+const autoReviewCfg = autoReviewEnabled(process.env);
 const { app, sweep, ctx } = createApp({
+  ...(autoReviewCfg ? { autoReview: { ...autoReviewCfg, invoke: await asyncLambdaInvoker(process.env) } } : {}),
   db,
   clock: systemClock,
   github,
@@ -60,8 +64,6 @@ if (reporterBroker) ctx.issueFiler = new BrokerIssueFiler(brokerInvoker ?? (awai
 else ctx.issueFilerAbsence = process.env.ISSUE_FILER === "0" ? "disabled" : "unconfigured";
 
 // ADR 0035: automatic AI review. Off with AUTO_REVIEW=0 or without AUTO_REVIEW_FUNCTION_NAME.
-const autoReviewCfg = autoReviewEnabled(process.env);
-if (autoReviewCfg) ctx.autoReview = { ...autoReviewCfg, invoke: await asyncLambdaInvoker(process.env) };
 let dispatching = false;
 const sweepTimer = setInterval(() => {
   sweep();
@@ -73,7 +75,7 @@ const sweepTimer = setInterval(() => {
 let contentTimer: ReturnType<typeof setInterval> | null = null;
 if (contentSyncOn) {
   const bootInfo = { ...(boot.sha ? { sha: boot.sha } : {}), ...(boot.date ? { date: boot.date } : {}) };
-  const sync = new ContentSync(ctx, { stateDir: contentStateDir, fetcher: new GitHubContentFetcher(config.contentRepo, process.env.GITHUB_APP_READ_TOKEN ?? null) }, bootInfo);
+  const sync = new ContentSync(ctx, { stateDir: contentStateDir, fetcher: new GitHubContentFetcher(config.contentRepo, readCredential) }, bootInfo);
   ctx.contentSync = sync;
   void sync.sync(); // first boot: move to the latest main now if it is newer than what we booted from
   const every = Math.max(30, Number(process.env.CONTENT_SYNC_INTERVAL_SECONDS ?? 150)) * 1000;

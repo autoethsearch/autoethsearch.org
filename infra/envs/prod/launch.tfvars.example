@@ -40,4 +40,9 @@ api_release_sha256 = ""
 github_login_client_id = "Iv23li2n9TNymMftUELs"
 bot_app_id = "6187302"
 bot_installation_id = "192181274"
+# sphincs-review-queue App for the merge-queue broker; leave empty to keep it on the bot App.
+activate_queue_app       = false
+reader_apps              = {}
+queue_app_id             = ""
+queue_installation_id    = ""
 vpc_origin_service_sg_id = ""

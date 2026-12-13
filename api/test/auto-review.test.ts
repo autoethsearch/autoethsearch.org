@@ -1,8 +1,10 @@
 // ADR 0035: automatic AI review and designation.
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { buildAutoReviewPrompt } from "@sphincs/checker";
 import { autoReviewDeliveryKey, deriveFinding, deriveNodeStatus, isProofRelated, loadRepo, parseAutoReviewOutput, type AutoReviewJob, type RecordFile, type ReviewFrontMatter } from "@sphincs/checker";
 import { applyResult, autoReviewStatus, backfill, confirmDesignation, dispatch, failedWithoutUsage, proverVerified, resettleForTest, retryFailed, spend, type AutoReviewRuntime } from "../src/autoreview.ts";
+import { createApp } from "../src/app.ts";
 import { allAudit } from "../src/audit.ts";
 import { all, get, openDb } from "../src/db.ts";
 import { makeCtx } from "../src/context.ts";
@@ -62,6 +64,24 @@ const confirmOrResettle = (env: ReturnType<typeof setup>["env"]) => resettleForT
 const outcome = (env: ReturnType<typeof setup>["env"], id = "FND-000004") => deriveFinding(env.ctx.repo!.findings.find((b) => b.finding.data.id === id)!, deriveCtx(env.ctx));
 
 describe("auto-review queue and backfill", () => {
+  it("records backlog at boot and queues the first changed open record exactly once", () => {
+    const { env } = setup();
+    const db = openDb(":memory:");
+    try {
+      const { ctx } = createApp({ ...env.ctx, db });
+      const states = () => all<{ state: string }>(db, "SELECT state FROM auto_review_jobs WHERE object='FND-000004' ORDER BY rowid").map(row => row.state);
+      expect(states()).toEqual(["backlog"]);
+      const repo = loadRepo(CONTENT);
+      const item = repo.findings.find(b => b.finding.data.id === "FND-000004")!;
+      item.finding.body += "\nAdditional evidence.\n";
+      importRepo(ctx, "update", "system:import", repo);
+      importRepo(ctx, "repeat", "system:import", repo);
+      expect(states()).toEqual(["backlog", "queued"]);
+    } finally {
+      db.close();
+    }
+  });
+
   it("first import records the backlog; backfill dry-run lists open items only, then queues them", async () => {
     const s = setup();
     expect(all(s.env.ctx.db, "SELECT * FROM auto_review_jobs WHERE state = 'queued'")).toEqual([]);
@@ -143,6 +163,17 @@ describe("auto-review designation", () => {
     expect(bad.provider.calls).toBe(2);
     expect(get<{ state: string }>(s2.env.ctx.db, "SELECT state FROM auto_review_jobs WHERE id = ?", job2!.job_id)?.state).toBe("auto-review-failed");
     expect(get(s2.env.ctx.db, "SELECT * FROM designations WHERE object = 'FND-000004'")).toBeUndefined();
+  });
+
+  it("wraps citation metadata even when no excerpt is available", async () => {
+    const [job] = await queueAndDispatch(setup(), "finding");
+    for (const found of [true, false]) {
+      const path = "example\ncitation-label";
+      const prompt = buildAutoReviewPrompt(job!, [{ pin: "PIN-example", repo: "org/repo", commit: "a".repeat(40), path, found, text: "excerpt-body", note: "missing\nnote" }]);
+      const wrapped = /<<<UNTRUSTED_([a-f0-9]+)>>>\n(### PIN-example [\s\S]*?)\n<<<END_UNTRUSTED_\1>>>/.exec(prompt);
+      expect(wrapped?.[2]).toContain(`${path} - ${found ? "found\nexcerpt-body" : "NOT FOUND: missing\nnote"}`);
+      expect(prompt.includes("excerpt-body")).toBe(found);
+    }
   });
 
   it("prompt injection in the finding stays inside the envelope, and the API re-validates the result", async () => {

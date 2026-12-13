@@ -21,6 +21,20 @@ function base(over: Partial<GateInput> = {}): GateInput {
 }
 
 describe("sphincs-gate", () => {
+  it("requires both orchestrator credentials and independent approval on PR and queue checks", () => {
+    const pr = { ...base().pr, branch: "orchestrator/sched/1", title: "orchestrator sched: proposal" };
+    for (const event of ["pull_request", "merge_group"] as const) {
+      const proposal = base({ event, pr, sameRepository: true, orchestratorBotUserId: "42", lease: { status: "none" },
+        files: [{ path: "tasks/proposals/orchestrator-sched-1.md", status: "added", bytes: 500 }], contents: {},
+        approvals: [{ user_id: 43, involved: false, maintainer: true, tier: "T3" }] });
+      expect(evaluateGate(proposal, policy).reasons).toEqual(["ok"]);
+      expect(evaluateGate({ ...proposal, approvals: [] }, policy).reasons).toContain("approval-required");
+      for (const override of [{ sameRepository: false }, { sameRepository: undefined }, { orchestratorBotUserId: "43" }, { orchestratorBotUserId: undefined }]) {
+        expect(evaluateGate({ ...proposal, ...override }, policy).reasons).toContain("orchestrator-identity");
+      }
+    }
+  });
+
   it("passes a well-formed leased finding PR and emits an intake record", () => {
     const d = evaluateGate(base(), policy);
     expect(d.issues).toEqual([]);
@@ -53,6 +67,43 @@ describe("sphincs-gate", () => {
   it("closes PRs without a lease, and when the lease does not own the ID", () => {
     expect(evaluateGate(base({ lease: { status: "none" } }), policy).close).toBe("no-lease");
     expect(evaluateGate(base({ lease: { status: "active", owns_finding_id: false, task_kind: "area-review" } }), policy).close).toBe("no-lease");
+  });
+  describe("graph curation is leased work for every tier", () => {
+    const gcMsg = (task: string) => `TASK-000001 graph-curation: link two concepts\n\nbody\n\nAgent: claude-code/claude-opus-5-5\nTask: ${task}\nSigned-off-by: A <a@users.noreply.github.com>\n`;
+    const gc = (tier: "T1" | "T2" | "T3", lease: GateInput["lease"], task = "TASK-000001") => base({
+      pr: { ...base().pr, branch: "t/TASK-000001/7", title: "TASK-000001 graph-curation: link two concepts" },
+      commits: [{ sha: "c".repeat(40), message: gcMsg(task) }],
+      files: [{ path: "graph/concepts/CON-example.md", status: "modified", bytes: 800 }],
+      contents: { "graph/concepts/CON-example.md": "A plain node." },
+      author: { tier, open_prs: 1, maintainer: false },
+      lease,
+    });
+    it("passes on the author's own valid graph-curation lease", () => {
+      for (const tier of ["T1", "T2", "T3"] as const) {
+        const d = evaluateGate(gc(tier, { status: "active", lease: "LSE-000007", task_kind: "graph-curation" }), policy);
+        expect(d.issues).toEqual([]);
+        expect(d.conclusion).toBe("success");
+        expect(d.close).toBeNull();
+      }
+    });
+    it("closes with no-lease when a T2 or T3 author's branch names someone else's graph-curation lease", () => {
+      // What the handler reports when /internal/leases/verify finds the lease but not for this author (holder
+      // mismatch) or no longer valid: status none, with the lease's kind. This used to skip the lease check.
+      for (const tier of ["T2", "T3"] as const) {
+        const d = evaluateGate(gc(tier, { status: "none", lease: "LSE-000007", task_kind: "graph-curation" }), policy);
+        expect(d.conclusion).toBe("failure");
+        expect(d.reasons).toEqual(["no-lease"]);
+        expect(d.close).toBe("no-lease");
+      }
+    });
+    it("rejects `Task: none` on a graph-curation branch, whatever the tier", () => {
+      for (const tier of ["T1", "T2", "T3"] as const) {
+        const d = evaluateGate(gc(tier, { status: "active", lease: "LSE-000007", task_kind: "graph-curation" }, "none"), policy);
+        expect(d.conclusion).toBe("failure");
+        expect(d.reasons).toContain("trailers");
+        expect(d.issues).toContainEqual(expect.objectContaining({ rule: "pr.trailer-task" }));
+      }
+    });
   });
   it("marks but never closes when the Task API is unreachable (REQ-564)", () => {
     const d = evaluateGate(base({ lease: { status: "unreachable", task_kind: "area-review" } }), policy);
@@ -140,6 +191,21 @@ describe("sphincs-gate", () => {
     expect(two.reasons).not.toContain("approval-required");
     const self = evaluateGate({ ...p, approvals: [{ user_id: 42, tier: "T3", maintainer: true, involved: false }] }, policy);
     expect(self.reasons).toContain("approval-required");
+  });
+  it("marks a lease-free PR whose author could not be checked, and clears the mark once the author can be", () => {
+    const p = base({
+      pr: { ...base().pr, branch: "p/new-task", title: "proposal: add a task" },
+      commits: [{ sha: "c".repeat(40), message: "proposal: add a task\n\nAgent: x/y\nTask: none\nSigned-off-by: A <a@b>\n" }],
+      files: [{ path: "tasks/TASK-000200.md", status: "added", bytes: 500 }],
+      contents: {}, lease: { status: "none" },
+    });
+    const unverified = evaluateGate({ ...p, author: { ...p.author, unverified: true } }, policy);
+    expect(unverified.reasons).toContain("lease-unverified");
+    expect(unverified.labels.add).toContain("hygiene:lease-unverified");
+    expect(unverified.close).toBeNull();
+    const verified = evaluateGate(p, policy);
+    expect(verified.reasons).not.toContain("lease-unverified");
+    expect(verified.labels.remove).toContain("hygiene:lease-unverified");
   });
   describe("approvals on tasks/, leads/ and baseline/ by launch switch (owner decision 2026-12-12)", () => {
     const on = structuredClone(policy);

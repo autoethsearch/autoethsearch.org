@@ -60,6 +60,8 @@ export interface Deps {
 export interface Ctx extends Deps {
   policy: Policy;
   governance: GovernanceRoster;
+  /** Present only while rebuilding the repository snapshot from its verified audit log. */
+  replayTaskIds?: ReadonlyMap<string, string>;
   /** Last imported checkout of main (work packets embed subject files from it). */
   repo: RepoContent | null;
   random: () => number;

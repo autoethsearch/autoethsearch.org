@@ -8,8 +8,12 @@ const ROOT = resolve(import.meta.dirname, "..", "..");
 const GH = join(ROOT, ".github");
 
 const REQ_701 = [
-  "/*", "/.github/**", "/infra/**", "/api/**", "/site/**", "/orchestrator/**", "/checker/**", "/scripts/**", "/tests/**", "/crosstest/harness/**",
-  "/proofs/**/lakefile*", "/proofs/**/lean-toolchain", "/proofs/**/flake.*", "/protocol/**", "/policy/**", "/governance/**", "/baseline/**", "/ops/**",
+  "/*", "/.github/**", "/infra/**", "/api/**", "/site/**", "/orchestrator/**", "/checker/**", "/scripts/**", "/tests/**",
+  "/crosstest/harness/**",
+  "/proofs/**/lakefile*", "/proofs/**/lake-manifest.json", "/proofs/**/lean-toolchain", "/proofs/**/flake.*",
+  "/proofs/**/_CoqProject", "/proofs/**/dune*", "/proofs/**/Makefile*", "/proofs/**/*.opam",
+  "/protocol/**", "/policy/**", "/governance/**", "/baseline/**", "/ops/**",
+  "/config/**", "/notices/**", "/docs/**", "/decisions/**", "/findings/*/decisions/**",
 ];
 
 function codeowners(): Map<string, string[]> {
@@ -41,6 +45,10 @@ describe("CODEOWNERS (REQ-701)", () => {
   });
   it("leaves tasks/, leads/ and content paths to sphincs-gate and the merge queue", () => {
     for (const p of co.keys()) expect(REQ_701, `unexpected CODEOWNERS rule ${p}`).toContain(p);
+  });
+  it("covers every platform path declared in policy/paths.yaml", () => {
+    const paths = parse(readFileSync(join(ROOT, "policy", "paths.yaml"), "utf8")) as { platform: string[] };
+    for (const p of paths.platform) expect(co.has(`/${p}`), `CODEOWNERS missing /${p}`).toBe(true);
   });
 });
 
@@ -149,10 +157,10 @@ describe("Ruleset M and the merge queue agree with the checklist and the workflo
     for (const job of Object.keys(ci.jobs)) expect(readme, job).toContain(`\`${job}\``);
     expect(ci.jobs["ci-merge-group"]!.if).toContain("merge_group");
     // Merge queue numbers in the checklist match the variable defaults.
-    for (const [k, v] of [["max_entries_to_build", 50], ["max_entries_to_merge", 50], ["min_entries_to_merge_wait_minutes", 15], ["check_response_timeout_minutes", 60]] as const) {
+    for (const [k, v] of [["max_entries_to_build", 15], ["max_entries_to_merge", 50], ["min_entries_to_merge_wait_minutes", 15], ["check_response_timeout_minutes", 60]] as const) {
       expect(vars).toMatch(new RegExp(`${k}\\s+= ${v}\\b`));
     }
-    expect(readme).toMatch(/build concurrency \*\*50\*\*; minimum group size\s+\*\*1\*\*; maximum group size \*\*50\*\*; wait time to meet minimum group size \*\*15\*\* minutes/);
+    expect(readme).toMatch(/build concurrency \*\*15\*\*; minimum group size\s+\*\*1\*\*; maximum group size \*\*50\*\*; wait time to meet minimum group size \*\*15\*\* minutes/);
     expect(readme).toMatch(/status check timeout \*\*60\*\* minutes/);
   });
 });

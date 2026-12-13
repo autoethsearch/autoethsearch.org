@@ -1,0 +1,17 @@
+{
+  "name": "sphincs-review-queue",
+  "description": "Optional merge queue for sphincs.review.",
+  "url": "https://sphincs.review/",
+  "redirect_url": "http://127.0.0.1:8765/app-created",
+  "public": false,
+  "request_oauth_on_install": false,
+  "setup_on_update": false,
+  "default_permissions": {
+    "metadata": "read",
+    "contents": "write",
+    "pull_requests": "write",
+    "checks": "read",
+    "merge_queues": "read"
+  },
+  "default_events": []
+}

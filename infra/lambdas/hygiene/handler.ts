@@ -17,6 +17,7 @@ export interface PrDetails {
   number: number;
   head_sha: string;
   head_ref: string;
+  sameRepository?: boolean;
   title: string;
   body: string | null;
   author_id: number;
@@ -78,6 +79,7 @@ export interface TaskApiPort {
 }
 
 export interface HygieneDeps {
+  orchestratorBotUserId?: string;
   policy: Policy;
   /** Required checks are SHA-scoped. PR events must not publish on a live merge group. */
   isQueueTip: (sha: string) => Promise<boolean>;
@@ -197,11 +199,18 @@ export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "mer
   const [commits, files, rawApprovals] = await Promise.all([gh.listCommits(number), gh.listFiles(number), gh.listApprovals(number)]);
   const maintainer = await gh.isMaintainer(pr.author_id);
   let author: { tier: Tier; open_prs: number; open_prs_limit?: number };
+  let authorUnverified = false;
   try {
     author = await deps.api.person(pr.author_id);
-  } catch {
-    // Unknown tier when the API is down: treat as T1 so the PR is marked (lease-unverified) rather than closed.
-    author = { tier: "T1", open_prs: 0 };
+  } catch (e) {
+    if (e instanceof Error && e.name === "PersonNotFoundError") {
+      // Account absent from the API snapshot has not passed T1 sign-in: fail closed as T0.
+      author = { tier: "T0", open_prs: 0 };
+    } else {
+      // API or GitHub search unreachable: fail closed as unverified (mark, never silently grant open_prs=0).
+      author = { tier: "T1", open_prs: 0 };
+      authorUnverified = true;
+    }
   }
   const ids = rawApprovals.map((a) => a.user_id);
   let approvals: Approval[] = [];
@@ -225,8 +234,9 @@ export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "mer
     event,
     pr: { number, head_sha: pr.head_sha, branch: pr.head_ref, title: pr.title, body, author_id: pr.author_id, author_login: pr.author_login },
     commits, files, filesIncomplete: pr.changed_files === undefined || files.length < pr.changed_files,
-    contents, form: parsePrForm(body), author: { ...author, maintainer }, lease, approvals, treeIssues,
-    orchestrator: pr.head_ref.startsWith("orchestrator/"),
+    contents, form: parsePrForm(body), author: { ...author, maintainer, unverified: authorUnverified }, lease, approvals, treeIssues,
+    sameRepository: pr.sameRepository,
+    orchestratorBotUserId: deps.orchestratorBotUserId,
   }, deps.policy);
   return { pr, decision };
 }
@@ -278,13 +288,16 @@ export interface HygieneResult {
   closed: number[];
   intake: string[];
   /** `queue-tip` skips only check publication; PR moderation still runs. */
-  skipped?: "base-missing" | "queue-tip" | "inactive-group";
+  skipped?: "base-missing" | "queue-tip" | "inactive-group" | "check-event";
   merge_group?: "pending" | "success" | "failure";
   reason?: string;
 }
 
 /** Review actions that change which approvals count, so the gate (e.g. `platform-approval-required`) is re-run. */
 export const REVIEW_REEVALUATE = /^pull_request_review\.(?:submitted|dismissed)$/;
+
+/** PR changes that need a fresh gate; closing a PR separately rechecks waiting submissions. */
+export const PR_REEVALUATE = /^pull_request\.(?:opened|reopened|synchronize|edited|ready_for_review|labeled|unlabeled)$/;
 
 /** At most this many waiting PRs are evaluated again per closed PR, and none is started after the deadline. */
 export const RECHECK_MAX = 5;
@@ -357,7 +370,7 @@ export async function handleHygiene(event: NormalizedEvent, deps: HygieneDeps): 
     return res;
   }
   if (event.pr && event.kind === "pull_request.closed") return recheckWaiting(deps, event.pr.author_login, res);
-  if (!event.pr || !/^pull_request\.(?:opened|reopened|synchronize|edited|ready_for_review|labeled|unlabeled)$/.test(event.kind)) return res;
+  if (!event.pr || !PR_REEVALUATE.test(event.kind)) return res;
   if (event.pr.state !== "open") return res;
   return handlePrGate(deps, event.pr.number, event.kind);
 }

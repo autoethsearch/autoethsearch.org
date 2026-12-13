@@ -355,6 +355,10 @@ describe("ledger, reports, badge actions, admin", () => {
 
     const sha = "a".repeat(40);
     expect(await (await env.req("POST", "/api/v1/admin/prs/90/approve-runner", { headers: mh, body: { head_sha: sha, reason: "looked at diff" } })).json()).toMatchObject({ approved: true });
+    await env.signIn(88001, "paused-runner", { ageDays: 4000, contributions: 500 });
+    env.ctx.db.prepare("UPDATE people SET suspended_reason = 'test' WHERE id = 88001").run();
+    const blocked = await env.internal("/internal/quotas/consume", { job_id: "paused-runner", person: 88001, pr: 90, head_sha: sha });
+    expect(await blocked.json()).toMatchObject({ allowed: false, reason: "suspended" });
     // Phase 4 uses a synthetic person below the entry bar. Only the exact PR and approved head qualify.
     for (const [pr, head_sha] of [[90, "b".repeat(40)], [91, sha]] as const) {
       const request = { job_id: `mismatch-${pr}`, person: 5, pr, head_sha };

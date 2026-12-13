@@ -16,7 +16,7 @@ import { err, type Issue } from "../../../checker/src/issues.ts";
 import type { GovernanceRoster, Tier } from "../../../checker/src/model.ts";
 import type { CommitInput, PrFile } from "../../../checker/src/pr.ts";
 import type { GitHubClient, GhPull } from "../lib/github.ts";
-import type { TaskApiClient } from "../lib/task-api.ts";
+import { TaskApiError, type TaskApiClient } from "../lib/task-api.ts";
 import { realSleep, type Sleep } from "../lib/ports.ts";
 import { extractTarGz, type TarLimits } from "../lib/tar.ts";
 import type { NormalizedEvent } from "../webhook-ingest/core.ts";
@@ -38,7 +38,7 @@ export interface TrustedConfig {
 
 /** Policy + governance YAML from the default branch, cached for `ttlMs` per warm Lambda. */
 export class TrustedConfigLoader {
-  private cached: { value: TrustedConfig; at: number } | undefined;
+  private cached: { value: TrustedConfig; at: number; blobs: Map<string, string> } | undefined;
   constructor(
     private readonly branch = "main",
     private readonly ttlMs = 5 * 60_000,
@@ -51,22 +51,40 @@ export class TrustedConfigLoader {
     if (c && this.now() - c.at < this.ttlMs) return c.value;
     const sha = await gh.getBranchSha(this.branch); // BaseBranchMissingError until main exists (ADR 5062)
     if (c && c.value.sha === sha) {
-      this.cached = { value: c.value, at: this.now() };
+      c.at = this.now();
       return c.value;
     }
-    const root = join(this.scratch, `trusted-${sha}`);
+    // A record-only merge advances main without changing any trusted YAML.
+    const blobs = new Map<string, string>();
     for (const dir of ["policy", "governance"]) {
-      mkdirSync(join(root, dir), { recursive: true });
-      for (const e of await gh.listDir(sha, dir)) {
-        if (e.type !== "file" || !/^[a-z0-9-]+\.ya?ml$/.test(e.name)) continue;
-        const text = await gh.getFileContent(sha, `${dir}/${e.name}`);
-        if (text !== undefined) writeFileSync(join(root, dir, e.name), text);
+      const entries = await gh.listDir(sha, dir);
+      // Contents API listings at the 1,000-entry limit may be truncated.
+      const files = entries.filter((e) => /^[a-z0-9-]+\.ya?ml$/.test(e.name));
+      if (!files.length || entries.length >= 1000) throw new Error(`incomplete trusted directory listing: ${dir}`);
+      for (const e of files) {
+        if (e.type !== "file" || e.path !== `${dir}/${e.name}` || blobs.has(e.path)) throw new Error(`invalid trusted entry: ${dir}`);
+        blobs.set(e.path, typeof e.sha === "string" && /^[a-f0-9]{40}$/.test(e.sha) ? e.sha : "");
       }
     }
-    const value: TrustedConfig = { sha, policy: loadPolicy(root), governance: loadGovernance(root) };
-    rmSync(root, { recursive: true, force: true });
-    this.cached = { value, at: this.now() };
-    return value;
+    if (c && c.blobs.size === blobs.size && [...blobs].every(([path, id]) => id && c.blobs.get(path) === id)) {
+      const value = { ...c.value, sha };
+      this.cached = { value, at: this.now(), blobs };
+      return value;
+    }
+    const root = join(this.scratch, `trusted-${randomUUID()}`);
+    try {
+      for (const dir of ["policy", "governance"]) mkdirSync(join(root, dir), { recursive: true });
+      for (const path of blobs.keys()) {
+        const text = await gh.getFileContent(sha, path);
+        if (text === undefined) throw new Error(`missing trusted file: ${path}`);
+        writeFileSync(join(root, path), text);
+      }
+      const value: TrustedConfig = { sha, policy: loadPolicy(root), governance: loadGovernance(root) };
+      this.cached = { value, at: this.now(), blobs };
+      return value;
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   }
 }
 
@@ -211,6 +229,9 @@ export function keepTreeIssues(issues: Issue[], paths: string[]): Issue[] {
 
 // ---------------------------------------------------------------- GithubPort
 
+/** Extra attempts for a check-run post that failed without an HTTP response. */
+export const POST_NETWORK_RETRIES = 3;
+
 export function makeGithubPort(gh: GitHubClient, trees: HeadTrees, trusted: TrustedConfig, event: NormalizedEvent): GithubPort {
   const pulls = new Map<number, Promise<GhPull>>();
   const pull = (n: number) => {
@@ -222,7 +243,8 @@ export function makeGithubPort(gh: GitHubClient, trees: HeadTrees, trusted: Trus
   return {
     async getPr(n): Promise<PrDetails> {
       const p = await pull(n);
-      return { number: p.number, head_sha: p.head.sha, head_ref: p.head.ref, title: p.title, body: p.body, author_id: p.user?.id ?? 0, author_login: p.user?.login ?? "", state: p.state, changed_files: p.changed_files };
+      const sameRepository = p.head.repo?.full_name?.toLowerCase() === gh.repo.toLowerCase();
+      return { number: p.number, head_sha: p.head.sha, head_ref: p.head.ref, sameRepository, title: p.title, body: p.body, author_id: p.user?.id ?? 0, author_login: p.user?.login ?? "", state: p.state, changed_files: p.changed_files };
     },
     async listCommits(n): Promise<CommitInput[]> {
       return (await gh.listPrCommits(n)).map((c) => ({ sha: c.sha, message: c.commit.message }));
@@ -279,7 +301,17 @@ export function makeGithubPort(gh: GitHubClient, trees: HeadTrees, trusted: Trus
       return maintainers.has(userId);
     },
     async postCheckRun(run) {
-      await gh.createCheckRun({ ...run, status: "completed", completed_at: new Date().toISOString() }, { noRetry: true });
+      const body = { ...run, status: "completed" as const, completed_at: new Date().toISOString() };
+      // Retry transport failures. GitHub reads the newest completed run of a name. HTTP errors (rate limits, 4xx, 5xx) are not retried here.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await gh.createCheckRun(body, { noRetry: true });
+          return;
+        } catch (e) {
+          if (!(e instanceof TypeError) || attempt >= POST_NETWORK_RETRIES) throw e;
+          await new Promise((r) => setTimeout(r, 250 * 2 ** attempt));
+        }
+      }
     },
     async setLabels(n, change) {
       const p = await pull(n);
@@ -346,11 +378,41 @@ export function coAuthorIds(commits: CommitInput[], people: Map<number, Snapshot
   return [...out].slice(0, 50);
 }
 
-export function makeTaskApiPort(api: TaskApiClient, gh: GitHubClient, people: PeopleCache, trusted: TrustedConfig, event: NormalizedEvent): TaskApiPort {
+export class PersonNotFoundError extends Error {
+  constructor(id: number) {
+    super(`person ${id} not in snapshot`);
+    this.name = "PersonNotFoundError";
+  }
+}
+
+/**
+ * Allow short API stalls after the client retries. These waits add at most 17 seconds.
+ */
+export const LEASE_RETRY_WAITS_MS: readonly number[] = [2_000, 5_000, 10_000];
+
+/**
+ * A lease lookup that outlasts a short Task API stall. An answer from the API is final, whatever it says: only a
+ * failure without one (network error, timeout, 5xx, 429) is tried again. After the last wait the error is thrown
+ * as before and the gate reports `lease-unverified`.
+ */
+export async function verifyLeasePatiently<T>(lookup: () => Promise<T>, sleep: Sleep = realSleep, waits: readonly number[] = LEASE_RETRY_WAITS_MS): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await lookup();
+    } catch (e) {
+      const answered = e instanceof TaskApiError && e.status < 500 && e.status !== 429;
+      const wait = waits[attempt];
+      if (answered || wait === undefined) throw e;
+      await sleep(wait);
+    }
+  }
+}
+
+export function makeTaskApiPort(api: TaskApiClient, gh: GitHubClient, people: PeopleCache, trusted: TrustedConfig, event: NormalizedEvent, sleep: Sleep = realSleep): TaskApiPort {
   const maintainers = new Set(trusted.governance.maintainers.map((m) => m.id));
   return {
     async verifyLease(q) {
-      return api.verifyLease(q);
+      return verifyLeasePatiently(() => api.verifyLease(q), sleep);
     },
     async postEvent(ev) {
       // Same webhook delivery → same internal delivery, so redeliveries are no-ops at the API.
@@ -359,14 +421,19 @@ export function makeTaskApiPort(api: TaskApiClient, gh: GitHubClient, people: Pe
     },
     async person(id) {
       const p = (await people.get(api)).get(id);
-      if (!p) throw new Error("person not in snapshot"); // handler falls back to "unknown → T1, mark not close"
+      if (!p) throw new PersonNotFoundError(id);
       // The open-PR cap applies only at admission. Queue reconciliation must not depend on Search.
       // After a closed PR (the re-run for the author's waiting PRs) the count is read from the issues listing:
       // the search index may still count the PR that closed a moment ago, and the waiting PR would fail again.
       const open_prs = event.merge_group || event.workflow_run?.event === "merge_group" ? 0
         : event.kind === "pull_request.closed" && LOGIN.test(p.login) ? (await gh.listOpenPrNumbers(p.login)).length
-        : await gh.searchIssuesCount(`repo:${gh.repo} is:pr is:open author:${p.login}`);
-      const open_prs_limit = p.throughput?.limits.open_prs;
+        : await gh.searchIssuesCount(`repo:${gh.repo} is:pr is:open author:${p.login}`).catch(async () => {
+          if (LOGIN.test(p.login)) return (await gh.listOpenPrNumbers(p.login)).length;
+          throw new Error("open-pr count unavailable");
+        });
+      const tp = p.throughput;
+      const tpActive = tp && (!tp.expires || Date.parse(tp.expires) > Date.now());
+      const open_prs_limit = tpActive ? tp.limits.open_prs : undefined;
       return typeof open_prs_limit === "number" ? { tier: p.tier, open_prs, open_prs_limit } : { tier: p.tier, open_prs };
     },
     async approvers(pr, ids, subject) {

@@ -67,6 +67,37 @@ variable "orchestrator_installation_id" {
   default = ""
 }
 
+variable "activate_queue_app" {
+  description = "Route queue calls through the separate App only after verifying its imported KMS key."
+  type        = bool
+  default     = false
+}
+
+variable "queue_app_id" {
+  description = "sphincs-review-queue App ID (not secret). Empty keeps the merge-queue broker on the bot App."
+  type        = string
+  default     = ""
+}
+
+variable "queue_installation_id" {
+  description = "Installation ID of sphincs-review-queue on the org (not secret)."
+  type        = string
+  default     = ""
+}
+
+variable "reader_apps" {
+  description = "Extra read-only GitHub Apps the gate reads with, each with its own hourly limit: name (letters and digits) => App ID and installation ID (not secret). Each gets a KMS key <name>-1 (import the private key, key-rotation runbook) and a broker hygiene-read-<name> with contents and pull requests read."
+  type        = map(object({ app_id = string, installation_id = string, active = optional(bool, false) }))
+  default     = {}
+  validation {
+    condition = alltrue([for name, ids in var.reader_apps :
+      can(regex("^[a-z][a-z0-9]{0,15}$", name)) && !contains(["bot", "queue", "orchestrator"], name) &&
+      can(regex("^[1-9][0-9]*$", ids.app_id)) && can(regex("^[1-9][0-9]*$", ids.installation_id))
+    ])
+    error_message = "Use unique lowercase reader names up to 16 characters, excluding built-in Apps, with positive decimal IDs."
+  }
+}
+
 variable "callers" {
   description = "Caller role ARN for brokers whose caller lives in another module. null when that caller is disabled."
   type = object({
@@ -201,6 +232,17 @@ variable "sweeper_schedule" {
 variable "site_deployer_function_name" {
   description = "The site-deployer Lambda (modules/web-host) that webhook-ingest invokes on site-relevant pushes."
   type        = string
+}
+
+variable "orchestrator_bot_user_id" {
+  description = "GitHub user ID of the orchestrator App bot. Empty blocks orchestrator proposals."
+  type        = string
+  default     = ""
+  nullable    = false
+  validation {
+    condition     = can(regex("^([1-9][0-9]*)?$", var.orchestrator_bot_user_id))
+    error_message = "Expected a positive decimal GitHub user ID or an empty string."
+  }
 }
 
 variable "bot_sender_ids" {

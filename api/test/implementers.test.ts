@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultContext, deriveFinding, isEnvelope, loadRepo } from "@sphincs/checker";
 import { makeCtx } from "../src/context.ts";
 import { openDb } from "../src/db.ts";
-import { eligibleFor } from "../src/leases.ts";
+import { eligibleFor, peekFirstTask } from "../src/leases.ts";
 import { personRow } from "../src/people.ts";
 import { exportData, rebuildFromAudit } from "../src/snapshot.ts";
 import { taskRow } from "../src/tasks.ts";
@@ -140,6 +140,20 @@ describe("focus tasks without an approval step (rates.yaml implementer_focus, ow
   const focus = (env: TestEnv, t: string, title: string) =>
     env.req("POST", "/api/v1/implementer/focus", { token: t, body: { title, question: `Question about ${title}?`, targets: ["SPC-wots-c"], scope: "evm" } });
 
+  it("shows a stable ID for an existing focus task in previews and work packets", async () => {
+    const env = makeEnv({ policy: policyWith() });
+    roster(env);
+    const author = await env.signIn(IMPL, `impl${IMPL}`);
+    const { task } = await j(await focus(env, author, "Legacy title"));
+    env.ctx.db.prepare("UPDATE tasks SET title = 'Implementer focus: Legacy title' WHERE id = ?").run(task);
+    env.ctx.db.prepare("UPDATE tasks SET base_state = 'closed' WHERE id <> ?").run(task);
+    const token = await env.signIn(PLAIN, `plain${PLAIN}`);
+    const expected = { id: task, title: "Implementer focus: IMN-000001" };
+    expect(peekFirstTask(env.ctx, personRow(env.ctx, PLAIN)!)).toMatchObject(expected);
+    const packet = await j(await env.req("POST", "/api/v1/leases/claim", { token, body: { agent: AGENT, task } }));
+    expect(packet.task).toMatchObject(expected);
+  });
+
   it("a focus proposal opens a lead-research task at once; nobody approves it", async () => {
     const env = makeEnv({ policy: policyWith() });
     roster(env);
@@ -151,7 +165,7 @@ describe("focus tasks without an approval step (rates.yaml implementer_focus, ow
     expect(task).toMatchObject({ kind: "lead-research", subject: `${r.entry.id}#focus`, synthetic: 1, base_state: "open", slots: 1, priority: 10, min_tier: "T1" });
     expect(JSON.parse(task.subject_authors)).toEqual([IMPL]);
     expect(JSON.parse(task.targets)).toEqual(["SPC-wots-c"]);
-    expect(task.title).toBe("Implementer focus: Restore paths");
+    expect(task.title).toBe("Implementer focus: IMN-000001");
     const fu = await j(await env.req("GET", "/api/v1/follow-ups"));
     expect(fu.priority_proposals[0]).toMatchObject({ state: "open", task: r.task, priority: true });
     // The synthesis is in the public audit log under the implementer's own ID.
@@ -247,7 +261,7 @@ describe("implementers may not (each proved)", () => {
     await env.signIn(IMPL, `impl${IMPL}`);
     env.ctx.db.prepare("UPDATE people SET tier = 'T2' WHERE id = ?").run(IMPL);
     const p = personRow(env.ctx, IMPL)!;
-    const review = taskRow(env.ctx, "TASK-000004")!; // finding-review of FND-000001
+    const review = taskRow(env.ctx, "TASK-900001")!; // finding-review of FND-000001
     const cap = { tracks: ["crypto", "general"], tools: [], time_budget_minutes: 60, languages: [] };
     const { isConflicted } = await import("../src/people.ts");
     expect(isConflicted(env.ctx, p)).toBe(true);

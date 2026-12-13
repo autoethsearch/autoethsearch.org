@@ -1,28 +1,104 @@
 // ADR 0033: follow-up questions become tasks for others on import; the asker cannot claim them; asker credit.
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { autoTaskFollowUps, DEFAULT_FOLLOW_UP_POLICY, loadRepo, type DerivedLead, type RepoContent } from "@sphincs/checker";
-import { all, get } from "../src/db.ts";
-import { eligibleFor } from "../src/leases.ts";
-import { importRepo, taskRow } from "../src/tasks.ts";
-import { REAL_ROOT, makeEnv } from "./helpers.ts";
+import { autoTaskFollowUps, DEFAULT_FOLLOW_UP_POLICY, deriveFollowUps, followUpViews, isEnvelope, loadRepo, type DerivedLead, type Policy, type RepoContent } from "@sphincs/checker";
+import { all, get, run } from "../src/db.ts";
+import { eligibleFor, peekFirstTask } from "../src/leases.ts";
+import { callTool } from "../src/mcp/tools.ts";
+import { personRow } from "../src/people.ts";
+import { importRepo, taskDisplayTitle, taskRow } from "../src/tasks.ts";
+import { AGENT, POLICY, REAL_ROOT, makeEnv } from "./helpers.ts";
 
 const CONTENT = resolve(REAL_ROOT, "tests", "fixtures", "content");
 const ASKER = 9000002; // sole author of FND-000004 in the fixture
+function autoTaskOn(): Policy {
+  const p = structuredClone(POLICY) as Policy;
+  ((p.rates as Record<string, unknown>).follow_ups as Record<string, unknown>).auto_task = true;
+  return p;
+}
 
 function withFollowUp(repo: RepoContent, question: string): RepoContent {
   const findings = repo.findings.map((b) => {
     if (b.finding.data.id !== "FND-000004") return b;
-    const data = { ...b.finding.data, follow_ups: [{ title: "Counter rollback after restore", question, why: "Reuse leaks the key.", targets: [] }] };
+    const data = { ...b.finding.data, follow_ups: [{ title: "Repeated signing requests", question, why: "Check the profile limits.", targets: [] }] };
     return { ...b, finding: { ...b.finding, data } };
   });
   return { ...repo, findings } as RepoContent;
 }
 
 describe("follow-up auto tasks (ADR 0033)", () => {
-  it("creates one open lead-research task per follow-up, idempotently, that the asker cannot claim", () => {
-    const env = makeEnv({ root: CONTENT });
-    const repo = withFollowUp(loadRepo(CONTENT), "Can a restored signer reuse a signing counter?");
+  it("keeps contributor titles in envelopes and uses stable IDs for new and historical task views", async () => {
+    const env = makeEnv({ root: CONTENT, policy: autoTaskOn() });
+    const marker = "CONTRIBUTOR_TITLE_SENTINEL";
+    const base = withFollowUp(loadRepo(CONTENT), "How are repeated signing requests counted?");
+    const repo = {
+      ...base,
+      findings: base.findings.map((b) => b.finding.data.id === "FND-000004"
+        ? { ...b, finding: { ...b.finding, data: { ...b.finding.data, follow_ups: [
+          { title: `${marker} first`, question: "How are repeated signing requests counted?", why: "Check request counts.", targets: [] },
+          { title: `${marker} second`, question: "Does the generator include each parameter?", why: "Compare the generated verifier.", targets: [] },
+        ] } } }
+        : b),
+    } as RepoContent;
+    importRepo(env.ctx, "r1", "system:import", repo);
+    const rows = all<{ id: string; subject: string; title: string }>(env.ctx.db,
+      "SELECT id, subject, title FROM tasks WHERE synthetic = 1 AND subject LIKE 'LEAD-auto-FND-000004-%' ORDER BY subject");
+    expect(rows.map((r) => r.title)).toEqual(rows.map((r) => `Follow-up: ${r.subject}`));
+    expect(rows.map((r) => r.subject)).toEqual(["LEAD-auto-FND-000004-1", "LEAD-auto-FND-000004-2"]);
+    const lead = followUpViews(deriveFollowUps(repo)).find((r) => r.id === rows[0]!.subject);
+    expect(isEnvelope(lead?.title)).toBe(true);
+    expect(lead?.title.content).toContain(marker);
+
+    // Existing rows are not rewritten by import; projections must protect them immediately.
+    env.ctx.db.prepare("UPDATE tasks SET title = ? WHERE id = ?").run(`Follow-up: ${marker} first`, rows[0]!.id);
+    importRepo(env.ctx, "r2", "system:import", repo);
+    expect(taskRow(env.ctx, rows[0]!.id)?.title).toContain(marker);
+    const labels = rows.map((r) => `Follow-up: ${r.subject}`);
+    const listed = (await (await env.req("GET", "/api/v1/tasks")).json()) as { tasks: { id: string; title: string }[] };
+    expect(rows.map((r) => listed.tasks.find((t) => t.id === r.id)?.title)).toEqual(labels);
+    expect(((await (await env.req("GET", `/api/v1/tasks/${rows[0]!.id}`)).json()) as { title: string }).title).toBe(labels[0]);
+    const mcp = JSON.parse(callTool(env.ctx, "list_tasks", { state: "any" })) as { tasks: { id: string; title: string }[] };
+    expect(rows.map((r) => mcp.tasks.find((t) => t.id === r.id)?.title)).toEqual(labels);
+
+    env.ctx.db.prepare("UPDATE tasks SET base_state = 'done' WHERE id NOT IN (?, ?)").run(rows[0]!.id, rows[1]!.id);
+    env.ctx.db.prepare("UPDATE tasks SET available_at = '2000-01-01T00:00:00Z' WHERE id IN (?, ?)").run(rows[0]!.id, rows[1]!.id);
+    const token = await env.signIn(9000099, "other-researcher");
+    expect(peekFirstTask(env.ctx, personRow(env.ctx, 9000099)!)?.title).toBe(labels[0]);
+    const claimBody = { agent: AGENT, task: rows[0]!.id };
+    const claimKey = "legacy-follow-up-claim";
+    const packet = (await (await env.req("POST", "/api/v1/leases/claim", {
+      token, body: claimBody, key: claimKey,
+    })).json()) as { task?: { title: string } };
+    expect(packet.task?.title).toBe(labels[0]);
+    expect(taskDisplayTitle({ ...taskRow(env.ctx, rows[0]!.id)!, synthetic: 0 })).toContain(marker);
+
+    // A retry can replay a work packet saved before this fix, even after the stored task is masked.
+    const replayOldPacket = async (path: string, key: string, body: Record<string, unknown>, label: string) => {
+      const prior = get<{ body: string }>(env.ctx.db, "SELECT body FROM idempotency WHERE key = ?", key)!;
+      const legacy = JSON.parse(prior.body) as { task: { title: string }; lease: { id: string } };
+      legacy.task.title = `Follow-up: ${marker}`;
+      run(env.ctx.db, "UPDATE idempotency SET body = ? WHERE key = ?", JSON.stringify(legacy), key);
+      const count = get<{ n: number }>(env.ctx.db, "SELECT COUNT(*) AS n FROM leases")!.n;
+      const response = await env.req("POST", path, { token, body, key });
+      expect(response.headers.get("idempotent-replayed")).toBe("true");
+      expect(await response.json()).toEqual({ ...legacy, task: { ...legacy.task, title: label } });
+      expect(get<{ n: number }>(env.ctx.db, "SELECT COUNT(*) AS n FROM leases")!.n).toBe(count);
+    };
+    await replayOldPacket("/api/v1/leases/claim", claimKey, claimBody, labels[0]!);
+    const nextBody = { agent: AGENT };
+    const nextKey = "legacy-follow-up-next";
+    const nextPacket = (await (await env.req("POST", "/api/v1/leases/next", { token, body: nextBody, key: nextKey })).json()) as { task?: { title: string } };
+    expect(nextPacket.task?.title).toBe(labels[1]);
+    await replayOldPacket("/api/v1/leases/next", nextKey, nextBody, labels[1]!);
+
+    importRepo(env.ctx, "r3", "system:import", loadRepo(CONTENT));
+    expect(taskRow(env.ctx, rows[0]!.id)?.title).toContain(marker);
+    expect(JSON.parse(callTool(env.ctx, "list_tasks", { state: "any" })).tasks.find((t: { id: string }) => t.id === rows[0]!.id).title).toBe(labels[0]);
+  });
+
+  it("creates one open lead-research task per follow-up when auto_task is on, idempotently, that the asker cannot claim", () => {
+    const env = makeEnv({ root: CONTENT, policy: autoTaskOn() });
+    const repo = withFollowUp(loadRepo(CONTENT), "How are repeated signing requests counted?");
     importRepo(env.ctx, "r1", "system:import", repo);
     const rows = all<{ id: string; subject: string; subject_authors: string; base_state: string; min_tier: string }>(env.ctx.db,
       "SELECT id, subject, subject_authors, base_state, min_tier FROM tasks WHERE synthetic = 1 AND kind = 'lead-research' AND subject LIKE 'LEAD-auto-FND-000004-%'");
@@ -45,9 +121,21 @@ describe("follow-up auto tasks (ADR 0033)", () => {
     expect(get<{ base_state: string }>(env.ctx.db, "SELECT base_state FROM tasks WHERE id = ?", rows[0]!.id)?.base_state).toBe("done");
   });
 
+  it("an explicit pause closes existing synthetic follow-up tasks on import", () => {
+    const env = makeEnv({ root: CONTENT, policy: autoTaskOn() });
+    const repo = withFollowUp(loadRepo(CONTENT), "How are repeated signing requests counted?");
+    importRepo(env.ctx, "r1", "system:import", repo);
+    const id = get<{ id: string }>(env.ctx.db, "SELECT id FROM tasks WHERE synthetic = 1 AND subject = 'LEAD-auto-FND-000004-1'")!.id;
+    expect(taskRow(env.ctx, id)?.base_state).toBe("open");
+    expect((POLICY.rates as any).follow_ups.auto_task).toBe(true);
+    (env.ctx.policy.rates as any).follow_ups.auto_task = false;
+    importRepo(env.ctx, "r2", "system:import", repo);
+    expect(taskRow(env.ctx, id)?.base_state).toBe("done");
+  });
+
   it("credits the asker when someone else's accepted finding came from the follow-up task; not an accepted output", () => {
-    const env = makeEnv({ root: CONTENT });
-    const base = withFollowUp(loadRepo(CONTENT), "Can a restored signer reuse a signing counter?");
+    const env = makeEnv({ root: CONTENT, policy: autoTaskOn() });
+    const base = withFollowUp(loadRepo(CONTENT), "How are repeated signing requests counted?");
     importRepo(env.ctx, "r1", "system:import", base);
     const task = get<{ id: string }>(env.ctx.db, "SELECT id FROM tasks WHERE synthetic = 1 AND subject = 'LEAD-auto-FND-000004-1'")!.id;
     // FND-000001 (accepted in the fixture, authors 9000005 and 9000007) was written under the follow-up task.

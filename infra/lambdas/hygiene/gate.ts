@@ -13,7 +13,7 @@ import type { TaskKind, Tier } from "../../../checker/src/model.ts";
 export type ReasonCode =
   | "ok" | "no-form" | "tier-t0" | "no-lease" | "limit-open-prs" | "lease-unverified" | "schema" | "naming" | "trailers"
   | "paths" | "file-size" | "notification-lint" | "approval-required" | "platform-approval-required" | "superseded"
-  | "id-not-reserved";
+  | "id-not-reserved" | "orchestrator-identity";
 
 export interface LeaseVerification {
   /**
@@ -51,13 +51,14 @@ export interface GateInput {
   /** Text of added/changed content files (path → text), for content lint. */
   contents: Record<string, string>;
   form?: PrForm;
-  author: { tier: Tier; open_prs: number; maintainer: boolean; open_prs_limit?: number };
+  author: { tier: Tier; open_prs: number; maintainer: boolean; open_prs_limit?: number; unverified?: boolean };
   lease: LeaseVerification;
   approvals: Approval[];
   /** Schema/link issues from `validate` on the merged tree, restricted to changed paths. */
   treeIssues: Issue[];
-  /** Whether the branch is under `orchestrator/**` (always approval-gated, REQ-755). */
-  orchestrator?: boolean;
+  sameRepository?: boolean;
+  /** GitHub bot user ID, distinct from the App and installation IDs. */
+  orchestratorBotUserId?: string;
   /** Gate clock (ISO 8601), for the follow-up `created` bound (ADR 0016); defaults to the current time. */
   now?: string;
 }
@@ -152,7 +153,6 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
     {
       branch: input.pr.branch, title: input.pr.title, body: input.pr.body, commits: input.commits, files: input.files,
       form: input.form, taskKind: input.lease.task_kind, filesIncomplete: input.filesIncomplete,
-      leaseFreeGraphCuration: input.author.tier === "T2" || input.author.tier === "T3",
     },
     policy,
   );
@@ -161,10 +161,19 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
   for (const e of errors) reasons.add(reasonFor(e.rule));
 
   const kind = r.branch?.kind;
+  // An orchestrator proposal is trusted only from the orchestrator bot's own account on a branch of this repository.
+  const orchestratorVerified = kind === "orchestrator" && input.sameRepository === true && Number.isSafeInteger(input.pr.author_id)
+    && input.pr.author_id > 0 && String(input.pr.author_id) === input.orchestratorBotUserId;
   const isRecordPr = !r.platform && kind !== "maintainer";
 
+  if (isRecordPr && input.author.unverified && !input.author.maintainer) {
+    reasons.add("lease-unverified");
+    add.add("hygiene:lease-unverified");
+  }
+
   // Tier and open-PR limits (REQ-212, §7.5).
-  if (isRecordPr && input.author.tier === "T0" && !input.author.maintainer) {
+  // The verified orchestrator bot is not a person in the Task API snapshot, so it has no tier to check.
+  if (isRecordPr && input.author.tier === "T0" && !input.author.maintainer && !orchestratorVerified) {
     reasons.add("tier-t0");
     close ??= "tier-t0";
   }
@@ -180,8 +189,9 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
     notes.push(`limit-open-prs: the author has ${input.author.open_prs} open pull requests and the limit is ${limit}. This pull request stays open. It is checked again when one of the author's pull requests is merged or closed, and on any push or edit.`);
   } else if (input.event === "pull_request") remove.add(OPEN_PR_LIMIT_LABEL);
 
-  // Lease (REQ-564: an unreachable API marks the PR, never closes it).
-  const needsLease = isRecordPr && kind !== undefined && !LEASE_FREE_KINDS.has(kind) && !(kind === "deliverable" && input.lease.task_kind === "graph-curation" && (input.author.tier === "T2" || input.author.tier === "T3") && input.lease.status === "none");
+  // Lease (REQ-564: an unreachable API marks the PR, never closes it). Graph curation is leased work like every
+  // other `t/` deliverable: the branch must name the author's own valid lease, whatever the author's tier.
+  const needsLease = isRecordPr && kind !== undefined && !LEASE_FREE_KINDS.has(kind);
   if (needsLease) {
     if (input.lease.status === "unreachable") {
       reasons.add("lease-unverified");
@@ -194,7 +204,7 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
       reasons.add("no-lease");
       close ??= "no-lease";
     } else remove.add("hygiene:lease-unverified");
-  }
+  } else if (isRecordPr && !input.author.unverified) remove.add("hygiene:lease-unverified"); // set above for a lease-free PR while the author could not be checked
 
   // Check the assigned subject even when the form and title agree with one another.
   // A mismatch is correctable, so leave the PR open.
@@ -231,7 +241,11 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
   }
 
   // Approval gate (REQ-755, REQ-813). Platform PRs rely on CODEOWNERS; we still report the state.
-  if (r.approvalGated || input.orchestrator) {
+  if (kind === "orchestrator" && !orchestratorVerified) {
+    reasons.add("orchestrator-identity");
+    notes.push("Orchestrator proposals require a verified orchestrator bot author and a head in this repository.");
+  }
+  if (r.approvalGated) {
     const humans = input.approvals.filter((a) => a.user_id !== input.pr.author_id && !a.involved);
     // Owner decision 2026-12-12 (ADR 0032 amendment): while `launch_open_tiers` is on, two uninvolved approvals
     // from T2 or above suffice; with the switch off the rule is two uninvolved T3 again.

@@ -10,7 +10,7 @@ import { StaticTokenSource } from "../lib/broker-client.ts";
 import { FakeInvoker, MemoryObjectStore, StaticSecrets, fakeFetch, jsonResponse, type FakeRequest } from "../lib/fakes.ts";
 import { extractTarGz, safeRelative, TarLimitError } from "../lib/tar.ts";
 import { configFromEnv, makeHygieneHandler, REQUIRED_ENV } from "../hygiene/main.ts";
-import { TrustedConfigLoader } from "../hygiene/adapters.ts";
+import { POST_NETWORK_RETRIES, TrustedConfigLoader } from "../hygiene/adapters.ts";
 import { normalize, type NormalizedEvent } from "../webhook-ingest/core.ts";
 import type { HygieneResult } from "../hygiene/handler.ts";
 
@@ -95,6 +95,7 @@ function walk(dir: string): string[] {
 }
 
 interface HeadOpts {
+  proposal?: { repo: string | null; botId: string };
   /** The author's open PRs in the issues listing (PR 5 is the one that carries `hygiene:open-pr-limit`). */
   openPrs?: number[];
   /** The PR's files listing (default: the one finding file). */
@@ -139,7 +140,10 @@ function github(opts: HeadOpts = {}) {
     const file = /^\/contents\/((?:policy|governance)\/[a-z0-9-]+\.yaml)$/.exec(p);
     if (file) return new Response(file[1] === "policy/rates.yaml" && opts.rates ? opts.rates(readFileSync(join(ROOT, file[1]), "utf8")) : readFileSync(join(ROOT, file[1]!), "utf8"), { headers: { "content-type": "application/vnd.github.raw+json; charset=utf-8" } });
     if (p === "/pulls/5" && r.method === "GET") {
-      return jsonResponse({ number: 5, node_id: "PR_5", state: "open", title: "FND-000005 docs: explainer wording about tree height", body: FORM, user: { id: 42, login: "alice" }, changed_files: opts.changedFiles ?? files.length, head: { sha: HEAD, ref: "t/TASK-000001/7/FND-000005", repo: { full_name: "alice/sphincs.review" } }, base: { sha: MAIN, ref: "main" }, labels: [{ name: "triage:needs-info" }, { name: "hygiene:lease-unverified" }], ...mergeState() });
+      const head = opts.proposal
+        ? { sha: HEAD, ref: "orchestrator/sched/1", repo: opts.proposal.repo ? { full_name: opts.proposal.repo } : null }
+        : { sha: HEAD, ref: "t/TASK-000001/7/FND-000005", repo: { full_name: "alice/sphincs.review" } };
+      return jsonResponse({ number: 5, node_id: "PR_5", state: "open", title: "FND-000005 docs: explainer wording about tree height", body: FORM, user: { id: 42, login: "alice" }, changed_files: opts.changedFiles ?? files.length, head, base: { sha: MAIN, ref: "main" }, labels: [{ name: "triage:needs-info" }, { name: "hygiene:lease-unverified" }], ...mergeState() });
     }
     if (p === `/git/commits/${MERGE}`) return jsonResponse({ sha: MERGE, parents: (opts.mergeParents ?? [MAIN, HEAD]).map((sha) => ({ sha })) });
     if (p === "/pulls/5/commits") return jsonResponse([{ sha: "c".repeat(40), commit: { message: MSG } }]);
@@ -205,7 +209,7 @@ function setup(leaseValid = true, opts: HeadOpts = {}) {
   const f = fakeFetch(gh.route, api.route);
   const scratchDir = mkdtempSync(join(tmpdir(), "hyg-"));
   const broker = new FakeInvoker({ "sphincs-review-broker-hygiene": () => ({ token: "ghs_hygiene", expires_at: new Date(Date.now() + 3600_000).toISOString(), permissions: { contents: "read" } }) });
-  const h = makeHygieneHandler(configFromEnv(env), { secrets: new StaticSecrets({ "arn:hmac": HMAC }), invoker: broker, fetch: f, sleep: async () => {}, scratchDir, logger: quiet });
+  const h = makeHygieneHandler(configFromEnv({ ...env, ORCHESTRATOR_BOT_USER_ID: opts.proposal?.botId }), { secrets: new StaticSecrets({ "arn:hmac": HMAC }), invoker: broker, fetch: f, sleep: async () => {}, scratchDir, logger: quiet });
   return { h, gh, api, f, scratchDir, broker };
 }
 
@@ -712,9 +716,56 @@ describe("hygiene with verified merge group CI", () => {
 });
 
 describe("hygiene main", () => {
+  it.each(["pull_request.enqueued", "pull_request.dequeued", "pull_request.review_requested", "issue_comment.created", "issues.opened"])("does not load trusted policy for %s", async kind => {
+    const s = setup();
+    expect(await s.h({ ...prEvent(), kind })).toMatchObject({ evaluated: [], closed: [], intake: [] });
+    expect(s.broker.calls).toHaveLength(0);
+  });
+
+  it.each([
+    { repo: REPO, botId: "42", trusted: true },
+    { repo: REPO, botId: "", trusted: false },
+    { repo: REPO, botId: "43", trusted: false },
+    { repo: null, botId: "42", trusted: false },
+    { repo: "alice/sphincs.review", botId: "42", trusted: false },
+  ])("checks proposal origin from current PR data: $repo / $botId", async proposal => {
+    const s = setup(true, { proposal });
+    await s.h(prEvent());
+    const check = s.gh.checks[0] as { output: { summary: string } };
+    expect(check.output.summary).toContain("approval-required");
+    expect(check.output.summary.includes("orchestrator-identity")).toBe(!proposal.trusted);
+  });
+
   it("exports REQUIRED_ENV", () => {
     expect(REQUIRED_ENV).toEqual(["CONTENT_REPO", "TASK_API_BASE", "INTERNAL_HMAC_SECRET_ARN", "BROKER_FUNCTION_NAME", "AWS_REGION"]);
     expect(() => configFromEnv({ ...env, BROKER_FUNCTION_NAME: "" })).toThrow(/BROKER_FUNCTION_NAME/);
+  });
+
+  it("with a read broker configured, reads use its token and every write uses the gate's own; the done log carries the gate's limit", async () => {
+    const gh = github({});
+    const api = taskApi(true);
+    const withLimit = (r: FakeRequest) => {
+      // The fake GitHub knows one token; the read token is as valid as the gate's own.
+      const res = gh.route(r.headers.authorization === "Bearer ghs_read" ? { ...r, headers: { ...r.headers, authorization: "Bearer ghs_hygiene" } } : r);
+      if (res && r.url.hostname === new URL(GH).hostname && r.method !== "GET") { res.headers.set("x-ratelimit-limit", "15000"); res.headers.set("x-ratelimit-remaining", "14321"); }
+      return res;
+    };
+    const f = fakeFetch(withLimit, api.route);
+    const token = (t: string) => () => ({ token: t, expires_at: new Date(Date.now() + 3600_000).toISOString(), permissions: {} });
+    const broker = new FakeInvoker({ "sphincs-review-broker-hygiene": token("ghs_hygiene"), "sphincs-review-broker-hygiene-read": token("ghs_read") });
+    const logged: Record<string, unknown>[] = [];
+    const logger = { ...quiet, info(msg: string, fields: Record<string, unknown>) { logged.push({ msg, ...fields }); } };
+    const h = makeHygieneHandler(configFromEnv({ ...env, READ_BROKER_FUNCTION_NAME: "sphincs-review-broker-hygiene-read" }),
+      { secrets: new StaticSecrets({ "arn:hmac": HMAC }), invoker: broker, fetch: f, sleep: async () => {}, scratchDir: mkdtempSync(join(tmpdir(), "hyg-")), logger });
+    expect(await h(prEvent())).toEqual({ evaluated: [5], closed: [], intake: ["FND-000005"] });
+    const toGitHub = f.requests.filter((q) => q.url.hostname === new URL(GH).hostname && q.headers.authorization);
+    const tokens = (read: boolean) => [...new Set(toGitHub.filter((q) => (q.method === "GET") === read).map((q) => q.headers.authorization))];
+    expect(tokens(true)).toEqual(["Bearer ghs_read"]);
+    expect(tokens(false)).toEqual(["Bearer ghs_hygiene"]);
+    expect(gh.checks).toHaveLength(1);
+    expect(logged.find((l) => l.msg === "hygiene.done")).toMatchObject({ rate_limit: { limit: 15000, remaining: 14321 } });
+    // Without the variable (or with it empty, as the module sets it when no queue App is configured) nothing changes.
+    expect(() => configFromEnv({ ...env, READ_BROKER_FUNCTION_NAME: "" })).not.toThrow();
   });
 
   it("evaluates a leased finding PR end to end: trusted policy from main, head tarball, check run, labels, signed intake", async () => {
@@ -847,6 +898,22 @@ describe("hygiene main", () => {
       expect(s.gh.checks).toEqual([expect.objectContaining({ head_sha: group, external_id: "merge-group", conclusion: "failure" })]);
       expect((s.gh.checks[0] as { output: { summary: string } }).output.summary).toContain("pr 5: schema");
       expect(f.requests.filter((q) => q.url.pathname.includes("/tarball/")).map((q) => q.url.pathname.split("/").pop()).sort()).toEqual([group, HEAD]);
+    });
+    it.each([[1, 1], [POST_NETWORK_RETRIES + 1, 0]])("after %i dropped connections on the group's check-run post, posts %i run", async (drops, posted) => {
+      const group = "a".repeat(40);
+      const s = setup(true, { extra: [own], mergeExtra: onMain, mergeable: [{ mergeable: null, merge_commit_sha: null }] });
+      const rules = (r: FakeRequest) => (r.url.pathname.endsWith("/rules/branches/main") ? jsonResponse([{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "ci-merge-group", integration_id: 15368 }] } }]) : undefined);
+      let left = drops;
+      const flaky = (r: FakeRequest) => {
+        if (left > 0 && r.method === "POST" && r.url.pathname.endsWith("/check-runs")) { left--; throw new TypeError("fetch failed"); }
+        return undefined;
+      };
+      const f = fakeFetch(rules, flaky, s.gh.route, s.api.route);
+      const h = makeHygieneHandler(configFromEnv(env), { secrets: new StaticSecrets({ "arn:hmac": HMAC }), invoker: new FakeInvoker(), tokens: new StaticTokenSource("ghs_hygiene"), fetch: f, sleep: async () => {}, scratchDir: s.scratchDir, logger: quiet });
+      const run = h({ kind: "merge_group.checks_requested", delivery: "d-mg", repo: REPO, sender: { id: null, login: null }, merge_group: { head_sha: group, head_ref: `refs/heads/gh-readonly-queue/main/pr-5-${MAIN}` } } as NormalizedEvent);
+      if (posted) await run; else await expect(run).rejects.toThrow("fetch failed");
+      expect(s.gh.checks).toHaveLength(posted);
+      expect(f.requests.filter((q) => q.method === "POST" && q.url.pathname.endsWith("/check-runs"))).toHaveLength(Math.min(drops + 1, POST_NETWORK_RETRIES + 1));
     });
   });
 

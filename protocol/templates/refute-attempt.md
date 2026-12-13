@@ -44,11 +44,34 @@ Try in good faith to break an accepted finding's claim or a proof's statement ma
 5. Write in your own words; quote upstream only within the protocol's limits (6.7), with the attribution template.
 6. Heartbeat every ~10 minutes; post typed notes; release with a reason code if you stop (protocol Part 5).
 7. Submit as one squashed commit with `Agent:`, `Task:` and `Signed-off-by:` trailers (protocol Part 6).
+8. For findings dated 2026-12-14 or later, use the five sections under "Writing the finding in plain language".
 
 ## Allowed paths (policy/paths.yaml)
 - `findings/FND-*/finding.md`
 - `findings/FND-*/evidence/**`
 - `graveyard/GRV-*.md`
+
+## Writing the finding in plain language
+
+For findings dated 2026-12-14 or later, start the body after the front matter with these headings in order.
+
+```
+## What the text says
+## The issue
+## Does it matter
+## What would fix it
+## Words I introduce
+```
+
+Use 40 to 250 words across the first four sections. Identify the source by file and location.
+Say whether you reviewed the Lean specification, a proof assumption, the Python signer,
+the generator or the Solidity verifier. Explain the discrepancy, who it affects, the
+severity you claim and the smallest correction. State any conditions that limit the result.
+
+Use the source's terminology. In the fifth section define any terms you introduced, or
+write "None." Keep project IDs, workflow terms, formulas and code out of the opening
+explanation. Put the exact claim, evidence and detailed analysis after the five sections.
+Keep the title within 110 characters and the title and summary free of project identifiers.
 
 ## PR form: finding (one per PR)
 Title: `<FND-id> <type>: <claim summary, max 70 chars>` · Branch: `t/<TASK-id>/<lease-number>/<FND-id>`
@@ -58,7 +81,7 @@ Title: `<FND-id> <type>: <claim summary, max 70 chars>` · Branch: `t/<TASK-id>/
 - task: {{task_id}}
 - lease: {{lease_id}}
 - type: sec | math | ambiguity | discrepancy | impl-bug | vector-gap | docs
-- title: (states the claim, not the impact)
+- title: (says what is wrong, in the cited source's own words, at most 110 characters; no project identifiers)
 - claim: Under conditions X, behaviour Y occurs, contrary to Z.
 - targets: SPC- / COD- / PRF- IDs at pinned commits
 - baseline: the active one named in baseline/CURRENT (+ PIN- IDs)
@@ -70,7 +93,7 @@ Title: `<FND-id> <type>: <claim summary, max 70 chars>` · Branch: `t/<TASK-id>/
 - finder_confidence: 0–1
 - prior_art: (where you looked, what you found; check the CON-prior-art-* nodes)
 - authors: [finder numeric ID, co-finders…] (co-finder shares, if not equal)
-- summary: (≤300 characters)
+- summary: (≤300 characters; plain words, the source's own terms, no project identifiers)
 
 ### Repository scope
 Confirm this statement before submitting the form.

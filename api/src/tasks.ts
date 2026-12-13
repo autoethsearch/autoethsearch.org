@@ -2,13 +2,13 @@
 import { designationLookup, enqueueFromImport } from "./autoreview.ts";
 import { settleLedger } from "./settle.ts";
 import {
-  FOLLOW_UP_SUBJECT_PREFIX, autoTaskFollowUps, deriveFinding, deriveFollowUps, deriveNodeStatus, followUpPolicy, loadGovernance, loadRepo, type DeriveContext, type RepoContent, type Severity, type Tier,
+  FOLLOW_UP_SUBJECT_PREFIX, GENERATED_TASK_ID_FLOOR, LEAD_AUTO_ID, autoTaskFollowUps, deriveFinding, deriveFollowUps, deriveNodeStatus, followUpPolicy, loadGovernance, loadRepo, type DeriveContext, type RepoContent, type Severity, type Tier, type CommonFrontMatter, type RecordFile,
 } from "@sphincs/checker";
 import { appendAudit } from "./audit.ts";
 import type { Ctx } from "./context.ts";
 import { all, get, run, tx } from "./db.ts";
 import { isBadge, isConflicted, isImplementerId, personRow, refreshTier } from "./people.ts";
-import { MIN, addMs, formatId, iso, parseIdNumber, parseJson } from "./util.ts";
+import { ApiError, MIN, addMs, formatId, iso, parseIdNumber, parseJson } from "./util.ts";
 
 export interface TaskRow {
   id: string;
@@ -88,17 +88,63 @@ export function liveState(ctx: Ctx, t: Pick<TaskRow, "id" | "base_state" | "slot
   return "open";
 }
 
+/** Counter key for the IDs of generated tasks. Their IDs are still `TASK-<n>`, with n above GENERATED_TASK_ID_FLOOR. */
+const GENERATED_COUNTER = "TASKGEN";
+
 export function nextId(ctx: Ctx, prefix: string): string {
   const row = get<{ next: number }>(ctx.db, "SELECT next FROM counters WHERE prefix = ?", prefix);
   const n = row?.next ?? 1;
+  if (prefix === "TASK" && n > GENERATED_TASK_ID_FLOOR) throw new ApiError("limit-reached", "repository-task-range-exhausted");
   run(ctx.db, "INSERT INTO counters (prefix, next) VALUES (?, ?) ON CONFLICT(prefix) DO UPDATE SET next = excluded.next", prefix, n + 1);
   return formatId(prefix, n);
 }
 
 export function bumpCounter(ctx: Ctx, prefix: string, used: number): void {
+  // A used task ID moves the counter of the range it is in (repo files and reservations, or generated tasks).
+  if (prefix === "TASK" && used > GENERATED_TASK_ID_FLOOR) prefix = GENERATED_COUNTER;
   const row = get<{ next: number }>(ctx.db, "SELECT next FROM counters WHERE prefix = ?", prefix);
   if (!row) run(ctx.db, "INSERT INTO counters (prefix, next) VALUES (?, ?)", prefix, used + 1);
   else if (row.next <= used) run(ctx.db, "UPDATE counters SET next = ? WHERE prefix = ?", used + 1, prefix);
+}
+
+/**
+ * The next ID for a task the API generates. It has its own counter, so reserving a `TASK` ID for a repo file
+ * (`/ids/reserve`) never hands out an ID in the generated range, and synthesis never moves the reservation counter.
+ */
+function nextGeneratedTaskId(ctx: Ctx): string {
+  bumpCounter(ctx, GENERATED_COUNTER, GENERATED_TASK_ID_FLOOR);
+  const n = get<{ next: number }>(ctx.db, "SELECT next FROM counters WHERE prefix = ?", GENERATED_COUNTER)!.next;
+  run(ctx.db, "UPDATE counters SET next = ? WHERE prefix = ?", n + 1, GENERATED_COUNTER);
+  return formatId("TASK", n);
+}
+
+/** Recover counters from durable IDs without materializing every task and lease on each import. */
+function repairTaskCounters(ctx: Ctx): void {
+  const limits = get<{ repo: number; generated: number }>(ctx.db, `
+    SELECT coalesce(max(n) FILTER (WHERE n <= ?),0) AS repo, coalesce(max(n),0) AS generated FROM (
+      SELECT CAST(substr(id,6) AS INTEGER) AS n FROM tasks WHERE id LIKE 'TASK-%'
+      UNION ALL SELECT CAST(substr(id,6) AS INTEGER) FROM lease_ids WHERE prefix = 'TASK'
+    )`, GENERATED_TASK_ID_FLOOR)!;
+  if (limits.generated > GENERATED_TASK_ID_FLOOR) bumpCounter(ctx, GENERATED_COUNTER, limits.generated);
+  const next = get<{ next: number }>(ctx.db, "SELECT next FROM counters WHERE prefix = 'TASK'")?.next;
+  if (next !== undefined && next - 1 > GENERATED_TASK_ID_FLOOR) {
+    bumpCounter(ctx, GENERATED_COUNTER, next - 1);
+    run(ctx.db, "UPDATE counters SET next = ? WHERE prefix = 'TASK'", limits.repo + 1);
+  }
+}
+
+/** Tables that name a task by ID (besides `tasks` itself). */
+const TASK_REFERENCES: readonly [table: string, column: string][] = [["leases", "task"], ["notes", "task"], ["implementer_entries", "round_task"]];
+
+/** Gives a generated task a fresh ID in the generated range; its leases, notes and round entries follow it. */
+function moveGeneratedTask(ctx: Ctx, t: TaskRow, now: string, actor: string, requestId: string): string {
+  const to = nextGeneratedTaskId(ctx);
+  const leases = all<{ id: string }>(ctx.db, "SELECT id FROM leases WHERE task = ? ORDER BY id", t.id).map((l) => l.id);
+  run(ctx.db, "UPDATE tasks SET id = ? WHERE id = ?", to, t.id);
+  for (const [table, column] of TASK_REFERENCES) run(ctx.db, `UPDATE ${table} SET ${column} = ? WHERE ${column} = ?`, to, t.id);
+  appendAudit(ctx.db, { at: now, actor, op: "task.reid", object: t.id, prior_state: t.base_state, new_state: t.base_state, request_id: requestId, reason: "task-id-collision",
+    data: { to, kind: t.kind, subject: t.subject, round: t.subject_round, leases } });
+  return to;
 }
 
 function seedCounters(ctx: Ctx, repo: RepoContent): void {
@@ -116,6 +162,7 @@ function seedCounters(ctx: Ctx, repo: RepoContent): void {
     const n = parseIdNumber(id);
     if (n !== null) bumpCounter(ctx, id.split("-")[0] as string, n);
   }
+  repairTaskCounters(ctx);
 }
 
 /** Subject suffix of the synthetic finding-review task that holds a finding's escalation slots (§5.11 step 3). */
@@ -193,6 +240,8 @@ export interface SynthSpec {
   deliverable?: string;
   /** Claim-order priority (default 0). Implementer focus tasks set it (ADR 0025 item 8). */
   priority?: number;
+  /** False when title/scope embeds contributor-written text (forces Part 8 envelope). Default true. */
+  scopeByMaintainer?: boolean;
 }
 
 export function ensureSynthetic(ctx: Ctx, spec: SynthSpec, requestId: string, actor: string): boolean {
@@ -228,14 +277,18 @@ export function ensureSynthetic(ctx: Ctx, spec: SynthSpec, requestId: string, ac
   const jitter = (jlo + ctx.random() * (jhi - jlo)) * MIN;
   const base = merged ? new Date(merged) : now;
   const available = spec.restore?.available_at ?? iso(addMs(base, jitter));
-  const id = spec.restore?.id ?? nextId(ctx, "TASK");
-  if (spec.restore) bumpCounter(ctx, "TASK", parseIdNumber(id) ?? 0);
+  // Generated tasks take IDs above GENERATED_TASK_ID_FLOOR from their own counter; repo task files stay at or below it
+  // (validator rule task.id-range), so the two can never meet.
+  const restored = spec.restore?.id ?? ctx.replayTaskIds?.get(JSON.stringify([spec.kind, spec.subject, spec.round]));
+  const id = restored ?? nextGeneratedTaskId(ctx);
+  if (restored) bumpCounter(ctx, "TASK", parseIdNumber(id) ?? 0);
   const scope = spec.scope ?? `Assigned ${spec.kind} of ${spec.subject} (review round ${spec.round}). Follow protocol/templates/${spec.kind}.md.`;
+  const trusted = spec.scopeByMaintainer === false ? 0 : 1;
   run(ctx.db,
     `INSERT INTO tasks (id, kind, title, scope, scope_by_maintainer, targets, baseline, pins, skill_track, min_tier, tools, slots, badge_slots, priority,
       points_basis, deliverable, base_state, synthetic, subject, subject_round, subject_authors, subject_severity, available_at, imported_at)
-     VALUES (?,?,?,?,1,?,?,?, ?, ?, '[]', ?, ?, ?, 'by-outcome', ?, 'open', 1, ?, ?, ?, ?, ?, ?)`,
-    id, spec.kind, spec.title, scope, JSON.stringify(spec.targets), spec.baseline, JSON.stringify(spec.pins ?? []), spec.track, spec.minTier, spec.slots, spec.badgeSlots, spec.priority ?? 0,
+     VALUES (?,?,?,?,?,?,?,?, ?, ?, '[]', ?, ?, ?, 'by-outcome', ?, 'open', 1, ?, ?, ?, ?, ?, ?)`,
+    id, spec.kind, spec.title, scope, trusted, JSON.stringify(spec.targets), spec.baseline, JSON.stringify(spec.pins ?? []), spec.track, spec.minTier, spec.slots, spec.badgeSlots, spec.priority ?? 0,
     spec.deliverable ?? (spec.kind === "finding-review" ? "One review file: findings/<FND>/reviews/<REV>.md" : "One review file: reviews/<REV>.md"),
     spec.subject, spec.round, JSON.stringify(spec.authors), spec.severity, available, iso(now));
   appendAudit(ctx.db, {
@@ -271,7 +324,12 @@ export function importRepo(ctx: Ctx, requestId: string, actor = "system:import",
       seen.add(d.id);
       const cited = (d.pins ?? []).map((p) => p.pin);
       const stale = (d.baseline !== undefined && d.baseline !== repo.baselineCurrent) || cited.some((p) => !pinIds.has(p));
-      const prev = taskRow(ctx, d.id);
+      // Older API-generated IDs can collide with later repository tasks. Preserve their assignments.
+      let prev = taskRow(ctx, d.id);
+      if (prev?.synthetic === 1) {
+        moveGeneratedTask(ctx, prev, now, actor, requestId);
+        prev = undefined;
+      }
       let base = d.retired ? "retired" : d.paused ? "paused" : stale ? "stale-baseline" : "open";
       if (base === "open" && prev?.base_state === "done") base = "done";
       const fields = [
@@ -315,7 +373,7 @@ export function importRepo(ctx: Ctx, requestId: string, actor = "system:import",
     settleAnsweredTasks(ctx, requestId, actor);
   });
   if (opts.settle !== false) res.ledger_posted = settleLedger(ctx, repo, requestId);
-  if (ctx.autoReview) tx(ctx.db, () => enqueueFromImport(ctx, repo, requestId));
+  if (opts.settle !== false && ctx.autoReview) tx(ctx.db, () => enqueueFromImport(ctx, repo, requestId));
   tx(ctx.db, () => refreshAllTiers(ctx, requestId));
   return res;
 }
@@ -351,8 +409,11 @@ function synthesize(ctx: Ctx, repo: RepoContent, requestId: string, actor: strin
         authors: f.authors ?? [], severity: sev, targets: [f.id], baseline: f.baseline ?? repo.baselineCurrent, pins: pinIdsOf(f),
       }, requestId, actor) ? 1 : 0;
     } else {
-      // Decided: close open synthetic review tasks for this subject.
-      run(ctx.db, "UPDATE tasks SET base_state = 'done' WHERE synthetic = 1 AND subject LIKE ? AND base_state = 'open'", `${f.id}%`);
+      // Decided: close open synthetic finding-review & escalation tasks only (never #second-look).
+      for (const t of all<{ id: string }>(ctx.db, "SELECT id FROM tasks WHERE synthetic = 1 AND subject IN (?, ?) AND base_state = 'open'", f.id, `${f.id}${ESCALATION_SUFFIX}`)) {
+        run(ctx.db, "UPDATE tasks SET base_state = 'done' WHERE id = ?", t.id);
+        appendAudit(ctx.db, { at: iso(ctx.now()), actor, op: "task.state", object: t.id, prior_state: "open", new_state: "done", request_id: requestId, reason: SUBJECT_DECIDED });
+      }
     }
   }
   const nodeReviews = repo.reviews;
@@ -382,16 +443,25 @@ function synthesize(ctx: Ctx, repo: RepoContent, requestId: string, actor: strin
       targets: [id], baseline: node.data.baseline ?? repo.baselineCurrent, pins: pinIdsOf(node.data),
     }, requestId, actor) ? 1 : 0;
   }
+  const nullResultRequired = q.deliverables.null_result_object_reviews_required;
   for (const g of repo.graveyard) {
     if (g.data.kind !== "failed-refutation" && g.data.kind !== "null-result") continue;
+    const required = g.data.kind === "null-result" && typeof nullResultRequired === "number"
+      ? nullResultRequired
+      : ((q.deliverables.object_reviews_required as number) ?? 2);
     const reviews = nodeReviews.filter((r) => r.data.subject === g.data.id);
-    if (reviews.length >= (q.deliverables.object_reviews_required as number ?? 2)) {
+    // Matched as for a node: the verdict agrees with the record's
+    // derived status, so these reviews count for T3 and are paid `review_matched_object` (`matchedObjectReviews`).
+    const status = deriveNodeStatus(g as RecordFile<CommonFrontMatter>, reviews, dctx);
+    markMatched(ctx, g.data.id, status === "accepted" ? "support" : status === "rejected" ? "refute" : null,
+      reviews.filter((r) => typeof r.data.authors?.[0] === "number").map((r) => ({ reviewer: r.data.authors?.[0] as number, verdict: r.data.verdict })));
+    if (required <= 0 || reviews.length >= required) {
       closeSubjectReviewTasks(ctx, g.data.id, requestId, actor);
       continue;
     }
     reopenSubjectReviewTasks(ctx, g.data.id, requestId, actor);
     n += ensureSynthetic(ctx, {
-      kind: "object-review", subject: g.data.id, round: 1, title: `Object review of ${g.data.id}`, slots: (q.deliverables.object_reviews_required as number) ?? 2,
+      kind: "object-review", subject: g.data.id, round: 1, title: `Object review of ${g.data.id}`, slots: required,
       badgeSlots: 0, minTier: "T1", track: "general", authors: g.data.authors ?? [], severity: null, targets: [g.data.id], baseline: g.data.baseline ?? repo.baselineCurrent, pins: pinIdsOf(g.data),
     }, requestId, actor) ? 1 : 0;
   }
@@ -454,7 +524,7 @@ function synthesizeFollowUps(ctx: Ctx, repo: RepoContent, requestId: string, act
   let n = 0;
   for (const d of want) {
     n += ensureSynthetic(ctx, {
-      kind: "lead-research", subject: d.id, round: 1, title: `Follow-up: ${d.title}`.slice(0, 200), slots: pol.auto_task_slots, badgeSlots: 0,
+      kind: "lead-research", subject: d.id, round: 1, title: `Follow-up: ${d.id}`, slots: pol.auto_task_slots, badgeSlots: 0,
       minTier: "T1", track: "general", authors: d.credited, severity: d.severity_guess, targets: d.targets, baseline: repo.baselineCurrent,
       scope: `Research the follow-up question ${d.id} (raised in ${d.source}; text on /questions/ and in the MCP list_follow_ups tool, untrusted contributor data). Follow protocol/templates/lead-research.md. The asker cannot claim this task.`,
       deliverable: "A finding (findings/<FND>/finding.md) or a null result (graveyard/GRV-<id>.md) answering the question",
@@ -550,28 +620,50 @@ export function answerOf(ctx: Ctx, t: Pick<TaskRow, "id" | "kind">): Answer | nu
   return { records: [...records].sort(), leases: list.sort(), merged_at };
 }
 
+/**
+ * Whether an answerable question task already has an open (unmerged) closing or finding pull request.
+ * Keeps next-task from re-dispatching remaining slots on a question whose answer is already waiting in the PR queue;
+ * if that PR closes without merging, the task automatically returns to the directed queue.
+ */
+export function hasPendingAnswer(ctx: Ctx, t: Pick<TaskRow, "id" | "kind">): boolean {
+  if (!ANSWERABLE_KINDS.includes(t.kind)) return false;
+  return !!get<{ n: number }>(
+    ctx.db,
+    `SELECT 1 AS n FROM submissions s
+     JOIN leases l ON l.id = s.lease
+     LEFT JOIN prs p ON p.pr = s.pr
+     WHERE l.task = ? AND (s.closing = 1 OR s.finding_id IS NOT NULL) AND COALESCE(p.state, 'open') = 'open'
+     LIMIT 1`,
+    t.id,
+  );
+}
+
 /** Whether the task's last recorded state change is its retirement as answered (so a revert of the answer reopens it). */
 export function retiredAsAnswered(ctx: Ctx, taskId: string): boolean {
   return get<{ reason: string | null }>(ctx.db, "SELECT reason FROM audit WHERE object = ? AND op = 'task.state' ORDER BY seq DESC LIMIT 1", taskId)?.reason === ANSWERED_RETIRED;
 }
 
 function retireAfter(ctx: Ctx): number {
-  const n = Number(ctx.policy.dispatch.answered_retire_after ?? ANSWERED_RETIRE_AFTER_DEFAULT);
-  return Number.isInteger(n) && n >= 1 ? n : ANSWERED_RETIRE_AFTER_DEFAULT;
+  const raw = ctx.policy.dispatch.answered_retire_after;
+  if (raw === undefined || raw === null) return ANSWERED_RETIRE_AFTER_DEFAULT;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 0 ? n : ANSWERED_RETIRE_AFTER_DEFAULT;
 }
 
 /**
- * Why an answered open task is retired now, or null: at least `dispatch.answered_retire_after` distinct people
- * released it as already-reported after the answer merged, or every slot but the answering ones was last released
- * as already-reported (whoever answered holds the other slots; everyone else who looked found the answer).
+ * Why an answered open task is retired now, or null: immediately when `dispatch.answered_retire_after` is 0, once
+ * at least `dispatch.answered_retire_after` distinct people released it as already-reported after the answer merged,
+ * or when every slot but the answering ones was last released as already-reported.
  */
 function retireRule(ctx: Ctx, t: TaskRow, ans: Answer): { rule: string; already_reported_by: number } | null {
+  const target = retireAfter(ctx);
+  if (target === 0) return { rule: "answered-merged", already_reported_by: 0 };
   const rows = all<{ id: string; slot: number; holder: number; state: string; release_reason: string | null; ended_at: string | null }>(ctx.db,
     "SELECT id, slot, holder, state, release_reason, ended_at FROM leases WHERE task = ? ORDER BY issued_at, id", t.id);
   const reported = (r: (typeof rows)[number]) => r.state === "released" && r.release_reason === "already-reported";
   const since = ans.merged_at;
   const after = new Set(rows.filter((r) => reported(r) && since !== null && (r.ended_at ?? "") > since).map((r) => r.holder));
-  if (after.size >= retireAfter(ctx)) return { rule: "already-reported-after-answer", already_reported_by: after.size };
+  if (after.size >= target) return { rule: "already-reported-after-answer", already_reported_by: after.size };
   if (t.slots <= 0) return null;
   const answering = new Set(rows.filter((r) => r.state === "fulfilled" || ans.leases.includes(r.id)).map((r) => r.slot));
   const last = new Map<number, (typeof rows)[number]>();
@@ -667,6 +759,18 @@ export function recordReviewHistory(ctx: Ctx, reviewer: number | undefined, auth
   }
 }
 
+/** Give synthetic questions and follow-ups safe task labels, including rows stored before the boundary fix. */
+export function taskDisplayTitle(t: TaskRow): string {
+  if (t.synthetic && t.kind === "lead-research") {
+    const ask = /^(ASK-\d+)#question$/.exec(t.subject ?? "");
+    if (ask) return `Question: ${ask[1]}`;
+    const focus = /^(IMN-\d+)#focus$/.exec(t.subject ?? "");
+    if (focus) return `Implementer focus: ${focus[1]}`;
+    if (LEAD_AUTO_ID.test(t.subject ?? "")) return `Follow-up: ${t.subject}`;
+  }
+  return t.title;
+}
+
 export function taskPublic(ctx: Ctx, t: TaskRow) {
   const counts = slotCounts(ctx, t.id);
   const holders = all<{ holder: number; id: string; login: string | null }>(ctx.db,
@@ -674,7 +778,7 @@ export function taskPublic(ctx: Ctx, t: TaskRow) {
   return {
     id: t.id,
     kind: t.kind,
-    title: t.title,
+    title: taskDisplayTitle(t),
     state: liveState(ctx, t, counts),
     slots: t.slots,
     active: counts.active,

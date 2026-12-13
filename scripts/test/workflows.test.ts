@@ -318,7 +318,19 @@ const ORCH_PERMISSIONS = { metadata: "read", contents: "write", pull_requests: "
 const noWebhook = (m: Manifest) => m.hook_attributes === undefined || m.hook_attributes.active === false;
 
 describe("GitHub App manifests (03 §2.3 D)", () => {
-  const names = ["sphincs-review-login", "sphincs-review-bot", "sphincs-review-orchestrator"];
+  const names = ["sphincs-review-login", "sphincs-review-bot", "sphincs-review-orchestrator", "sphincs-review-queue", "sphincs-review-reader"];
+
+  it("uses private, webhook-free capacity Apps with distinct scopes", () => {
+    const queue = manifest("sphincs-review-queue");
+    const reader = manifest("sphincs-review-reader");
+    for (const app of [queue, reader]) {
+      expect(app.public).toBe(false);
+      expect(noWebhook(app)).toBe(true);
+      expect(app.default_events).toEqual([]);
+    }
+    expect(queue.default_permissions).toEqual({ metadata: "read", contents: "write", pull_requests: "write", checks: "read", merge_queues: "read" });
+    expect(reader.default_permissions).toEqual({ metadata: "read", contents: "read", pull_requests: "read" });
+  });
 
   it("exist with the manifest fields and the right names", () => {
     for (const n of names) {

@@ -1,12 +1,16 @@
 # GitHub Apps for the Task API
 
-[GitHub App manifests](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest) are templates for an operator. See [deployment](../../DEPLOY.md) first. Register the three Apps under the organization that owns the review. CI uses the built-in Actions token.
+[GitHub App manifests](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest) are templates for an operator. See [deployment](../../DEPLOY.md) first. Register the three core Apps under the organization that owns the review. CI uses the built-in Actions token.
 
 | File | App | Permissions | Webhook | User sign-in |
 |---|---|---|---|---|
 | `sphincs-review-login.json` | App 0, sign-in only | none | none | yes: callback `https://sphincs.review/auth/github/callback` |
 | `sphincs-review-bot.json` | App 1, main automation | metadata R; contents, checks, pull requests, issues, discussions R&W; actions R; merge queues R; org members R | yes (shipped **inactive** with a placeholder URL) | **no** |
 | `sphincs-review-orchestrator.json` | App 2, meta-orchestrator | metadata R; contents, pull requests, issues, discussions R&W | none | no |
+| `sphincs-review-queue.json` | Optional merge queue | metadata, checks and merge queues R, contents and pull requests R&W | none | no |
+| `sphincs-review-reader.json` | Optional gate reader | metadata, contents and pull requests R | none | no |
+
+For extra capacity follow the [queue runbook](../../infra/docs/runbooks/merge-queue.md). Give each reader a unique App name. Install only on the review repository. Keep the bot as the required check publisher.
 
 Each webhook event needs a permission: GitHub refuses a manifest whose `default_events` include an event that no
 listed permission covers. The bot's `merge_group` event needs **Merge queues: Read** (manifest key

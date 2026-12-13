@@ -10,7 +10,7 @@ import { releaseOnClose } from "./internal.ts";
 import { inGrace, leasePublic, leaseRow, linkSubmission, type LeaseRow } from "./leases.ts";
 import { standing } from "./onboarding.ts";
 import { effectiveTier, isBadge, isMaintainer, limits, personRow, publicImplementer, refreshTier, requirePerson, syncException, throughput, tierException } from "./people.ts";
-import { closedAsDecided, importRepo, recordReviewHistory, retiredAsAnswered, taskRow } from "./tasks.ts";
+import { closedAsDecided, importRepo, recordReviewHistory, retiredAsAnswered, settleAnswered, taskRow } from "./tasks.ts";
 import { offerFor, operatorAudit, operatorAuditEntries, pendingRoster, reservations, reserve, verifyFixed } from "./implementers.ts";
 import { EMERGENCY_MAX_DAYS } from "./throughput.ts";
 import { ApiError, DAY, HOUR, TIER_RANK, aliased, canonical, hmacHex, iso, isStringArray, parseJson, randomToken, sha256, utcDay } from "./util.ts";
@@ -250,7 +250,7 @@ export function approveRunner(ctx: Ctx, person: number, pr: number, body: Record
   });
 }
 
-const CONTROL_ACTIONS = ["pause", "resume", "mode", "cap", "redact", "flag-cluster", "suspend", "reimport", "throughput", "implementer-reserve", "verify-fixed"] as const;
+const CONTROL_ACTIONS = ["pause", "resume", "mode", "cap", "uncap", "redact", "flag-cluster", "unflag-cluster", "suspend", "unsuspend", "reimport", "throughput", "implementer-reserve", "verify-fixed"] as const;
 
 /** Operator actor names for the host CLI path (ADR 0030), e.g. `operator:ssm`. */
 export const OPERATOR_ACTOR_RE = /^operator:[a-z0-9][a-z0-9-]{0,31}$/;
@@ -306,6 +306,13 @@ export function control(ctx: Ctx, actor: number | string, body: Record<string, u
         audit(scope, null, String(leases), { leases });
         return { action, scope, leases };
       }
+      case "uncap": {
+        const scope = body.scope;
+        if (typeof scope !== "string" || !/^(tier:(T[0-3]|E|M)|person:\d+)$/.test(scope)) throw new ApiError("invalid-input", "scope: tier:<T> | person:<id>");
+        deleteControl(ctx, `cap:${scope}`);
+        audit(scope, "capped", "default");
+        return { action, scope };
+      }
       case "throughput": {
         // Temporary emergency grant (ADR 0020); governance/throughput.yaml is the primary path. `days: 0` clears it.
         const target = body.person;
@@ -331,7 +338,15 @@ export function control(ctx: Ctx, actor: number | string, body: Record<string, u
         const target = body.person;
         if (typeof target !== "number") throw new ApiError("invalid-input", "person");
         run(ctx.db, "UPDATE people SET suspended_reason = ? WHERE id = ?", reason, target);
+        run(ctx.db, "UPDATE sessions SET revoked_at = ? WHERE person = ? AND revoked_at IS NULL", now, target);
         audit(`u${target}`, "active", "suspended");
+        return { action, person: target };
+      }
+      case "unsuspend": {
+        const target = body.person;
+        if (typeof target !== "number") throw new ApiError("invalid-input", "person");
+        run(ctx.db, "UPDATE people SET suspended_reason = NULL WHERE id = ?", target);
+        audit(`u${target}`, "suspended", "active");
         return { action, person: target };
       }
       case "flag-cluster": {
@@ -341,6 +356,13 @@ export function control(ctx: Ctx, actor: number | string, body: Record<string, u
         setControl(ctx, `cluster:${id}`, { members }, reason, by);
         audit(`cluster:${id}`, null, "flagged", { members });
         return { action, cluster: id, members };
+      }
+      case "unflag-cluster": {
+        const id = body.cluster;
+        if (typeof id !== "string" || !/^[a-f0-9]{12}$/.test(id)) throw new ApiError("invalid-input", "cluster");
+        deleteControl(ctx, `cluster:${id}`);
+        audit(`cluster:${id}`, "flagged", "cleared");
+        return { action, cluster: id };
       }
       case "redact": {
         const object = body.object;
@@ -473,6 +495,11 @@ export function handleEvent(ctx: Ctx, ev: Record<string, unknown>, requestId: st
         if (type === "pr.merged" && subject) run(ctx.db, "INSERT OR IGNORE INTO merges (subject, merged_at) VALUES (?, ?)", subject, typeof ev.merged_at === "string" ? ev.merged_at : now);
         // Sweeper closes (§7.5) carry `lease_release` (e.g. "time-exhausted" for `stale`) and a close `reason`.
         const released = type === "pr.closed" ? releaseOnClose(ctx, pr, ev, requestId) : null;
+        if (type === "pr.merged") {
+          for (const { task } of all<{ task: string }>(ctx.db, "SELECT DISTINCT l.task FROM submissions s JOIN leases l ON l.id = s.lease WHERE s.pr = ? AND s.closing = 1", pr)) {
+            settleAnswered(ctx, task, requestId, "system:dispatcher");
+          }
+        }
         return { pr, state: type === "pr.merged" ? "merged" : "closed", ...(released ? { lease_release: released } : {}) };
       });
     }
@@ -548,11 +575,12 @@ export function consumeQuota(ctx: Ctx, body: Record<string, unknown>, requestId:
     const quotaPerDay = jobQuota(ctx, person);
     const used = () => get<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM quota_jobs WHERE person = ? AND day = ? AND allowed = 1", person, day)?.n ?? 0;
     if (prev) return { job_id: jobId, allowed: prev.allowed === 1, reason: prev.reason, remaining: Math.max(0, quotaPerDay - used()), replayed: true };
-    const p = get<{ tier: string }>(ctx.db, "SELECT tier FROM people WHERE id = ?", person);
+    const p = get<{ tier: string; suspended_reason: string | null }>(ctx.db, "SELECT tier, suspended_reason FROM people WHERE id = ?", person);
     const approved = typeof body.pr === "number" && typeof body.head_sha === "string" && !!get(ctx.db, "SELECT 1 AS x FROM runner_approvals WHERE pr = ? AND head_sha = ?", body.pr, body.head_sha);
     let allowed = false;
     let reason = "ok";
-    if (approved) {
+    if (p?.suspended_reason) reason = "suspended";
+    else if (approved) {
       allowed = true;
       reason = "maintainer-approved-sha";
     } else if (!p || (TIER_RANK[p.tier] ?? 0) < 1) reason = "below-entry-bar";

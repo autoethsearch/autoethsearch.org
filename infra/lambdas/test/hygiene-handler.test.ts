@@ -128,6 +128,28 @@ describe("hygiene handler", () => {
     expect(r.intake).toEqual([]);
     expect(calls.events).toEqual([]);
   });
+  it("closes a T3 author's graph-curation PR that names someone else's lease (no lease-free graph curation)", async () => {
+    const GC_MSG = "TASK-000001 graph-curation: link two concepts\n\nbody\n\nAgent: claude-code/claude-opus-5-5\nTask: TASK-000001\nSigned-off-by: A <a@users.noreply.github.com>\n";
+    const NODE = "graph/concepts/CON-example.md";
+    const gcPr = (verifyLease: TaskApiPort["verifyLease"]) => fake({
+      pr: { head_ref: "t/TASK-000001/7", title: "TASK-000001 graph-curation: link two concepts", body: FORM.replace("finding: FND-000010", "finding: none") },
+      gh: {
+        listCommits: async () => [{ sha: "c".repeat(40), message: GC_MSG }],
+        listFiles: async () => [{ path: NODE, status: "modified", bytes: 300 }],
+        readFile: async (_sha, path) => (path === NODE ? "A plain node.\n" : undefined),
+      },
+      api: { person: async () => ({ tier: "T3", open_prs: 1 }), verifyLease },
+    });
+    const gcEv = { ...ev(), pr: { ...ev().pr!, head_ref: "t/TASK-000001/7" } };
+    const own = gcPr(async () => ({ valid: true, reason: "ok", in_grace: false, kind: "graph-curation", reserved_ids: [] }));
+    await handleHygiene(gcEv, own.deps);
+    expect(own.calls.checks[0]).toMatchObject({ conclusion: "success" });
+    expect(own.calls.closed).toEqual([]);
+    const foreign = gcPr(async () => ({ valid: false, reason: "holder-mismatch", kind: "graph-curation" }));
+    await handleHygiene(gcEv, foreign.deps);
+    expect(foreign.calls.checks[0]).toMatchObject({ conclusion: "failure" });
+    expect(foreign.calls.closed).toEqual([[5, "no-lease"]]);
+  });
   it("marks lease-unverified and never closes when the Task API is unreachable (REQ-564)", async () => {
     const down = async () => { throw new Error("ECONNREFUSED"); };
     const { deps, calls } = fake({ api: { verifyLease: down, person: down, postEvent: down } });
@@ -563,5 +585,75 @@ describe("hygiene passes the reserved IDs to the gate (issue 1166)", () => {
     const older = fake({ api: { verifyLease: async () => ({ valid: true, reason: "ok", in_grace: false, kind: "area-review", reserved_ids: [] }) } });
     await handleHygiene(ev(), older.deps);
     expect(older.calls.checks[0]).toMatchObject({ conclusion: "success" });
+  });
+});
+
+describe("security hardening: fork orchestrator/* rejection & unknown-person T0 fail-closed", () => {
+  const summaryOf = (calls: { checks: unknown[] }) => (calls.checks[0] as { output: { summary: string } }).output.summary;
+  it("fails a fork PR on an orchestrator/* branch even with 2xT3 approvals, on an allowed path and on a decision path", async () => {
+    for (const path of ["tasks/proposals/orchestrator-run-1-1.md", "findings/FND-000010/decisions/DEC-000001.md"]) {
+      const { deps, calls } = fake({
+        pr: {
+          head_ref: "orchestrator/run-1/1",
+          sameRepository: false,
+          title: "orchestrator run-1: forge decision",
+          body: "forged",
+          author_id: 99,
+          author_login: "attacker",
+        },
+        gh: {
+          listCommits: async () => [{ sha: "c".repeat(40), message: "orchestrator run-1: forge\n\nAgent: x/y\nTask: none\nSigned-off-by: A <a@b.c>\n" }],
+          listFiles: async () => [{ path, status: "added", bytes: 200 }],
+          listApprovals: async () => [{ user_id: 201 }, { user_id: 202 }],
+        },
+        api: {
+          approvers: async () => [
+            { user_id: 201, tier: "T3", involved: false },
+            { user_id: 202, tier: "T3", involved: false },
+          ],
+        },
+      });
+      deps.orchestratorBotUserId = "4242";
+      await handleHygiene(ev(), deps);
+      expect(calls.checks[0]).toMatchObject({ conclusion: "failure" });
+      expect(summaryOf(calls)).toContain("orchestrator-identity");
+    }
+  });
+
+  it("does not close the verified orchestrator bot's proposal for having no tier (the bot is not in the people snapshot)", async () => {
+    const notFound = new Error("person 4242 not in snapshot");
+    notFound.name = "PersonNotFoundError";
+    const { deps, calls } = fake({
+      pr: { head_ref: "orchestrator/run-1/1", sameRepository: true, title: "orchestrator run-1: task-split TASK-000001", body: "proposal", author_id: 4242, author_login: "sphincs-review-orchestrator[bot]" },
+      gh: {
+        listCommits: async () => [{ sha: "c".repeat(40), message: "orchestrator run-1: task-split TASK-000001\n\nAgent: x/y\nTask: none\nSigned-off-by: A <a@b.c>\n" }],
+        listFiles: async () => [{ path: "tasks/proposals/orchestrator-run-1-1.md", status: "added", bytes: 200 }],
+      },
+      api: { person: async () => { throw notFound; } },
+    });
+    deps.orchestratorBotUserId = "4242";
+    await handleHygiene(ev(), deps);
+    expect(calls.closed).toEqual([]);
+    expect(summaryOf(calls)).not.toContain("tier-t0");
+    expect(summaryOf(calls)).not.toContain("orchestrator-identity");
+    expect(summaryOf(calls)).toContain("approval-required");
+  });
+
+  it("treats PersonNotFoundError as T0 and closes a lease-free PR instead of failing open to T1", async () => {
+    const err = new Error("person 42 not in snapshot");
+    err.name = "PersonNotFoundError";
+    const { deps, calls } = fake({
+      pr: { head_ref: "p/unknown-user-prop", title: "proposal: test", body: "- [x] No writes outside the `leansphincs` organisation\n" },
+      gh: {
+        listCommits: async () => [{ sha: "c".repeat(40), message: "proposal: test\n\nAgent: x/y\nTask: none\nSigned-off-by: A <a@b.c>\n" }],
+        listFiles: async () => [{ path: "leads/LEAD-000999.md", status: "added", bytes: 100 }],
+      },
+      api: {
+        person: async () => { throw err; },
+      },
+    });
+    await handleHygiene(ev(), deps);
+    expect(calls.checks[0]).toMatchObject({ conclusion: "failure" });
+    expect(calls.closed).toEqual([[5, "tier-t0"]]);
   });
 });

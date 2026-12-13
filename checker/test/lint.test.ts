@@ -44,7 +44,7 @@ describe("notification lint (REQ-1218)", () => {
   });
   it("allows trailer emails, code spans, fences, sha attributions and blob URLs", () => {
     expect(notify("Signed-off-by: A Person <a@example.org>")).toEqual([]);
-    expect(notify("Signed-off-by: A Person <@weird>")).toEqual([]);
+    expect(notify("Signed-off-by: A Person <@weird>")).toEqual(["notify.mention"]);
     expect(notify("use `@[simp]` and `@alice` and `ethereum/lean-sphincs` issue 29")).toEqual([]);
     expect(notify("```\n@decorator\nSPHINCS/x#1\n```\n")).toEqual([]);
     expect(notify(`pinned ethereum/lean-sphincs@${COMMIT} ok`)).toEqual([]);

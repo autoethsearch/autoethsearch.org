@@ -185,12 +185,28 @@ export function rebuildFromAudit(ctx: Ctx, entries: AuditEntry[]): { ok: boolean
   const chain = verifyChain(entries);
   if (!chain.ok) throw new Error(`audit chain broken at seq ${chain.bad_seq}`);
   const db = ctx.db;
+  // Reserve historical generated IDs before allocating any new ones. The current repository can
+  // have a different task order, and older deployments issued both kinds from the same counter.
+  const taskIds = new Map<string, string>();
+  const moved = new Map<string, string>();
+  for (const e of entries) {
+    if (e.op !== "task.synthesize" && e.op !== "task.reid") continue;
+    const d = e.data as Record<string, unknown> | null;
+    if (!d || typeof d.subject !== "string" || typeof d.kind !== "string") continue;
+    const id = e.op === "task.reid" ? String(d.to) : e.object;
+    if (!/^TASK-\d+$/.test(id)) continue;
+    if (id !== e.object) moved.set(e.object, id);
+    taskIds.set(JSON.stringify([d.kind, d.subject, d.round ?? 1]), id);
+    bumpCounter(ctx, "TASK", parseIdNumber(id) ?? 0);
+  }
+  ctx.replayTaskIds = taskIds;
   suppressed.add(db);
   try {
     // No settlement here: the replay below restores every ledger entry with its original seq, and settling first
     // would post entries of its own under those seqs. The next import settles and finds nothing to add.
     importRepo(ctx, "rebuild", "system:rebuild", undefined, { settle: false });
   } finally {
+    delete ctx.replayTaskIds;
     suppressed.delete(db);
   }
   let replayed = 0;
@@ -205,7 +221,7 @@ export function rebuildFromAudit(ctx: Ctx, entries: AuditEntry[]): { ok: boolean
           if (String(d.subject ?? "").endsWith("#second-look")) {
             suppressed.add(db); // the entry itself is being replayed; do not log it again
             try {
-              restoreSecondLook(ctx, e.object, d);
+              restoreSecondLook(ctx, moved.get(e.object) ?? e.object, d);
             } finally {
               suppressed.delete(db);
             }
@@ -213,13 +229,23 @@ export function rebuildFromAudit(ctx: Ctx, entries: AuditEntry[]): { ok: boolean
           if (String(d.subject ?? "").endsWith(FOCUS_SUFFIX) || String(d.subject ?? "").endsWith(QUESTION_SUFFIX)) {
             suppressed.add(db);
             try {
-              restoreAskTask(ctx, e.object, d);
+              restoreAskTask(ctx, moved.get(e.object) ?? e.object, d);
             } finally {
               suppressed.delete(db);
             }
           }
-          if (d.available_at) run(db, "UPDATE tasks SET available_at = ? WHERE id = ?", s("available_at"), e.object);
+          if (d.available_at) run(db, "UPDATE tasks SET available_at = ? WHERE id = ?", s("available_at"), moved.get(e.object) ?? e.object);
           break;
+        case "task.reid": {
+          // Leases recorded before the ID change still refer to the prior ID.
+          const leases = ((d.leases as string[]) ?? []).filter((x) => typeof x === "string");
+          if (s("to") && leases.length > 0) {
+            const marks = leases.map(() => "?").join(",");
+            run(db, `UPDATE leases SET task = ? WHERE id IN (${marks})`, s("to"), ...leases);
+            run(db, `UPDATE notes SET task = ? WHERE lease IN (${marks})`, s("to"), ...leases);
+          }
+          break;
+        }
         case "lease.issue":
           run(db, `INSERT INTO leases (id, task, slot, holder, kind, agent, issued_at, last_heartbeat_at, expires_at, hard_deadline, points_locked, state, last_checkpoint_at)
             VALUES (?,?,?,?,?,?,?,?,?,?,?, 'active', ?)`, e.object, s("task"), Number(d.slot), Number(d.holder), s("kind"), JSON.stringify(d.agent ?? {}),
@@ -312,8 +338,7 @@ export function rebuildFromAudit(ctx: Ctx, entries: AuditEntry[]): { ok: boolean
     for (const { id } of ids) {
       const n = parseIdNumber(id);
       if (n === null) continue;
-      const prefix = id.split("-")[0] as string;
-      run(db, "INSERT INTO counters (prefix, next) VALUES (?, ?) ON CONFLICT(prefix) DO UPDATE SET next = MAX(next, excluded.next)", prefix, n + 1);
+      bumpCounter(ctx, id.split("-")[0] as string, n); // a generated task's ID moves the generated counter, not TASK
     }
   });
   return { ok: true, replayed };
@@ -368,12 +393,16 @@ ${shareMeta(ctx.config.siteOrigin, `${title} · sphincs.review`, "Unmerged findi
     const r = parseJson<{ category: string; content_sha256: string; reason: string }>(row.redaction, { category: "", content_sha256: "", reason: "" });
     return { status: 200, html: page(`${row.id} (redacted)`, `<h1>${esc(row.id)}: redacted</h1><p>Category: ${esc(r.category)}</p><p>Content SHA-256: <code>${esc(r.content_sha256)}</code></p><p>Reason: ${esc(r.reason)}</p>`) };
   }
+  const safePrUrl = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/\d+$/.test(row.pr_url);
+  const prCell = safePrUrl
+    ? `<a href="${esc(row.pr_url)}" rel="ugc nofollow noopener">${esc(row.pr_url)}</a>`
+    : `<code>${esc(row.pr_url)}</code>`;
   const main = `<article>
 <p><strong>State:</strong> ${esc(row.state)} (unmerged pull request; not reviewed)</p>
 <h1>[UNVERIFIED CLAIM] ${esc(row.id)}: ${esc(row.title)}</h1>
 <dl><dt>Type</dt><dd>${esc(row.finding_type)}</dd><dt>Claimed severity</dt><dd>[UNVERIFIED CLAIM] claimed ${esc(row.claimed_severity)}</dd>
 <dt>Author</dt><dd><a href="/people/u${row.author}">${esc(row.author_login || `u${row.author}`)}</a></dd><dt>Received</dt><dd>${esc(row.received_at)}</dd>
-<dt>Pull request</dt><dd><a href="${esc(row.pr_url)}" rel="ugc nofollow noopener">${esc(row.pr_url)}</a></dd></dl>
+<dt>Pull request</dt><dd>${prCell}</dd></dl>
 <section><h2>Claim</h2>${renderMarkdown(row.claim)}</section>
 <section><h2>Body</h2>${renderMarkdown(row.body)}</section></article>`;
   return { status: 200, html: page(`[UNVERIFIED CLAIM] ${row.id}`, main) };

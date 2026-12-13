@@ -257,6 +257,29 @@ variable "orchestrator_installation_id" {
   default     = "192182282"
 }
 
+variable "reader_apps" {
+  description = "Extra read-only GitHub Apps for the gate's reads: name => App ID and installation ID (not secret)."
+  type        = map(object({ app_id = string, installation_id = string, active = optional(bool, false) }))
+  default     = {}
+}
+
+variable "activate_queue_app" {
+  description = "Route queue calls through the separate App only after verifying its imported KMS key."
+  type        = bool
+  default     = false
+}
+
+variable "queue_app_id" {
+  description = "sphincs-review-queue App ID. Empty keeps the merge-queue broker on the bot App."
+  type        = string
+  default     = ""
+}
+
+variable "queue_installation_id" {
+  type    = string
+  default = ""
+}
+
 variable "orchestrator_providers" {
   description = "Model providers for the orchestrator (owner decision: Bedrock only today)."
   type        = list(string)
@@ -331,6 +354,12 @@ variable "proxy_apt_packages" {
   default = {
     squid = "6.14-0ubuntu0.24.04.5" # verified 2026-12-10: operator, ports.ubuntu.com noble-updates/noble-security arm64 Packages indexes
   }
+}
+
+variable "orchestrator_bot_user_id" {
+  description = "GitHub user ID of the orchestrator App bot, not the App ID. Empty blocks orchestrator proposals."
+  type        = string
+  default     = "368358288" # sphincs-review-orchestrator[bot]
 }
 
 variable "bot_sender_ids" {
