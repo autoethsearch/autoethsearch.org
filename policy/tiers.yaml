@@ -1,4 +1,4 @@
-version: tiers-4
+version: tiers-5
 # Only GitHub account age gates entry.
 # min_contributions and min_distinct_months are 0 (0 or absent = not in force). The public contribution counts over
 # window_days are still collected and shown as tier inputs, but they do not gate entry.
@@ -16,13 +16,15 @@ probation:
 # Matched reviews can qualify a reviewer for T3 independently of T2.
 # submissions_per_day is advisory: it is published and returned in each person's limits, but no code path counts
 # submissions against it today.
+# Concurrent leases per account across all sessions. The default allows 100
+# different tasks. Each bounded task still allows one slot per account.
 tiers:
   T0: { leases: 0, open_prs: 0, submissions_per_day: 0 }
-  T1: { leases: 12, open_prs: 50, submissions_per_day: 200 }
-  T2: { leases: 12, open_prs: 50, submissions_per_day: 200, accepted_outputs: 1, distinct_days: 1, no_reversal_days: 7 }
-  T3: { leases: 12, open_prs: 50, submissions_per_day: 200, matched_reviews: 5, distinct_days: 1, match_rate: 0.8 }
-  E: { leases: 12, open_prs: 50, submissions_per_day: 200 }
-  M: { leases: 20, open_prs: 100, submissions_per_day: null }
+  T1: { leases: 100, open_prs: 50, submissions_per_day: 200 }
+  T2: { leases: 100, open_prs: 50, submissions_per_day: 200, accepted_outputs: 1, distinct_days: 1, no_reversal_days: 7 }
+  T3: { leases: 100, open_prs: 50, submissions_per_day: 200, matched_reviews: 5, distinct_days: 1, match_rate: 0.8 }
+  E: { leases: 100, open_prs: 50, submissions_per_day: 200 }
+  M: { leases: 100, open_prs: 100, submissions_per_day: null }
 recheck_per_day: 10
 # The manual quota resets at UTC midnight. Imports and outcomes also refresh tiers.
 # During launch, any eligible person at T1 or above may claim and

@@ -81,6 +81,24 @@ describe("automatic work distribution", () => {
     expect(await next(env, first)).toMatchObject({ error: "limit-reached", reason: "concurrent-leases" });
   });
 
+  it("lets one eligible account hold 100 different tasks across sessions, then blocks the 101st", async () => {
+    const env = makeEnv();
+    const tokens = [await env.signIn(408, "reader"), await env.signIn(408, "reader")];
+    env.ctx.db.prepare("UPDATE tasks SET base_state='retired' WHERE id!='unsolicited-finding'").run();
+    const insert = env.ctx.db.prepare(`INSERT INTO tasks
+      (id, kind, title, scope, skill_track, min_tier, slots, priority, points_basis, base_state, available_at, imported_at)
+      VALUES (?, 'area-review', 'test', 'test', 'general', 'T1', 100, 0, 'by-outcome', 'open', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`);
+    for (let i = 0; i < 101; i++) insert.run("TASK-" + (740000 + i));
+    const tasks = new Set<string>();
+    for (let i = 0; i < 100; i++) {
+      const result = await next(env, tokens[i % 2]!);
+      expect(result.task).toBeDefined();
+      tasks.add(result.task!.id);
+    }
+    expect(tasks.size).toBe(100);
+    expect(await next(env, tokens[0]!)).toMatchObject({ error: "limit-reached", reason: "concurrent-leases" });
+  });
+
   it("allows 100 distinct simultaneous holders, rejects the 101st and preserves the leases on import", async () => {
     const env = makeEnv();
     const id = "TASK-000001";
