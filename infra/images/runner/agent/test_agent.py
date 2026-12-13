@@ -457,6 +457,30 @@ class Podman(unittest.TestCase):
 
 
 class Lifecycle(unittest.TestCase):
+    def test_s3_startup_retries_are_bounded_and_do_not_log_secrets(self):
+        ops = FakeOps()
+        agent = A.Agent(ops)
+        agent.stage = "input"
+        def unavailable(*args, **kwargs):
+            raise OSError(11, "private-request-data")
+        agent.s3 = unavailable
+        with self.assertRaises(A.AgentError):
+            agent.s3_retry("GET", "private-bucket", "secret-key", (200,))
+        self.assertEqual(sum(ops.sleeps), 82)
+        self.assertEqual(len(ops.events()), 8)
+        self.assertEqual(ops.events()[0]["errno"], 11)
+        self.assertNotIn("private", str(ops.events()))
+        self.assertNotIn("secret", str(ops.events()))
+
+    def test_s3_recovers_after_four_transient_failures_but_does_not_retry_forbidden(self):
+        ops = FakeOps()
+        agent = A.Agent(ops)
+        responses = iter([503, 500, 503, 503, 200, 403])
+        agent.s3 = lambda *a, **kw: (next(responses), b"")
+        self.assertEqual(agent.s3_retry("GET", "bucket", "input", (200,)), (200, b"", 4))
+        self.assertEqual(agent.s3_retry("GET", "bucket", "input", (200,)), (403, b"", 0))
+        self.assertEqual(ops.sleeps, [2, 4, 6, 10])
+
     def manifest(self, ops):
         if not HAVE_ZSTD:
             self.skipTest("zstd CLI missing")
@@ -582,6 +606,11 @@ class Quarantine(unittest.TestCase):
         self.assertEqual((st["name"], st["ok"]), ("host-isolation", True))
         self.assertEqual(ops.sleeps[-1], 120)
         self.assertEqual(ops.powered_off, 1)
+
+    def test_host_failure_ids_omit_diagnostics(self):
+        report = b"FAIL dns.results diagnostic details\nPASS dns.staging ok\nFAIL invalid:name details"
+        self.assertEqual(A.host_failure_ids(report), ["dns.results"])
+        self.assertEqual(len(A.host_failure_ids(b"FAIL dns.results x\n" * 60)), 32)
 
     def test_hold_is_clamped(self):
         ops, _ = run_agent(job=with_test(hold=900))

@@ -263,14 +263,28 @@ variable "orchestrator_providers" {
   default     = ["bedrock"]
 }
 
+variable "account_wide_runner_budget" {
+  description = "Count all account spending toward the runner threshold on a shared account. Only the SPHINCS dispatcher can be stopped."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
 variable "budget_hard_ceiling_usd" {
-  description = "Runner hard ceiling (owner decision, session 3: $3,000/month, ADR 5080). At 100% of actual account spend a Budgets action denies ec2:RunInstances to the job dispatcher only; the website is never touched."
+  description = "Runner hard ceiling (owner decision, session 3: $3,000/month, ADR 5080). At 100% of the selected spend threshold a Budgets action denies ec2:RunInstances to the job dispatcher only; the website is never touched."
   type        = number
   default     = 3000
   validation {
     condition     = var.budget_hard_ceiling_usd > 0
     error_message = "budget_hard_ceiling_usd must be positive."
   }
+}
+
+variable "orchestrator_daily_allowance_usd" {
+  description = "Orchestrator model budget per UTC day. The per-run and monthly limits apply separately."
+  type        = number
+  default     = 500
+  nullable    = false
 }
 
 variable "llm_monthly_cap_usd" {

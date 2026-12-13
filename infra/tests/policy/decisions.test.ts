@@ -339,6 +339,13 @@ describe("Lambdas (shared contract)", () => {
     expect(block("modules/orchestrator/main.tf", "aws_lambda_function", "orchestrator")).toMatch(/reserved_concurrent_executions\s*=\s*1\b/);
     expect(block("modules/web-host/main.tf", "aws_lambda_function", "deployer")).toMatch(/reserved_concurrent_executions\s*=\s*1\b/);
   });
+  it("keeps the single-pass orchestrator's SQS and proxy rules valid for AWS", () => {
+    const path = "modules/orchestrator/main.tf";
+    // The minimum explicit SQS maximum is 2. This Lambda reserves just one.
+    expect(block(path, "aws_lambda_event_source_mapping", "events")).not.toMatch(/maximum_concurrency\s*=/);
+    const proxy = block(path, "aws_vpc_security_group_egress_rule", "to_proxy");
+    expect(proxy).toMatch(/description\s*=\s*"[a-zA-Z0-9 ._:/()#,@\[\]+=\-;{}!$*]{1,255}"/);
+  });
   it("Lambda log groups keep 30 days", () => {
     for (const f of tf.filter((t) => t.path.startsWith("modules/") && t.path.endsWith("variables.tf"))) {
       const d = variableDefault(f.path, "lambda_log_retention_days");

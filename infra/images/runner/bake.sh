@@ -11,6 +11,7 @@
 # Usage:
 #   infra/images/runner/bake.sh [--subnet subnet-...] [--base-ami ami-...] [--bucket NAME] [--account ID]
 #                               [--instance-type t3.medium] [--timeout-minutes 60] [--allow-dirty] [--dry-run]
+# --allow-8gib-snapshot permits an encrypted 8 GiB source volume snapshot. Root usage must still be <3 GiB.
 # --dry-run builds the bundle locally and prints every aws call instead of running it (nothing is created).
 set -euo pipefail
 
@@ -32,6 +33,7 @@ EXPECT_ACCOUNT=""
 INSTANCE_TYPE=t3.medium
 TIMEOUT_MIN=60
 ALLOW_DIRTY=0
+ALLOW_8GIB_SNAPSHOT=0
 DRY_RUN=0
 
 # Bundle inputs: path in the repo -> path in the bundle. The agent files are owned by the host-agent work.
@@ -58,6 +60,7 @@ while [ $# -gt 0 ]; do
     --account) EXPECT_ACCOUNT="${2:?}"; shift 2 ;;
     --instance-type) INSTANCE_TYPE="${2:?}"; shift 2 ;;
     --timeout-minutes) TIMEOUT_MIN="${2:?}"; shift 2 ;;
+    --allow-8gib-snapshot) ALLOW_8GIB_SNAPSHOT=1; shift ;;
     --allow-dirty) ALLOW_DIRTY=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -266,6 +269,10 @@ BASE_VOL="$(jq -r --arg d "$ROOT_DEV" '[.BlockDeviceMappings[]? | select(.Device
 [ "$BASE_STATE" = available ] || die "base AMI $BASE_AMI is $BASE_STATE"
 if [ -n "$PIN_AMI" ]; then BASE_PIN_STATUS=verified; else BASE_PIN_STATUS=tofu-recorded; fi
 [ "$BASE_VOL" -ge 8 ] 2>/dev/null || BASE_VOL=8
+if [ "$ALLOW_8GIB_SNAPSHOT" = 1 ]; then
+  [ "$BASE_VOL" = 8 ] || die "--allow-8gib-snapshot requires an 8 GiB root volume"
+  log "allowing up to 8 GiB of encrypted snapshot blocks; root fs usage must remain below 3 GiB"
+fi
 log "base AMI $BASE_AMI ($BASE_NAME, owner $BASE_OWNER, $BASE_PIN_STATUS)"
 
 # Bucket for the bundle (private; bake/ is not readable by CloudFront or runners).
@@ -315,7 +322,7 @@ cat >"$WORK/user-data.sh" <<EOF
 # sphincs runner bake $BAKE_ID (infra/images/runner/bake.sh). No credentials on this VM.
 set -u
 con() { echo "\$*" >/dev/console 2>/dev/null; echo "\$*"; }
-fail() { con "SPHINCS-BAKE-FAILED \$1"; sync; poweroff; exit 1; }
+fail() { con "SPHINCS-BAKE-FAILED \$1"; sync; sleep 60; poweroff; exit 1; }
 con "SPHINCS-BAKE-STEP bootstrap"
 mkdir -p /root/bake && chmod 700 /root/bake || fail bootstrap-mkdir
 curl -fsS --proto =https --retry 5 --retry-connrefused --max-time 300 -o /root/bake.tar.gz '$URL' || fail bootstrap-download
@@ -323,9 +330,14 @@ echo '$BUNDLE_SHA  /root/bake.tar.gz' | sha256sum -c --quiet - || fail bootstrap
 tar -xzf /root/bake.tar.gz -C /root/bake --no-same-owner --no-same-permissions || fail bootstrap-unpack
 rm -f /root/bake.tar.gz
 (cd /root/bake && sha256sum -c --quiet FILES.sha256) || fail bootstrap-files
-bash /root/bake/provision.sh --bundle-sha256 '$BUNDLE_SHA' >>/run/sphincs-bake.log 2>&1
+# Keep the console visible for at least three normal polling intervals.
+# A stopped EC2 instance can return an empty console. The parent performs the shutdown.
+POWEROFF=true bash /root/bake/provision.sh --bundle-sha256 '$BUNDLE_SHA' >>/run/sphincs-bake.log 2>&1
 rc=\$?
 [ "\$rc" = 0 ] || fail "provision-exit-\$rc"
+sync
+sleep 60
+poweroff
 EOF
 
 # ---------------------------------------------------------------- temporary security group: no inbound
@@ -369,6 +381,33 @@ INSTANCE_ID="$(dry "$(jq -r '.Instances[0].InstanceId // empty' <<<"$RUN_JSON")"
 log "bake VM $INSTANCE_ID ($INSTANCE_TYPE) launched"
 [ "$(jq -r '.Instances[0].IamInstanceProfile // empty' <<<"$RUN_JSON")" = "" ] || die "bake VM got an instance profile; it must hold no credentials"
 
+# Retain a complete result in memory even if EC2 stops returning output after shutdown.
+# Failure always takes precedence. The operator never images a running VM.
+CONSOLE=""
+LAST_STEP=""
+read_console() {
+  local OUT DEC step
+  OUT="$(awsc ec2 get-console-output --instance-id "$INSTANCE_ID" "$@" | jq -r '.Output // empty')" || OUT=""
+  # CLI v2 normally decodes Output; decode here if it is still base64.
+  if [ -n "$OUT" ] && ! grep -q 'SPHINCS-BAKE-' <<<"$OUT"; then
+    DEC="$(base64 -d 2>/dev/null <<<"$OUT" || true)"
+    grep -q 'SPHINCS-BAKE-' <<<"$DEC" && OUT="$DEC"
+  fi
+  OUT="$(tr -d '\r' <<<"$OUT")"
+  step="$(grep -E '^SPHINCS-BAKE-STEP [a-z0-9-]+$' <<<"$OUT" | tail -n 1 || true)"
+  if [ -n "$step" ] && [ "$step" != "$LAST_STEP" ]; then
+    LAST_STEP="$step"
+    log "VM step: ${step#SPHINCS-BAKE-STEP }"
+  fi
+  if grep -q '^SPHINCS-BAKE-FAILED' <<<"$OUT"; then
+    CONSOLE="$OUT"
+  elif [ -z "$CONSOLE" ] && grep -qx SPHINCS-BAKE-OK <<<"$OUT" &&
+    grep -q '^SPHINCS-BAKE-MANIFEST-BEGIN ' <<<"$OUT" && grep -qx SPHINCS-BAKE-MANIFEST-END <<<"$OUT"; then
+    CONSOLE="$OUT"
+    log "received VM result; verifying after shutdown"
+  fi
+}
+
 # Transient API errors while waiting are retried, not fatal.
 state() {
   local j
@@ -384,6 +423,7 @@ if [ "$DRY_RUN" != 1 ]; then
       stopped) break ;;
       shutting-down|terminated) die "bake VM $INSTANCE_ID is $S" ;;
     esac
+    if [ "$S" = running ] || [ "$S" = stopping ]; then read_console --latest; fi
     [ "$(date +%s)" -lt "$DEADLINE" ] || die "bake VM still '$S' after $TIMEOUT_MIN min"
     nap "$POLL"
   done
@@ -394,16 +434,10 @@ fi
 
 # ---------------------------------------------------------------- result from the serial console
 
-CONSOLE=""
 for i in $(seq 1 "$CONSOLE_ATTEMPTS"); do
-  OUT="$(awsc ec2 get-console-output --instance-id "$INSTANCE_ID" --latest | jq -r '.Output // empty')" || OUT=""
-  # CLI v2 normally decodes Output; decode here if it is still base64.
-  if [ -n "$OUT" ] && ! grep -q 'SPHINCS-BAKE-' <<<"$OUT"; then
-    DEC="$(base64 -d 2>/dev/null <<<"$OUT" || true)"
-    grep -q 'SPHINCS-BAKE-' <<<"$DEC" && OUT="$DEC"
-  fi
-  OUT="$(tr -d '\r' <<<"$OUT")"
-  if grep -Eq '^SPHINCS-BAKE-(OK|FAILED)' <<<"$OUT"; then CONSOLE="$OUT"; break; fi
+  read_console --latest
+  if [ -z "$CONSOLE" ] && [ "$DRY_RUN" != 1 ]; then read_console; fi
+  [ -n "$CONSOLE" ] && break
   [ "$DRY_RUN" = 1 ] && break
   log "console: no result marker yet (try $i/$CONSOLE_ATTEMPTS)"
   nap "$POLL"
@@ -418,7 +452,7 @@ if [ "$DRY_RUN" = 1 ]; then
   exit 0
 fi
 if [ -z "$CONSOLE" ]; then
-  tr -d '\r' <<<"$OUT" | tail -n 30 | sed 's/^/  console: /' >&2
+  log "last observed step: ${LAST_STEP:-none}"
   die "no SPHINCS-BAKE-OK / SPHINCS-BAKE-FAILED on the serial console"
 fi
 grep '^SPHINCS-BAKE-STEP ' <<<"$CONSOLE" | sed 's/^/  console: /' >&2 || true
@@ -440,7 +474,7 @@ check '.schema == "sphincs-runner-image-manifest-1"' "schema"
 jq -e --arg a "$BASE_AMI" '.base_ami.id == $a' "$MANIFEST" >/dev/null || die "manifest base AMI differs from $BASE_AMI"
 jq -e --arg s "$BUNDLE_SHA" '.bundle.sha256 == $s' "$MANIFEST" >/dev/null || die "manifest bundle sha256 differs"
 check '.cgroup.ok == true' "cgroup v2 delegation"
-jq -e --argjson m "$MAX_ROOTFS_BYTES" '.rootfs.used_bytes < $m' "$MANIFEST" >/dev/null || die "root fs used >= 3 GiB"
+jq -e --argjson m "$MAX_ROOTFS_BYTES" '.rootfs.used_bytes | type == "number" and . > 0 and . < $m' "$MANIFEST" >/dev/null || die "root fs usage missing, invalid or >= 3 GiB"
 check '.harness.tag | test("^localhost/sphincs-harness:[0-9a-f]{12}$")' "harness image tag"
 while read -r sum path; do
   case "$path" in agent/*|tests/*)
@@ -475,7 +509,13 @@ SNAP_JSON="$(awsc ec2 describe-snapshots --snapshot-ids "$SNAP_ID")"
 SNAP_FULL="$(jq -r '.Snapshots[0].FullSnapshotSizeInBytes // empty' <<<"$SNAP_JSON")"
 SNAP_ENC="$(jq -r '.Snapshots[0].Encrypted' <<<"$SNAP_JSON")"
 [ "$SNAP_ENC" = true ] || die "snapshot $SNAP_ID is not encrypted"
-if [ -n "$SNAP_FULL" ]; then
+if [ "$ALLOW_8GIB_SNAPSHOT" = 1 ]; then
+  # The EBS block count can include sectors that are now free in the filesystem.
+  jq -e --arg id "$SNAP_ID" '.Snapshots[0] | .SnapshotId == $id and .State == "completed" and
+    .VolumeSize == 8 and (.FullSnapshotSizeInBytes | type == "number" and . > 0 and . <= 8589934592)' \
+    <<<"$SNAP_JSON" >/dev/null || die "expected a completed 8 GiB volume snapshot with at most 8 GiB of reported data"
+  SNAP_STATUS="verified (8 GiB snapshot opt-in)"
+elif [ -n "$SNAP_FULL" ]; then
   [ "$SNAP_FULL" -lt "$MAX_ROOTFS_BYTES" ] || die "snapshot $SNAP_ID holds $SNAP_FULL bytes (>= 3 GiB)"
   SNAP_STATUS=verified
 else

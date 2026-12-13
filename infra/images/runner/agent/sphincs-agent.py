@@ -32,7 +32,7 @@ import tarfile
 import time
 import traceback
 
-VERSION = "0.1.0"
+VERSION = "0.1.3"
 
 # ---------------------------------------------------------------- fixed paths and limits (CONTRACT §5, §6)
 
@@ -580,17 +580,23 @@ class Agent:
                              timeout=120)
 
     def s3_retry(self, method: str, bucket: str, key: str, ok: tuple, **kw):
-        last = None
-        for attempt in range(4):
+        # A fresh host can lose staging connectivity for longer than the old
+        # 12-second retry window. Bound retries separately from the transfer
+        # timeout and never log signed URLs, headers, keys or exception text.
+        started = self.ops.monotonic()
+        for attempt, delay in enumerate((2, 4, 6, 10, 15, 20, 25, 0)):
             try:
                 st, body = self.s3(method, bucket, key, **kw)
                 if st in ok or st < 500:
                     return st, body, attempt
-                last = st
-            except OSError:
-                last = "conn"
-            self.ops.sleep(2 * (attempt + 1))
-        raise AgentError("s3-unavailable", str(last))
+                detail = {"http_status": st}
+            except (OSError, http.client.IncompleteRead) as exc:
+                detail = {"error_type": type(exc).__name__, "errno": getattr(exc, "errno", None)}
+            self.emit("s3-retry", stage=self.stage, attempt=attempt + 1, **detail)
+            if not delay or self.ops.monotonic() - started + delay > 90:
+                break
+            self.ops.sleep(delay)
+        raise AgentError("s3-unavailable")
 
     @property
     def prefix(self) -> str:
@@ -911,7 +917,8 @@ class Agent:
                 self.stage = "selftest"
                 irc, iout = self.ops.run([ISOLATION_SUITE, "--where", "host"], timeout=ISOLATION_TIMEOUT_S,
                                          cap=SECTION_MAX)
-                self.emit("selftest", name="host-isolation", exit_code=irc, ok=irc == 0)
+                self.emit("selftest", name="host-isolation", exit_code=irc, ok=irc == 0,
+                          failed=host_failure_ids(iout))
                 host_parts.append(b"== host isolation ==\n" + iout[:SECTION_MAX] + b"\n")
         log = compose_log(head, out, sections, log_cap)
         # Host sections go to their own member, never after untrusted container output in log.txt.
@@ -921,6 +928,12 @@ class Agent:
                                   ud["result_max_mib"] * 1024**2, int(self.ops.time()), host)
         self.ops.run(self.runner_env() + ["podman", "rm", "-f", CONTAINER_NAME], timeout=120)
         return archive, status
+
+
+def host_failure_ids(report: bytes) -> list[str]:
+    """Keep only bounded host check names if the result cannot be uploaded."""
+    ids = re.findall(rb"^FAIL ([a-z][a-z0-9.-]{0,47}) ", report, re.MULTILINE)
+    return [name.decode("ascii") for name in ids[:32]]
 
 
 def main() -> int:

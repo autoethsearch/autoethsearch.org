@@ -5,8 +5,8 @@
     "owner": "099720109477",
     "name_pattern": "ubuntu/images/hvm-ssd-gp3/ubuntu-resolute-26.04-amd64-server-*",
     "architecture": "x86_64",
-    "ami_id": "",
-    "ami_name": "",
+    "ami_id": "ami-0bea84de378110048",
+    "ami_name": "ubuntu/images/hvm-ssd-gp3/ubuntu-resolute-26.04-amd64-server-20261211",
     "trust": "tofu",
     "how": "Owner and name pattern are always enforced by bake.sh (describe-images OwnerId, Name, Architecture). ami_id empty = newest matching image is used and recorded as tofu-recorded in the manifest; ami_id set = only that image is accepted (status verified). Canonical publishes no AMI checksum: the owner account id is the trust anchor."
   },
@@ -14,7 +14,7 @@
     "trust": "apt-signed",
     "how": "Packages come from the base AMI's Ubuntu archive sources; apt verifies the signed InRelease against the archive keyring shipped in the base AMI and every .deb against the signed Packages index. provision.sh fails on any apt warning, on [trusted=yes] or Allow-Insecure/Allow-Unauthenticated anywhere in the apt config. The sha256 of every downloaded .deb is recorded.",
     "keyring": "/usr/share/keyrings/ubuntu-archive-keyring.gpg",
-    "keyring_sha256": "",
+    "keyring_sha256": "80a36b0a6de2f69f49d2df75ef473ccde121e9e190b9ea01d20a4f63778d5c31",
     "keyring_how": "TOFU: empty = the bake records the keyring sha256 (tofu-recorded); set = enforced (verified).",
     "packages": {
       "podman": "",

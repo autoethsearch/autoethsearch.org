@@ -40,12 +40,19 @@ trusted pipeline with reviewed inputs and a hash manifest that goes into the inf
    IMDS `ami-id` equals the expected base), `apt-config`, `apt-update`, `remove-unneeded`, `apt-install`,
    `runner-user`, `harness-rootfs`, `harness-import`, `cgroup-check`, `install-agent`, `purge-build-tools`, `harden`,
    `cleanup`, `disk-check`, `manifest`. Details below.
-8. **Result**: `bake.sh` waits for `stopped` (default 60 min, `--timeout-minutes`), reads
-   `get-console-output --latest`, fails on `SPHINCS-BAKE-FAILED`, decodes the manifest and checks it matches this bake
+8. **Result**: `bake.sh` polls `get-console-output --latest` during the build and retains the complete result in
+   memory. The guest waits 60 seconds after reporting its result before shutdown. The builder waits for `stopped`
+   (default 60 min, `--timeout-minutes`), checks again and tries buffered console output if the result is missing.
+   It fails on `SPHINCS-BAKE-FAILED`, decodes the manifest and checks it matches this bake
    (base AMI, bundle sha256, agent file hashes, cgroup check, root fs < 3 GiB, harness tag).
 9. **AMI**: `create-image` named `sphincs-runner-<UTC date>-<short sha>`, tags `sphincs:role=runner-ami`,
    `sphincs:manifest-sha256`, `sphincs:base-ami`, `sphincs:source-sha`, `sphincs:harness-image`; waits for
-   `available`; the root snapshot must be encrypted and its `FullSnapshotSizeInBytes` below 3 GiB.
+   `available`. The root snapshot must be encrypted. By default a reported `FullSnapshotSizeInBytes` of 3 GiB or
+   more fails the build. If AWS omits the size, the default path records it as unverified. The explicit
+   `--allow-8gib-snapshot` option requires an 8 GiB source volume, a completed encrypted snapshot and a reported
+   size greater than zero and at most 8 GiB. The manifest records use of this option. Both modes require less
+   than 3 GiB of used space on the root filesystem. [AWS counts written blocks](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_Snapshot.html)
+   including blocks the filesystem may have freed. A larger snapshot can increase storage costs.
 10. **Always** (trap on EXIT/INT/TERM, runs once, cannot be interrupted): terminate the bake VM, delete the SG
     (retried while the ENI detaches), delete the bundle object, and deregister the AMI and delete its snapshots if
     any check after `create-image` failed.
@@ -145,8 +152,8 @@ and on stdout the line to put in `envs/prod` tfvars: `runner_ami_id = "ami-0..."
   (`log: ...`), exits 1, makes no AMI and cleans up. Fix the cause, commit, re-run. `bootstrap-*` steps are the
   user data (download, sha256, unpack); `provision-exit-<rc>` means provision.sh died without reporting a step.
 - No marker, or a VM that never stops: bake.sh fails after `--timeout-minutes` (or after 20 console reads) and
-  terminates the VM; the console lines it saw are printed. The full log lived in `/run` on the VM and is gone.
-- A manifest mismatch or a snapshot at or above 3 GiB after `create-image`: the AMI is deregistered and its
+  terminates the VM; the last observed step is printed. The full log lived in `/run` on the VM and is gone.
+- A manifest mismatch or a snapshot outside the selected size limit after `create-image`: the AMI is deregistered and its
   snapshots deleted.
 - Cleanup prints `WARNING ... by hand` if an AWS call fails; look for resources tagged `sphincs:bake-id=<bake-id>`
   (VMs, SGs `sphincs-bake-*`, AMIs) and object versions under `s3://<bucket>/bake/`

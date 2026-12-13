@@ -56,6 +56,11 @@ S3 requests use the agent's own SigV4 (header form, session token, `x-amz-conten
 unreserved characters and `/`, so `:` is `%3A`), and the same string is sent on the wire and signed. The tests check
 it against the AWS documented S3 `GET` example and against `infra/host/src/sigv4.ts`.
 
+The agent retries transport errors and S3 server errors up to seven times. It stops scheduling retries
+after 90 seconds, with a separate timeout on each transfer. Console event `s3-retry` records the stage,
+attempt and HTTP status or exception class and errno. The agent immediately returns a 4xx response to
+the caller, including a failed conditional upload.
+
 Console: one line per event, `SPHINCS-AGENT {json}`, with `event` one of `start, job, container-exit, upload,
 second-put, selftest, hang, error, shutdown`. Lines carry only agent-generated values (validated ids, numbers, fixed
 reason tokens). Job output goes only into `log.txt`.

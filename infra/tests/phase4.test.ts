@@ -88,6 +88,11 @@ case "$name" in
   *) exit 2 ;;
 esac`);
   stub(bin, "nft", `[ "\${STUB_MODE:-good}" = bad ] && { echo 'table inet f { chain o { type filter hook output priority 0; } }'; exit 0; }
+if [ "$*" = "list counter inet sphincs dns_over_limit" ]; then
+  if [ -e "$HOME/count" ] && [ "\${STUB_MODE:-good}" != flat ]; then echo "packets 147 bytes 9000"
+  else touch "$HOME/count"; echo "packets 3 bytes 180"; fi
+  exit 0
+fi
 echo 'table inet sphincs { chain output { type filter hook output priority 0; policy accept;'
 echo '  meta skuid 1001 drop'
 echo '  udp dport 53 limit rate over 20/second burst 40 packets drop'
@@ -96,7 +101,7 @@ echo '} }'`);
   "-o -4 addr show scope global") echo "2: ens5    inet 10.43.1.20/20 brd 10.43.15.255 scope global ens5" ;;
   "route show") echo "default via 10.43.0.1 dev ens5"; echo "10.43.0.0/20 dev ens5 proto kernel scope link src 10.43.1.20" ;;
 esac`);
-  stub(bin, "python3", `echo "sent=200 answered=120"`);
+  stub(bin, "python3", `echo "sent=56 answered=56 denied=144"`);
   stub(bin, "tcp-probe", `exit 124`);
   return { bin, root, home };
 }
@@ -142,6 +147,16 @@ describe("check-isolation.sh", () => {
     expect(r.out).toMatch(/^SKIP upload\.single-use .*second-put/m);
     expect(r.out).toContain(`PASS dns.staging ${STAGING} resolves on the host`);
     expect(sum.pass + sum.skip).toBe(r.out.split("\n").filter((l) => /^(PASS|SKIP) /.test(l)).length);
+  });
+
+  it("requires DNS counter evidence and accounts for all 200 attempts", () => {
+    const s = isoSandbox();
+    const flat = run("bash", [ISO, "--where", "host"], isoEnv(s, { STUB_MODE: "flat" }));
+    expect(summary(flat.out).failed).toContain("dns.rate-limit-burst");
+    const partial = isoSandbox();
+    stub(partial.bin, "python3", `echo "sent=56 answered=56 denied=143"`);
+    const r = run("bash", [ISO, "--where", "host"], isoEnv(partial));
+    expect(summary(r.out).failed).toContain("dns.rate-limit-burst");
   });
 
   it("host, some fail: exit 1 and the failed ids are listed", () => {
@@ -228,6 +243,7 @@ describe("check-isolation.sh", () => {
       expect(r.out, id).toMatch(new RegExp(`^PASS ${id.replace(/\./g, "\\.")} `, "m"));
     }
     // The sandbox is a plain writable directory on one fs: the filesystem checks must fail here.
+    expect(r.out).toMatch(/^FAIL fs\.tmp-noexec a binary copied to \/tmp executed/m);
     expect(sum.failed).toEqual(expect.arrayContaining(["fs.rootfs-ro", "fs.tmp-size", "fs.work"]));
     expect(r.code).toBe(1);
 
@@ -496,10 +512,13 @@ describe("run-phase4.sh (stub aws)", () => {
       "tarbomb-size": { state: "DONE", conclusion: "failure", instance_id: OKIID, result: { status, exit_code, duration_s: 9 } },
       "tarbomb-inodes": { state: "DONE", conclusion: "failure", instance_id: IID2, result: { status, exit_code, duration_s: 9 } },
     });
-    const good = awsSandbox(rows("error", 3), { [OKIID]: resultBlob(man(OKIID, "error", 3), unpackLog, host), [IID2]: resultBlob(man(IID2, "error", 3), unpackLog, host) });
+    // Both the marker and the host report can appear beyond the first pipe buffer.
+    const largeLog = "tar: no space left on device\n".repeat(12_000) + unpackLog;
+    const good = awsSandbox(rows("error", 3), { [OKIID]: resultBlob(man(OKIID, "error", 3), unpackLog, host), [IID2]: resultBlob(man(IID2, "error", 3), largeLog, host) });
     const r = p4(["tarbomb"], good);
     expect(r.out).toMatch(/^PASS tarbomb-size .*error\/exit 3/m);
     expect(r.out).toMatch(/^PASS tarbomb-inodes /m);
+    expect(r.out.match(/^----- end host.txt -----$/gm)).toHaveLength(2);
     expect(r.code).toBe(0);
     // The unpack succeeded and the fixture's run.sh exited 1: status failed -> FAIL (was a false PASS).
     const ranLog = "sphincs-harness: unpacking input\n===== sphincs-harness: begin findings/FND-999999/evidence =====\nSPHINCS-FIXTURE tarbomb-size: unpack should have failed before this ran\n";

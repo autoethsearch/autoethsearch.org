@@ -843,7 +843,7 @@ resource "aws_budgets_budget" "hard_ceiling" {
   time_unit    = "MONTHLY"
 
   dynamic "cost_filter" {
-    for_each = var.shared_account ? [1] : []
+    for_each = var.shared_account && !var.account_wide_runner_budget ? [1] : []
     content {
       name   = "TagKeyValue"
       values = ["user:project$sphincs-review"]

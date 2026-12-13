@@ -26,12 +26,13 @@ locals {
   )
 
   # Non-LLM policy executor: only triage: labels, never comments (01 §7.4, REQ-817).
+  daily_allowance_usd = coalesce(var.daily_allowance_usd, var.executor_caps.daily_llm_allowance_usd)
   executor_policy = {
     allowed_label_prefixes = ["triage:"]
     denied_label_prefixes  = ["kind:", "state:", "sev:", "hygiene:", "gate:"]
     allow_comments         = false
     allowed_branch_prefix  = "orchestrator/"
-    caps                   = var.executor_caps
+    caps                   = merge(var.executor_caps, { daily_llm_allowance_usd = local.daily_allowance_usd })
   }
 
   # S3 and DynamoDB go through the gateway endpoints, never the proxy.
@@ -57,7 +58,7 @@ resource "aws_vpc_security_group_egress_rule" "to_proxy" {
   from_port         = var.proxy_port
   to_port           = var.proxy_port
   cidr_ipv4         = var.proxy_cidr
-  description       = "egress proxy (03 §2.3 C allow-list)"
+  description       = "egress proxy (03 section 2.3 C allow-list)"
 }
 
 resource "aws_vpc_security_group_egress_rule" "to_dynamodb" {
@@ -224,6 +225,13 @@ resource "aws_lambda_function" "orchestrator" {
   timeout                        = 900 # 15-minute pass (03 §2.3 C)
   reserved_concurrent_executions = 1
 
+  lifecycle {
+    precondition {
+      condition     = local.daily_allowance_usd > 0 && local.daily_allowance_usd <= var.monthly_cap_usd && floor(local.daily_allowance_usd * 1000000) == local.daily_allowance_usd * 1000000
+      error_message = "The daily allowance must be positive, have at most six decimal places and fit within the monthly cap."
+    }
+  }
+
   vpc_config {
     subnet_ids         = [var.subnet_id]
     security_group_ids = [aws_security_group.orchestrator.id]
@@ -247,13 +255,14 @@ resource "aws_lambda_function" "orchestrator" {
       PROVIDER_KEY_SECRET_ARNS = jsonencode({ for k, s in aws_secretsmanager_secret.provider_key : k => s.arn })
       BUDGET_TABLE             = aws_dynamodb_table.budget.name
       # Same number as the Bedrock AWS Budget (root llm_monthly_cap_usd); the in-code guard is the hard stop (ADR 5040).
-      ORCHESTRATOR_MONTHLY_CAP_USD = tostring(var.monthly_cap_usd)
-      EVENTS_QUEUE_URL             = aws_sqs_queue.events.url
-      EXECUTOR_POLICY_PARAM        = aws_ssm_parameter.executor_policy.name
-      EVENT_DEBOUNCE_MINUTES       = tostring(var.event_debounce_minutes)
-      MAX_EVENT_PASSES_PER_DAY     = tostring(var.max_event_passes_per_day)
-      MAX_TOTAL_PASSES_PER_DAY     = tostring(var.max_total_passes_per_day)
-      PAUSED                       = var.schedule_enabled ? "false" : "true"
+      ORCHESTRATOR_DAILY_ALLOWANCE_USD = tostring(local.daily_allowance_usd)
+      ORCHESTRATOR_MONTHLY_CAP_USD     = tostring(var.monthly_cap_usd)
+      EVENTS_QUEUE_URL                 = aws_sqs_queue.events.url
+      EXECUTOR_POLICY_PARAM            = aws_ssm_parameter.executor_policy.name
+      EVENT_DEBOUNCE_MINUTES           = tostring(var.event_debounce_minutes)
+      MAX_EVENT_PASSES_PER_DAY         = tostring(var.max_event_passes_per_day)
+      MAX_TOTAL_PASSES_PER_DAY         = tostring(var.max_total_passes_per_day)
+      PAUSED                           = var.schedule_enabled ? "false" : "true"
     }
   }
 
@@ -268,9 +277,8 @@ resource "aws_lambda_event_source_mapping" "events" {
   batch_size                         = 10
   maximum_batching_window_in_seconds = 300
   enabled                            = var.schedule_enabled
-  scaling_config {
-    maximum_concurrency = 2 # SQS minimum; reserved concurrency 1 serializes the passes
-  }
+  # SQS requires at least two for an explicit maximum. The function itself
+  # reserves one concurrent execution across both scheduled and event passes.
 }
 
 # ---------------------------------------------------------------- EventBridge Scheduler: hourly pass

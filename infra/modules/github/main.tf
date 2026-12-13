@@ -113,7 +113,7 @@ resource "github_repository_ruleset" "orchestrator_branches" {
 
   conditions {
     ref_name {
-      include = ["refs/heads/orchestrator/**"]
+      include = ["refs/heads/orchestrator/**", "refs/heads/orchestrator/sched-*/*", "refs/heads/orchestrator/event-*/*"]
       exclude = []
     }
   }
@@ -149,7 +149,8 @@ resource "github_repository_ruleset" "other_branches" {
   conditions {
     ref_name {
       include = ["~ALL"]
-      exclude = ["~DEFAULT_BRANCH", "refs/heads/orchestrator/**", "refs/heads/gh-readonly-queue/**"]
+      # A trailing ** misses the slash between main and the queue PR name.
+      exclude = ["~DEFAULT_BRANCH", "refs/heads/orchestrator/**", "refs/heads/orchestrator/sched-*/*", "refs/heads/orchestrator/event-*/*", "refs/heads/gh-readonly-queue/main/pr-*"]
     }
   }
 

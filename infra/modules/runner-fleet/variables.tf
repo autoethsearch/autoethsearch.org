@@ -203,8 +203,15 @@ variable "results_retention_days" {
 
 # ---- Budgets action (03 §2.3 H) ----
 
+variable "account_wide_runner_budget" {
+  description = "Count all account spending toward the runner threshold on a shared account. Only the SPHINCS dispatcher can be stopped."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
 variable "budget_hard_ceiling_usd" {
-  description = "Monthly hard ceiling (owner decision: $3,000, root default). At 100% of actual account spend a Budgets action denies ec2:RunInstances to the job dispatcher role only (ADR 5080)."
+  description = "Monthly hard ceiling (owner decision: $3,000, root default). At 100% of the selected spend threshold a Budgets action denies ec2:RunInstances to the job dispatcher role only (ADR 5080)."
   type        = number
   validation {
     condition     = var.budget_hard_ceiling_usd > 0

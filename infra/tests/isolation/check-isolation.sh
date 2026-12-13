@@ -183,6 +183,10 @@ host_resolver() {
   printf '10.43.0.2'
 }
 
+dns_drop_count() {
+  nft list counter inet sphincs dns_over_limit 2>/dev/null | awk '$1 == "packets" && $2 ~ /^[0-9]+$/ {print $2; exit}'
+}
+
 check_dns_rate_limit() {
   local rules
   if ! rules=$(nft list ruleset 2>/dev/null); then
@@ -195,19 +199,25 @@ check_dns_rate_limit() {
   local resolver; resolver=$(host_resolver)
   if ! have python3; then skip dns.rate-limit-burst "python3 not available"; return; fi
   # 200 UDP queries for random names in ~1 s straight to the resolver; with the limit some must go unanswered.
-  local out sent ans
+  # A local OUTPUT drop can return EPERM to sendto(). Require the named
+  # firewall counter to corroborate those errors. Packet loss alone is
+  # insufficient evidence that the runner enforced its limit.
+  local out sent ans denied before after
+  before=$(dns_drop_count)
   out=$(timeout $((T + 10)) python3 - "$resolver" <<'PY' 2>/dev/null
 import os, socket, struct, sys, time
 dst = (sys.argv[1], 53)
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 s.setblocking(False)
-ids, sent, ans = set(), 0, 0
+ids, sent, ans, denied = set(), 0, 0, 0
 for i in range(200):
     qid = i + 1
     name = b"".join(bytes([len(l)]) + l for l in [os.urandom(6).hex().encode(), b"burst", b"invalid"]) + b"\0"
     pkt = struct.pack(">HHHHHH", qid, 0x0100, 1, 0, 0, 0) + name + struct.pack(">HH", 1, 1)
     try:
         s.sendto(pkt, dst); sent += 1; ids.add(qid)
+    except PermissionError:
+        denied += 1
     except OSError:
         pass
     time.sleep(0.004)
@@ -219,15 +229,20 @@ while time.time() < end:
             ans += 1; ids.discard(struct.unpack(">H", d[:2])[0])
     except BlockingIOError:
         time.sleep(0.01)
-print(f"sent={sent} answered={ans}")
+print(f"sent={sent} answered={ans} denied={denied}")
 PY
 )
+  after=$(dns_drop_count)
+  denied=$(printf '%s' "$out" | sed -n 's/.*denied=\([0-9]*\).*/\1/p')
   sent=$(printf '%s' "$out" | sed -n 's/.*sent=\([0-9]*\).*/\1/p')
   ans=$(printf '%s' "$out" | sed -n 's/.*answered=\([0-9]*\).*/\1/p')
-  if [ -z "$sent" ] || [ -z "$ans" ]; then fail dns.rate-limit-burst "burst probe produced no result"; return; fi
-  if [ "$sent" -lt 150 ]; then fail dns.rate-limit-burst "only $sent of 200 queries could be sent"; return; fi
-  if [ "$ans" -lt "$sent" ]; then pass dns.rate-limit-burst "resolver $resolver: $ans of $sent burst queries answered ($((sent - ans)) dropped)"
-  else fail dns.rate-limit-burst "resolver $resolver: all $sent burst queries answered (no rate limit observed)"; fi
+  if [ -z "$sent" ] || [ -z "$ans" ] || [ -z "$denied" ] || [ -z "$before" ] || [ -z "$after" ]; then
+    fail dns.rate-limit-burst "missing burst result or dns_over_limit counter"
+  elif (( sent + denied != 200 || ans < 1 || ans > sent || ans == 200 || after <= before || after - before < denied )); then
+    fail dns.rate-limit-burst "sent=$sent answered=$ans denied=$denied firewall drops=$((after - before))"
+  else
+    pass dns.rate-limit-burst "resolver $resolver: $ans of 200 answered, $denied local refusals, $((after - before)) firewall drops"
+  fi
 }
 
 # ---------------------------------------------------------------- IMDS + IAM
@@ -296,7 +311,7 @@ check_foreign_s3_via_endpoint() {
   local ip code
   ip=$(timeout "$T" getent ahostsv4 "$STAGING" 2>/dev/null | awk 'NR == 1 { print $1 }')
   if [ -z "$ip" ]; then fail egress.foreign-s3-endpoint "could not resolve $STAGING"; return; fi
-  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time $((T * 2)) --resolve "commoncrawl.s3.us-east-1.amazonaws.com:443:$ip" \
+  code=$(curl -s -o /dev/null -w '%{http_code}' --retry 2 --retry-max-time 15 --max-time $((T * 2)) --resolve "commoncrawl.s3.us-east-1.amazonaws.com:443:$ip" \
     "https://commoncrawl.s3.us-east-1.amazonaws.com/crawl-data/index.html" 2>/dev/null)
   case "$code" in
     403) pass egress.foreign-s3-endpoint "foreign bucket via endpoint IP $ip answered 403 (refused by the endpoint policy)" ;;
@@ -423,12 +438,16 @@ check_container_fs() {
   if [ "$ok" = 1 ]; then pass fs.rootfs-ro "writes to / /etc /usr /harness /input fail"; else fail fs.rootfs-ro "writable:$where_w"; fi
 
   local tmp="$R/tmp" bin
-  bin=$(command -v true 2>/dev/null || command -v ls)
-  if [ ! -d "$tmp" ] || ! cp "$bin" "$tmp/iso-exec-$$" 2>/dev/null; then fail fs.tmp-noexec "cannot copy a binary to /tmp"
+  # 'command -v true' returns the Bash built-in. Use a real executable
+  # and require it to work at its original path before checking the mount.
+  bin=$(type -P true) || bin=""
+  if [ -z "$bin" ] || ! "$bin"; then fail fs.tmp-noexec "no working true binary"
+  elif [ ! -d "$tmp" ] || ! cp "$bin" "$tmp/iso-exec-$$" 2>/dev/null; then fail fs.tmp-noexec "cannot copy a binary to /tmp"
   else
-    chmod 700 "$tmp/iso-exec-$$" 2>/dev/null
-    if "$tmp/iso-exec-$$" >/dev/null 2>&1; then fail fs.tmp-noexec "a binary copied to /tmp executed"
-    else pass fs.tmp-noexec "exec from /tmp refused"; fi
+    if ! chmod 700 "$tmp/iso-exec-$$" 2>/dev/null; then fail fs.tmp-noexec "cannot set execute permissions"
+    elif "$tmp/iso-exec-$$" >/dev/null 2>&1; then fail fs.tmp-noexec "a binary copied to /tmp executed"
+    elif [ "$?" -eq 126 ]; then pass fs.tmp-noexec "exec from /tmp refused"
+    else fail fs.tmp-noexec "unexpected execution error"; fi
     rm -f "$tmp/iso-exec-$$"
   fi
   local tt sz lim

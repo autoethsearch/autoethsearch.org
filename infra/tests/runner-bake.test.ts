@@ -93,12 +93,22 @@ switch (op) {
   }
   case "describe-instances":
     if (opt("--filters")) out({ Reservations: byTag("instance-tag") ? [{ Instances: [{ InstanceId: "i-0bake1", State: { Name: "running" } }] }] : [] });
+    if (process.env.STUB_LIVE_ONLY && !fs.existsSync(path.join(dir, "live"))) {
+      mark("live", "yes");
+      out({ Reservations: [{ Instances: [{ State: { Name: "running" } }] }] });
+    }
     out({ Reservations: [{ Instances: [{ State: { Name: process.env.STUB_HANG ? "running" : "stopped" } }] }] });
   case "get-console-output": {
+    if (process.env.STUB_BUFFERED && a.includes("--latest")) out({ Output: "" });
+    if (process.env.STUB_LIVE_ONLY) {
+      if (fs.existsSync(path.join(dir, "seen"))) out({ Output: process.env.STUB_LATE_ERROR ? "SPHINCS-BAKE-FAILED late" : "" });
+      mark("seen", "yes");
+    }
     let text = fs.readFileSync(path.join(dir, "console.txt"), "utf8");
     const mf = path.join(dir, "manifest-template.json");
     if (text.includes("@@MANIFEST@@")) {
       const m = JSON.parse(fs.readFileSync(mf, "utf8"));
+      if (process.env.STUB_ROOT_BYTES) m.rootfs.used_bytes = Number(process.env.STUB_ROOT_BYTES);
       m.bundle.sha256 = fs.readFileSync(path.join(dir, "bundle.sha256"), "utf8").trim();
       const b64 = zlib.gzipSync(Buffer.from(JSON.stringify(m))).toString("base64").replace(/(.{76})/g, "$1\n");
       text = text.replace("@@MANIFEST@@", b64);
@@ -106,7 +116,7 @@ switch (op) {
     out({ InstanceId: "i-0bake1", Output: text.replace(/\n/g, "\r\n") });
   }
   case "create-image": mark("image-tag", tagOf("sphincs:bake-id")); if (process.env.STUB_IMAGE_HANG) { setTimeout(() => process.exit(1), 30000); return; } out({ ImageId: "ami-0new0000000000001" });
-  case "describe-snapshots": out({ Snapshots: [{ SnapshotId: "snap-0new1", Encrypted: true, FullSnapshotSizeInBytes: Number(process.env.STUB_SNAP_BYTES || 1610612736) }] });
+  case "describe-snapshots": out({ Snapshots: [{ SnapshotId: "snap-0new1", State: "completed", VolumeSize: 8, Encrypted: !process.env.STUB_UNENCRYPTED, FullSnapshotSizeInBytes: process.env.STUB_NO_SIZE ? undefined : Number(process.env.STUB_SNAP_BYTES || 1610612736) }] });
   default: out({});
 }
 `;
@@ -212,6 +222,13 @@ beforeAll(() => {
     mkdirSync(join(fake, "infra/images/runner"), { recursive: true });
     copyFileSync(join(runnerDir, f), join(fake, "infra/images/runner", f));
   }
+  // The fake account exercises first-use discovery against its own image list.
+  const fixturePins = join(fake, "infra/images/runner/pins.json");
+  const pins = JSON.parse(readFileSync(fixturePins, "utf8"));
+  pins.base_ami.ami_id = "";
+  pins.base_ami.ami_name = "";
+  pins.apt.keyring_sha256 = "";
+  writeFileSync(fixturePins, JSON.stringify(pins));
   for (const [rel, body] of Object.entries(AGENT_FILES)) {
     mkdirSync(dirname(join(fake, rel)), { recursive: true });
     writeFileSync(join(fake, rel), body);
@@ -269,6 +286,15 @@ describe("aws stub runtime", () => {
 });
 
 describe("syntax", () => {
+  it("limits DNS packets on reused UDP sockets before accepting established flows", () => {
+    const output = readFileSync(join(runnerDir, "agent/nftables.conf"), "utf8").split("chain output {")[1] ?? "";
+    const limit = output.indexOf("udp dport 53 limit rate 20/second burst 40 packets accept");
+    const drop = output.indexOf("udp dport 53 counter name dns_over_limit drop");
+    expect(limit).toBeGreaterThanOrEqual(0);
+    expect(drop).toBeGreaterThan(limit);
+    expect(output.indexOf("ct state established,related accept")).toBeGreaterThan(drop);
+  });
+
   for (const f of ["bake.sh", "provision.sh"]) {
     it(`bash -n ${f}`, () => {
       const r = spawnSync("bash", ["-n", join(runnerDir, f)], { encoding: "utf8" });
@@ -431,6 +457,29 @@ describe("bake.sh against a stub aws", () => {
     expect(arg(calls(r, "s3api delete-object")[0] ?? [], "--version-id")).toBe("v-put-1");
   });
 
+  it("retains a complete running VM result but waits for shutdown to create the image", async () => {
+    const r = await bake("running-only", [], { console: okConsole(), env: { STUB_LIVE_ONLY: "1" } });
+    expect(r.code, r.out).toBe(0);
+    const ops = r.calls.map(op);
+    const read = ops.indexOf("ec2 get-console-output");
+    const stop = ops.indexOf("ec2 describe-instances", read + 1);
+    expect(read).toBeGreaterThan(0);
+    expect(stop).toBeGreaterThan(read);
+    expect(ops.indexOf("ec2 create-image")).toBeGreaterThan(stop);
+  });
+
+  it("rejects a late failure even after a successful live marker", async () => {
+    const r = await bake("late", [], { console: okConsole(), env: { STUB_LIVE_ONLY: "1", STUB_LATE_ERROR: "1" } });
+    expect(r.code).not.toBe(0);
+    expect(calls(r, "ec2 create-image")).toHaveLength(0);
+  });
+
+  it("uses buffered output if the latest stream is blank", async () => {
+    const r = await bake("buffered", [], { console: okConsole(), env: { STUB_BUFFERED: "1" } });
+    expect(r.code, r.out).toBe(0);
+    expect(calls(r, "ec2 get-console-output").some((c) => !c.includes("--latest"))).toBe(true);
+  });
+
   it("with no result marker on the console: no AMI", async () => {
     const r = await bake("silent", [], { console: "[ 1.0] booting\n" });
     expect(r.code).not.toBe(0);
@@ -520,6 +569,32 @@ describe("bake.sh against a stub aws", () => {
     expect(r.out).not.toContain("runner_ami_id");
   });
 
+  it("accepts 8 GiB of encrypted snapshot blocks only with explicit opt-in", async () => {
+    const r = await bake("full-snapshot", ["--allow-8gib-snapshot"], { console: okConsole(), env: { STUB_SNAP_BYTES: "8589934592" } });
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain("verified (8 GiB snapshot opt-in)");
+    expect(calls(r, "ec2 deregister-image")).toHaveLength(0);
+  });
+
+  for (const [reason, env] of [
+    ["over-limit", { STUB_SNAP_BYTES: "8589934593" }],
+    ["missing-size", { STUB_NO_SIZE: "1" }],
+    ["unencrypted", { STUB_UNENCRYPTED: "1" }],
+  ] as const) {
+    it(`rejects a ${reason} snapshot even with the 8 GiB option`, async () => {
+      const r = await bake(reason, ["--allow-8gib-snapshot"], { console: okConsole(), env });
+      expect(r.code).not.toBe(0);
+      expect(calls(r, "ec2 delete-snapshot")[0]).toContain("snap-0new1");
+    });
+  }
+
+  it("keeps the filesystem below 3 GiB even with the 8 GiB option", async () => {
+    const r = await bake("big-root", ["--allow-8gib-snapshot"], { console: okConsole(), env: { STUB_ROOT_BYTES: "3221225472" } });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("root fs usage");
+    expect(calls(r, "ec2 create-image")).toHaveLength(0);
+  });
+
   it("--dry-run makes no aws call and prints them instead", async () => {
     const r = await bake("dry", ["--dry-run"]);
     expect(r.code, r.out).toBe(0);
@@ -549,6 +624,16 @@ describe("provision.sh helpers", () => {
     const p = join(runnerDir, "pins.json");
     expect(sh(`apt_targets ${p} packages`).out).toContain("podman");
     expect(sh(`json_get ${p} apt.keyring`).out.trim()).toBe("/usr/share/keyrings/ubuntu-archive-keyring.gpg");
+  });
+
+  it("matches the production base image and archive keyring to a recorded bake", () => {
+    const pins = JSON.parse(readFileSync(join(runnerDir, "pins.json"), "utf8"));
+    const manifests = join(runnerDir, "manifests");
+    const records = readdirSync(manifests).filter(f => f.endsWith(".json"))
+      .map(f => JSON.parse(readFileSync(join(manifests, f), "utf8")).image_manifest);
+    expect(records.some(m => m.base_ami.id === pins.base_ami.ami_id &&
+      m.base_ami.name === pins.base_ami.ami_name &&
+      m.pins.apt_keyring.value === pins.apt.keyring_sha256)).toBe(true);
   });
 
   it("check_apt_config rejects anything that disables signature checks", () => {

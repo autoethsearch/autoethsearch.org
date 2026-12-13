@@ -15,7 +15,13 @@ enable_runner_fleet = false
 runner_fleet_mode = "quarantine"
 runner_ami_id = ""
 
+# On shared accounts, opt in only if spending on other projects should also stop new review jobs.
+account_wide_runner_budget = false
+budget_hard_ceiling_usd = 5000
+
 # Complete a dry run and review the spend settings before switching to live.
+orchestrator_daily_allowance_usd = 500
+llm_monthly_cap_usd = 5000
 enable_orchestrator = false
 orchestrator_dry_run = true
 enable_auto_reviewer = false

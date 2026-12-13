@@ -118,6 +118,17 @@ describe("Ruleset M and the merge queue agree with the checklist and the workflo
     expect(vars).toMatch(/variable "required_check"[\s\S]*?default\s+= "sphincs-gate"/);
   });
 
+  it("covers both orchestrator run paths and only exempts the main merge queue from B2", () => {
+    const refs = (name: string, key: string): string[] => {
+      const match = new RegExp(key + "\\s*=\\s*(\\[[^\\]]+\\])").exec(block(name));
+      return JSON.parse(match?.[1] ?? "[]") as string[];
+    };
+    const patterns = ["refs/heads/orchestrator/**", "refs/heads/orchestrator/sched-*/*", "refs/heads/orchestrator/event-*/*"];
+    expect(refs("orchestrator_branches", "include")).toEqual(patterns);
+    expect(refs("other_branches", "exclude")).toEqual(["~DEFAULT_BRANCH", ...patterns, "refs/heads/gh-readonly-queue/main/pr-*"]);
+    for (const ref of [...patterns, "refs/heads/gh-readonly-queue/main/pr-*"]) expect(readme).toContain(ref);
+  });
+
   it("no ruleset lets GitHub Actions bypass; the T1 site-current bypass is maintainers only", () => {
     expect(tf).not.toMatch(/github_actions_app_id/);
     expect(vars).not.toMatch(/github_actions_app_id/);

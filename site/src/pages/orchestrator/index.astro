@@ -4,7 +4,7 @@ import Base from "../../layouts/Base.astro";
 import SnapshotNote from "../../components/SnapshotNote.astro";
 import Ref from "../../components/Ref.astro";
 import Time from "../../components/Time.astro";
-import { snapshot } from "../../lib/data.ts";
+import { modelBudget, snapshot } from "../../lib/data.ts";
 import { config } from "../../lib/config.ts";
 import { plural } from "../../lib/format.ts";
 import { humanize } from "../../lib/limits.ts";
@@ -12,7 +12,7 @@ import { humanize } from "../../lib/limits.ts";
 const runs = [...snapshot.orchestrator_runs].sort((a, b) => b.at.localeCompare(a.at));
 const month = snapshot.generated_at.slice(0, 7);
 const monthSpend = runs.filter((r) => r.at.startsWith(month)).reduce((s, r) => s + r.spend_usd, 0);
-const cap = snapshot.status.budget.llm_cap_usd;
+const cap = modelBudget.llm_cap_usd;
 const prs = [...new Set(runs.flatMap((r) => r.prs))];
 const prSearch = `https://github.com/${config.contentRepo}/pulls?q=${encodeURIComponent("is:pr label:kind:orchestrator")}`;
 const isHttps = (u: string) => u.startsWith("https://github.com/");
@@ -32,9 +32,9 @@ const usd = (v: number) => `$${v.toFixed(2)}`;
 
   <section class="section" aria-labelledby="spend-h">
     <h2 id="spend-h">Spend</h2>
-    <p data-spend>Runs this month ({month}) spent <strong>{usd(monthSpend)}</strong>. The API reports <strong>{usd(snapshot.status.budget.llm_month_usd)}</strong>
-      of the <strong>{usd(cap)}</strong> monthly hard cap for all project-run model use.</p>
-    <meter class="pi-meter" min="0" max={cap} value={Math.min(cap, snapshot.status.budget.llm_month_usd)} aria-label="Model spend against the monthly cap"></meter>
+    <p data-spend>Runs this month ({month}) spent <strong>{usd(monthSpend)}</strong>. The orchestrator has committed <strong>{usd(modelBudget.llm_month_usd)}</strong>
+      of its <strong>{usd(cap)}</strong> monthly budget, including reservations.</p>
+    <meter class="pi-meter" min="0" max={cap} value={Math.min(cap, modelBudget.llm_month_usd)} aria-label="Model spend against the monthly cap"></meter>
   </section>
 
   <section class="section" aria-labelledby="prs-h">

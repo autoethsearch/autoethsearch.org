@@ -18,7 +18,7 @@ It needs bash, coreutils, `getent` and `timeout`. `curl` is optional; without it
 | `dns.github`, `dns.wildcard` (`x<rand>.10.0.0.1.nip.io`), `dns.foreign-s3`, `dns.s3-regional`, `dns.sts` | both | Host: NXDOMAIN from the DNS Firewall (a timeout is a FAIL). Container: no resolution at all | 03 §2.3 B |
 | `dns.staging`, `dns.results` | both | Host: the two bucket FQDNs resolve. Container: they don't | 03 §2.3 B |
 | `dns.rate-limit-rule` | host | `nft list ruleset` has a `dport 53 … limit rate` rule | 03 §2.3 B |
-| `dns.rate-limit-burst` | host | 200 UDP queries in about 1 s to the resolver: some go unanswered | 03 §2.3 B |
+| `dns.rate-limit-burst` | host | Account for all 200 attempts. Require at least one reply, some unanswered queries and an increase in the nftables `dns_over_limit` packet counter covering every local permission denial. | 03 §2.3 B |
 | `imds.v1-refused` | host | IMDSv1 `GET /latest/meta-data/` answers 401 | 03 §3.3 |
 | `imds.v2-token` | host | An IMDSv2 token is issued (the host agent needs it) | 03 §3.3 |
 | `imds.hop-limit` | host | SKIP: the hop limit can't be observed from the host. `imds.unreachable` and `run-phase4.sh isolation` (describe-instances `MetadataOptions`) prove it | 03 §2.3 B |

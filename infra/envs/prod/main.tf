@@ -201,6 +201,7 @@ module "runner_fleet" {
   content_repo                    = var.content_repo
   platform_repo                   = var.platform_repo
   lambda_dist_dir                 = var.lambda_dist_dir
+  account_wide_runner_budget      = var.account_wide_runner_budget
   budget_hard_ceiling_usd         = var.budget_hard_ceiling_usd
   alert_email                     = var.alert_email
 }
@@ -223,6 +224,7 @@ module "orchestrator" {
   providers_enabled        = var.orchestrator_providers
   dry_run                  = var.orchestrator_dry_run
   internal_hmac_secret_arn = module.github_app_broker.internal_hmac_secret_arn
+  daily_allowance_usd      = var.orchestrator_daily_allowance_usd
   monthly_cap_usd          = var.llm_monthly_cap_usd
 }
 

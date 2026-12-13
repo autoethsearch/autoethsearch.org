@@ -16,8 +16,8 @@ queue, squash message).
 | Ruleset | Target | Bypass list | Rules |
 |---|---|---|---|
 | `M-main` | default branch (`main`) | repository role **Admin** (always) | no deletion, no force push; PR required (0 approvals, Code Owners review, dismiss stale approvals, squash only); `sphincs-gate` from `sphincs-review-bot` plus `ci-merge-group` from GitHub Actions until approved cutover; merge queue (squash) |
-| `B1-orchestrator-branches` | `refs/heads/orchestrator/**` | team `maintainers`, App `sphincs-review-orchestrator` | restrict creations, updates, deletions; block force pushes |
-| `B2-other-branches` | all branches except the default, `orchestrator/**` and `gh-readonly-queue/**` | team `maintainers` | restrict creations, updates, deletions; block force pushes |
+| `B1-orchestrator-branches` | `refs/heads/orchestrator/**`, `refs/heads/orchestrator/sched-*/*` and `refs/heads/orchestrator/event-*/*` | team `maintainers`, App `sphincs-review-orchestrator` | restrict creations, updates, deletions; block force pushes |
+| `B2-other-branches` | all branches except the default, the three B1 patterns and `gh-readonly-queue/main/pr-*` | team `maintainers` | restrict creations, updates, deletions; block force pushes |
 | `T1-protected-tags-protocol` | `refs/tags/protocol-v*` | team `maintainers` | restrict creations, updates, deletions; block force pushes |
 | `T1-protected-tags-site-current` | `refs/tags/site-current` | team `maintainers` | restrict creations, updates, deletions; block force pushes |
 
@@ -63,11 +63,25 @@ The `merge-queue` Lambda only enqueues PRs (ADR 5034), and `site-publish` never 
      **1**; maximum group size **50**; wait time to meet minimum group size **15** minutes; **Require all queue
      entries to pass required checks** on (`ALLGREEN`); status check timeout **60** minutes.
 3. [ ] **Ruleset `B1-orchestrator-branches`** (branch): Active; bypass **team `maintainers` (always)** and **App
-   `sphincs-review-orchestrator` (always)**; include `refs/heads/orchestrator/**`; **Restrict creations**,
+   `sphincs-review-orchestrator` (always)**; include `refs/heads/orchestrator/**`, `refs/heads/orchestrator/sched-*/*` and `refs/heads/orchestrator/event-*/*`; **Restrict creations**,
    **Restrict updates**, **Restrict deletions**, **Block force pushes**.
 4. [ ] **Ruleset `B2-other-branches`** (branch): Active; bypass **team `maintainers` (always)**; include **all
-   branches**; exclude **default branch**, `refs/heads/orchestrator/**`, `refs/heads/gh-readonly-queue/**`; the same
+   branches**; exclude **default branch**, `refs/heads/orchestrator/**`, `refs/heads/orchestrator/sched-*/*` and `refs/heads/orchestrator/event-*/*`, `refs/heads/gh-readonly-queue/main/pr-*`; the same
    four rules as B1. (From now on only maintainers can push `build/**` branches to this repo.)
+   To update an existing repository, add the two nested patterns to B1 first. Check that the scheduled and
+   event branches below receive all four B1 restrictions before excluding them from B2. Afterward both
+   branches should show B1 alone. Ordinary branches must keep B2.
+   GitHub creates a temporary branch under `gh-readonly-queue/main/` before running queue checks.
+   A trailing `**` after `gh-readonly-queue/` misses the slash after `main`. If you rename the default branch,
+   update the queue exclusion too. Check that the first command returns an empty list and the last still
+   shows all four B2 protections.
+
+   ```sh
+   gh api repos/leansphincs/sphincs.review/rules/branches/gh-readonly-queue%2Fmain%2Fpr-1-example --jq '[.[].type]'
+   gh api repos/leansphincs/sphincs.review/rules/branches/orchestrator%2Fsched-20261210T13%2F1 --jq '[.[].ruleset_id]'
+   gh api repos/leansphincs/sphincs.review/rules/branches/orchestrator%2Fevent-20261210T130000%2F1 --jq '[.[].ruleset_id]'
+   gh api repos/leansphincs/sphincs.review/rules/branches/m%2Fexample --jq '[.[].type]'
+   ```
 5. [ ] **Ruleset `T1-protected-tags-protocol`** (tag): Active; bypass **team `maintainers` (always)**; include
    `refs/tags/protocol-v*`; Restrict creations, updates and deletions; Block force pushes.
 6. [ ] **Ruleset `T1-protected-tags-site-current`** (tag): the same as step 5 with `refs/tags/site-current`. The

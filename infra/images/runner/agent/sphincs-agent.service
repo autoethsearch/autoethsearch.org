@@ -10,6 +10,8 @@ Requires=nftables.service
 [Service]
 Type=exec
 User=root
+# The runner network and S3 gateway are IPv4-only.
+Environment=RES_OPTIONS=no-aaaa
 ExecStart=/usr/bin/python3 -I /opt/sphincs/agent/sphincs-agent.py
 # One attempt only: a failed agent powers the VM off itself; the reaper handles the job row.
 Restart=no

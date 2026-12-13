@@ -186,7 +186,7 @@ describe("workflow files", () => {
     const on = wf.on as Record<string, { branches?: string[] }>;
     expect(Object.keys(on).sort()).toEqual(["push", "schedule", "workflow_dispatch"]);
     expect(on.push!.branches).toEqual(["main"]);
-    expect(wf.on).toMatchObject({ schedule: [{ cron: "3,13,23,33,43,53 * * * *" }] });
+    expect(wf.on).toMatchObject({ schedule: [{ cron: "6,16,26,36,46,56 * * * *" }] });
     // Manual dispatch can target any branch, so both jobs refuse non-main refs.
     expect(wf.jobs!.build!.if).toBe("github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || vars.SITE_TARGET == 'aws')");
     expect(wf.jobs!["site-publish"]!.if).toBe("github.ref == 'refs/heads/main' && github.repository == 'leansphincs/sphincs.review' && vars.SITE_TARGET == 'aws'");
@@ -235,6 +235,7 @@ describe("workflow files", () => {
 
   it("gates scheduled freshness checks with the site build while allowing manual checks on upstream main", () => {
     const monitor = parsed.get("site-freshness.yml")!;
+    expect(monitor.on).toMatchObject({ schedule: [{ cron: "4,14,24,34,44,54 * * * *" }] });
     expect(Object.keys(monitor.on as Record<string, unknown>).sort()).toEqual(["schedule", "workflow_dispatch"]);
     const buildGate = parsed.get("site.yml")!.jobs!.build!.if;
     expect(monitor.jobs!["check-pages"]!.if).toBe(`github.repository == 'leansphincs/sphincs.review' && ${buildGate}`);

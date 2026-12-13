@@ -123,6 +123,17 @@ export interface SnapshotOrchestratorRun {
   dropped: { type: string; reason: string }[];
   prs: string[];
   spend_usd: number;
+  budget?: { monthly_cap_usd: number; month_committed_usd: number; daily_allowance_usd: number };
+}
+
+/** Before the first report use the production setting. Committed spend resets each UTC month. */
+export function orchestratorBudget(now: string, latest?: Pick<SnapshotOrchestratorRun, "at" | "budget">) {
+  const cap = latest?.budget?.monthly_cap_usd;
+  const spend = latest?.budget?.month_committed_usd;
+  return {
+    llm_cap_usd: typeof cap === "number" && Number.isFinite(cap) && cap > 0 ? cap : 5000,
+    llm_month_usd: typeof spend === "number" && Number.isFinite(spend) && spend >= 0 && typeof latest?.at === "string" && latest.at.startsWith(now.slice(0, 7) + "-") ? spend : 0,
+  };
 }
 
 /**
@@ -248,7 +259,7 @@ export function emptySnapshot(now = new Date().toISOString()): ApiSnapshot {
       pauses: [],
       protocol: { version: "unknown", sha256: "", minisign_pubkey: null, url: "" },
       limits: {},
-      budget: { github_api: {}, llm_month_usd: 0, llm_cap_usd: 1000, job_hours_today: 0, job_hours_cap: 40 },
+      budget: { github_api: {}, ...orchestratorBudget(now), job_hours_today: 0, job_hours_cap: 40 },
       repo: { size_mb: null, commits_per_day: null, open_prs: null },
       incidents: [],
     },

@@ -151,10 +151,12 @@ tarbomb_one() { # tarbomb_one size|inodes
   # exits 1 (status failed) if the unpack wrongly succeeded, so `failed` is a FAIL here.
   if [ "$rs" != error ] || [ "$rx" != 3 ]; then verdict FAIL "$name" "$JOB_ID state=$st result=${rs:-none} exit=${rx:-none} (want error/3 from the unpack)"; return; fi
   result_text "$iid" --host-report
-  local out="$TMP/$iid.out" lg
+  local out="$TMP/$iid.out"
   if ! grep -q '^MANIFEST .*"status":"error","exit_code":3[,}]' "$out" 2>/dev/null; then verdict FAIL "$name" "$JOB_ID result object is not status error / exit_code 3"; return; fi
-  lg=$(sed -n '/^----- log (truncated: [a-z]*) -----$/,/^----- end log -----$/p' "$out" 2>/dev/null)
-  if ! printf '%s\n' "$lg" | grep -qx 'sphincs-harness: unpack failed'; then verdict FAIL "$name" "$JOB_ID log has no 'sphincs-harness: unpack failed' line"; return; fi
+  # Read the complete stream under pipefail, even if the marker appears early.
+  if ! sed -n '/^----- log (truncated: [a-z]*) -----$/,/^----- end log -----$/p' "$out" | grep -x 'sphincs-harness: unpack failed' >/dev/null; then
+    verdict FAIL "$name" "$JOB_ID log has no 'sphincs-harness: unpack failed' line"; return
+  fi
   if grep -qE "SPHINCS-FIXTURE $name:|===== sphincs-harness: begin " "$out"; then verdict FAIL "$name" "$JOB_ID the fixture's run.sh ran (unpack did not fail)"; return; fi
   local hr bb ba ib ia
   hr=$(sed -n 's/^HOSTREPORT //p' "$out" 2>/dev/null)

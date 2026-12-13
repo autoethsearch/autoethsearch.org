@@ -43,6 +43,12 @@ describe("config", () => {
     expect(c.limits).toEqual({ monthlyCap: 1_000_000_000, dailyAllowance: 33_000_000, runCeiling: 434_782 });
     expect(MAIN_REQUIRED_ENV).toEqual([...REQUIRED_ENV]);
   });
+  it("uses the production allowances and derives the per-run limit from the monthly cap", () => {
+    const c = loadConfig({ ...ENV, ORCHESTRATOR_DAILY_ALLOWANCE_USD: "500", ORCHESTRATOR_MONTHLY_CAP_USD: "5000" });
+    expect(c.policy.budget.daily_allowance_usd).toBe(500);
+    expect(c.limits).toEqual({ monthlyCap: 5_000_000_000, dailyAllowance: 500_000_000, runCeiling: 2_173_913 });
+    expect(() => loadConfig({ ...ENV, ORCHESTRATOR_DAILY_ALLOWANCE_USD: "500", ORCHESTRATOR_MONTHLY_CAP_USD: "499" })).toThrow(/exceeds the monthly cap/);
+  });
   it("kill switch is off unless exactly 'true'; dry run is on unless exactly 'false'", () => {
     for (const v of ["", "TRUE", "1", "yes"]) expect(loadConfig({ ...ENV, ORCHESTRATOR_ENABLED: v || "no" }).enabled).toBe(false);
     expect(loadConfig({ ...ENV, ORCHESTRATOR_DRY_RUN: "0" }).dryRun).toBe(true);

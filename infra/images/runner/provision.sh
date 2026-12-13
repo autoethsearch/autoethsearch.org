@@ -445,6 +445,13 @@ main() {
   dpkg-query -W -f='${db:Status-Abbrev} ${Package}=${Version}\n' | awk '$1 == "ii" { print $2 }' | LC_ALL=C sort >"$STATE/packages"
 
   step harden
+  # Use the VPC DNS servers supplied at boot, without the local resolver
+  # stub. Route 53 permits each exact bucket name and its response chain.
+  # nftables still permits DNS only to the runner VPC resolver.
+  [ -s /run/systemd/resolve/resolv.conf ] || die "missing uplink resolver configuration"
+  sed -i 's/^hosts:.*/hosts: files dns/' /etc/nsswitch.conf
+  grep -qx 'hosts: files dns' /etc/nsswitch.conf || die "unexpected hosts configuration"
+  ln -sfn /run/systemd/resolve/resolv.conf /etc/resolv.conf
   mkdir -p /etc/cloud/cloud.cfg.d
   printf '# runner AMI (infra/images/runner/provision.sh): no default user, no ssh keys, no password logins.\nusers: []\ndisable_root: true\nssh_pwauth: false\nssh_genkeytypes: []\n' \
     >/etc/cloud/cloud.cfg.d/99-sphincs-runner.cfg

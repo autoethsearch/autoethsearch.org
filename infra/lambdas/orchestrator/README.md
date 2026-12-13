@@ -22,12 +22,11 @@ pricing, guarded gateway), `reader.ts`, `planner.ts`, `executor.ts`, `passes.ts`
 |---|---|---|---|
 | `ORCHESTRATOR_ENABLED` | yes | — | Kill switch. Only the exact value `true` runs a pass. |
 | `ORCHESTRATOR_DRY_RUN` | no | `true` | Only `false` executes actions. Otherwise they are planned and reported. |
-| `ORCHESTRATOR_MONTHLY_CAP_USD` | no | policy `budget.monthly_cap_usd` | Monthly LLM cap in USD. Set by OpenTofu from the root variable `llm_monthly_cap_usd`, the same value as the Bedrock budget (ADR 5080). |
+| `ORCHESTRATOR_MONTHLY_CAP_USD` | no | policy `budget.monthly_cap_usd` | Production sets $5,000 through `llm_monthly_cap_usd` (REQ-803). Automated reviews have a separate budget. |
 | `ORCHESTRATOR_PROVIDERS` | no | `["bedrock"]` | JSON list, in order of use. Only `bedrock` is implemented. `openai` and `anthropic` fail with "not configured". |
 | `BEDROCK_MODEL_ID` | no | `us.anthropic.claude-opus-5-5` | Inference profile ID for Converse. |
 | `BUDGET_TABLE` | yes | — | DynamoDB table (string keys `pk`, `sk`) for the budget and pass ledger. |
-| `ORCHESTRATOR_MONTHLY_CAP_USD` | no | `1000` | Monthly cap (REQ-803). |
-| `ORCHESTRATOR_DAILY_ALLOWANCE_USD` | no | `33` | UTC-day allowance (REQ-803). |
+| `ORCHESTRATOR_DAILY_ALLOWANCE_USD` | no | `33` | Production overrides the fallback with `orchestrator_daily_allowance_usd` ($500 per UTC day). Per-run and monthly limits still apply (REQ-803). |
 | `ORCHESTRATOR_RUN_CEILING_USD` | no | monthly / 2,300 | Per-run ceiling (01 §17 row 12). Must not exceed the daily allowance. |
 | `ORCHESTRATOR_PRICES` | no | policy | JSON `{"<provider>:<model>": {"input","output","cache_read","cache_write"}}` in USD per million tokens. Overrides the UNVERIFIED policy prices. A model with no price can't be called. |
 | `CONTENT_REPO`, `PLATFORM_REPO` | yes | — | `leansphincs/sphincs.review` (ADR 0001). |

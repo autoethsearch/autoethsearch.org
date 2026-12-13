@@ -2,11 +2,11 @@
 import { allDesignations, replayAutoReview } from "./autoreview.ts";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { deriveFollowUps, effectiveKeyring, followUpViews, minisignVerifyKeyring, protocolDate, renderMarkdown, type ApiSnapshot, type SnapshotFollowUp, type SnapshotIntake, type SnapshotLease, type SnapshotLedgerEntry } from "@sphincs/checker";
+import { deriveFollowUps, effectiveKeyring, orchestratorBudget, followUpViews, minisignVerifyKeyring, protocolDate, renderMarkdown, type ApiSnapshot, type SnapshotFollowUp, type SnapshotIntake, type SnapshotLease, type SnapshotLedgerEntry } from "@sphincs/checker";
 import { allAudit, auditTail, suppressed, verifyChain, type AuditEntry } from "./audit.ts";
 import type { Ctx } from "./context.ts";
 import { mode, pauses } from "./controls.ts";
-import { all, run, tx } from "./db.ts";
+import { all, get, run, tx } from "./db.ts";
 import { leasePublic, type LeaseRow } from "./leases.ts";
 import { publicPerson, type PersonRow } from "./people.ts";
 import { ANSWERED_RETIRED, ANSWER_REVERTED, bumpCounter, closedEscalations, importRepo, taskPublic, type TaskRow } from "./tasks.ts";
@@ -72,6 +72,8 @@ export function lastSignedProtocolVersion(ctx: Ctx): string | null {
 export function statusObject(ctx: Ctx): ApiSnapshot["status"] {
   const now = iso(ctx.now());
   const m = mode(ctx);
+  const latest = get<{ data: string }>(ctx.db, "SELECT data FROM orchestrator_runs ORDER BY at DESC, rowid DESC LIMIT 1");
+  const report = parseJson<ApiSnapshot["orchestrator_runs"][number] | undefined>(latest?.data, undefined);
   const proto = protocolInfo(ctx, "latest");
   return {
     generated_at: now,
@@ -83,7 +85,7 @@ export function statusObject(ctx: Ctx): ApiSnapshot["status"] {
     pauses: pauses(ctx),
     protocol: { version: proto?.version ?? ctx.config.protocolVersion, sha256: proto?.sha256 ?? "", minisign_pubkey: ctx.config.minisignPubkey, url: proto?.url ?? "", minisign_signed: !!proto?.minisign_signature, minisign_key_id: proto?.minisign_key_id ?? null, last_signed_version: lastSignedProtocolVersion(ctx) },
     limits: { tiers: ctx.policy.tiers.tiers, rates: ctx.policy.rates, leases: { ttl_hours: ctx.policy.leases.ttl_hours, max_extensions: ctx.policy.leases.max_extensions, grace_minutes: ctx.policy.leases.grace_minutes, hoarding: ctx.policy.leases.hoarding } },
-    budget: { github_api: {}, llm_month_usd: 0, llm_cap_usd: 1000, job_hours_today: 0, job_hours_cap: 40 },
+    budget: { github_api: {}, ...orchestratorBudget(now, report), job_hours_today: 0, job_hours_cap: 40 },
     repo: { size_mb: null, commits_per_day: null, open_prs: all<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM prs WHERE state = 'open'")[0]?.n ?? 0 },
     incidents: [],
   };

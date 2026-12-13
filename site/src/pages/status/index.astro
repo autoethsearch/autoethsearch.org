@@ -5,7 +5,7 @@ import StateLabel from "../../components/StateLabel.astro";
 import SnapshotNote from "../../components/SnapshotNote.astro";
 import Time from "../../components/Time.astro";
 import HashText from "../../components/HashText.astro";
-import { activeBaselinePins, protocol, repo, snapshot, snapshotMissing } from "../../lib/data.ts";
+import { activeBaselinePins, modelBudget, protocol, repo, snapshot, snapshotMissing } from "../../lib/data.ts";
 import { blobUrl, config } from "../../lib/config.ts";
 import { plural } from "../../lib/format.ts";
 import { humanize, limitsView } from "../../lib/limits.ts";
@@ -136,7 +136,7 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
   <section aria-labelledby="budget-h">
     <h2 id="budget-h">Budget and repository</h2>
     <dl class="kv pi-kv pi-measure" data-budget>
-      <div><dt>Project model spend this month</dt><dd>{usd(s.budget.llm_month_usd)} of the {usd(s.budget.llm_cap_usd)} hard cap</dd></div>
+      <div><dt>Orchestrator budget committed this month</dt><dd>{usd(modelBudget.llm_month_usd)} of {usd(modelBudget.llm_cap_usd)}</dd></div>
       <div><dt>Isolated job hours today</dt><dd>{s.budget.job_hours_today} of {s.budget.job_hours_cap}</dd></div>
       {Object.entries(s.budget.github_api).map(([k, v]) => <div><dt>GitHub API: {humanize(k).toLowerCase()}</dt><dd>{v}</dd></div>)}
       <div><dt>Repository size</dt><dd>{number(s.repo.size_mb, " MB")}</dd></div>

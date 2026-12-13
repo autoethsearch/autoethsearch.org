@@ -40,13 +40,18 @@ describe("shared AWS accounts", () => {
     }
   });
 
-  it("allows account-wide monthly alerts while keeping the runner ceiling project-specific", () => {
+  it("requires independent opt-ins to count account-wide spending for alerts and runner stops", () => {
     expect(variableDefault("bootstrap/variables.tf", "account_wide_budget")).toBe("false");
     const monthly = block("bootstrap/main.tf", "aws_budgets_budget", "monthly");
     expect(monthly).toMatch(/dynamic "cost_filter"\s*\{\s*for_each\s*=\s*var\.shared_account && !var\.account_wide_budget \? \[1\] : \[\]/);
     expect(code("bootstrap/main.tf").match(/var\.account_wide_budget/g)).toHaveLength(1);
     const runner = block("modules/runner-fleet/main.tf", "aws_budgets_budget", "hard_ceiling");
-    expect(runner).toMatch(/dynamic "cost_filter"\s*\{\s*for_each\s*=\s*var\.shared_account \? \[1\] : \[\]/);
+    for (const dir of ["envs/prod", "modules/runner-fleet"]) {
+      expect(variableDefault(dir + "/variables.tf", "account_wide_runner_budget")).toBe("false");
+      expect(code(dir + "/main.tf").match(/var\.account_wide_runner_budget\b/g)).toHaveLength(1);
+    }
+    expect(code("envs/prod/main.tf")).toMatch(/account_wide_runner_budget\s*=\s*var\.account_wide_runner_budget/);
+    expect(runner).toMatch(/dynamic "cost_filter"\s*\{\s*for_each\s*=\s*var\.shared_account && !var\.account_wide_runner_budget \? \[1\] : \[\]/);
     for (const [path, name] of [["bootstrap/main.tf", "monthly"], ["modules/runner-fleet/main.tf", "hard_ceiling"]] as const) {
       const budget = block(path, "aws_budgets_budget", name);
       expect(budget).toMatch(/name\s*=\s*"TagKeyValue"\s+values\s*=\s*\["user:project\$sphincs-review"\]/);
@@ -101,6 +106,17 @@ describe("budgets: alerts, and only CI/runner work may stall (ADR 5080)", () => 
       if (f.path === "modules/runner-fleet/main.tf") continue;
       expect(f.code, f.path).not.toMatch(/budgets\.amazonaws\.com|aws_budgets_budget_action/);
     }
+  });
+
+  it("sets the same production daily allowance for the model ledger and executor policy", () => {
+    expect(variableDefault("envs/prod/variables.tf", "orchestrator_daily_allowance_usd")).toBe("500");
+    expect(code("envs/prod/main.tf")).toMatch(/daily_allowance_usd\s*=\s*var\.orchestrator_daily_allowance_usd/);
+    const module = code("modules/orchestrator/main.tf");
+    expect(module).toMatch(/daily_allowance_usd\s*=\s*coalesce\(var\.daily_allowance_usd, var\.executor_caps\.daily_llm_allowance_usd\)/);
+    expect(module).toMatch(/daily_llm_allowance_usd\s*=\s*local\.daily_allowance_usd/);
+    const fn = block("modules/orchestrator/main.tf", "aws_lambda_function", "orchestrator");
+    expect(fn).toMatch(/ORCHESTRATOR_DAILY_ALLOWANCE_USD\s*=\s*tostring\(local\.daily_allowance_usd\)/);
+    expect(fn).toContain("local.daily_allowance_usd <= var.monthly_cap_usd");
   });
 
   it("llm_monthly_cap_usd is a root variable feeding the Bedrock budget and the orchestrator guard", () => {

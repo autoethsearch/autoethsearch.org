@@ -355,6 +355,12 @@ describe("ledger, reports, badge actions, admin", () => {
 
     const sha = "a".repeat(40);
     expect(await (await env.req("POST", "/api/v1/admin/prs/90/approve-runner", { headers: mh, body: { head_sha: sha, reason: "looked at diff" } })).json()).toMatchObject({ approved: true });
+    // Phase 4 uses a synthetic person below the entry bar. Only the exact PR and approved head qualify.
+    for (const [pr, head_sha] of [[90, "b".repeat(40)], [91, sha]] as const) {
+      const request = { job_id: `mismatch-${pr}`, person: 5, pr, head_sha };
+      const result = await env.internal("/internal/quotas/consume", request);
+      expect(await result.json()).toMatchObject({ allowed: false, reason: "below-entry-bar" });
+    }
     expect(await (await env.internal("/internal/quotas/consume", { job_id: "j9", person: 5, pr: 90, head_sha: sha })).json()).toMatchObject({ allowed: true, reason: "maintainer-approved-sha" });
 
     const ctl = (b: Record<string, unknown>) => env.req("POST", "/api/v1/admin/control", { headers: mh, body: b });
@@ -380,6 +386,18 @@ describe("ledger, reports, badge actions, admin", () => {
 });
 
 describe("public reads", () => {
+  it("reports the production cap and resets committed spending at the UTC month boundary", async () => {
+    const env = makeEnv();
+    const status = async () => (await (await env.req("GET", "/api/v1/status")).json()) as { budget: { llm_cap_usd: number; llm_month_usd: number } };
+    expect((await status()).budget).toMatchObject({ llm_cap_usd: 5000, llm_month_usd: 0 });
+    const at = env.ctx.now().toISOString();
+    const report = { id: "run", at, budget: { monthly_cap_usd: 4500, month_committed_usd: 12.5, daily_allowance_usd: 500 } };
+    env.ctx.db.prepare("INSERT INTO orchestrator_runs (id, at, data) VALUES (?, ?, ?)").run("run", at, JSON.stringify(report));
+    env.clock.advance(MIN);
+    expect((await status()).budget).toMatchObject({ llm_cap_usd: 4500, llm_month_usd: 12.5 });
+    env.clock.advance(32 * 24 * 60 * MIN);
+    expect((await status()).budget).toMatchObject({ llm_cap_usd: 4500, llm_month_usd: 0 });
+  });
   it("protocol, status, tasks with live counts, leases, snapshot are cached 15 s", async () => {
     const env = makeEnv();
     const p = (await (await env.req("GET", "/api/v1/protocol/1.1.0")).json()) as any;

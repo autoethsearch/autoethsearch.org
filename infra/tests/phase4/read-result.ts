@@ -173,4 +173,5 @@ function main(argv: string[]): number {
   }
 }
 
-if (/read-result\.ts$/.test(process.argv[1] ?? "")) process.exit(main(process.argv.slice(2)));
+// Let stdout drain when the caller pipes a large sanitized log through tee.
+if (/read-result\.ts$/.test(process.argv[1] ?? "")) process.exitCode = main(process.argv.slice(2));
