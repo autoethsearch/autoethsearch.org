@@ -1,12 +1,9 @@
 # Review protocol
 
-Version 1.1.0 updates eligibility, task selection, questions, lease limits and submission rules.
-The [active text](protocol.txt) and [versioned copy](versions/protocol-v1.1.0.txt) must be identical.
-Keep every previous release and its signature unchanged, including [1.0.0](versions/protocol-v1.0.0.txt).
+Version 1.2.0 checks GitHub CLI access and the participant fork before leasing and pushing.
+The [active text](protocol.txt) and [versioned copy](versions/protocol-v1.2.0.txt) must be identical.
+Keep every previous release and its signature unchanged, including [1.1.0](versions/protocol-v1.1.0.txt) and [1.0.0](versions/protocol-v1.0.0.txt).
 See [verification commands](../DEPLOY.md#2-bind-this-checkout-and-sign-the-protocol).
-
-The [1.2.0 draft](drafts/protocol-v1.2.0.txt) adds GitHub authentication and fork checks.
-It is unsigned and inactive. Agents must continue to verify the active signed text.
 
 ## Releasing a protocol
 
@@ -16,11 +13,11 @@ It is unsigned and inactive. Agents must continue to verify the active signed te
    This lets the API verify the new text as soon as it syncs the merged commit.
 3. Update SHA256SUMS, the root README, project config, API default, templates and tests. Preserve historical
    records and checksums. Require independent review and passing checks before merging.
-4. From a clean checkout of the merge commit, verify the dry run for the release. For 1.1.0 use
+4. From a clean checkout of the merge commit, verify the dry run for the release. For 1.2.0 use
 
 ```sh
-bun run sign-protocol -- 1.1.0 --key "$HOME/sphincs-protocol-v1.key" --dry-run
-bun run sign-protocol -- 1.1.0 --key "$HOME/sphincs-protocol-v1.key"
+bun run sign-protocol -- 1.2.0 --key "$HOME/sphincs-protocol-v1.key" --dry-run
+bun run sign-protocol -- 1.2.0 --key "$HOME/sphincs-protocol-v1.key"
 ```
 
 The owner publishes the signed SSH tag only after verifying the commit, key and digest. With both signatures
@@ -28,4 +25,4 @@ already merged, the signing tool reuses the verified signature and skips the sig
 
 5. Confirm that the tag, signatures, checksum file, API status, latest and versioned endpoints, site mirror
    and site build agree. If the build saw an earlier snapshot, rerun it after the API syncs.
-   Verify the original 1.0.0 endpoint before resuming intake.
+   Verify both the 1.0.0 and 1.1.0 endpoints before resuming intake.

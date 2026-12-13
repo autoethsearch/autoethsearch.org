@@ -9,7 +9,7 @@ import { refreshTier } from "../src/people.ts";
 import { AGENT, REAL_ROOT, makeEnv } from "./helpers.ts";
 
 describe("task API on the real repo", () => {
-  it("serves both verified releases after sync even when the API started on 1.0.0", async () => {
+  it("serves all verified releases after sync even when the API started on 1.0.0", async () => {
     const env = makeEnv({
       root: REAL_ROOT,
       config: {
@@ -20,6 +20,7 @@ describe("task API on the real repo", () => {
     for (const [version, digest] of [
       ["1.0.0", "18ad434ae6c85acf194a4b16e9b2c29cc9cc8c168f61d838a57321d74e4e4237"],
       ["1.1.0", "ee70d7a36bcb3749ac768d2f46faa997135ef3559555bd34f08d93d8f0b9d456"],
+      ["1.2.0", "599b5b257e07f0f0c19c8a85a5338aba368d04a07449e9bab13ba807e730c5de"],
     ] as const) {
       const file = join(REAL_ROOT, "protocol", "versions", `protocol-v${version}.txt`);
       const text = readFileSync(file, "utf8");
@@ -30,7 +31,7 @@ describe("task API on the real repo", () => {
       expect(release).toMatchObject({
         version, text, sha256: digest, minisign_signature: signature, minisign_key_id: "E887642C38DEAB25",
       });
-      if (version === "1.1.0") {
+      if (version === "1.2.0") {
         expect(readFileSync(join(REAL_ROOT, "protocol", "protocol.txt.minisig"), "utf8")).toBe(signature);
         expect(await (await env.req("GET", "/api/v1/protocol/latest")).json()).toEqual(release);
       }
@@ -46,7 +47,7 @@ describe("task API on the real repo", () => {
     const status = (await (await env.req("GET", "/api/v1/status")).json()) as { protocol: { version: string; sha256: string } };
     const sha = createHash("sha256").update(readFileSync(join(REAL_ROOT, "protocol", "protocol.txt"))).digest("hex");
     expect(status.protocol.sha256).toBe(sha);
-    expect(status.protocol.version).toBe("1.1.0");
+    expect(status.protocol.version).toBe("1.2.0");
     const current = await (await env.req("GET", "/api/v1/protocol/latest")).json();
     expect(current).toMatchObject({version:status.protocol.version, sha256:sha, minisign_signature:null});
     expect((await env.req("GET", "/api/v1/protocol/0.1.0")).status).toBe(404);
