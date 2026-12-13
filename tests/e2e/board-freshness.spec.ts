@@ -61,3 +61,14 @@ test("leaderboard signals a newer publication without polling leases or reorderi
   expect(await page.locator("[data-ranking] tbody").textContent()).toBe(ranking);
   expect(requests.filter((p) => p.startsWith("/api/"))).toEqual([]);
 });
+
+test("the open-task list refreshes free slots and marks a changed state without removing the row", async ({ page }) => {
+  await page.route("**/api/v1/board", route => route.fulfill({
+    json: { schema: "sphincs-board/1", generated_at: new Date(now), tasks },
+  }));
+  await page.goto("/board/");
+  const row = page.locator('[data-open-task="TASK-000001"]');
+  await expect(row.locator("[data-free-label]")).toHaveText("Now full");
+  await expect(row).toHaveAttribute("data-free", "0");
+  await expect(page.locator('[data-open-task="TASK-000002"] [data-free-label]')).toHaveText("1 / 1");
+});

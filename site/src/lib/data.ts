@@ -1,5 +1,6 @@
 // Loads repo content, policy and the API snapshot once per build and derives everything pages need.
 // Derived status always comes from @sphincs/checker (REQ-311, REQ-5101); this module only joins and indexes.
+import type { TaskLabel } from "./task-labels.ts";
 import { createHash } from "node:crypto";
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -24,7 +25,7 @@ function loadSnapshot(): ApiSnapshot {
   return { ...base, ...parsed, status: { ...base.status, ...parsed.status } } as ApiSnapshot;
 }
 
-export const snapshot: ApiSnapshot = loadSnapshot();
+export const snapshot: ApiSnapshot & { taskLabels?: TaskLabel[] } = loadSnapshot();
 /** True when the build ran without a real API snapshot (pages say so instead of showing zeros as facts). */
 export const snapshotMissing = !API_SNAPSHOT;
 export const snapshotTime = snapshot.generated_at;
@@ -477,6 +478,7 @@ export interface TaskRow {
   data?: TaskFrontMatter;
 }
 
+const labelsById = new Map(snapshot.taskLabels?.map(t => [t.id, t]));
 const liveById = new Map<string, SnapshotTaskLive>(snapshot.tasks.map((t) => [t.id, t]));
 function localTaskState(t: TaskFrontMatter): TaskState {
   if (t.retired) return "retired";
@@ -498,10 +500,15 @@ export const tasks: TaskRow[] = repo.tasks
     // Tasks known only to the API (for example `proposed` ones in open PRs, or synthesised review slots).
     snapshot.tasks
       .filter((t) => !repo.tasks.some((r) => r.data.id === t.id))
-      .map((t): TaskRow => ({
-        id: t.id, title: t.id, kind: t.id.startsWith("FND-") ? "finding-review" : "unknown", track: "general", min_tier: "T1", slots: t.slots,
-        active: t.active, fulfilled: t.fulfilled, state: t.state, holders: t.holders ?? [], targets: t.id.startsWith("FND-") ? [t.id] : [], priority: 0, live: true,
-      })),
+      .map((t): TaskRow => {
+        const label = labelsById.get(t.id);
+        return {
+          id: t.id, title: label?.title ?? t.id, kind: label?.kind ?? (t.id.startsWith("FND-") ? "finding-review" : "unknown"),
+          track: label?.skill_track ?? "general", min_tier: label?.min_tier ?? "T1", slots: t.slots,
+          active: t.active, fulfilled: t.fulfilled, state: t.state, holders: t.holders ?? [],
+          targets: t.id.startsWith("FND-") ? [t.id] : [], priority: label?.priority ?? 0, live: true,
+        };
+      }),
   )
   .sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id));
 for (const t of snapshot.tasks) for (const h of t.holders ?? []) person(h.id);

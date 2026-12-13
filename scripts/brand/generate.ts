@@ -36,8 +36,8 @@ interface Scene {
 // The dark theme's tokens: --bg, --line-strong, --text, --muted, --accent, --ok, --spent; `path` is the accent at
 // about a third over the background, the fill of a hash on the path in Fig. 1.
 export const COLORS = {
-  bg: [14, 16, 19] as Rgb, line: [58, 64, 72] as Rgb, ink: [230, 228, 223] as Rgb, soft: [160, 166, 173] as Rgb,
-  accent: [156, 173, 255] as Rgb, path: [52, 59, 85] as Rgb, ok: [99, 185, 127] as Rgb, spent: [74, 80, 88] as Rgb,
+  bg: [16, 15, 28] as Rgb, line: [82, 79, 106] as Rgb, ink: [246, 245, 255] as Rgb, soft: [194, 192, 215] as Rgb,
+  accent: [184, 165, 255] as Rgb, path: [69, 58, 109] as Rgb, ok: [118, 220, 203] as Rgb, spent: [74, 80, 88] as Rgb,
 };
 export const TITLE = "sphincs.review";
 export const TAGLINE = "Ethereum leanSPHINCS review";

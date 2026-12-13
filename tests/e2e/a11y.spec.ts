@@ -4,8 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 // WCAG 2.2 AA automated scan (REQ-1314) of every route of the e2e route list, in both themes. The theme is the
-// reader's stored choice and defaults to dark (public/js/theme.js); the operating system's colour scheme does not
-// switch it, so the light scan stores "light" before the page loads and checks that the page took it.
+// stored choice defaults to light. Set each theme before parsing the body.
 
 // The route list of site.spec.ts, read from the file so a route added there is scanned here too.
 const ROUTES = [...(readFileSync(resolve(process.cwd(), "tests/e2e/site.spec.ts"), "utf8").match(/const ROUTES = \[([\s\S]*?)\];/)?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]!);

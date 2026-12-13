@@ -1,8 +1,13 @@
 @import "tailwindcss";
 
-/* sphincs.review: the war room. Blunt, tactical, no frills; read for hours (owner direction).
-   Dark by default, with a light theme. Periwinkle (--color-accent) is for actions and focus only.
-   Colours never carry meaning alone; every state and severity is also written out as text.
+@font-face {
+  font-family: "DM Sans";
+  src: url("../assets/dm-sans.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+}
+
+/* Colours never carry meaning alone; every state and severity is also written out as text.
    Contrast thresholds are enforced from this file by site/test/contrast.test.ts.
 
    What is in here, for page authors:
@@ -35,50 +40,50 @@
    72ch for prose.
    The header, footer and back link are rendered by layouts/Base.astro from lib/nav.ts; pages add none of their own. */
 @theme {
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   /* tokens:dark */
-  --color-paper: #0E1013;        /* bg */
-  --color-panel: #14171B;        /* panel */
-  --color-line: #262B31;         /* line */
-  --color-line-strong: #3A4048;  /* line-strong */
-  --color-ink: #E6E4DF;          /* text */
-  --color-muted: #A0A6AD;        /* muted */
-  --color-accent: #9CADFF;       /* accent: actions and focus */
-  --color-accent-text: #B8C5FF;  /* accent-text: links */
-  --color-good: #63B97F;         /* ok */
+  --color-paper: #100F1C;        /* bg */
+  --color-panel: #191827;        /* panel */
+  --color-line: #302E43;         /* line */
+  --color-line-strong: #524F6A;  /* line-strong */
+  --color-ink: #F6F5FF;          /* text */
+  --color-muted: #C2C0D7;        /* muted */
+  --color-accent: #B8A5FF;       /* accent: actions and focus */
+  --color-accent-text: #C9B9FF;  /* accent-text: links */
+  --color-good: #76DCCB;         /* ok */
   --color-spent: #4A5058;        /* spent / disabled */
-  --color-bad: #E5574F;          /* critical */
+  --color-bad: #FF827B;          /* critical */
   --color-graphic: #7A8189;      /* figure strokes (>= 3:1) */
   /* end tokens:dark */
   /* The primary button is the same in both themes. */
   /* tokens:fixed */
-  --color-primary: #9CADFF;        /* primary button fill */
-  --color-primary-hover: #B8C5FF;  /* primary button fill, hover */
-  --color-on-accent: #121417;      /* text on the primary fill */
+  --color-primary: #5131BD;        /* primary button fill */
+  --color-primary-hover: #40249E;  /* primary button fill, hover */
+  --color-on-accent: #FFFFFF;      /* text on the primary fill */
   /* end tokens:fixed */
   /* The root font size is 17px, so the smallest Tailwind step would land under the 13px floor. */
   --text-xs: 13px;
   --text-xs--line-height: 1.5;
 }
 
-/* Light theme: only when the reader chose it (public/js/theme.js). Nothing stored means dark. */
+/* The default, also used without scripts. */
 @layer theme {
   :root[data-theme="light"] {
     color-scheme: light;
     /* tokens:light */
-    --color-paper: #F5F4F0;
+    --color-paper: #FCFCFF;
     --color-panel: #FFFFFF;
-    --color-line: #DEDBD3;
-    --color-line-strong: #BDB8AD;
-    --color-ink: #15171A;
-    --color-muted: #53585E;
-    --color-accent: #5064C1;
-    --color-accent-text: #3549AA;
-    --color-good: #2E7D4A;
+    --color-line: #E4E2EE;
+    --color-line-strong: #BBB7D0;
+    --color-ink: #1D1936;
+    --color-muted: #565469;
+    --color-accent: #6745D5;
+    --color-accent-text: #5937C0;
+    --color-good: #14715E;
     --color-spent: #A9A59C;
     --color-bad: #B3261E;
-    --color-graphic: #7D7870;
+    --color-graphic: #77718E;
     /* end tokens:light */
   }
 }
@@ -86,7 +91,7 @@
 @layer base {
   /* --hdr-h is the height of the pinned header; anchors clear it. On small screens the header is not pinned.
      --measure-wide is the one width of a block that is narrower than the container and is not prose. */
-  :root { --hdr-h: 65px; --measure-wide: 920px; scroll-padding-top: calc(var(--hdr-h) + 20px); }
+  :root { --hdr-h: 83px; --measure-wide: 920px; scroll-padding-top: calc(var(--hdr-h) + 20px); }
   html { color: var(--color-ink); background: var(--color-paper); font-family: var(--font-sans); font-size: 17px; line-height: 1.6;
     color-scheme: dark; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   :root[data-theme="light"] { color-scheme: light; }
@@ -157,42 +162,47 @@
   .skip-link:focus { left: 8px; top: 8px; }
 
   /* Header: one row. Brand in mono, the six entries of lib/nav.ts, the theme button; a 1px rule under it. */
-  .site-header { position: sticky; top: 0; z-index: 30; background: var(--color-paper); border-bottom: 1px solid var(--color-line); }
-  .site-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 32px; min-height: 64px; }
-  .brand { display: inline-flex; align-items: center; min-height: 44px; font-family: var(--font-mono); font-weight: 600; font-size: 16px; letter-spacing: 0.02em;
-    color: var(--color-ink); text-decoration: none; white-space: nowrap; }
-  .brand:hover { color: var(--color-ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
-  .site-nav { flex: 1 1 auto; min-width: 0; }
-  .site-nav ul { display: flex; flex-wrap: wrap; gap: 0 24px; list-style: none; margin: 0; padding: 0; }
-  .site-nav a { display: inline-flex; flex-direction: column; justify-content: center; align-items: center; min-height: 44px; font-size: 15px; line-height: 1.3; color: var(--color-muted);
-    text-decoration: none; white-space: nowrap; }
-  /* Each link reserves the width of its bold form, so the row does not shift from page to page. */
-  .site-nav a::after { content: attr(data-label); height: 0; overflow: hidden; visibility: hidden; font-weight: 600; pointer-events: none; user-select: none; }
-  .site-nav a:hover { color: var(--color-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 7px; }
-  /* The section you are in: weight, ink and a 2px underline, never colour alone. */
-  .site-nav a[aria-current] { color: var(--color-ink); font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 7px; }
-  .theme-btn { display: inline-flex; align-items: center; min-height: 36px; margin-left: auto; padding: 6px 14px; background: transparent; color: var(--color-ink);
-    border: 1px solid var(--color-line-strong); border-radius: 2px; font-family: var(--font-mono); font-size: 13px; line-height: 1.3; white-space: nowrap; cursor: pointer; }
-  .theme-btn:hover { border-color: var(--color-ink); }
-  .theme-btn[hidden] { display: none; }
-  /* Narrow windows: brand and theme button on the first row, the six entries below. The header scrolls away. */
-  @media (max-width: 959px) {
+  .site-header { position: sticky; top: 0; z-index: 30; background: var(--color-panel); border-bottom: 1px solid var(--color-line); }
+  .site-bar { display: flex; align-items: center; min-height: 82px; gap: 6px; }
+  .brand { display: inline-flex; align-items: center; min-height: 44px; font-size: 23px; font-weight: 700;
+    letter-spacing: -.052em; color: var(--color-ink); text-decoration: none; white-space: nowrap; }
+  .brand svg { margin-right: 8px; }
+  .brand span { color: var(--color-accent-text); font-weight: 550; }
+  .site-nav { flex: 1; }
+  .site-nav ul { display: flex; justify-content: center; flex-wrap: wrap; align-items: center; gap: 0 clamp(16px,2.1vw,36px); }
+  .site-nav a { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; font-weight: 550;
+    color: var(--color-muted); text-decoration: none; white-space: nowrap; letter-spacing: -.02em; }
+  .site-nav a:hover, .site-nav a[aria-current] { color: var(--color-accent-text); font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 7px; }
+  .theme-btn, .source-link, .nav-toggle { display: grid; place-items: center; width: 44px; height: 44px;
+    color: var(--color-ink); border-radius: 12px; cursor: pointer; }
+  .theme-btn:hover, .source-link:hover, .nav-toggle:hover { background: var(--color-paper); color: var(--color-accent-text); }
+  .glyph { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+  .nav-toggle, .theme-btn[hidden], [data-theme="light"] .sun, [data-theme="dark"] .moon { display: none; }
+  @media (min-width: 1000px) {
+    .site-bar { position: relative; }
+    .source-link { margin-right: 134px; }
+    .site-nav li:has([data-nav="join"]) { position: absolute; right: 40px; }
+    .site-nav a[data-nav="join"] { color: var(--color-paper); background: var(--color-ink); padding: 0 20px; border-radius: 12px; font-weight: 600; }
+    .site-nav a[data-nav="join"]::after { content: "↗" / ""; margin-left: 12px; font-size: 19px; }
+    .site-nav a[data-nav="join"]:hover { background: var(--color-accent-text); }
+  }
+  @media (max-width: 999px) {
     :root { --hdr-h: 0px; }
     .site-header { position: static; }
-    .site-bar { gap: 0 16px; padding-top: 6px; padding-bottom: 6px; }
-    .brand { order: 1; flex: 1 1 auto; }
-    .theme-btn { order: 2; min-height: 44px; }
-    .site-nav { order: 3; flex: 1 0 100%; }
+    .site-bar { flex-wrap: wrap; min-height: 66px; gap: 0; }
+    .brand { margin-right: auto; font-size: 20px; }
+    .brand svg { width: 32px; margin-right: 5px; }
+    .nav-toggle:not([hidden]) { display: grid; order: 2; }
+    .nav-toggle:not([hidden])[aria-expanded="false"] + nav { display: none; }
+    .site-nav { order: 3; flex: 1 0 100%; padding-bottom: 8px; }
+    .site-nav ul { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 0 10px; }
+    .site-nav a { min-width: 44px; }
   }
-  /* Phones: two tidy rows of three, in columns. */
-  @media (max-width: 599px) {
-    .site-nav ul { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 0 12px; }
-    /* A short entry ("Join", "Board") is still a 44px target. */
-    .site-nav a { display: flex; align-items: flex-start; min-width: 44px; }
+  @media (max-width: 359px) {
+    .site-nav ul { grid-template-columns: repeat(2, auto); }
+    .brand { font-size: 17px; }
+    .brand svg { width: 26px; }
   }
-  @media (max-width: 359px) { .site-nav ul { grid-template-columns: repeat(2, auto); } }
-
-  /* Main column and the back link of drill-down pages (components/BackLink.astro). */
   .site-main { padding-top: 24px; padding-bottom: 72px; }
   .back-link { margin: -10px 0 0; font-size: 15px; line-height: 1.3; }
   .back-link a { display: inline-flex; align-items: center; min-height: 44px; color: var(--color-muted); text-decoration: none; }
@@ -200,7 +210,7 @@
   .back-link + *, .back-link + * > :first-child, .back-link + * > :first-child > :first-child { margin-top: 0; }
 
   /* Footer: the same six entries, then the licence line, the Atom feed and the protocol text. */
-  .site-footer { border-top: 1px solid var(--color-line); padding: 12px 0 20px; }
+  .site-footer { background: var(--color-panel); border-top: 1px solid var(--color-line); padding: 12px 0 20px; }
   .footer-nav ul { display: flex; flex-wrap: wrap; gap: 0 24px; list-style: none; margin: 0; padding: 0; }
   .footer-nav a { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; color: var(--color-muted); text-decoration: none; }
   .footer-nav a:hover, .footer-meta a:hover { color: var(--color-ink); text-decoration: underline; }
@@ -240,14 +250,14 @@
   .panel-pad > :first-child { margin-top: 0; }
   .panel-pad > :last-child { margin-bottom: 0; }
 
-  /* Buttons: .btn is the plain outlined button; .btn-primary makes it the one main action (periwinkle with
-     near-black text in both themes). 44px tall. */
+  /* Buttons: .btn is the plain outlined button; .btn-primary makes it the one main action (violet with
+     white text in both themes). 44px tall. */
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; min-height: 44px; padding: 10px 18px;
     border: 1px solid var(--color-line-strong); border-radius: 2px; background: transparent; color: var(--color-ink); font-family: var(--font-sans); font-size: 15px;
     font-weight: 500; line-height: 1.3; text-decoration: none; cursor: pointer; }
   .btn:hover { border-color: var(--color-ink); color: var(--color-ink); text-decoration: none; }
   .btn[hidden] { display: none; }
-  /* The outline is the darker periwinkle in the light theme, so the button edge keeps 3:1 against a white panel. */
+  /* The outline is the violet in the light theme, so the button edge keeps 3:1 against a white panel. */
   .btn-primary { background: var(--color-primary); border-color: var(--color-accent); color: var(--color-on-accent); font-weight: 600; }
   .btn-primary:hover { background: var(--color-primary-hover); border-color: var(--color-accent); color: var(--color-on-accent); }
   .btn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
@@ -460,8 +470,8 @@
 @media print {
   :root, :root[data-theme] {
     color-scheme: light;
-    --color-ink: #15171A; --color-muted: #53585E; --color-line: #DEDBD3; --color-line-strong: #BDB8AD; --color-paper: #FFFFFF; --color-panel: #FFFFFF;
-    --color-accent: #5064C1; --color-accent-text: #3549AA; --color-good: #2E7D4A; --color-bad: #B3261E;
+    --color-ink: #1D1936; --color-muted: #565469; --color-line: #E4E2EE; --color-line-strong: #BBB7D0; --color-paper: #FFFFFF; --color-panel: #FFFFFF;
+    --color-accent: #6745D5; --color-accent-text: #5937C0; --color-good: #14715E; --color-bad: #B3261E;
   }
   .site-header { position: static; }
   .theme-btn, .skip-link, .site-nav, .footer-nav, .back-link { display: none; }

@@ -6,6 +6,7 @@
   const slots = document.querySelector("[data-slot-update]");
   const summary = document.querySelector("[data-board-count]");
   const rows = [...document.querySelectorAll("[data-task][data-group]")];
+  const openRows = document.querySelectorAll("[data-open-task]");
   const overview = !!document.querySelector("[data-board]");
   const minute = 60_000;
   let lastUpdate = published;
@@ -79,6 +80,16 @@
       active += task?.active ?? 0;
       capacity += task?.slots ?? local.get(id);
       fulfilled += task?.fulfilled ?? 0;
+    }
+    for (const row of openRows) {
+      const task = tasks.get(row.dataset.openTask);
+      if (!task) continue;
+      const free = Math.max(0, task.slots - task.active - task.fulfilled);
+      row.dataset.free = task.state !== "open" ? "0" : task.slots ? String(free) : "Infinity";
+      const label = row.querySelector("[data-free-label]");
+      label.toggleAttribute("data-changed", task.state !== "open");
+      label.textContent = task.state !== "open"
+        ? "Now " + task.state.replaceAll("-", " ") : task.slots ? free + " / " + task.slots : "Unlimited";
     }
     for (const row of rows) {
       const task = tasks.get(row.dataset.task);

@@ -1,8 +1,5 @@
 ---
-// The one primary join line (REQ-501), as the box from the approved mockup: a label, the line in mono, the primary
-// "Copy the join line" button, an optional second action, and one reassurance line. Who can take tasks and where to
-// find and check the protocol's version, hash and signature follow under the box: collapsed in the compact form (the
-// home hero), open otherwise (/join/). This component prints none of the values (owner amendment 1): they are on
+// Shared selectable prompt and clipboard controls. Help is folded on the homepage and open (/join/). This component prints none of the values (owner amendment 1): they are on
 // /status/, and in the protocol section of /join/, where the protocol text tells agents to look for them.
 // The copy button is progressive enhancement (public/js/copy.js); without JavaScript the line is selectable text.
 import "../styles/join-line.css";
@@ -31,25 +28,27 @@ const lineParts = joinLine.split(/(?<=:\/\/)|(?<=[^:/]\/)/);
 ---
 <section class:list={["jl", { "jl--compact": compact }]} aria-labelledby={headingId} data-join>
   <div class="jl-box" data-join-box>
-    <h2 id={headingId} class="label">{heading}</h2>
+    <h2 id={headingId} class={compact ? "sr-only" : "label"}>{heading}</h2>
     <p class="jl-line" id="join-line" data-join-line>{lineParts.map((part, i) => <>{i > 0 && <wbr />}{part}</>)}</p>
     <div class="jl-actions">
-      <button type="button" class="btn btn-primary copy-btn" data-copy-target="join-line" data-copy-status="join-copy-status" hidden>
+      <slot name="browse" />
+      <button type="button" class:list={["btn copy-btn", !compact && "btn-primary"]} data-copy-target="join-line" data-copy-status="join-copy-status" hidden>
         <span class="copy-icon" aria-hidden="true">
           <svg class="icon-copy" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" /></svg>
           <svg class="icon-check" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
           <svg class="icon-fail" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 22 20.5H2Z" /><path d="M12 10v4.5" /><path d="M12 17.6v.01" /></svg>
         </span>
         <span class="copy-label">
-          <span class="label-idle">Copy the join line</span>
+          <span class="label-idle">{compact ? "Copy agent prompt" : "Copy the join line"}</span>
           <span class="label-done" aria-hidden="true">Copied</span>
           <span class="label-fail" aria-hidden="true">Copy failed</span>
         </span>
       </button>
       <span id="join-copy-status" role="status" aria-live="polite" class="sr-only"></span>
-      <slot name="actions" />
+      {!compact && <slot name="actions" />}
     </div>
-    <p class="jl-note">{helper}</p>
+    {compact && <div class="jl-links"><slot name="actions" /></div>}
+    <p class={compact ? "jl-note sr-only" : "jl-note"}>{helper}</p>
   </div>
   <More class:list={["jl-more", compact && "fold"]}>
     {compact && <summary>Who can take tasks, and how to check the protocol</summary>}

@@ -1,9 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// The home page (owner amendments, 2026-12-11): no eyebrow, a real two-sentence SPHINCS summary with its
-// "What is SPHINCS?" link, and the whole hero (text, join box and the complete Fig. 1 panel) inside the first
-// viewport on desktop. Runs against the fixture build, with and without JavaScript.
-
+// Responsive hero, task entry points and the interactive explorer, with and without scripts.
 const bottom = async (page: Page, sel: string) => {
   const b = await page.locator(sel).first().boundingBox();
   expect(b, sel).not.toBeNull();
@@ -28,27 +25,24 @@ for (const [width, height] of [[1440, 900], [1536, 864], [1366, 768], [1920, 108
 }
 
 for (const [width, height] of [[1440, 900], [1536, 864], [1920, 1080]] as const) {
-  test(`the whole hero is above the fold: join box and the complete figure (${width}x${height})`, async ({ page }) => {
+  test(`the whole hero is above the fold: join box and the illustration (${width}x${height})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto("/");
-    await expect(page.locator("main figure").first()).toBeVisible();
-    // The complete Fig. 1 panel (tree, readout, legend, caption) and the complete join box.
-    expect(await bottom(page, "main figure")).toBeLessThanOrEqual(height);
-    expect(await bottom(page, "main figure figcaption")).toBeLessThanOrEqual(height);
+    const image = page.locator(".sphinx-art");
+    await expect(image).toBeVisible();
+    expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    expect(await bottom(page, ".sphinx-art")).toBeLessThanOrEqual(height);
     expect(await bottom(page, "[data-join-box]")).toBeLessThanOrEqual(height);
-    // Two columns: the figure sits beside the text, not under it.
     const text = await page.locator(".home-hero-text").boundingBox();
-    const fig = await page.locator("main figure").first().boundingBox();
-    expect(fig!.x).toBeGreaterThan(text!.x + text!.width);
-    expect(Math.abs(fig!.y - text!.y)).toBeLessThan(2);
+    expect((await image.boundingBox())!.x).toBeGreaterThanOrEqual(text!.x + text!.width - 1);
   });
 }
 
-test("1366x768: everything down to the join box buttons and the figure's readout is above the fold", async ({ page }) => {
+test("1366x768: everything down to the join box buttons and the illustration is above the fold", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto("/");
   expect(await bottom(page, "[data-join-box] .jl-actions")).toBeLessThanOrEqual(768);
-  expect(await bottom(page, "main figure [data-readout]")).toBeLessThanOrEqual(768);
+  expect(await bottom(page, ".sphinx-art")).toBeLessThanOrEqual(768);
 });
 
 test("a phone's first screen with the browser's toolbars showing (390x664) holds the join line and its button", async ({ page, javaScriptEnabled }) => {
@@ -115,7 +109,7 @@ test("without scripts the copy button takes no room", async ({ page, javaScriptE
   const btn = page.locator("[data-join-box] button[data-copy-target]");
   await expect(btn).toBeHidden();
   expect(await btn.evaluate((el) => getComputedStyle(el).display)).toBe("none");
-  // "Read the protocol" is the first thing in the row.
+  // Browse tasks remains available without scripts.
   const row = await page.locator("[data-join-box] .jl-actions").boundingBox();
   const read = await page.locator("[data-join-box] a.btn").boundingBox();
   expect(Math.abs(read!.x - row!.x)).toBeLessThan(1);
@@ -165,10 +159,10 @@ test("the drawing does not grow with its column: capped height, centred", async 
   expect(Math.abs((svg!.x + svg!.width / 2) - (fig!.x + fig!.width / 2))).toBeLessThan(2);
 });
 
-test("the hero starts with the h1 (no eyebrow) and gives a two-sentence SPHINCS summary with sources", async ({ page }) => {
+test("the hero names the review and the scheme section links to pinned sources", async ({ page }) => {
   await page.goto("/");
   const first = page.locator(".home-hero-text > *").first();
-  await expect(first).toHaveAttribute("id", "hero-title");
+  await expect(first).toHaveText("Open security review");
   await expect(page.locator("main")).not.toContainText(/NO EMBARGO/);
   const summary = page.locator("[data-sphincs-summary]");
   await expect(summary).toContainText("stateless hash-based signature scheme for Ethereum");
@@ -195,7 +189,7 @@ test("the join box: label, line, one primary action, the protocol link, details 
     // Exactly one primary action in view; opening the details does not add a second one.
     const primaryActions = () => page.locator(".home-hero a, .home-hero button").evaluateAll((els) => els.filter((el) => {
       const r = el.getBoundingClientRect();
-      return r.width > 0 && r.height > 0 && getComputedStyle(el).backgroundColor === "rgb(156, 173, 255)";
+      return r.width > 0 && r.height > 0 && el.classList.contains("btn-primary");
     }).length);
     expect(await primaryActions()).toBe(1);
     await more.locator("summary").click();
@@ -263,7 +257,7 @@ test("sections follow the mockup's order, then what the old page had that a newc
   await page.goto("/");
   // The fixture has one notice, so the Notices block is shown; it is left out when there are none.
   await expect(page.locator("main h2")).toHaveText([
-    "Give this line to your AI agent", "Situation report", "Latest accepted findings", "High and critical claims under review", "How it works", "Notices",
+    "Give this line to your AI agent", "Review areas", "Situation report", "How leanSPHINCS works", "Latest accepted findings", "High and critical claims under review", "How it works", "Notices",
   ]);
   const latest = page.locator("section[aria-labelledby='latest']");
   await expect(latest.locator(".home-id").first()).toHaveAttribute("href", /^\/findings\/FND-\d+\/$/);
@@ -284,9 +278,9 @@ test("390px: one column in reading order, readable figure labels, a clean counte
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   expect(await sideways(page)).toBe(0);
-  // Order on a phone: h1, summary with the link, the join box, the intro, then the figure.
+  // Order on a phone: h1, join controls, artwork, scheme detail and explorer.
   const ys = [];
-  for (const sel of ["#hero-title", "[data-sphincs-summary]", "[data-join-box]", ".home-lede", "main figure"]) ys.push((await page.locator(sel).first().boundingBox())!.y);
+  for (const sel of ["#hero-title", "[data-join-box]", ".sphinx-art", "[data-sphincs-summary]", ".home-lede", "main figure"]) ys.push((await page.locator(sel).first().boundingBox())!.y);
   expect(ys).toEqual([...ys].sort((a, b) => a - b));
   // Text inside the drawing is at least 11px on screen (the SVG is scaled down, so its labels are larger in SVG units).
   const sizes = await page.locator("[data-merkle-hero] svg").evaluate((svg) => {

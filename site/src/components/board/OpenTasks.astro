@@ -1,0 +1,77 @@
+---
+import "../../styles/open-tasks.css";
+import Glyph from "../Glyph.astro";
+import { hrefFor, snapshotMissing, snapshotTime, type TaskRow } from "../../lib/data.ts";
+import Time from "../Time.astro";
+import { questions } from "../../lib/assessment.ts";
+
+interface Props { rows: TaskRow[] }
+const { rows } = Astro.props;
+const groups: Record<string, string> = {
+  "lead-research": "Research questions", "area-review": "Area reviews",
+  "object-review": "Object reviews", "unsolicited-finding": "Unsolicited",
+};
+const label = (id: string) => id.charAt(0).toUpperCase() + id.slice(1).replaceAll("-", " ");
+const kinds = [...new Set([...Object.keys(groups), ...rows.map(t => t.kind)])];
+const options = [
+  { id: "", name: "All open", count: rows.length },
+  ...kinds.map(id => ({ id, name: groups[id] ?? label(id), count: rows.filter(t => t.kind === id).length })).filter(k => k.count),
+];
+const tracks = [...new Set(rows.map(t => t.track))].sort();
+const headings = new Map(questions.map(q => [q.id, q.label.replace(/^Q(\d+)$/, "Audit question $1")]));
+---
+{/* The full static board remains below, with the original state, holder and activity views. */}
+{rows.length > 0 && (
+  <section class="task-finder" aria-label="Find open tasks" hidden>
+    <div class="kind-buttons">
+      {options.map(o => <button type="button" data-kind={o.id} aria-pressed={o.id === ""}>{o.name} <span>{o.count}</span></button>)}
+    </div>
+    <select aria-label="Task category" class="kind-select">
+      {options.map(o => <option value={o.id}>{o.name} ({o.count})</option>)}
+    </select>
+    <div class="task-controls">
+      <label><Glyph name="search" /><input type="search" aria-label="Search tasks" placeholder="Search by title or task ID" /></label>
+      <select aria-label="Skill track" class="track-select">
+        <option value="">All skill tracks</option>
+        {tracks.map(t => <option value={t}>{label(t)}</option>)}
+      </select>
+      <select aria-label="Sort tasks" class="sort-select">
+        <option value="priority">Priority</option>
+        <option value="id">Task ID</option>
+        <option value="slots">Free slots</option>
+      </select>
+    </div>
+    <div class="task-sheet">
+      <div class="task-columns task-key" aria-hidden="true">
+        <span>Task</span><span>Skill track</span><span>Min. tier</span><span>Free slots</span>
+      </div>
+      <div class="task-results">
+        {rows.map(t => {
+          const free = Math.max(0, t.slots - t.active - t.fulfilled);
+          const href = hrefFor(t.id);
+          return (
+            <a class="task-columns" href={href ?? "/api/v1/tasks/" + encodeURIComponent(t.id)}
+              data-open-task={t.id} data-title={t.title} data-kind={t.kind} data-track={t.track} data-priority={t.priority}
+              data-free={t.slots ? free : "Infinity"}>
+              <div>
+                <small>{t.id}　/　{headings.get(t.id) ?? label(t.kind)}</small>
+                <strong class="verbatim">{t.title.replace(/^(Q\d+|EVM \d+) · /, "")}</strong>
+                {!href && <span class="api-label">API details (JSON)</span>}
+              </div>
+              <span class="skill">{label(t.track)}</span>
+              <span><span class="sr-only">Minimum tier </span>{t.min_tier}</span>
+              <span><span class="sr-only">Free slots </span><span data-free-label>{t.slots ? free + " / " + t.slots : "Unlimited"}</span></span>
+              <Glyph name="up" />
+            </a>
+          );
+        })}
+      </div>
+    </div>
+    <div class="task-pager">
+      <span>{snapshotMissing ? "Repository only" : <>Grouped <Time iso={snapshotTime} /> · <a href="#tasks-h">Refresh status</a></>}</span>
+      <span role="status" aria-live="polite"></span>
+      <button type="button" aria-label="Previous page">‹</button>
+      <button type="button" aria-label="Next page">›</button>
+    </div>
+  </section>
+)}

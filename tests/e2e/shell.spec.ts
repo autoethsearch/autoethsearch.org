@@ -28,7 +28,7 @@ test("the route list of site.spec.ts is found", () => {
   for (const [, href] of ENTRIES) expect(ROUTES).toContain(href);
 });
 
-test("header: brand, exactly six entries in order, one theme button; no More menu, no dropdown", async ({ page }) => {
+test("header: brand, exactly six entries in order, one theme button and a compact mobile toggle", async ({ page }) => {
   for (const route of ["/", "/findings/", "/findings/FND-000001/", "/about/", "/no-such-page/"]) {
     await page.goto(route);
     const header = page.locator("body > header");
@@ -40,12 +40,12 @@ test("header: brand, exactly six entries in order, one theme button; no More men
     const brand = header.locator("a.brand");
     await expect(brand).toHaveText("sphincs.review");
     await expect(brand).toHaveAttribute("href", "/");
-    await expect(brand).toHaveCSS("font-weight", "600");
-    expect(await brand.evaluate((el) => getComputedStyle(el).fontFamily)).toContain("IBM Plex Mono");
-    // Nothing in the header opens or folds: seven links, one button.
-    await expect(header.locator("a")).toHaveCount(7);
-    await expect(header.locator("button")).toHaveCount(1);
-    await expect(header.locator("details, summary, select, [role='menu'], [aria-haspopup], [aria-expanded]")).toHaveCount(0);
+    await expect(brand).toHaveCSS("font-weight", "700");
+    expect(await brand.evaluate((el) => getComputedStyle(el).fontFamily)).toContain("DM Sans");
+    await expect(header.locator("a")).toHaveCount(8);
+    await expect(header.locator(".source-link")).toHaveAttribute("href", "https://github.com/leansphincs/sphincs.review");
+    await expect(header.locator(".nav-toggle")).toBeHidden();
+    await expect(header.locator("[data-theme-toggle]")).toHaveCount(1);
     await expect(header.getByText("More", { exact: true })).toHaveCount(0);
     await expect(header.getByText("Menu", { exact: true })).toHaveCount(0);
   }
@@ -71,9 +71,9 @@ test("the header is one row with a 1px rule under it at desktop width", async ({
   await page.goto("/findings/");
   const header = page.locator("body > header");
   await expect(header).toHaveCSS("border-bottom-width", "1px");
-  const tops = await header.locator("a, button").evaluateAll((els) => els.filter((e) => !(e as HTMLElement).hidden).map((e) => { const r = e.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
+  const tops = await header.locator("a, button").evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height > 0).map((e) => { const r = e.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
   expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
-  expect((await header.boundingBox())!.height).toBeLessThanOrEqual(66);
+  expect((await header.boundingBox())!.height).toBeLessThanOrEqual(83);
 });
 
 test("each of the six pages marks its own entry with aria-current=page and shows no back link", async ({ page }) => {
@@ -101,7 +101,7 @@ test("the current entry is marked without relying on colour: weight 600 and a 2p
   await expect(current).toHaveCSS("text-decoration-line", "underline");
   await expect(current).toHaveCSS("text-decoration-thickness", "2px");
   const other = mainNav(page).locator("a:not([aria-current])").first();
-  await expect(other).toHaveCSS("font-weight", "400");
+  await expect(other).toHaveCSS("font-weight", "550");
   await expect(other).toHaveCSS("text-decoration-line", "none");
 });
 
@@ -166,9 +166,8 @@ test("footer keeps site navigation separate from community links, licence, feed 
   }
 });
 
-test("theme: one button, dark by default, switches and persists; an old 'system' choice is dark unless the OS prefers light", async ({ page, javaScriptEnabled }) => {
-  const DARK = "rgb(14, 16, 19)", LIGHT = "rgb(245, 244, 240)"; // --color-paper in global.css, tokens:dark and tokens:light
-  // A light OS preference does not override the dark default when nothing is stored.
+test("theme: one button, light by default, switches and persists; an old 'system' choice is dark unless the OS prefers light", async ({ page, javaScriptEnabled }) => {
+  const DARK = "rgb(16, 15, 28)", LIGHT = "rgb(252, 252, 255)"; // --color-paper in global.css, tokens:dark and tokens:light
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
   const btn = page.locator("[data-theme-toggle]");
@@ -176,25 +175,12 @@ test("theme: one button, dark by default, switches and persists; an old 'system'
   await expect(btn).toHaveCount(1);
   if (!javaScriptEnabled) {
     await expect(btn).toBeHidden();
-    await expect(html).toHaveCSS("background-color", DARK);
+    await expect(html).toHaveCSS("background-color", LIGHT);
     return;
   }
   await expect(btn).toBeVisible();
-  await expect(btn).toHaveText("Light theme");
-  await expect(html).toHaveAttribute("data-theme", "dark");
-  await expect(html).toHaveCSS("background-color", DARK);
-
-  await btn.click();
   await expect(btn).toHaveText("Dark theme");
   await expect(html).toHaveAttribute("data-theme", "light");
-  await expect(html).toHaveCSS("background-color", LIGHT);
-  expect(await page.evaluate(() => localStorage.getItem("sphincs-theme"))).toBe("light");
-
-  // The choice holds on another page and after a reload, from the first paint on.
-  await page.goto("/findings/");
-  await expect(html).toHaveAttribute("data-theme", "light");
-  await expect(btn).toHaveText("Dark theme");
-  await page.reload();
   await expect(html).toHaveCSS("background-color", LIGHT);
 
   await btn.click();
@@ -202,6 +188,19 @@ test("theme: one button, dark by default, switches and persists; an old 'system'
   await expect(html).toHaveAttribute("data-theme", "dark");
   await expect(html).toHaveCSS("background-color", DARK);
   expect(await page.evaluate(() => localStorage.getItem("sphincs-theme"))).toBe("dark");
+
+  // The choice holds on another page and after a reload, from the first paint on.
+  await page.goto("/findings/");
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await expect(btn).toHaveText("Light theme");
+  await page.reload();
+  await expect(html).toHaveCSS("background-color", DARK);
+
+  await btn.click();
+  await expect(btn).toHaveText("Dark theme");
+  await expect(html).toHaveAttribute("data-theme", "light");
+  await expect(html).toHaveCSS("background-color", LIGHT);
+  expect(await page.evaluate(() => localStorage.getItem("sphincs-theme"))).toBe("light");
 
   // A value stored by the old three-way control.
   await page.evaluate(() => localStorage.setItem("sphincs-theme", "system"));
@@ -256,6 +255,12 @@ test("phone header: all six entries on screen in two tidy rows, targets at least
   await page.setViewportSize({ width: 390, height: 844 });
   for (const route of ["/", "/findings/FND-000001/"]) {
     await page.goto(route);
+    const menu = page.locator(".nav-toggle");
+    if (await menu.isVisible()) {
+      await expect(mainNav(page)).toBeHidden();
+      await menu.click();
+      await expect(menu).toHaveAttribute("aria-expanded", "true");
+    }
     const boxes = await mainNav(page).locator("a").evaluateAll((as) => as.map((a) => { const r = a.getBoundingClientRect(); return { top: Math.round(r.top), left: r.left, right: r.right, height: r.height, width: r.width }; }));
     expect(boxes).toHaveLength(6);
     for (const b of boxes) {
@@ -280,6 +285,7 @@ test("narrow phones: header and footer entries stay 44px targets at 360 and 320p
   for (const width of [360, 320]) {
     await page.setViewportSize({ width, height: 740 });
     await page.goto("/join/");
+    if (await page.locator(".nav-toggle").isVisible()) await page.locator(".nav-toggle").click();
     for (const b of await page.locator("body > header nav a, body > footer nav a").evaluateAll((as) => as.map((a) => { const r = a.getBoundingClientRect(); return { text: (a.textContent ?? "").trim(), width: r.width, height: r.height, right: r.right }; }))) {
       expect(b.width, `${b.text} at ${width}px`).toBeGreaterThanOrEqual(44);
       expect(b.height, `${b.text} at ${width}px`).toBeGreaterThanOrEqual(44);
@@ -295,7 +301,7 @@ test("the three fonts of the first screen are preloaded from this origin, ahead 
     href: l.getAttribute("href") ?? "", type: l.getAttribute("type"), crossorigin: l.hasAttribute("crossorigin"),
     beforeCss: !!(l.compareDocumentPosition(document.querySelector("head link[rel='stylesheet']")!) & Node.DOCUMENT_POSITION_FOLLOWING),
   })));
-  expect(preloads.map((p) => p.href.replace(/^.*\/|\.[A-Za-z0-9_-]+\.woff2$/g, ""))).toEqual(["ibm-plex-sans-latin-400-normal", "ibm-plex-sans-latin-600-normal", "ibm-plex-mono-latin-400-normal"]);
+  expect(preloads.map((p) => p.href.replace(/^.*\/|\.[A-Za-z0-9_-]+\.woff2$/g, ""))).toEqual(["dm-sans", "instrument-serif-italic", "ibm-plex-mono-latin-400-normal"]);
   for (const p of preloads) {
     // Same origin (the CSP allows font-src 'self' only), WOFF2, and marked crossorigin, or the browser fetches it twice.
     expect(p.href).toMatch(/^\/_astro\/[^/]+\.woff2$/);

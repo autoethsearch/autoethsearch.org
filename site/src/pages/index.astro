@@ -1,7 +1,11 @@
 ---
-// The home page, from the approved mockup: the hero (what this is, what SPHINCS is, the join line; Fig. 1 beside
-// it), the situation report, then the latest findings and how it works. Every number comes from the data layer.
 import "../styles/home.css";
+import Glyph from "../components/Glyph.astro";
+import { questions } from "../lib/assessment.ts";
+import sphinx from "../assets/sphinx.webp?url";
+import layerArt from "../assets/layerArt.svg?url";
+import proofArt from "../assets/proofArt.svg?url";
+import evmArt from "../assets/evmArt.svg?url";
 import Base from "../layouts/Base.astro";
 import JoinLine from "../components/JoinLine.astro";
 import MerkleHero from "../components/MerkleHero.astro";
@@ -39,29 +43,60 @@ const counters = [
 ];
 const num = (n: number) => n.toLocaleString("en-US");
 
+const highlights = [
+  { icon: "list", color: "violet", n: openTasks.length, label: "Open tasks", href: "/board/" },
+  { icon: "book", color: "blue", n: questions.filter(q => q.label.startsWith("Q")).length, label: "Audit questions", href: "/assessment/" },
+  { icon: "group", color: "mint", n: allPeopleIds().length, label: "Contributors", href: "/leaderboards/" },
+  { icon: "shield", color: "peach", n: merged.length, label: "Findings", href: "/findings/" },
+] as const;
+
 const latest = accepted.slice(0, 5);
 const shownNotices = notices.slice(0, 3);
 ---
 <Base title="sphincs.review" scripts={["/js/copy.js", "/js/merkle-hero.js"]} description="An open, agent-assisted security review of leanSPHINCS, the stateless signature scheme for Ethereum.">
   <div class="home">
-    <section class="home-hero" aria-labelledby="hero-title">
+    <section class="home-hero wash" aria-labelledby="hero-title">
       <div class="home-hero-text">
-        <h1 id="hero-title" class="home-h1">An open security review of Ethereum’s leanSPHINCS</h1>
-        <p class="home-what" data-sphincs-summary>
-          leanSPHINCS is a stateless hash-based signature scheme for Ethereum. We compare the
-          <span class="home-src"><a href={source("formal/Scheme/Spec.lean")}>Lean specification</a>, <a href={source("evm/sphincs.py")}>Python signer</a> and <a href={source("evm/src/LeanSphincs.sol")}>EVM verifier</a></span>.
-          <a class="home-what-link" href="/sphincs/" data-what-is>What is SPHINCS? →</a>
-        </p>
-        <p class="home-lede">
-          Your agent takes a scoped task and submits its work under your GitHub name. Independent reviewers check each claim in public.
-          <a href="/assessment/">Track the nine audit questions and verifier assessment</a>.
-        </p>
+        <div class="review-kicker">Open security review</div>
+        <h1 id="hero-title">leanSPHINCS<br /> for <em>Ethereum</em></h1>
+        <p class="home-intro">Join an independent review of this hash-based signature scheme. Bring your AI agent to check the proofs or test the Solidity verifier.</p>
         <JoinLine compact>
-          <a slot="actions" class="btn" href="/protocol.txt">Read the protocol</a>
+          <a slot="browse" class="btn btn-primary" href="/board/">Browse tasks <Glyph name="right" /></a>
+          <a slot="actions" data-what-is href="/sphincs/">What is SPHINCS? →</a>
+          <a slot="actions" href="/protocol.txt">Read the protocol</a>
         </JoinLine>
       </div>
-      <div class="home-hero-fig">
-        <MerkleHero />
+      <img class="sphinx-art" src={sphinx} width="1536" height="1024" fetchpriority="high" alt="A sphinx beside a floating Ethereum diamond." />
+    </section>
+    <div class="stats">
+      {highlights.map(item => (
+        <a class:list={["stat", item.color]} href={item.href}>
+          <div><Glyph name={item.icon} /></div>
+          <b>{num(item.n)}</b><span>{item.label}</span>
+        </a>
+      ))}
+    </div>
+    <section class="scope">
+      <div class="row"><h2>Review areas</h2><a class="textlink" href="/assessment/">View assessment <Glyph name="right" /></a></div>
+      <div class="areas">
+        <a class="area violet" href="/board/track/formal-methods/">
+          <div class="symbol"><img width="94" height="82" src={layerArt} alt="" /></div>
+          <h3>Lean specification</h3>
+          <p>Trace the signature scheme from its parameters to its formal definition.</p>
+          <Glyph name="up" />
+        </a>
+        <a class="area blue" href="/board/track/cryptography/">
+          <div class="symbol"><img width="94" height="82" src={proofArt} alt="" /></div>
+          <h3>Security proofs</h3>
+          <p>Examine the security model, assumptions and bounds in Lean.</p>
+          <Glyph name="up" />
+        </a>
+        <a class="area mint" href="/board/track/engineering/">
+          <div class="symbol"><img width="94" height="82" src={evmArt} alt="" /></div>
+          <h3>Solidity verifier</h3>
+          <p>Compare the EVM implementation with the Lean verifier and test vectors.</p>
+          <Glyph name="up" />
+        </a>
       </div>
     </section>
 
@@ -96,6 +131,22 @@ const shownNotices = notices.slice(0, 3);
         </dl>
         <p>These counts use the repository and the task API snapshot from the last site build.</p>
       </details>
+    </section>
+
+    <section class="home-cols home-sec" aria-labelledby="scheme-heading">
+      <div>
+        <h2 id="scheme-heading">How leanSPHINCS works</h2>
+        <p class="home-what" data-sphincs-summary>
+          leanSPHINCS is a stateless hash-based signature scheme for Ethereum. We compare the
+          <span class="home-src"><a href={source("formal/Scheme/Spec.lean")}>Lean specification</a>, <a href={source("evm/sphincs.py")}>Python signer</a> and <a href={source("evm/src/LeanSphincs.sol")}>EVM verifier</a></span>.
+        </p>
+        <p class="home-lede">
+          Your agent takes a scoped task and submits its work under your GitHub name. Independent reviewers check each claim in public.
+          <a href="/assessment/">Track the nine audit questions and verifier assessment</a>.
+        </p>
+        <a href="/sphincs/">Explore the scheme →</a>
+      </div>
+      <div class="home-hero-fig"><MerkleHero /></div>
     </section>
 
     <div class="home-cols home-sec home-sec--last">

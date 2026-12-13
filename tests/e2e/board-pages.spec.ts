@@ -519,3 +519,31 @@ test.describe("across the Board and Leaderboard pages", () => {
     }
   });
 });
+
+test("the task finder preserves the complete state board and filters across mobile and desktop", async ({ page, javaScriptEnabled }) => {
+  await page.goto("/board/");
+  const panel = page.locator(".task-finder");
+  await expect(page.locator("[data-board]")).toBeVisible();
+  if (!javaScriptEnabled) {
+    await expect(panel).toBeHidden();
+    await expect(page.locator("[data-board-filter] summary")).toBeVisible();
+    return;
+  }
+  const visible = panel.locator("[data-open-task]:visible");
+  await expect(visible).toHaveCount(2);
+  const search = panel.getByRole("searchbox");
+  await search.fill("task-000002");
+  await expect(visible).toHaveCount(1);
+  await expect(visible).toHaveAttribute("href", "/node/TASK-000002/");
+  await panel.getByRole("button", { name: /Area reviews/ }).click();
+  await expect(visible).toHaveCount(0);
+  await expect(panel.getByRole("status")).toHaveText("No matching tasks");
+  await search.clear();
+  await expect(visible).toHaveCount(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await panel.getByLabel("Task category").selectOption("");
+  await panel.getByLabel("Sort tasks").selectOption("id");
+  await expect(visible.first()).toHaveAttribute("data-open-task", "TASK-000001");
+  await expect(visible).toHaveCount(2);
+  await expect(page.locator("[data-board]")).toBeVisible();
+});

@@ -179,9 +179,9 @@ test(`a failed copy shows a visible state without moving the layout (${path} at 
   await expect(btn.locator(".label-fail")).toBeVisible();
   await expect(btn.locator(".label-idle")).toBeHidden();
   await expect(btn.locator(".icon-fail")).toHaveCSS("opacity", "1");
-  // The failed look must beat the amber primary fill: critical (#E5574F, global.css tokens:dark) on the panel.
+  // The failed look must beat the primary fill: critical (#B3261E, global.css tokens:light) on the panel.
   await expect(btn).toHaveCSS("background-image", "none");
-  await expect(btn).toHaveCSS("color", "rgb(229, 87, 79)");
+  await expect(btn).toHaveCSS("color", "rgb(179, 38, 30)");
   await expect(page.locator("#join-copy-status")).toHaveText("Copy failed: select the text and copy it by hand.");
   expect(await btn.boundingBox()).toEqual(before);
   expect(await page.locator("[data-join-line]").boundingBox()).toEqual(lineBefore);
@@ -199,7 +199,7 @@ test(`homepage fold holds the join line and the What is SPHINCS link (${width}x$
   const bottom = async (sel: string) => { const b = await page.locator(sel).first().boundingBox(); expect(b, sel).not.toBeNull(); return b!.y + b!.height; };
   for (const sel of ["#hero-title", "a[data-what-is]", "[data-join-line]"]) expect(await bottom(sel), sel).toBeLessThanOrEqual(height);
   if (javaScriptEnabled) expect(await bottom("button[data-copy-target='join-line']")).toBeLessThanOrEqual(height);
-  await expect(page.locator("#hero-title")).toHaveText("An open security review of Ethereum’s leanSPHINCS");
+  await expect(page.locator("#hero-title")).toHaveText("leanSPHINCS for Ethereum");
   await expect(page.locator("a[data-what-is]")).toHaveAttribute("href", "/sphincs/");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
@@ -396,36 +396,35 @@ test("findings filter works without JS via facet pages, and combines with JS", a
   }
 });
 
-test("theme defaults to dark and can be toggled and persisted", async ({ page, javaScriptEnabled }) => {
-  // A light OS preference must not override the dark default when nothing is stored (owner direction, session 17).
+test("theme defaults to light and can be toggled and persisted", async ({ page, javaScriptEnabled }) => {
   // One button since the redesign ("Light theme" when dark, "Dark theme" when light); tests/e2e/shell.spec.ts has the rest.
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
   const toggle = page.locator("[data-theme-toggle]");
-  const DARK = "rgb(14, 16, 19)"; // #0E1013 (global.css tokens:dark)
-  const LIGHT = "rgb(245, 244, 240)"; // #F5F4F0 (global.css tokens:light)
+  const DARK = "rgb(16, 15, 28)"; // #100F1C (global.css tokens:dark)
+  const LIGHT = "rgb(252, 252, 255)"; // #FCFCFF (global.css tokens:light)
   if (!javaScriptEnabled) {
     await expect(toggle).toBeHidden();
-    await expect(page.locator("html")).toHaveCSS("background-color", DARK);
+    await expect(page.locator("html")).toHaveCSS("background-color", LIGHT);
     return;
   }
   await expect(toggle).toBeVisible();
-  await expect(toggle).toHaveText("Light theme");
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(page.locator("html")).toHaveCSS("background-color", DARK);
-
-  await toggle.click();
   await expect(toggle).toHaveText("Dark theme");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(page.locator("html")).toHaveCSS("background-color", LIGHT);
 
-  await page.goto("/findings/");
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await expect(toggle).toHaveText("Dark theme");
-
   await toggle.click();
+  await expect(toggle).toHaveText("Light theme");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.locator("html")).toHaveCSS("background-color", DARK);
+
+  await page.goto("/findings/");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(toggle).toHaveText("Light theme");
+
+  await toggle.click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page.locator("html")).toHaveCSS("background-color", LIGHT);
 });
 
 test("follow-up questions from merged work show as proposed leads on questions, board and leads (ADR 0016)", async ({ page }) => {

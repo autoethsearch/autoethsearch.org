@@ -1,4 +1,5 @@
 // The release must belong to this review. A failed refresh leaves the previous attested release in place.
+import { publicTaskLabels } from "../../site/src/lib/task-labels.ts";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { minisignVerify, type ApiSnapshot } from "../../checker/src/index.ts";
@@ -36,7 +37,18 @@ async function main() {
   if (!response.ok) throw new Error(`Task API HTTP ${response.status}`);
   const data = await response.json() as ApiSnapshot;
   checkSnapshot(data, origin);
-  writeFileSync(output, JSON.stringify(data));
+  // API-only tasks have no repository file. Their display labels are optional,
+  // and a stale or unavailable catalogue must never affect published occupancy.
+  let taskLabels: ReturnType<typeof publicTaskLabels> = [];
+  try {
+    const catalogue = await fetch(`${origin}/api/v1/tasks`, { redirect: "error", signal: AbortSignal.timeout(10_000) });
+    if (!catalogue.ok) throw new Error("Catalogue unavailable");
+    const { tasks } = await catalogue.json() as { tasks: unknown };
+    taskLabels = publicTaskLabels(tasks, new Set(data.tasks.map(t => t.id)));
+  } catch {
+    console.warn("Public task labels unavailable. Showing IDs for API-only tasks.");
+  }
+  writeFileSync(output, JSON.stringify({ ...data, taskLabels }));
 }
 
 if (process.argv[1]?.endsWith("/live-snapshot.ts")) await main();
