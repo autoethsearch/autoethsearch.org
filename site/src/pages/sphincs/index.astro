@@ -1,53 +1,162 @@
 ---
 import Base from "../../layouts/Base.astro";
+import HashExample from "../../components/HashExample.astro";
+import MerkleHero from "../../components/MerkleHero.astro";
+import AskPrompt from "../../components/AskPrompt.astro";
 import { source, signature } from "../../lib/scheme.ts";
 import { repoUrl } from "../../lib/config.ts";
-import "../../styles/pages-info.css";
-const sources = ["README.md", "formal/Scheme/Spec.lean", "formal/SECURITYMODEL.md", "formal/Statements/Security.lean", "evm/sphincs.py", "evm/src/LeanSphincs.sol", "scripts/check.py"];
+const sources = [
+  ["Project overview", "README.md"], ["Exact algorithms", "formal/Scheme/Spec.lean"],
+  ["Security assumptions", "formal/SECURITYMODEL.md"], ["Theorem statements", "formal/Statements/Security.lean"],
+  ["Python signer", "evm/sphincs.py"], ["Solidity verifier", "evm/src/LeanSphincs.sol"], ["Consistency checks", "scripts/check.py"],
+] as const;
 const total = signature.reduce((sum, [,bytes]) => sum + bytes, 0);
 ---
-<Base title="What is SPHINCS?" description="How Ethereum leanSPHINCS encodes a signature, how the verifier reconstructs a root, and which claims this independent review examines.">
-  <header class="page-head">
-    <h1>What is SPHINCS?</h1>
-    <p class="lede">SPHINCS is a family of stateless hash-based signatures. This review focuses on <strong>leanSPHINCS</strong>, a design for Ethereum with a Lean 4 specification and a Solidity verifier.</p>
-    <p class="note" data-primer-status>This orientation introduces the <a href="/baseline/">pinned revision</a>. The <a href="/learn/">reviewed explainer</a> is a separate project. Upstream marks the scheme as under audit and warns against production use.</p>
-  </header>
-  <section class="section prose">
-    <h2>From a message to a public root</h2>
-    <p>The verifier starts with a 36-byte message, a 36-byte public key and a signature. A digest selects positions in a forest of small hash trees called FORS. The signature reveals one value per tree and the sibling hashes needed to reconstruct its root. The verifier combines all 16 roots into one value.</p>
-    <p>Each of three layers authenticates the result of the previous step. The verifier completes the WOTS+C hash chains, reconstructs a leaf and follows a Merkle path to the next root. At the top, it compares the result with the root in the public key.</p>
-    <p class="resource"><a href="https://sphincs.art/">Explore the parameters at sphincs.art →</a></p>
-  </section>
-  <section class="section">
-    <h2>Inside a {total.toLocaleString("en-US")}-byte signature</h2>
-    <p>Fields appear in verification order. The bars show their share of the total.</p>
-    {signature.map(([name,bytes,description]) => (
-      <div class="part">
-        <strong>{name}</strong><span class="mono">{bytes.toLocaleString("en-US")} B</span>
-        <meter aria-label={name} value={bytes} min="0" max={total}></meter>
-        <p>{description}</p>
+<Base title="What is SPHINCS?" scripts={["/js/merkle-hero.js", "/js/copy.js"]} description="Change a payment, follow a hash tree and see how Ethereum’s proposed leanSPHINCS signature works. A four-minute guide with optional technical notes.">
+  <article class="primer">
+    <header class="wash intro">
+      <div>
+        <div class="review-kicker">4 min read · Start from scratch</div>
+        <h1>What is SPHINCS?</h1>
+        <p class="lead">You approve a payment of <strong>1 ETH</strong> to Ada. Someone changes it to <strong>2 ETH</strong>. How can anyone tell which amount you approved?</p>
+        <p>A <strong>digital signature</strong> ties your approval to an exact message. SPHINCS is a family of digital signatures built from hashes. Researchers are exploring a version called <strong>leanSPHINCS</strong> for Ethereum.</p>
+        <p>A <strong>hash</strong> turns data into a short fingerprint. Try changing the amount. Even a tiny edit can change the fingerprint completely.</p>
       </div>
-    ))}
-    <p class="note">Derived from <a href={source("formal/Scheme/Spec.lean")}>SIG in the Lean specification</a>. These figures exclude transaction encoding and calldata overhead.</p>
-  </section>
-  <section class="section prose">
-    <h2>Why a stateless scheme has signing limits</h2>
-    <p>The signer does not need a persistent index for the next unused leaf. The security analysis still bounds how often a key may be asked to sign. The standard profile allows 340,000 requests per key and the automated profile allows 32,610,000. Repeats and unsuccessful requests count. The reference code leaves enforcement to the caller.</p>
-    <p>The <a href={source("formal/SECURITYMODEL.md")}>security model</a> sets the assumptions for the Lean claims. Reviewers separately check the theorem statements, the reference signer and the generated verifier. A result about the model alone cannot establish that the Solidity code implements the same checks.</p>
-    <p class="resource"><a href="/board/">Browse review tasks →</a></p>
-  </section>
-  <section class="section" data-source-list>
+      <HashExample />
+    </header>
+    <p class="note status" data-primer-status>This orientation introduces the <a href="/baseline/">pinned revision</a> under audit. The authors warn against production use. See also the separate <a href="/learn/">reviewed explainer</a>.</p>
+
+    <section class="lesson">
+      <div class="copy">
+        <span class="step">01 / Signing</span>
+        <h2>Anyone can hash a payment. Who approved it?</h2>
+        <p>Anyone can hash the edited payment. What they lack is your <strong>secret key</strong>. Your wallet uses it to generate many secret values. The message helps select which ones to reveal.</p>
+        <p>Anyone can hash the revealed values and check the result against your <strong>public key</strong>. Working backward from a hash to recover a missing secret is extremely hard. Changing the amount calls for different values, so the original signature should fail.</p>
+        <p>The clever part is how a single public key can stand for so many values.</p>
+      </div>
+      <aside class="aside">
+        <h3>Why explore this for Ethereum?</h3>
+        <p>Many Ethereum wallets rely on a math problem involving elliptic curves. If future computers can solve it efficiently, those keys could be at risk. Hash-based signatures rely on a different problem.</p>
+        <p>The trade-off is size. Sending a larger signature to Ethereum costs more in transaction data.</p>
+      </aside>
+    </section>
+
+    <section class="lesson">
+      <div class="copy">
+        <span class="step">02 / Verification</span>
+        <h2>How can one key stand for a whole tree?</h2>
+        <p>The eight fingerprints at the bottom are called <strong>leaves</strong>. Hash them in pairs to get four new fingerprints, then two, then one. That last value is the <strong>root</strong> of a Merkle tree.</p>
+        <p>Follow leaf 3 upward. Combine it with leaf 2, then with the neighboring branch at each level. The signature supplies just three <strong>sibling hashes</strong> in this example.</p>
+        <p>leanSPHINCS repeats this process across many trees. The final root must match the one in the public key.</p>
+        <details>
+          <summary>Follow the real verifier through FORS and WOTS+C</summary>
+          <p>First it checks lengths. The 36-byte public key contains an 18-byte public parameter and an 18-byte root. The input message is exactly 36 bytes. An application must define how to encode what the user approved.</p>
+          <p>The verifier hashes the signature’s randomizer, public key and framed message with Keccak-256. The digest selects a position in the main tree structure and one leaf in each of 16 smaller trees called FORS. Each has 1,024 leaves. The verifier reconstructs those roots and hashes them together.</p>
+          <p>Three layers carry that value to the top. Each uses WOTS+C, a one-time signature built from 36 chains of hashes. A counter helps encode the input as 36 digits from 0 to 15 that must sum to 340. The verifier finishes each chain, hashes the endpoints into a leaf and follows the sibling hashes to the next root.</p>
+          <p>The three heights are 5, 5 and 18. The final root must match the public key.</p>
+        </details>
+      </div>
+      <MerkleHero />
+    </section>
+
+    <section class="lesson">
+      <div class="copy">
+        <span class="step">03 / Cost</span>
+        <h2>Where do all those bytes go?</h2>
+        <p>The public key fits in 36 bytes. The signature carries all those sibling hashes. One group of 16 small trees, called FORS, accounts for more than half its size.</p>
+        <p>Ethereum measures work in units called <strong>gas</strong>. Carrying the data and running the checks both cost gas. A faster verifier can still be expensive to use.</p>
+        <details>
+          <summary>Check the byte count and gas estimate</summary>
+          <p>Each FORS tree contributes 11 values of 18 bytes. Each upper layer adds a 4-byte counter, 36 chain values of 18 bytes each and 18 bytes per sibling. The total excludes transaction encoding and other call data.</p>
+          <p>The pinned reference estimates at most 82,952 gas for a warm verifier call with 812 Keccak-256 calls. An address is warm if it’s already on the transaction’s list of accessed addresses. The total fee also depends on transaction data, network rules and gas prices.</p>
+        </details>
+      </div>
+      <div class="aside parts">
+        <h3>Inside a {total.toLocaleString("en-US")}-byte signature</h3>
+        {signature.map(([name,bytes,description]) => (
+          <div class="part">
+            <strong>{name}</strong><span class="mono">{bytes.toLocaleString("en-US")} B</span>
+            <meter aria-label={name} value={bytes} min="0" max={total}></meter>
+            <p>{description}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <section class="lesson">
+      <div class="copy">
+        <span class="step">04 / Key limits</span>
+        <h2>What happens if I restore my wallet?</h2>
+        <p>Some designs require a wallet to remember the next unused leaf. An old backup might reuse one. SPHINCS is <strong>stateless</strong> because it needs no such running index.</p>
+        <p>Signing requests still have a limit. If a wallet times out and retries, <strong>both requests count</strong> if they reached the signer, even when one failed.</p>
+        <p>Two devices sharing a key share one budget. Restoring a backup doesn’t reset it.</p>
+        <details>
+          <summary>What does the Lean proof actually cover?</summary>
+          <p>The proof studies strong unforgeability. An adversary can request signatures on chosen messages. It wins by producing a valid signature that the signer never returned for that user and message, even if the signer already signed that message another way.</p>
+          <p>The published 143-bit single-user claim uses a classical random permutation model, a defined way of counting work and a limit on signing requests. For up to 2²⁰ users, one multi-user analysis gives 134 bits for the standard profile and 136 for the automated profile. It counts direct permutation calls, signing requests and verification work. Compare the counting rules before comparing those numbers.</p>
+          <p>Reviewers still need to check the assumptions, the Python signer and whether the Solidity contract enforces the same rules as the Lean specification.</p>
+        </details>
+      </div>
+      <aside class="aside limits">
+        <h3>Requests per key</h3>
+        <p><strong>340,000</strong>Standard profile</p>
+        <p><strong>32,610,000</strong>Automated profile</p>
+        <p>The security analysis assumes these limits. Applications must enforce them across devices and backups. The reference signer and verifier don’t.</p>
+      </aside>
+    </section>
+
+    <section class="finish">
+      <span class="step">Quick check</span>
+      <h2>Does a valid signature mean a payment is safe?</h2>
+      <details>
+        <summary>Check your answer</summary>
+        <p>No. It tells you the signature matches a message and a key. The wallet still has to encode the right amount and recipient, and the application needs rules to prevent the same approval being used twice.</p>
+      </details>
+      <p><a href="/assessment/">Explore the nine audit questions and Solidity assessment</a> or <a href="/board/">browse tasks</a>.</p>
+    </section>
+  </article>
+  <AskPrompt />
+  <section class="sources" data-source-list>
     <h2>Read the sources</h2>
-    <ul>{sources.map(path => <li><a class="mono" href={source(path)}>{path}</a></li>)}</ul>
+    <ul>{sources.map(([label, path]) => <li><a href={source(path)}><span>{label}</span><span class="mono">{path}</span></a></li>)}</ul>
   </section>
+  <p class="resource"><a href="https://sphincs.art/">Explore the parameters at sphincs.art →</a></p>
   <p data-report-error><a href={`${repoUrl()}/issues/new?template=bug.yml`}>Report a documentation error</a></p>
 </Base>
 <style>
-  .part { display:grid; grid-template-columns: 1fr auto; gap:4px 16px; max-width: 46rem; margin:1.5rem 0; }
-  .part p, meter { grid-column:1/-1; margin:0; color:var(--color-muted); }
+  .intro, .lesson { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); align-items:center; gap:clamp(36px,6vw,104px); padding:clamp(36px,5vw,72px) 0; }
+  .lead { font-size:clamp(19px,1.5vw,23px); line-height:1.45; }
+  .intro p, .copy p, .finish p { max-width:65ch; }
+  .lead strong { white-space:nowrap; }
+  .status { max-width:none; padding:18px 0; margin:0; border-bottom:1px solid var(--color-line); }
+  .lesson {align-items:start; border-bottom:1px solid var(--color-line);}
+  .step { font:500 14px/1.5 var(--font-mono); color:var(--color-accent-text); text-transform:uppercase; letter-spacing:.08em; }
+  .primer h2 { font-size:clamp(26px,2.4vw,36px); margin:10px 0 18px; text-wrap:balance; line-height:1.15; }
+  .aside { border-radius:18px; background:var(--color-panel); border:1px solid var(--color-line); padding:clamp(18px,2.2vw,32px); }
+  .aside h3 { margin:0; font-size:21px; letter-spacing:-.03em; }
+  .aside p { font-size:16px; }
+  .aside p:last-child { margin-bottom:0; }
+  .limits strong {display:block; font-size:clamp(28px,3vw,40px); line-height:1.2; color:var(--color-accent-text); letter-spacing:-.04em;}
+  .limits p { border-top:1px solid var(--color-line); padding-top:14px; }
+  .part { display:grid; grid-template-columns:1fr auto; gap:4px 16px; margin:20px 0 0; font-size:15px; }
+  .part p, meter { grid-column:1/-1; margin:0; color:var(--color-muted); font-size:14px; }
   meter { width:100%; height:12px; }
   meter::-webkit-meter-bar { background:var(--color-line); border:0; }
   meter::-webkit-meter-optimum-value { background:var(--color-accent); }
-  [data-source-list] a, [data-report-error] a, .resource a { display:inline-flex; min-height:44px; align-items:center; max-width:100%; }
-  .mono { overflow-wrap:anywhere; }
+  meter::-moz-meter-bar { background:var(--color-accent); }
+  details { margin-top:18px; border-block:1px solid var(--color-line); }
+  summary { cursor:pointer; padding:12px 0; min-height:48px; color:var(--color-accent-text); font-weight:600; }
+  details p { font-size:16px; margin:0 0 16px; }
+  .finish {max-width:var(--measure-wide); margin:44px 0;}
+  .finish a { display:inline-flex; min-height:44px; align-items:center; }
+  .sources ul {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 40px; margin:0; padding:0; list-style:none;}
+  .sources a {display:flex; flex-direction:column; padding:12px 0; border-bottom:1px solid var(--color-line); text-decoration:none;}
+  .sources a:hover span:first-child {text-decoration:underline;}
+  .sources .mono {color:var(--color-muted); font-size:14px; overflow-wrap:anywhere;}
+  [data-report-error] a, .resource a {display:inline-flex; min-height:44px; align-items:center;}
+  @media(max-width:850px) {
+    .intro, .lesson, .sources ul {grid-template-columns:minmax(0,1fr);}
+    .intro, .lesson {gap:20px;}
+    .intro .review-kicker {font-size:14px; letter-spacing:.06em;}
+  }
 </style>

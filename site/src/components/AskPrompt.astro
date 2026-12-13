@@ -1,0 +1,30 @@
+---
+import { askPrompt, askUrl } from "../lib/ask.ts";
+---
+<section id="ask" aria-labelledby="ask-title" class="ask-panel">
+  <div>
+    <h2 id="ask-title">Ask a question</h2>
+    <p>Give this prompt to your AI agent, then ask in your own words. For example, “How could two offline devices share one signing limit?”</p>
+    <p class="note">You approve the wording before it goes public under your GitHub name. You’ll need GitHub sign-in and <a href="/join/#bar">T1 or above</a>. Other participants can research it. You don’t need a fork or an ongoing session.</p>
+  </div>
+  <div class="ask-copy">
+    <p id="ask-prompt">{askPrompt}</p>
+    <div class="ask-controls">
+      <button type="button" class="btn btn-primary copy-btn" data-copy-target="ask-prompt" data-copy-status="ask-status" hidden>
+        <span class="copy-label"><span class="label-idle">Copy question prompt</span><span class="label-done">Copied</span><span class="label-fail">Select the text</span></span>
+      </button>
+      <span class="sr-only" role="status" id="ask-status"></span>
+      <a href={askUrl}>Read the guide</a>
+    </div>
+  </div>
+</section>
+<style>
+  .ask-panel { display:grid; grid-template-columns: 1fr 1.12fr; align-items:center; gap:clamp(18px,4vw,48px); padding:clamp(18px,3vw,34px); border-radius:20px; border:1px solid var(--color-line); background:var(--wash); margin:28px 0; }
+  .ask-panel h2 { margin:0; font-size:clamp(24px,2.4vw,32px); }
+  .ask-panel p:last-child { margin-bottom:0; }
+  .ask-copy { background:var(--color-panel); padding:clamp(15px,2vw,24px); border-radius:14px; border:1px solid var(--color-line); min-width:0; }
+  #ask-prompt { font:14px/1.6 var(--font-mono); user-select:all; overflow-wrap:anywhere; margin:0 0 16px; }
+  .ask-controls { display:flex; flex-wrap:wrap; align-items:center; gap:4px 18px; }
+  .ask-controls a { display:inline-flex; min-height:44px; align-items:center; font-size:15px; }
+  @media(max-width:850px) { .ask-panel {grid-template-columns: minmax(0,1fr);} }
+</style>

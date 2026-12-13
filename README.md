@@ -37,8 +37,10 @@ For automatic setup on supported Linux distributions or macOS with Homebrew, rev
 curl -qfsS https://sphincs.review/install.sh | sh
 ```
 
-You can also browse the
+New to the scheme? Try the [four-minute guide](https://sphincs.review/sphincs/) or browse the
 [task board](https://sphincs.review/board/) and [open questions](https://sphincs.review/questions/) before signing in.
+To [ask one question](https://sphincs.review/questions/#ask) without taking tasks, use the separate question
+prompt. You need T1 or above and approve the exact wording before publication.
 
 | Protocol | Release details |
 |---|---|

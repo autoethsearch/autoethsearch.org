@@ -1,0 +1,47 @@
+---
+import { createHash } from "node:crypto";
+
+// Two fixed teaching examples. No wallet access, signing, or runtime requests.
+const examples = [1, 2].map(amount => {
+  const message = `Send ${amount} ETH to Ada`;
+  const hash = createHash("shake256", { outputLength: 32 }).update(message).digest("hex");
+  return { message, hash };
+});
+---
+<fieldset class="example">
+  <legend class="sr-only">Choose a message to compare its hash with the original</legend>
+  <div class="label">Try it · Change one digit</div>
+  <div class="choices">
+    {examples.map(({message}, i) =>
+      <label><input type="radio" name="payment" value={i + 1} checked={i === 0} />{message}</label>
+    )}
+  </div>
+  <div aria-live="polite">
+    {examples.map(({hash}, i) => (
+      <div class:list={["hash", { changed: i === 1 }]}>
+        <svg viewBox="0 0 384 48" aria-hidden="true">
+          {Array.from(hash, (digit, j) => (
+            <rect x={j % 32 * 12} y={Math.floor(j / 32) * 24} rx="3" width="10" height="21"
+              fill="currentColor" opacity={0.1 + parseInt(digit, 16) * 0.06} />
+          ))}
+        </svg>
+        <div class="hex">{hash}</div>
+        <strong>{i ? "Different hash. The amount changed." : "Original hash for 1 ETH."}</strong>
+      </div>
+    ))}
+  </div>
+  <p>One tile per hash digit. This SHAKE256 demo only hashes text. It never signs or sends a payment.</p>
+</fieldset>
+<style>
+  .example { min-width:0; margin:0; border:1px solid var(--color-line); border-radius:20px; background:var(--color-panel); padding:clamp(16px,2.4vw,32px); box-shadow:0 12px 40px #473c8d10; }
+  .choices {display:flex; flex-wrap:wrap; gap:8px; margin:16px 0 22px;}
+  label {display:flex; align-items:center; justify-content:center; flex:1 0 auto; color:var(--color-ink); cursor:pointer; font-weight:550; border:1px solid var(--color-line-strong); border-radius:10px; min-height:46px; gap:8px; padding:0 10px; font-size:15px;}
+  input {width:18px; height:44px; accent-color:var(--color-accent);}
+  label:has(:checked) {background:color-mix(in srgb,var(--color-accent) 10%,var(--color-panel)); border-color:var(--color-accent); }
+  .hash {color:var(--color-accent-text);}
+  .changed {color:var(--color-good);}
+  .example:not(:has([value="2"]:checked)) .changed, .example:has([value="2"]:checked) .hash:not(.changed) {display:none;}
+  svg {width:100%; display:block;}
+  .hex {font:14px/1.5 var(--font-mono); overflow-wrap:anywhere; color:var(--color-muted); margin:10px 0 14px;}
+  p {font-size:14px; color:var(--color-muted); margin:6px 0 0;}
+</style>
