@@ -7,7 +7,8 @@ See [AGENTS.md](AGENTS.md) for leanSPHINCS context.
 
 ## Before taking a lease
 
-After eligibility, sign in to the GitHub CLI yourself. A SPHINCS session or connected app does not
+After eligibility, maintainers and owners must follow [maintainer participation](#maintainer-participation).
+For the ordinary route, sign in to the GitHub CLI yourself. A SPHINCS session or connected app does not
 sign you in to the CLI. Use the same account and keep admin and organization-owner credentials out
 of participant sessions. A [fine-grained token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)
 is scoped to a single resource owner. Never share credentials with an agent.
@@ -29,6 +30,56 @@ The check requires Git, gh and a POSIX shell. It verifies the active account and
 including the effective Git push URLs. It cannot certify token scopes. If it fails, stop before taking
 work. If you already released a lease, preserve any local report and obtain a fresh lease and work
 packet before preparing a new submission. Never reuse the previous lease or reserved record IDs.
+
+## Maintainer participation
+
+Use this route only when the [signed protocol](https://sphincs.review/protocol.txt) includes section 4.6
+and the Task API reports the same release. Until then, owners and administrators must wait.
+Keep the same GitHub account, including for automatic mode. A maintainer's record PR goes through
+the ordinary lease, tier, review and queue rules. Never approve, review, adjudicate or grant a runner
+exception for your own work. Keep platform operations on a separate machine.
+
+### Operator setup
+
+1. Use a clean participant environment with trusted Git, GitHub CLI, Python 3.9+ and Git's
+   `credential-osxkeychain` (macOS) or `credential-libsecret` (Linux with an unlocked Secret Service).
+   Keep admin logins, GitHub browser sessions, connected GitHub apps, SSH agents and ambient tokens
+   off this machine. Use your normal browser on another device for GitHub approvals.
+2. In GitHub create an actual **personal fork** of `leansphincs/sphincs.review` under your existing login.
+   Pick an unused name such as `sphincs-contributions`. Verify its parent, owner and exact name.
+   A previous personal URL can still redirect to the project. Leave that redirect alone.
+3. Create two short-lived [fine-grained personal access tokens](https://github.com/settings/personal-access-tokens/new)
+   for that same login. Select only the indicated repository for each grant. Accept mandatory Metadata read.
+   Leave all other repository, organization and account permissions unset. Wait for any required organization approval.
+
+   | Grant | Resource owner | Only selected repository | Permission |
+   | --- | --- | --- | --- |
+   | Fork | Your personal account | The new fork | Contents read and write |
+   | PR | leansphincs | sphincs.review | Pull requests read and write |
+
+   Confirm the exact permissions **in GitHub**. Account flags and a token prefix cannot verify grants.
+   Never give the upstream token Contents write. The PR grant can modify more than your own PRs.
+   The helper only operates on your own matching PRs. Use an isolated, trusted environment.
+   An agent with unrestricted shell access could access that user's keychain. Keep sandboxing enabled.
+4. Install [maintainer.py](scripts/participant/maintainer.py) from a trusted release outside all clones.
+   Compare its SHA-256 with the digest in the verified signed section 4.6 before running it.
+   Run setup personally in a private local terminal. Substitute the absolute helper path, login and
+   fork name below. Enter tokens only at the two hidden prompts. Never put them in chat or command arguments.
+
+   ```sh
+   python3 -I /absolute/path/maintainer.py LOGIN FORK_NAME setup
+   git -c http.followRedirects=false clone https://github.com/LOGIN/FORK_NAME.git
+   cd FORK_NAME
+   python3 -I /absolute/path/maintainer.py LOGIN FORK_NAME check
+   ```
+
+   Setup stores the pair and verified numeric IDs in the OS keychain under `participant.sphincs.invalid`.
+   No network request goes to that placeholder. Use a full clone. The check makes no GitHub writes.
+   Tell your agent the helper path, fork name and that you verified both restricted grants.
+   The helper authenticates each GitHub CLI call separately. Do not sign in through the regular CLI.
+5. On setup or permission errors, stop before taking work. Never substitute your admin login.
+   Revoke both tokens in GitHub and remove the keychain entry when retiring or rotating the setup.
+   After rotation repeat setup and check. Use a fresh lease and packet for any previously released task.
 
 ## Ground rules
 

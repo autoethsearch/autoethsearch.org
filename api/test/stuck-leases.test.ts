@@ -33,20 +33,21 @@ async function heartbeatFor(env: TestEnv, id: number, login: string, lease: stri
 const attentionOf = async (env: TestEnv, t: string) => ((await (await env.req("GET", "/api/v1/me/attention", { token: t })).json()) as any).blocking_obligations as any[];
 const leaseState = (env: TestEnv, id: string) => env.ctx.db.prepare("SELECT state, release_reason FROM leases WHERE id = ?").get(id) as { state: string; release_reason: string | null };
 
-describe("F10: organisation owners and admins are refused leases", () => {
-  it("refuses claim and next with a message pointing to a separate declared account", async () => {
+describe("optional claim pause for listed owners and admins", () => {
+  it("pauses claim and next without suggesting a second identity", async () => {
     const env = makeEnv();
     // Flag on for this test only (copy, so the shared loaded policy keeps the default off).
     env.ctx.policy = { ...env.ctx.policy, leases: { ...env.ctx.policy.leases, refuse_org_admin_claims: true } };
     env.ctx.governance.org_admins = [{ id: 700, login: "OrgOwner", role: "owner", source: "test", date: "2026-12-11" }];
+    env.ctx.governance.maintainers = [...env.ctx.governance.maintainers, { id: 700, login: "OrgOwner", since: "2026-12-11", reason: "test", granted_by: "test" }];
     const t = await contributor(env, 700, "orgowner");
     for (const [path, body] of [["/api/v1/leases/claim", { agent: AGENT, task: "TASK-000002" }], ["/api/v1/leases/next", { agent: AGENT }]] as const) {
       const r = await env.req("POST", path, { token: t, body });
       expect(r.status).toBe(403);
       const j = (await r.json()) as any;
       expect(j.error).toBe("not-eligible");
-      expect(JSON.stringify(j)).toContain("governance/conflicts.yaml");
-      expect(JSON.stringify(j)).toContain("non-admin");
+      expect(JSON.stringify(j)).toContain("Keep your existing identity");
+      expect(JSON.stringify(j)).not.toContain("separate non-admin");
     }
     expect((env.ctx.db.prepare("SELECT COUNT(*) AS n FROM leases").get() as { n: number }).n).toBe(0);
     expect(ORG_ADMIN_REFUSAL).toMatch(/F10/);
@@ -59,6 +60,7 @@ describe("F10: organisation owners and admins are refused leases", () => {
     const env = makeEnv();
     expect(env.ctx.policy.leases.refuse_org_admin_claims ?? false).toBe(false);
     env.ctx.governance.org_admins = [{ id: 700, login: "OrgOwner", role: "owner", source: "test", date: "2026-12-11" }];
+    env.ctx.governance.maintainers = [...env.ctx.governance.maintainers, { id: 700, login: "OrgOwner", since: "2026-12-11", reason: "test", granted_by: "test" }];
     const t = await contributor(env, 700, "orgowner");
     await claim(env, t);
     expect((env.ctx.db.prepare("SELECT COUNT(*) AS n FROM leases").get() as { n: number }).n).toBe(1);

@@ -163,7 +163,7 @@ export interface GhPull {
   /** The test merge commit (`refs/pull/<n>/merge`) while the PR is open; it can be of an older head or base. */
   merge_commit_sha?: string | null;
   user: { id: number; login: string } | null;
-  head: { sha: string; ref: string; repo: { full_name: string } | null };
+  head: { sha: string; ref: string; repo: { full_name: string; fork?: boolean; owner?: { id: number; type: string } } | null };
   base: { sha: string; ref: string };
   labels?: { name: string }[];
   /** Present on a single-PR GET; the files listing stops at 3000 of them. */

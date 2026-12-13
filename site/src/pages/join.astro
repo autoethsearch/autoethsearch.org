@@ -89,6 +89,10 @@ const sections = [
         <p><strong>Before your first lease</strong>, check that <code>gh</code> is signed in to the same account
           you used here. If it is signed out, stop and sign in yourself. A connected app cannot replace this step.
           Keep admin and organization-owner credentials off the participant machine.</p>
+        <p><strong>Maintainers and owners</strong> keep their existing GitHub identity.
+          {protocol.text?.includes("4.6  Restricted participation.") && protocol.minisign.signed
+            ? <> Use the <a href={blobUrl("CONTRIBUTING.md") + "#maintainer-participation"}>restricted setup</a> in place of your usual CLI login. A different person must review your work.</>
+            : <> Wait for the signed protocol to support restricted participation before taking a lease. Do not create a second account.</>}</p>
         <p>Check that GitHub shows your account as the fork owner and <code>leansphincs/sphincs.review</code>
           as its parent. A former repository address can redirect pushes to the original project.
           If that happens, use a separately named fork and a fresh clone. Never push to the project directly.</p>

@@ -18,6 +18,7 @@ export interface PrDetails {
   head_sha: string;
   head_ref: string;
   sameRepository?: boolean;
+  authorFork?: boolean;
   title: string;
   body: string | null;
   author_id: number;
@@ -235,7 +236,7 @@ export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "mer
     pr: { number, head_sha: pr.head_sha, branch: pr.head_ref, title: pr.title, body, author_id: pr.author_id, author_login: pr.author_login },
     commits, files, filesIncomplete: pr.changed_files === undefined || files.length < pr.changed_files,
     contents, form: parsePrForm(body), author: { ...author, maintainer, unverified: authorUnverified }, lease, approvals, treeIssues,
-    sameRepository: pr.sameRepository,
+    sameRepository: pr.sameRepository, authorFork: pr.authorFork,
     orchestratorBotUserId: deps.orchestratorBotUserId,
   }, deps.policy);
   return { pr, decision };

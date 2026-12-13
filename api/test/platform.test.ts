@@ -355,6 +355,8 @@ describe("ledger, reports, badge actions, admin", () => {
 
     const sha = "a".repeat(40);
     expect(await (await env.req("POST", "/api/v1/admin/prs/90/approve-runner", { headers: mh, body: { head_sha: sha, reason: "looked at diff" } })).json()).toMatchObject({ approved: true });
+    const own = await env.internal("/internal/quotas/consume", { job_id: "own-pr", person: 1, pr: 90, head_sha: sha });
+    expect((await own.json() as { reason: string }).reason).not.toBe("maintainer-approved-sha");
     await env.signIn(88001, "paused-runner", { ageDays: 4000, contributions: 500 });
     env.ctx.db.prepare("UPDATE people SET suspended_reason = 'test' WHERE id = 88001").run();
     const blocked = await env.internal("/internal/quotas/consume", { job_id: "paused-runner", person: 88001, pr: 90, head_sha: sha });

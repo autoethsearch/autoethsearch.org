@@ -355,14 +355,14 @@ function capabilityOf(p: PersonRow, override: unknown): Capability {
   };
 }
 
-/** Protocol F10: an organisation owner or admin account (governance/org-admins.yaml) can never submit. */
+/** Optional operator pause for the listed identities. GitHub credentials never reach the Task API. */
 export function orgAdminEntry(ctx: Ctx, p: Pick<PersonRow, "id" | "login">): { login: string; role: string } | undefined {
   return (ctx.governance.org_admins ?? []).find((a) => a.id === p.id || (!!p.login && a.login.toLowerCase() === p.login.toLowerCase()));
 }
 
 export const ORG_ADMIN_REFUSAL =
-  "org-admin-account: protocol F10 forbids working with an organisation owner or admin GitHub account, so this account can never submit. " +
-  "Sign in with a separate non-admin GitHub account and declare it in governance/conflicts.yaml (relationship: second account of this login) before claiming tasks.";
+  "org-admin-account: claims for listed owners and administrators are paused by repository policy. " +
+  "Keep your existing identity. Wait for the pause to be lifted and use restricted participant credentials (F10).";
 
 function preflight(ctx: Ctx, p: PersonRow, wantResearch: boolean): void {
   // Behind policy leases.refuse_org_admin_claims, default off.

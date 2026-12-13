@@ -576,7 +576,7 @@ export function consumeQuota(ctx: Ctx, body: Record<string, unknown>, requestId:
     const used = () => get<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM quota_jobs WHERE person = ? AND day = ? AND allowed = 1", person, day)?.n ?? 0;
     if (prev) return { job_id: jobId, allowed: prev.allowed === 1, reason: prev.reason, remaining: Math.max(0, quotaPerDay - used()), replayed: true };
     const p = get<{ tier: string; suspended_reason: string | null }>(ctx.db, "SELECT tier, suspended_reason FROM people WHERE id = ?", person);
-    const approved = typeof body.pr === "number" && typeof body.head_sha === "string" && !!get(ctx.db, "SELECT 1 AS x FROM runner_approvals WHERE pr = ? AND head_sha = ?", body.pr, body.head_sha);
+    const approved = typeof body.pr === "number" && typeof body.head_sha === "string" && !!get(ctx.db, "SELECT 1 AS x FROM runner_approvals WHERE pr = ? AND head_sha = ? AND by <> ?", body.pr, body.head_sha, person);
     let allowed = false;
     let reason = "ok";
     if (p?.suspended_reason) reason = "suspended";

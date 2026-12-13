@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -5,7 +6,7 @@ import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 const script = resolve("scripts/participant/check-fork.sh");
-const release = "protocol-v1.2.0.txt";
+const release = "protocol-v1.2.1.txt";
 const base = { id: 1494257570, full_name: "leansphincs/sphincs.review", fork: false, permissions: { admin: false } };
 const fork = { id: 42, full_name: "reader/contributions", fork: true, owner: { login: "reader", type: "User" },
   parent: base, permissions: { admin: true, push: true } };
@@ -69,8 +70,15 @@ describe("participant fork guard", () => {
     const protocol = text(existsSync(resolve("protocol", "versions", release)) ? "versions" : "drafts");
     expect(protocol.split("----- BEGIN FORK CHECK -----\n")[1]?.split("----- END FORK CHECK -----")[0])
       .toBe(readFileSync(script, "utf8"));
-    expect(protocol).toContain("First pass 4.1 and 4.5");
+    expect(protocol).toContain("First pass 4.1 and the chosen check (4.5 or 4.6)");
+    const digest = createHash("sha256").update(readFileSync("scripts/participant/maintainer.py")).digest("hex");
+    expect(protocol).toContain("     " + digest + "\n");
   });
+  it("checks restricted participation and transfers real objects between offline Git repositories", () => {
+    const r = spawnSync("python3", ["-IB", "scripts/test/maintainer_participation.py"], { encoding: "utf8" });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stderr).toContain("OK");
+  }, 30_000);
   it("checks a renamed fork before leasing without pushing", () => {
     const r = run();
     expect(r.status, r.stderr).toBe(0);

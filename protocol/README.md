@@ -5,6 +5,10 @@ The [active text](protocol.txt) and [versioned copy](versions/protocol-v1.2.0.tx
 Keep every previous release and its signature unchanged, including [1.1.0](versions/protocol-v1.1.0.txt) and [1.0.0](versions/protocol-v1.0.0.txt).
 See [verification commands](../DEPLOY.md#2-bind-this-checkout-and-sign-the-protocol).
 
+The [1.2.1 draft](drafts/protocol-v1.2.1.txt) proposes restricted same-account participation.
+It has no authority until independently reviewed, signed and activated. See the
+[operator setup](../CONTRIBUTING.md#maintainer-participation).
+
 ## Releasing a protocol
 
 1. Check the draft, date, and policy against the deployed API and gate. Keep intake paused during the switch.

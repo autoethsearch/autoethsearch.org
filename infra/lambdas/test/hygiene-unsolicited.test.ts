@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { loadPolicy } from "../../../checker/src/policy.ts";
 import { checkCommits, checkMainCommits, checkPrNaming, parseBranch } from "../../../checker/src/pr.ts";
 import { AGENT, makeEnv, type TestEnv } from "../../../api/test/helpers.ts";
-import { makeTaskApiPort, PeopleCache, type TrustedConfig } from "../hygiene/adapters.ts";
+import { makeGithubPort, makeTaskApiPort, PeopleCache, type TrustedConfig } from "../hygiene/adapters.ts";
 import { CHECK_NAME, handleHygiene, type GithubPort, type HygieneDeps, type PrDetails } from "../hygiene/handler.ts";
 import type { GitHubClient } from "../lib/github.ts";
 import { TaskApiClient } from "../lib/task-api.ts";
@@ -70,6 +70,34 @@ function deps(env: TestEnv, s: PrShape) {
 }
 
 describe("unsolicited-finding PRs (issue 767)", () => {
+  it.each(["personal", "direct", "foreign", "deleted"] as const)("checks the maintainer's %s head before intake", async (source) => {
+    const env = makeEnv();
+    const owner = { id: AUTHOR, login: "finder", since: "2026-12-11", reason: "test", granted_by: "test" };
+    env.ctx.governance.maintainers = [owner];
+    env.ctx.governance.org_admins = [{ id: AUTHOR, login: "finder", role: "owner", source: "test", date: owner.since }];
+    const { lease, digits, fnd } = await unsolicitedLease(env);
+    const { d, event, calls } = deps(env, {
+      branch: `t/unsolicited-finding/${digits}/${fnd}`, title: `${fnd} sec: a short claim summary`,
+      task: "unsolicited-finding", trailer: "unsolicited-finding", fnd, lease,
+    });
+    const details = await d.github.getPr(77);
+    const repo = "leansphincs/sphincs.review";
+    const headRepo = source === "deleted" ? null : {
+      full_name: source === "direct" ? repo : "finder/contributions", fork: source !== "direct",
+      owner: { type: "User", id: source === "foreign" ? AUTHOR + 1 : AUTHOR },
+    };
+    const gh = { repo, getPr: async () => ({ ...details, user: owner,
+      head: { ref: details.head_ref, sha: details.head_sha, repo: headRepo } }) } as unknown as GitHubClient;
+    const port = makeGithubPort(gh, {} as Parameters<typeof makeGithubPort>[1],
+      { governance: env.ctx.governance } as TrustedConfig, event);
+    d.github.getPr = port.getPr;
+    d.github.isMaintainer = port.isMaintainer;
+    const result = await handleHygiene(event, d);
+    expect(result.intake).toEqual(source === "personal" ? [fnd] : []);
+    expect(calls.checks[0]?.conclusion).toBe(source === "personal" ? "success" : "failure");
+    if (source !== "personal") expect(calls.checks[0]?.output.summary).toContain("participant-fork");
+  });
+
   it("a finding PR in the template's form passes sphincs-gate, records intake and links the lease", async () => {
     const env = makeEnv();
     const { lease, digits, fnd } = await unsolicitedLease(env);

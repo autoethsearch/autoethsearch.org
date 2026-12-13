@@ -333,7 +333,7 @@ export interface GovernanceRoster {
   throughput?: { id: number; login?: string; profile: string; reason: string; granted_by: string; granted_at: string; expires: string }[];
   /** Implementer roster (governance/implementers.yaml, ADR 0025). Optional: absent = none. */
   implementers?: Implementer[];
-  /** Review repository administrators (governance/org-admins.yaml): never issued leases (protocol F10). Optional. */
+  /** Review repository administrators (governance/org-admins.yaml): optionally paused by leases.refuse_org_admin_claims. */
   org_admins?: { id: number; login: string; role: "owner" | "admin"; source: string; date: string }[];
 }
 

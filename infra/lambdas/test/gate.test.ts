@@ -21,6 +21,22 @@ function base(over: Partial<GateInput> = {}): GateInput {
 }
 
 describe("sphincs-gate", () => {
+  it("applies contributor checks to maintainer records in both PR and queue events", () => {
+    const author = { tier: "T1" as const, open_prs: 1, maintainer: true };
+    for (const event of ["pull_request", "merge_group"] as const) {
+      const pr = base({ event, author, sameRepository: false, authorFork: true });
+      const gate = (over: Partial<GateInput>) => evaluateGate({ ...pr, ...over }, policy);
+      expect(gate({}).reasons).toEqual(["ok"]);
+      for (const over of [{ sameRepository: true }, { authorFork: false }, { authorFork: undefined }]) {
+        expect(gate(over).reasons).toContain("participant-fork");
+        expect(gate(over).intake).toBeNull();
+      }
+      expect(gate({ author: { ...author, tier: "T0" } }).close).toBe("tier-t0");
+      expect(gate({ author: { ...author, unverified: true } }).labels.add).toContain("hygiene:lease-unverified");
+      expect(gate({ lease: { ...pr.lease, status: "none" } }).close).toBe("no-lease");
+      if (event === "pull_request") expect(gate({ author: { ...author, open_prs: 51 } }).reasons).toContain("limit-open-prs");
+    }
+  });
   it("requires both orchestrator credentials and independent approval on PR and queue checks", () => {
     const pr = { ...base().pr, branch: "orchestrator/sched/1", title: "orchestrator sched: proposal" };
     for (const event of ["pull_request", "merge_group"] as const) {

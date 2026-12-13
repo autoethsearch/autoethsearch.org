@@ -69,6 +69,6 @@ stuck:
 # Submissions made this soon after the claim are flagged (never blocked) so reviewers look harder (ADR 0032).
 quick_submission_flag_minutes: 5
 reassign_priority_bump: 0
-# Protocol F10 claim-time refusal for the accounts in governance/org-admins.yaml by default is off.
+# Optional pause for listed owners and admins. Participant credential checks run on the client.
 # Set true to refuse claims and next_task for those accounts.
 refuse_org_admin_claims: false

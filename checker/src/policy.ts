@@ -71,8 +71,7 @@ export interface LeasePolicy {
     blocked_note_types?: string[];
   };
   attention_block_hours: number;
-  /** Protocol F10 claim-time refusal of governance/org-admins.yaml accounts (session 21). Default off (owner decision
-   *  2026-12-11: the owner's agent keeps working from the owner account for now). Absent = off. */
+  /** Optional emergency pause for listed admin accounts. Defaults to off. */
   refuse_org_admin_claims?: boolean;
 }
 
