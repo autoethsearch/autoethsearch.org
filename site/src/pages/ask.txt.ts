@@ -27,7 +27,7 @@ meaning. Ask for clarification if needed. Show the complete proposed title,
 question and any optional why or targets. Wait for explicit approval of that
 exact text, even in automatic mode. Ask again if it changes.
 
-4. Use the protocol's GitHub device sign-in (Part 3) and check /me. Never
+4. Follow Part 3 to resume or sign in as permitted and check /me. Never
 request or expose tokens. Only an eligible T1 or above may submit. If
 ineligible, show ${siteOrigin}/questions/ and stop.
 

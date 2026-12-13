@@ -1,0 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { APIRoute } from "astro";
+import { REPO_ROOT } from "../../lib/config.ts";
+import { textResponse } from "../../lib/protocol-response.ts";
+
+// Serve the reviewed source verbatim. Only a signed protocol can authorize its use.
+export const GET: APIRoute = () => textResponse(readFileSync(join(REPO_ROOT, "scripts/participant/session.py"), "utf8"));
