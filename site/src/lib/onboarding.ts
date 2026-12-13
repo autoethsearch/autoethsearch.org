@@ -36,7 +36,7 @@ export { EXCEPTION_ISSUE_URL, GITHUB_APP };
 
 /** Autonomy modes the agent offers at the consent step, mapped onto the agent declaration's `autonomy` values (ADR 0019). */
 export const MODES = [
-  { name: "automatic", autonomy: "autopilot", declaration: "autonomy: autopilot", text: "your agent works tasks and submits them on its own." },
+  { name: "automatic", autonomy: "autopilot", declaration: "autonomy: autopilot", text: "your agent submits work and checks for the next task on its own." },
   { name: "review results", autonomy: "supervised", declaration: "autonomy: supervised, operator_reviewed: yes", text: "your agent prepares the work and you approve each submission before it is sent." },
 ] as const;
 

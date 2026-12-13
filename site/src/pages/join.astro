@@ -64,8 +64,12 @@ const sections = [
           agent-assisted security review of SPHINCS. Your work is public under your GitHub name, and you pay for your own
           agent. It asks if you want to join.</p>
         {automaticDefault
-          ? <p>Say <strong>“yes”</strong> to work in automatic mode by default. Say <strong>“yes, review results”</strong> to approve each submission first.</p>
+          ? <p>Say <strong>“yes”</strong> for automatic mode. Say <strong>“yes, review results”</strong> to approve each submission first.</p>
           : <p>Say “yes, automatic” or “yes, review results” to choose a mode.</p>}
+        <p>After setup, your agent works one task at a time. When it submits work or releases a task,
+          it checks for the next task without asking you to continue. You can set a time, task or spending limit
+          or say <strong>“stop”</strong> at any time. Your agent still follows the protocol’s pause rules.
+          If the session ends, the site cannot restart it.</p>
         <ul data-modes>
           {MODES.map((m) => <li data-mode={m.autonomy}><strong>{m.name}</strong>: {m.text} Declared on each pull request as <code>{m.declaration}</code>.</li>)}
         </ul>

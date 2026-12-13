@@ -597,9 +597,8 @@ export const protocol: ProtocolInfo = (() => {
 
 /** Short same-origin copy of the current protocol (site/src/pages/protocol.txt.ts); the tagged file stays the original. */
 export const protocolShortUrl = `${config.siteOrigin}/protocol.txt`;
-/** The one primary join line (REQ-501, owner decision 2026-12-10): short URL, plain request. Integrity checks are
- *  stated next to it (JoinLine.astro, /join) and inside the protocol file itself, not in the pasted line. */
-export const joinLine = `Get ${protocolShortUrl} and tell me the next steps.`;
+/** Shared by both copy buttons and the agent context. Consent precedes the task loop (§1.1, §5.9). */
+export const joinLine = `Verify and follow ${protocolShortUrl}. Ask for consent. Once I agree, keep working one task at a time. After each submission or release, repeat Part 5 without another prompt. Respect my limits and required pauses.`;
 
 // ---------------------------------------------------------------- ledger & leaderboards
 

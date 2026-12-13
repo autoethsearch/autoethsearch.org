@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { joinPrompt } from "./join-prompt.ts";
 
 // The Join and About sections and the pages behind them: /join/, /about/ (one page; the three old About URLs keep
 // answering), /status/, /notices/, /audit/, /orchestrator/, /data/, /baseline/ and /learn/.
@@ -142,7 +143,7 @@ test.describe("join", () => {
     });
     expect(filled).toEqual(["join-line"]);
     await expect(page.locator("main [data-join-line]")).toHaveCount(1);
-    await expect(page.locator("main [data-join-line]")).toHaveText(/^Get https:\/\/\S+\/protocol\.txt and tell me the next steps\.$/);
+    await expect(page.locator("main [data-join-line]")).toHaveText(joinPrompt);
     // The button is an enhancement (it needs a script to copy); the line itself is always there to select.
     if (testInfo.project.name === "chromium") await expect(page.locator("main [data-copy-target='join-line']")).toBeVisible();
     // Everything else is secondary: outlined buttons or plain links.
@@ -229,9 +230,9 @@ test.describe("join: the page uses its width", () => {
     expect(edges.prose.length).toBeGreaterThan(20);
     expect(Math.max(...edges.prose) - Math.min(...edges.prose)).toBeLessThanOrEqual(1);
     expect(edges.side).toBeGreaterThan(edges.left + 920);
-    // The join line fits on one line there, and the two paths sit beside the exception line: no empty right half.
+    // The prompt fits in three lines, and the two paths sit beside the exception line: no empty right half.
     const line = page.locator("[data-join-line]");
-    expect((await line.boundingBox())!.height).toBeLessThan(30);
+    expect(await line.evaluate((el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThanOrEqual(3);
     const elig = await page.locator("[data-eligibility] > *").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top) }; }));
     expect(elig).toHaveLength(4);
     expect(elig[1]!.x).toBeGreaterThan(elig[0]!.x + 300); // the rule beside what observers can do

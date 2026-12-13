@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { joinPrompt } from "./join-prompt.ts";
 
 // Responsive hero, task entry points and the interactive explorer, with and without scripts.
 const bottom = async (page: Page, sel: string) => {
@@ -122,7 +123,7 @@ test("the join line wraps only at a space or after a slash, and copies as the ex
       await page.goto(route);
       const line = page.locator("[data-join-line]");
       // The break points are elements, not characters: the text is the plain line.
-      expect(await line.evaluate((el) => el.textContent), route).toBe("Get https://sphincs.review/protocol.txt and tell me the next steps.");
+      expect(await line.evaluate((el) => el.textContent), route).toBe(joinPrompt);
       // Each rendered line ends at a space or a slash (or is the last one).
       const lines = await line.evaluate((el) => {
         const out: string[] = [];
@@ -179,7 +180,7 @@ test("the join box: label, line, one primary action, the protocol link, details 
   await page.goto("/");
   const box = page.locator("[data-join-box]");
   await expect(box.locator("h2")).toHaveText("Give this line to your AI agent");
-  await expect(box.locator("[data-join-line]")).toContainText("/protocol.txt and tell me the next steps.");
+  await expect(box.locator("[data-join-line]")).toContainText("After each submission or release, repeat Part 5 without another prompt");
   await expect(box.locator("a", { hasText: "Read the protocol" })).toHaveAttribute("href", "/protocol.txt");
   await expect(box.locator(".jl-note")).toContainText("asks before it does anything");
   const more = page.locator("[data-join] details");

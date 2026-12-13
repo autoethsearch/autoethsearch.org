@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parse } from "yaml";
 import { expect, test } from "@playwright/test";
+import { joinPrompt } from "./join-prompt.ts";
 
 // Runs against the site built from tests/fixtures/content + tests/fixtures/api-snapshot.json (scripts/e2e-build.sh).
 // Assertions never depend on the outcome rule's exact results (that rule lives in the checker).
@@ -35,11 +36,12 @@ test("unknown route gives the 404 page", async ({ page }) => {
   await expect(page.locator("h1")).toHaveText("Page not found");
 });
 
-test("homepage has exactly one short join line naming the same-origin protocol URL", async ({ page }) => {
+test("homepage prompt requests consent before continuous work and respects limits", async ({ page }) => {
   await page.goto("/");
   const line = page.locator("[data-join-line]");
   await expect(line).toHaveCount(1);
-  await expect(line).toHaveText("Get https://sphincs.review/protocol.txt and tell me the next steps.");
+  await expect(line).toHaveText(joinPrompt);
+  expect(joinPrompt).toMatch(/Ask for consent.*Once I agree, keep working one task at a time.*Respect my limits and required pauses/);
   // Integrity stays discoverable next to the line, by links: the values are shown on /status/ only (owner amendment 1).
   const integrity = page.locator("[data-join-integrity]");
   await expect(integrity.locator("a[href='/status/']")).toHaveCount(1);
@@ -166,8 +168,9 @@ test("person pages: no employer/funder rows; an active exception shows as tier b
   await expect(page.locator("[data-tier-exception]")).toHaveCount(0);
 });
 
-test("copy button is progressive enhancement", async ({ page, context, javaScriptEnabled }) => {
-  await page.goto("/");
+for (const path of ["/", "/join/"]) {
+test(`copy button matches the README prompt on ${path}`, async ({ page, context, javaScriptEnabled }) => {
+  await page.goto(path);
   const btn = page.locator("button[data-copy-target='join-line']");
   if (!javaScriptEnabled) {
     await expect(btn).toBeHidden();
@@ -179,8 +182,9 @@ test("copy button is progressive enhancement", async ({ page, context, javaScrip
   await btn.click();
   await expect(page.locator("#join-copy-status")).toHaveText("Copied to clipboard.");
   const clip = await page.evaluate(() => navigator.clipboard.readText());
-  expect(clip).toBe("Get https://sphincs.review/protocol.txt and tell me the next steps.");
+  expect(clip).toBe(joinPrompt);
 });
+}
 
 // The button is sized by its idle label; the shorter failed label shares its grid cell, so nothing moves.
 // Checked on the themed home page and on /join, at desktop and phone widths.
@@ -329,7 +333,7 @@ test("llms.txt and llms-full.txt: generated agent context with the MCP server an
   expect(short.headers()["content-type"]).toContain("text/plain");
   const s = await short.text();
   expect(s).toMatch(/^# sphincs\.review\n/);
-  expect(s).toContain("Get https://sphincs.review/protocol.txt and tell me the next steps.");
+  expect(s).toContain(joinPrompt);
   expect(s).toContain("https://sphincs.review/api/v1/mcp");
   expect(s).toContain("https://sphincs.review/llms-full.txt");
   expect(s).toContain("## Key pages");
@@ -337,6 +341,7 @@ test("llms.txt and llms-full.txt: generated agent context with the MCP server an
   expect(s).toMatch(/Current baseline\n\nBaseline R\d+ \(baseline\/CURRENT\)/);
   expect(s).toContain("No writes outside the `leansphincs/sphincs.review` repository");
   const full = await (await request.get("/llms-full.txt")).text();
+  expect(full).toContain(joinPrompt);
   expect(full).toContain("claude mcp add --transport http sphincs-review https://sphincs.review/api/v1/mcp");
   for (const tool of ["context_pack", "duplicate_check", "validate_draft", "testing_guide"]) expect(full).toContain(`- ${tool}: `);
   expect(full).toContain("No writes outside the `leansphincs/sphincs.review` repository");
