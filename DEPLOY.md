@@ -26,9 +26,9 @@ Verify the current release from a trusted checkout after the owner has published
 
 ```sh
 (cd protocol && shasum -a 256 -c SHA256SUMS)
-git -c gpg.ssh.allowedSignersFile=protocol/allowed_signers verify-tag protocol-v1.2.1
-git show protocol-v1.2.1:protocol/protocol.txt | cmp - protocol/versions/protocol-v1.2.1.txt
-minisign -Vm protocol/versions/protocol-v1.2.1.txt -p protocol/sphincs-protocol.pub
+git -c gpg.ssh.allowedSignersFile=protocol/allowed_signers verify-tag protocol-v1.2.2
+git show protocol-v1.2.2:protocol/protocol.txt | cmp - protocol/versions/protocol-v1.2.2.txt
+minisign -Vm protocol/versions/protocol-v1.2.2.txt -p protocol/sphincs-protocol.pub
 ```
 
 Keep public invitations on hold until the

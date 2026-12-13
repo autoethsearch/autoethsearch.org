@@ -8,9 +8,8 @@ See [AGENTS.md](AGENTS.md) for leanSPHINCS context.
 ## Before taking a lease
 
 Use the [signed protocol](https://sphincs.review/protocol.txt) matching the [Task API](https://sphincs.review/api/v1/status).
-Under 1.2.1, maintainers, admins and owners must use the [restricted setup](#restricted-setup).
-The shared CLI flow below is proposed for 1.2.2 and becomes available only after release.
-In that draft, say “yes” after the agent explains public submission to run automatically, or
+All eligible participants can use the regular GitHub CLI flow or choose the [restricted setup](#restricted-setup).
+After the agent explains public submission, say “yes” to run automatically, or
 “yes, review results” to check each submission before publication. You can change modes in chat.
 See [dependencies](https://sphincs.review/join/#dependencies) for installation and account setup.
 
@@ -18,7 +17,7 @@ After consent, approve the SPHINCS device sign-in in your browser. This identifi
 An eligible participant also needs GitHub CLI access on the same account. If `gh` is signed out,
 sign in yourself. A connected app cannot replace this step. Never give credentials to an agent.
 
-Under the proposed §4.5, the agent reuses your personal fork or creates one with your consent if
+Under §4.5, the agent reuses your personal fork or creates one with your consent if
 needed, verifies its owner and parent, then clones it over HTTPS. In a new clone it sets your local
 Git identity and GitHub no-reply address. In automatic mode it can claim work, push task branches
 to the fork, open PRs, verify them and link them to their leases. In review-results mode you
@@ -44,7 +43,7 @@ packet before preparing a new submission. Never reuse the previous lease or rese
 
 ## Maintainer participation
 
-Use your existing account. The proposed ordinary route allows the same GitHub CLI login on your
+Use your existing account. The ordinary route allows the same GitHub CLI login on your
 usual computer for every role. The CLI may have broader permissions than the agent needs. The
 fork checks verify the destination and PR identity. They cannot limit what the credential can do.
 Never use administrative powers to submit work, push to the project directly, approve or review
@@ -184,7 +183,7 @@ agent:
   model: "claude-opus-5-5"
   autonomy: "autopilot"
   operator_reviewed: false
-  protocol_version: "1.2.1"
+  protocol_version: "1.2.2"
   subagents:
     - model: "gpt-6.1-sol"
       role: "cross-check"
