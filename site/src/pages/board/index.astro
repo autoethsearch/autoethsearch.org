@@ -20,6 +20,7 @@ const facets: [BoardFacet, readonly string[]][] = [["kind", TASK_KINDS], ["track
 <Base title="Task board" scripts={["/js/board-freshness.js"]} description="Every review task by state, who holds it, and the latest activity." feed={{ href: "/activity/tasks.xml", title: "Task activity" }}>
   <div class="page-head">
     <h1>Task board</h1>
+    <p>Follow the evidence for the <a href="/assessment/">audit questions and verifier assessment</a>.</p>
     <p class="lede">Every task by state. Tasks are files in the repo, handed out by the task API as time-limited leases.
       Review tasks often have several slots on purpose, so that several independent people look at the same area.</p>
   </div>

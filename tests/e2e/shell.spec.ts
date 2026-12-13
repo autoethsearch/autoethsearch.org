@@ -148,7 +148,7 @@ test("every route: at most one aria-current=page, at most one back link, no tab 
   expect(problems).toEqual([]);
 });
 
-test("footer: the same six entries, then the licence line, the Atom feed and the protocol text; nothing else", async ({ page }) => {
+test("footer keeps site navigation separate from community links, licence, feed and protocol", async ({ page }) => {
   await page.goto("/findings/FND-000001/");
   const footer = page.locator("body > footer");
   const nav = footer.locator("nav[aria-label='Footer'] a");
@@ -158,7 +158,12 @@ test("footer: the same six entries, then the licence line, the Atom feed and the
   await expect(footer).toContainText("MIT licensed");
   await expect(footer.locator("a[href='/activity.xml']")).toHaveText("Atom feed");
   await expect(footer.locator("a[href='/protocol.txt']")).toHaveText("Rules: the protocol");
-  await expect(footer.locator("a")).toHaveCount(8);
+  await expect(footer.locator("a")).toHaveCount(10);
+  await page.goto("/about/");
+  for (const region of [footer, page.locator("main")]) {
+    await expect(region.locator('a[href="https://discord.gg/k5Dt4feWq4"]')).toContainText("ETH R&D Discord");
+    await expect(region.locator('a[href="https://discord.com/channels/595666850260713488/1398301046085914745"]')).toContainText("#pq-general");
+  }
 });
 
 test("theme: one button, dark by default, switches and persists; an old 'system' choice is dark unless the OS prefers light", async ({ page, javaScriptEnabled }) => {

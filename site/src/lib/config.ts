@@ -64,3 +64,9 @@ const appName = config.githubAppName ?? "sphincs-review-login";
 export const GITHUB_APP = { name: appName, url: `https://github.com/apps/${encodeURIComponent(appName)}` };
 /** New-issue URL for the eligibility exception request form (ADR 0019). */
 export const EXCEPTION_ISSUE_URL = `${repoUrl()}/issues/new?template=${encodeURIComponent(config.exceptionTemplate ?? "eligibility-exception.yml")}`;
+
+/** Public links for human discussion. No chat integration or third-party scripts. */
+export const discord = {
+  invite: "https://discord.gg/k5Dt4feWq4",
+  channel: "https://discord.com/channels/595666850260713488/1398301046085914745",
+} as const;

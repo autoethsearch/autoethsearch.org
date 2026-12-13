@@ -1,0 +1,83 @@
+---
+import Base from "../layouts/Base.astro";
+import { repo, tasks, hrefFor } from "../lib/data.ts";
+import { blobUrl, repoUrl } from "../lib/config.ts";
+import { questions, answers, checkAnswer, checkVerifier, verifier, type Assessment } from "../lib/assessment.ts";
+
+const pin = repo.pins.find(p => p.data.id === "PIN-R1-evm")?.data;
+const upstream = pin ? `https://github.com/${pin.repo}/blob/${pin.commit}/` : undefined;
+const evidence = new Map<string, Map<string, string>>();
+function add(task: unknown, id: unknown, path: string) {
+  if (typeof task !== "string" || typeof id !== "string") return;
+  const items = evidence.get(task) ?? new Map<string, string>();
+  items.set(id, hrefFor(id) ?? blobUrl(path));
+  evidence.set(task, items);
+}
+for (const b of repo.findings) if (!b.withdrawal) add(b.finding.data.task, b.finding.data.id, b.finding.path);
+for (const g of repo.graveyard) add(g.data.subject, g.data.id, g.path);
+for (const c of repo.coverage) add(c.data.task, c.data.id, c.path);
+const rows = questions.map(q => {
+  const task = tasks.find(t => t.id === q.id && t.data?.baseline === "R1");
+  const items = evidence.get(q.id) ?? new Map<string, string>();
+  const answer = answers.get(q.id);
+  if (answer) {
+    if (!task) throw new Error("Missing R1 task for " + q.id);
+    checkAnswer(answer, new Set(items.keys()));
+  }
+  return { ...q, task, items, answer };
+});
+const groups = [
+  { title: "Ethereum audit questions", items: rows.slice(0, 9) },
+  { title: "Additional security models", items: rows.slice(9, 11) },
+  { title: "Solidity assurance checks", items: rows.slice(11) },
+];
+if (verifier) checkVerifier(verifier, answers);
+const reviewed = groups[0]!.items.filter(r => r.answer).length;
+const reviewUrl = (a: Assessment) => repoUrl() + "/pull/" + a.review;
+const links = new Map([...evidence.values()].flatMap(m => [...m]));
+---
+<Base title="Review conclusions" description="Evidence and outstanding questions for the leanSPHINCS audit and Solidity verifier.">
+  <div class="page-head">
+    <h1>Review conclusions</h1>
+    <p class="lede">{reviewed} of 9 audit questions have a reviewed answer for <a href="/baseline/">baseline R1</a>.</p>
+    <p>Each question links to its task and the records submitted for it. A separate, independently reviewed assessment explains what the evidence supports. Closed tasks and reports of no finding leave the conclusion open until then.</p>
+    <p>{upstream && <a href={upstream + "audit/audit-scope.md"}>Ethereum audit scope</a>} · <a href="/board/state/open/">Open tasks</a> · <a href="/findings/">All findings</a></p>
+  </div>
+  <section aria-labelledby="solidity">
+    <h2 id="solidity">LeanSphincs.sol</h2>
+    {upstream && pin && <p>Reviewed source target <a href={upstream + "evm/src/LeanSphincs.sol"}>evm/src/LeanSphincs.sol at {pin.commit.slice(0,12)}</a></p>}
+    {verifier ? (
+      <div>
+        <p><strong>{verifier.conclusion}</strong></p><p>Build · {verifier.build}</p>
+        <p>Assumptions · {verifier.assumptions}</p><p>Residual risks · {verifier.remaining}</p>
+        <p>{verifier.evidence.map(id => <a href={links.get(id)}>{id} </a>)} <a href={reviewUrl(verifier)}>Review history</a></p>
+      </div>
+    ) : <p><strong>Assessment pending.</strong> The final report must identify the build and address <a href="#TASK-000109">Q9</a>, the <a href="#TASK-000112">four Solidity checks</a>, unresolved findings and integration assumptions.</p>}
+    <p>Conclusions apply only to the reviewed revision and build. A deployed contract requires separate verification of its bytecode and calling application.</p>
+  </section>
+  {groups.map(group => <section>
+    <h2>{group.title}</h2>
+    <ol>
+      {group.items.map(({ id, label, title, task, items, answer }) => <li id={id}>
+        <h3>{label} · {title}</h3>
+        <p>{task ? <a href={hrefFor(id) ?? blobUrl("tasks/" + id + ".md")}>{id}</a> : "Task pending"} · {answer ? "Reviewed answer" : items.size ? "Evidence awaiting assessment" : "Awaiting evidence"}</p>
+        {answer && <div>
+          <p>{answer.conclusion}</p><p>Assumptions · {answer.assumptions}</p>
+          <p>Remaining questions · {answer.remaining}</p>
+          <p>Basis · {answer.evidence.map(key => <a href={items.get(key)}>{key} </a>)} <a href={reviewUrl(answer)}>Review history</a></p>
+        </div>}
+        {items.size > 0 && <p>Related records · {Array.from(items, ([key, url]) => <a href={url}>{key} </a>)}</p>}
+      </li>)}
+    </ol>
+  </section>)}
+</Base>
+<style>
+  section { margin-block: 2rem; }
+  p { max-width: 75ch; margin-block: .6rem; }
+  ol { padding: 0; list-style: none; }
+  li { border-top: 1px solid currentColor; padding-block: .85rem; scroll-margin-top: 6rem; }
+  h2 { margin-bottom: 1rem; }
+  h3 { font-size: 1.05rem; }
+  a { overflow-wrap: anywhere; }
+  @media (max-width: 700px) { a { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; } }
+</style>

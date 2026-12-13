@@ -25,6 +25,7 @@ const phrase = { kind: "Tasks of kind", track: "Tasks on track", state: "Tasks i
 <Base title={`${phrase} ${value}`} scripts={["/js/board-freshness.js"]}>
   <div class="page-head">
     <h1>{phrase} {value}</h1>
+    <p>Follow the evidence for the <a href="/assessment/">audit questions and verifier assessment</a>.</p>
     <p class="list-count" data-board-count>{plural(totals.tasks, "task")}{totals.tasks > 0 && ` · ${totals.leased} of ${plural(totals.slots, "slot")} leased`}{totals.fulfilled > 0 && ` · ${totals.fulfilled} fulfilled`}</p>
     <BoardFreshness tasks />
   </div>

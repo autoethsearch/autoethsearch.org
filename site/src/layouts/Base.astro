@@ -7,6 +7,7 @@ import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import "@fontsource/ibm-plex-mono/latin-600.css";
 import "../styles/global.css";
+import { discord } from "../lib/config.ts";
 // The three files that set the text above the fold (body, headings, the mono labels). Preloaded so the first
 // layout already uses them: with font-display: swap alone, the page reflows when they arrive. Same origin (CSP).
 import sans400 from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2?url";
@@ -103,6 +104,8 @@ const ogImageAlt = "sphincs.review: Open security review of SPHINCS";
         </nav>
         <ul class="footer-meta">
           <li>MIT licensed. A free, non-commercial public-good resource; editorially independent.</li>
+          <li><a href={discord.invite} rel="noopener noreferrer">Join ETH R&amp;D Discord</a></li>
+          <li><a href={discord.channel} rel="noopener noreferrer">Open #pq-general</a></li>
           <li><a href="/activity.xml">Atom feed</a></li>
           <li><a href="/protocol.txt">Rules: the protocol</a></li>
         </ul>

@@ -2,7 +2,7 @@
 // The "project" part of /about/: what the review is and is not, how it works, and the clean-room statement.
 import "../../styles/pages-info.css";
 import { policy } from "../../lib/data.ts";
-import { blobUrl, repoUrl } from "../../lib/config.ts";
+import { blobUrl, discord, repoUrl } from "../../lib/config.ts";
 
 ---
 <section class="section" aria-labelledby="project" data-about="project">
@@ -24,11 +24,16 @@ import { blobUrl, repoUrl } from "../../lib/config.ts";
       <ul>
         <li>A change process for SPHINCS. We report; upstream decides. The project and its agents never file issues, pull requests or comments upstream, and never notify SPHINCS authors automatically.</li>
         <li>A bounty. Points are not money and there are no prizes.</li>
-        <li>A comment host. Discussion lives on GitHub.</li>
+        <li>A comment host. Findings and reviews stay on GitHub.</li>
         <li>A copy of SPHINCS material. Upstream text, code and vectors are linked and pinned, not stored here.</li>
       </ul>
     </div>
   </div>
+
+  <h3 id="community">Community discussion</h3>
+  <p>Join the <a href={discord.invite} rel="noopener noreferrer">ETH R&amp;D Discord server</a> and open
+    <a href={discord.channel} rel="noopener noreferrer">#pq-general</a> to discuss leanSPHINCS.
+    For the public review record, submit findings and reviews through <a href="/join/">sphincs.review</a>.</p>
 
   <h3 id="how">How the review works</h3>
   <ol class="pi-numlist" role="list" data-how>
