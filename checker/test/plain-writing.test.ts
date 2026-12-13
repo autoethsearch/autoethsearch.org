@@ -51,6 +51,11 @@ describe("parsePlainSections", () => {
 });
 
 describe("plainWordCount", () => {
+  it("counts adjacent links, literal brackets and incomplete links", () => {
+    expect(plainWordCount("[one](x y) [two](z) [three] [four](a b)")).toBe(4);
+    expect(plainWordCount("one [[two] [three](four five")).toBe(4);
+    expect(plainWordCount("[one](a)[two](b)")).toBe(1);
+  });
   it("counts link text once and ignores marks", () => {
     expect(plainWordCount("See [the rationale](https://example.org/a/b) at **line 343**.")).toBe(6);
   });

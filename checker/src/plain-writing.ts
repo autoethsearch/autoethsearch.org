@@ -75,9 +75,32 @@ export function parsePlainSections(body: string): PlainSections | null {
   return { sections, words, rest: lines.slice(i).join("\n").trim() };
 }
 
+// Scan forward once, leaving incomplete links intact. Match the first ] and ) as before.
+function linkText(md: string): string {
+  const parts: string[] = [];
+  let pos = 0;
+  while (pos < md.length) {
+    const start = md.indexOf("[", pos);
+    if (start < 0) break;
+    const end = md.indexOf("]", start + 1);
+    if (end < 0) break;
+    if (md[end + 1] !== "(") {
+      parts.push(md.slice(pos, end + 1));
+      pos = end + 1;
+      continue;
+    }
+    const close = md.indexOf(")", end + 2);
+    if (close < 0) break;
+    parts.push(md.slice(pos, start), md.slice(start + 1, end));
+    pos = close + 1;
+  }
+  parts.push(md.slice(pos));
+  return parts.join("");
+}
+
 /** Words of Markdown text: links count by their text, code spans and list markers do not add words of their own. */
 export function plainWordCount(md: string): number {
-  const text = md.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[`*_>#|]/g, " ");
+  const text = linkText(md).replace(/[`*_>#|]/g, " ");
   return text.split(/\s+/).filter((w) => /[A-Za-z0-9]/.test(w)).length;
 }
 

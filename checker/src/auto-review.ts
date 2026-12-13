@@ -101,8 +101,11 @@ const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 /** Strict validation. Unknown keys, wrong types or out-of-range values fail. A single ```json fence is tolerated. */
 export function parseAutoReviewOutput(text: string, kind: AutoReviewKind, citations: CitationRef[]): ParseResult {
   let t = text.trim();
-  const fence = /^```(?:json)?\s*\n([\s\S]*?)\n```$/.exec(t);
-  if (fence) t = (fence[1] ?? "").trim();
+  const newline = t.indexOf("\n");
+  if (newline >= 0 && t.endsWith("\n```")) {
+    const opener = t.slice(0, newline).trimEnd();
+    if (opener === "```" || opener === "```json") t = t.slice(newline + 1, -4).trim();
+  }
   let v: unknown;
   try {
     v = JSON.parse(t);

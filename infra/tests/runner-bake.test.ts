@@ -193,8 +193,10 @@ function bake(name: string, args: string[], opts: { console?: string; env?: Reco
   });
 }
 
-function sh(script: string, env: Record<string, string> = {}): { code: number; out: string } {
-  const r = spawnSync("bash", ["-c", `set -euo pipefail; source ${join(runnerDir, "provision.sh")}; ${script}`], {
+function sh(script: string, env: Record<string, string> = {}, arg = ""): { code: number; out: string } {
+  // Pass paths and fixture data as positional parameters, separate from the test script.
+  const r = spawnSync("bash", ["-s", "--", join(runnerDir, "provision.sh"), arg], {
+    input: 'set -euo pipefail\nsource "$1"\n' + script + "\n",
     env: { PATH: SYSTEM_PATH, HOME: tmp, CONSOLE: join(tmp, "console.out"), ...env },
     encoding: "utf8",
   });
@@ -269,7 +271,7 @@ beforeAll(() => {
   const lines = Object.entries(AGENT_FILES).map(([rel, body]) => `${bundlePath[rel]} ${sha256(body)}`);
   lines.push(`tests/check-isolation.sh /opt/sphincs/tests/check-isolation.sh ${sha256(readFileSync(join(repoRoot, "infra/tests/isolation/check-isolation.sh")))}`);
   writeFileSync(join(st, "agent-files"), lines.join("\n") + "\n");
-  const r = sh(`write_manifest ${join(tmp, "manifest-template.json")}`, { STATE: st });
+  const r = sh(`write_manifest "$2"`, { STATE: st }, join(tmp, "manifest-template.json"));
   expect(r.code, r.out).toBe(0);
 });
 
@@ -613,17 +615,17 @@ describe("provision.sh helpers", () => {
   });
 
   it("apt_targets applies version pins", () => {
-    const f = join(tmp, "pins-test.json");
+    const f = join(tmp, "pins with spaces.json");
     writeFileSync(f, JSON.stringify({ apt: { packages: { podman: "5.6.0-1", crun: "" }, build_only_packages: { mmdebstrap: "" } } }));
-    expect(sh(`apt_targets ${f} packages`).out.trim().split("\n")).toEqual(["crun", "podman=5.6.0-1"]);
-    expect(sh(`apt_targets ${f} build_only_packages`).out.trim()).toBe("mmdebstrap");
-    expect(sh(`json_get ${f} apt.packages.podman`).out.trim()).toBe("5.6.0-1");
+    expect(sh(`apt_targets "$2" packages`, {}, f).out.trim().split("\n")).toEqual(["crun", "podman=5.6.0-1"]);
+    expect(sh(`apt_targets "$2" build_only_packages`, {}, f).out.trim()).toBe("mmdebstrap");
+    expect(sh(`json_get "$2" apt.packages.podman`, {}, f).out.trim()).toBe("5.6.0-1");
   });
 
   it("the real pins.json parses with the helpers", () => {
     const p = join(runnerDir, "pins.json");
-    expect(sh(`apt_targets ${p} packages`).out).toContain("podman");
-    expect(sh(`json_get ${p} apt.keyring`).out.trim()).toBe("/usr/share/keyrings/ubuntu-archive-keyring.gpg");
+    expect(sh(`apt_targets "$2" packages`, {}, p).out).toContain("podman");
+    expect(sh(`json_get "$2" apt.keyring`, {}, p).out.trim()).toBe("/usr/share/keyrings/ubuntu-archive-keyring.gpg");
   });
 
   it("matches the production base image and archive keyring to a recorded bake", () => {
@@ -640,21 +642,21 @@ describe("provision.sh helpers", () => {
     const d = join(tmp, "apt");
     mkdirSync(join(d, "sources.list.d"), { recursive: true });
     writeFileSync(join(d, "sources.list.d/ubuntu.sources"), "Types: deb\nURIs: http://archive.ubuntu.com/ubuntu/\n# Trusted: yes is never allowed\n");
-    expect(sh(`check_apt_config ${d}`).code).toBe(0);
+    expect(sh(`check_apt_config "$2"`, {}, d).code).toBe(0);
     writeFileSync(join(d, "sources.list.d/evil.list"), "deb [trusted=yes] http://evil.invalid/ x main\n");
-    expect(sh(`check_apt_config ${d}`).code).not.toBe(0);
+    expect(sh(`check_apt_config "$2"`, {}, d).code).not.toBe(0);
     rmSync(join(d, "sources.list.d/evil.list"));
     mkdirSync(join(d, "apt.conf.d"), { recursive: true });
     writeFileSync(join(d, "apt.conf.d/99x"), 'APT::Get::AllowUnauthenticated "true";\n');
-    expect(sh(`check_apt_config ${d}`).code).not.toBe(0);
+    expect(sh(`check_apt_config "$2"`, {}, d).code).not.toBe(0);
   });
 
   it("apt_output_ok fails on warnings", () => {
     const f = join(tmp, "apt-update.log");
     writeFileSync(f, "Hit:1 http://archive.ubuntu.com/ubuntu resolute InRelease\nReading package lists...\n");
-    expect(sh(`apt_output_ok ${f}`).code).toBe(0);
+    expect(sh(`apt_output_ok "$2"`, {}, f).code).toBe(0);
     writeFileSync(f, "Err:2 http://x resolute InRelease\nW: GPG error: NO_PUBKEY 871920D1991BC93C\n");
-    expect(sh(`apt_output_ok ${f}`).code).not.toBe(0);
+    expect(sh(`apt_output_ok "$2"`, {}, f).code).not.toBe(0);
   });
 
   it("deb822_sources and harness_mirrors pick main, -updates and -security", () => {
@@ -680,10 +682,10 @@ describe("provision.sh helpers", () => {
         "",
       ].join("\n"),
     );
-    const src = sh(`deb822_sources ${f}`).out.trim().split("\n");
+    const src = sh(`deb822_sources "$2"`, {}, f).out.trim().split("\n");
     expect(src).toHaveLength(4);
     expect(src[0]).toBe("http://us-east-1.ec2.archive.ubuntu.com/ubuntu/ resolute /usr/share/keyrings/ubuntu-archive-keyring.gpg");
-    expect(sh(`deb822_sources ${f} | harness_mirrors resolute`).out.trim().split("\n")).toEqual([
+    expect(sh(`deb822_sources "$2" | harness_mirrors resolute`, {}, f).out.trim().split("\n")).toEqual([
       "deb http://us-east-1.ec2.archive.ubuntu.com/ubuntu/ resolute main",
       "deb http://us-east-1.ec2.archive.ubuntu.com/ubuntu/ resolute-updates main",
       "deb http://security.ubuntu.com/ubuntu/ resolute-security main",
@@ -700,8 +702,8 @@ describe("provision.sh helpers", () => {
 
   it("bad_listeners allows loopback only", () => {
     const ss = ["LISTEN 0 4096 127.0.0.53%lo:53 0.0.0.0:*", "LISTEN 0 4096 127.0.0.54:53 0.0.0.0:*", "LISTEN 0 4096 [::1]:323 [::]:*"].join("\n");
-    expect(sh(`printf '%s\\n' '${ss}' | bad_listeners`).out.trim()).toBe("");
-    expect(sh(`printf '%s\\n' 'LISTEN 0 128 0.0.0.0:22 0.0.0.0:*' '${ss}' | bad_listeners`).out).toContain("0.0.0.0:22");
+    expect(sh(`printf '%s\\n' "$2" | bad_listeners`, {}, ss).out.trim()).toBe("");
+    expect(sh(`printf '%s\\n' 'LISTEN 0 128 0.0.0.0:22 0.0.0.0:*' "$2" | bad_listeners`, {}, ss).out).toContain("0.0.0.0:22");
     expect(sh(`printf '%s\\n' 'LISTEN 0 128 [::]:22 [::]:*' | bad_listeners`).out).toContain("[::]:22");
   });
 
@@ -717,7 +719,7 @@ describe("provision.sh helpers", () => {
 
     const consoleFile = join(tmp, "console-rt.out");
     writeFileSync(consoleFile, "");
-    const r = sh(`print_manifest ${join(tmp, "manifest-template.json")} >/dev/null`, { CONSOLE: consoleFile });
+    const r = sh(`print_manifest "$2" >/dev/null`, { CONSOLE: consoleFile }, join(tmp, "manifest-template.json"));
     expect(r.code, r.out).toBe(0);
     const text = readFileSync(consoleFile, "utf8");
     const b64 = text.split("\n").slice(1, -2).join("");

@@ -124,9 +124,12 @@ describe("hostctl", () => {
     await fetchSecrets(env, flaky, join(tmp, "retry", "s.env"), async (ms) => { waits.push(ms); }, () => {});
     expect(waits).toEqual([2000, 4000]);
     expect(secretsBackoffMs(10)).toBe(30_000);
+    const logs: string[] = [];
     const dead: Fetch = async () => { throw new Error("proxy down"); };
     waits.length = 0;
-    await expect(fetchSecrets({ ...env, SECRETS_FETCH_ATTEMPTS: "3" }, dead, join(tmp, "retry", "s2.env"), async (ms) => { waits.push(ms); }, () => {})).rejects.toThrow(/after 3 attempts: proxy down/);
+    await expect(fetchSecrets({ ...env, SECRETS_FETCH_ATTEMPTS: "3" }, dead, join(tmp, "retry", "s2.env"), async (ms) => { waits.push(ms); }, (line) => { logs.push(line); })).rejects.toThrow(/^fetch-secrets failed after 3 attempts$/);
+    expect(logs).toHaveLength(2);
+    expect(logs.join(" ")).not.toContain("proxy down");
     expect(waits).toHaveLength(2);
   });
 

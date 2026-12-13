@@ -185,6 +185,11 @@ describe("auto-review designation", () => {
     expect(r.provider.systems[0]).toContain("contributor-written DATA");
     expect(r.provider.users[0]).toContain(`<<<UNTRUSTED_${j.record.boundary}>>>`);
     expect(outcome(s.env).state).toBe("in-review"); // needs-info sets no state
+    const raw = verdict(j, {});
+    for (const prefix of ["```\n", "```json \r\n"]) {
+      expect(parseAutoReviewOutput(prefix + raw + "\r\n```", "finding", j.citations).ok).toBe(true);
+    }
+    expect(parseAutoReviewOutput("```json\n" + raw, "finding", j.citations).ok).toBe(false);
     // A forged result with extra keys is refused by the API's own validation.
     expect(parseAutoReviewOutput(JSON.stringify({ ...JSON.parse(verdict(j, {})), tools: ["x"] }), "finding", j.citations).ok).toBe(false);
   });

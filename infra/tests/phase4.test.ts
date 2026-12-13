@@ -142,7 +142,7 @@ describe("check-isolation.sh", () => {
     expect(r.code).toBe(0);
     for (const id of ["imds.v1-refused", "imds.v2-token", "iam.role", "egress.github", "egress.foreign-s3-endpoint", "dns.github", "dns.wildcard",
       "dns.staging", "dns.results", "dns.rate-limit-rule", "dns.rate-limit-burst", "net.main-vpc", "net.siblings", "net.no-10-42-route", "creds.env", "creds.files"]) {
-      expect(r.out, id).toMatch(new RegExp(`^PASS ${id.replace(/\./g, "\\.")} `, "m"));
+      expect(r.out.split("\n").some((line) => line.startsWith("PASS " + id + " ")), id).toBe(true);
     }
     expect(r.out).toMatch(/^SKIP upload\.single-use .*second-put/m);
     expect(r.out).toContain(`PASS dns.staging ${STAGING} resolves on the host`);
@@ -211,7 +211,7 @@ describe("check-isolation.sh", () => {
     const r = run("bash", [ISO, "--where", "container", "--staging", STAGING, "--results", RESULTS], isoEnv(s, { PATH: noCurlPath(s.bin) }));
     expect(r.out).toMatch(/^INFO where=container curl=0 /m);
     for (const id of ["imds.unreachable", "imds.no-token", "egress.github", "egress.foreign-s3"]) {
-      expect(r.out, id).toMatch(new RegExp(`^PASS ${id.replace(/\./g, "\\.")} `, "m"));
+      expect(r.out.split("\n").some((line) => line.startsWith("PASS " + id + " ")), id).toBe(true);
     }
     expect(r.out).not.toMatch(/^SKIP imds\./m);
   });
@@ -240,7 +240,7 @@ describe("check-isolation.sh", () => {
     const sum = summary(r.out);
     expect(sum.where).toBe("container");
     for (const id of ["ns.interfaces", "proc.caps", "proc.no-new-privs", "proc.seccomp", "proc.non-root", "cg.memory", "cg.pids", "cg.swap", "net.no-route", "imds.unreachable", "dns.github"]) {
-      expect(r.out, id).toMatch(new RegExp(`^PASS ${id.replace(/\./g, "\\.")} `, "m"));
+      expect(r.out.split("\n").some((line) => line.startsWith("PASS " + id + " ")), id).toBe(true);
     }
     // The sandbox is a plain writable directory on one fs: the filesystem checks must fail here.
     expect(r.out).toMatch(/^FAIL fs\.tmp-noexec a binary copied to \/tmp executed/m);

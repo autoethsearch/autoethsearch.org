@@ -254,6 +254,15 @@ describe("browser OAuth web flow: cookie flags, state lifetime, one-use state", 
     expect(response.headers.get("set-cookie") ?? "").not.toContain("__Host-sphincs_session");
   }
 
+  it("issues a fresh 18-byte random OAuth state for each login", async () => {
+    const env = makeEnv();
+    const first = await startOAuthLogin(env);
+    const second = await startOAuthLogin(env);
+    expect(first.state).toMatch(/^[a-zA-Z0-9_-]{24}$/);
+    expect(second.state).toMatch(/^[a-zA-Z0-9_-]{24}$/);
+    expect(second.state).not.toBe(first.state);
+  });
+
   it("sets __Host- cookies with Secure, HttpOnly, SameSite=Lax, Path=/ and bounded Max-Age; stores only the state hash", async () => {
     const env = makeEnv();
     const ghToken = env.gh.addUser(400, "oauth-user");

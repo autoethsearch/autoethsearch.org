@@ -88,6 +88,12 @@ describe("POST /api/v1/reports/bug", () => {
     const { env } = await setup();
     expect((await env.req("POST", "/api/v1/reports/bug", { body: BUG })).status).toBe(401);
   });
+  it("keeps literal pipes and backslashes inside the context table cell", async () => {
+    const { env, token, filer } = await setup();
+    const body = { ...BUG, agent_client: "client\\|next" };
+    expect((await env.req("POST", "/api/v1/reports/bug", { token, body })).status).toBe(200);
+    expect(filer.issues[0]?.body).toContain("| Agent client | client&#92;&#124;next |");
+  });
   it("files an issue with labels and server facts, then +1s a near-identical one", async () => {
     const { env, token, filer } = await setup();
     const r = await env.req("POST", "/api/v1/reports/bug", { token, body: BUG });

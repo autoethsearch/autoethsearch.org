@@ -61,9 +61,10 @@ export async function fetchSecrets(env: Env, f: Fetch, out: string, sleep: Sleep
       values = [];
       for (const [name, arn] of pairs) values.push([name, (await getSecretValue(a, arn)).trim()]);
       break;
-    } catch (e) {
-      if (n >= attempts) throw new Error(`fetch-secrets failed after ${n} attempts: ${(e as Error).message}`);
-      log(`hostctl: fetch-secrets attempt ${n}/${attempts} failed (${(e as Error).message}); retrying in ${secretsBackoffMs(n) / 1000}s`);
+    } catch {
+      // Provider messages can contain request data. Only emit retry metadata.
+      if (n >= attempts) throw new Error(`fetch-secrets failed after ${n} attempts`);
+      log(`hostctl: fetch-secrets attempt ${n}/${attempts} failed; retrying in ${secretsBackoffMs(n) / 1000}s`);
       await sleep(secretsBackoffMs(n));
     }
   }
@@ -339,8 +340,10 @@ export async function main(argv: string[], env: Env = process.env): Promise<void
 }
 
 if (process.argv[1] && /hostctl\.(js|ts)$/.test(process.argv[1])) {
-  main(process.argv.slice(2)).catch((e: unknown) => {
-    console.error(`hostctl: ${(e as Error).message}`);
+  main(process.argv.slice(2)).catch(() => {
+    const command = process.argv[2] ?? "";
+    const action = ["fetch-secrets", "snapshot", "export", "control", "controls", "auto-review"].find((name) => command === name);
+    console.error(action ? "hostctl: " + action + " failed. Check configuration and service availability." : "hostctl: unknown command");
     process.exit(1);
   });
 }

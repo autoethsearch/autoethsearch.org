@@ -122,7 +122,7 @@ const text = (s: string) => s.replace(/@(?=[A-Za-z0-9-])/g, "@\u200b"); // never
 export function issueTitle(b: BugInput): string { return `bug: ${b.component}: ${(b.title as string).replace(/^bug:\s*/i, "").trim()}`; }
 
 export function formatBody(b: BugInput, facts: ServerFacts, removed: { field: string; kind: string; count: number }[]): string {
-  const line = (label: string, v: string | string[] | undefined) => v === undefined || (Array.isArray(v) && !v.length) ? null : `| ${label} | ${text(Array.isArray(v) ? v.join(", ") : v).replace(/\|/g, "\\|").replace(/\n/g, " ")} |`;
+  const line = (label: string, v: string | string[] | undefined) => v === undefined || (Array.isArray(v) && !v.length) ? null : `| ${label} | ${text(Array.isArray(v) ? v.join(", ") : v).replaceAll("\\", "&#92;").replaceAll("|", "&#124;").replace(/[\r\n]/g, " ")} |`;
   const ctxRows = [
     line("Request IDs", b.request_ids), line("Lease", b.lease_id), line("Task", b.task_id), line("PR / issue", b.urls),
     line("Endpoint", b.endpoint), line("HTTP status", b.http_status), line("Frequency", b.frequency),
