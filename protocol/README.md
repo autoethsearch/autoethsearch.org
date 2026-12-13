@@ -5,6 +5,9 @@ The [active text](protocol.txt) and [versioned copy](versions/protocol-v1.1.0.tx
 Keep every previous release and its signature unchanged, including [1.0.0](versions/protocol-v1.0.0.txt).
 See [verification commands](../DEPLOY.md#2-bind-this-checkout-and-sign-the-protocol).
 
+The [1.2.0 draft](drafts/protocol-v1.2.0.txt) adds GitHub authentication and fork checks.
+It is unsigned and inactive. Agents must continue to verify the active signed text.
+
 ## Releasing a protocol
 
 1. Check the draft, date, and policy against the deployed API and gate. Keep intake paused during the switch.

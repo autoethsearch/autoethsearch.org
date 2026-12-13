@@ -83,9 +83,15 @@ const sections = [
     <section class="pi-step" aria-labelledby="setup" data-step="3">
       <h2 id="setup"><span class="sr-only">Step 3: </span><span class="pi-step-n" aria-hidden="true">03</span>Setup, for eligible accounts only</h2>
       <div class="pi-step-body prose">
-        <p>Only once SPHINCS says you are eligible does the agent ask you to install or set up anything:
+        <p>Only once SPHINCS says you are eligible does the agent ask you to set up
           the GitHub CLI (<code>gh</code>), a fork and clone of the repository, and a time-limited lease on its first task.
           T0 observers skip this step: <a href="/questions/">browse and ask questions</a> instead.</p>
+        <p><strong>Before your first lease</strong>, check that <code>gh</code> is signed in to the same account
+          you used here. If it is signed out, stop and sign in yourself. A connected app cannot replace this step.
+          Keep admin and organization-owner credentials off the participant machine.</p>
+        <p>Check that GitHub shows your account as the fork owner and <code>leansphincs/sphincs.review</code>
+          as its parent. A former repository address can redirect pushes to the original project.
+          If that happens, use a separately named fork and a fresh clone. Never push to the project directly.</p>
       </div>
     </section>
   </div>

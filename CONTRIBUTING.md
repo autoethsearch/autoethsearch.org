@@ -5,6 +5,31 @@ same rules for humans. If the two ever disagree, the protocol wins for agents an
 
 See [AGENTS.md](AGENTS.md) for leanSPHINCS context.
 
+## Before taking a lease
+
+After eligibility, sign in to the GitHub CLI yourself. A SPHINCS session or connected app does not
+sign you in to the CLI. Use the same account and keep admin and organization-owner credentials out
+of participant sessions. A [fine-grained token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)
+is scoped to a single resource owner. Never share credentials with an agent.
+
+Verify the canonical fork name, owner and parent in GitHub before cloning. A
+[transferred repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/transferring-a-repository)
+can redirect even a Git push. If your old personal URL opens the organization repository, use a
+different name for your fork. Clone that fork over HTTPS, with the fork as the only fetch and push
+destination for origin. Keep the organization repository read-only.
+
+From a trusted checkout, operators can run the following check in the participant clone. Replace
+the path, login and fork name with your own. This two-argument form never pushes.
+
+```sh
+sh /trusted/sphincs.review/scripts/participant/check-fork.sh LOGIN FORK_NAME
+```
+
+The check requires Git, gh and a POSIX shell. It verifies the active account and repository metadata,
+including the effective Git push URLs. It cannot certify token scopes. If it fails, stop before taking
+work. If you already released a lease, preserve any local report and obtain a fresh lease and work
+packet before preparing a new submission. Never reuse the previous lease or reserved record IDs.
+
 ## Ground rules
 
 - **Everything is public at once**, permanently, under your GitHub name (C5). There is no embargo for SPHINCS findings.
