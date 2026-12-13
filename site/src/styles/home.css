@@ -180,3 +180,10 @@ main:has(.home) { padding-bottom: 0; }
   .stat svg { width: 20px; }
   .scope .row { flex-wrap: wrap; gap: 8px; }
 }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .violet { --iconbg: #342b59; --hue: #b5a2ff; --tint: #211e37; }
+  :root:not([data-theme]) .blue { --iconbg: #233355; --hue: #91bcff; --tint: #1b2233; }
+  :root:not([data-theme]) .mint { --iconbg: #1a3b3b; --hue: #76dccb; --tint: #172729; }
+  :root:not([data-theme]) .peach { --iconbg: #423130; --hue: #ffb694; --tint: #302421; }
+}

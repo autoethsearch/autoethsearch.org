@@ -166,7 +166,7 @@ test("footer keeps site navigation separate from community links, licence, feed 
   }
 });
 
-test("theme: one button, light by default, switches and persists; an old 'system' choice is dark unless the OS prefers light", async ({ page, javaScriptEnabled }) => {
+test("theme follows the system until the visitor chooses an override", async ({ page, javaScriptEnabled }) => {
   const DARK = "rgb(16, 15, 28)", LIGHT = "rgb(252, 252, 255)"; // --color-paper in global.css, tokens:dark and tokens:light
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
@@ -312,4 +312,40 @@ test("the three fonts of the first screen are preloaded from this origin, ahead 
   const sheets = await page.locator("head link[rel='stylesheet']").evaluateAll((ls) => ls.map((l) => l.getAttribute("href")!));
   const css = (await Promise.all(sheets.map(async (href) => (await request.get(href)).text()))).join("\n");
   for (const p of preloads) expect(css, p.href).toContain(p.href);
+});
+
+test("first visit follows a dark device, changing the device updates only system mode", async ({ page, javaScriptEnabled }) => {
+  const root = page.locator("html");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  await expect(root).toHaveCSS("background-color", "rgb(16, 15, 28)");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(root).toHaveCSS("background-color", "rgb(252, 252, 255)");
+  if (!javaScriptEnabled) return;
+  await page.locator("[data-theme-toggle]").click();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(root).toHaveAttribute("data-theme","dark");
+  await page.getByRole("button", {name: "Use system theme"}).click();
+  await expect(root).toHaveAttribute("data-theme","light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(root).toHaveAttribute("data-theme","dark");
+});
+
+test("system appearance and the theme control work when storage is blocked", async ({ page, javaScriptEnabled }) => {
+  test.skip(!javaScriptEnabled);
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", { get() { throw new Error("storage disabled"); } });
+  });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  const html = page.locator("html");
+  const reset = page.getByRole("button", { name: "Use system theme" });
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await expect(reset).toBeHidden();
+  await page.locator("[data-theme-toggle]").click();
+  await expect(html).toHaveAttribute("data-theme", "light");
+  await reset.click();
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await expect(reset).toBeHidden();
 });

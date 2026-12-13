@@ -396,7 +396,7 @@ test("findings filter works without JS via facet pages, and combines with JS", a
   }
 });
 
-test("theme defaults to light and can be toggled and persisted", async ({ page, javaScriptEnabled }) => {
+test("theme follows a light device and supports a saved override", async ({ page, javaScriptEnabled }) => {
   // One button since the redesign ("Light theme" when dark, "Dark theme" when light); tests/e2e/shell.spec.ts has the rest.
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");

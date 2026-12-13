@@ -67,9 +67,9 @@
   --text-xs--line-height: 1.5;
 }
 
-/* The default, also used without scripts. */
-@layer theme {
-  :root[data-theme="light"] {
+/* Dark tokens live in the theme layer. Without an override, CSS follows the OS even without JS. */
+@layer base {
+  :root:not([data-theme="dark"]) {
     color-scheme: light;
     /* tokens:light */
     --color-paper: #FCFCFF;
@@ -94,7 +94,7 @@
   :root { --hdr-h: 83px; --measure-wide: 920px; scroll-padding-top: calc(var(--hdr-h) + 20px); }
   html { color: var(--color-ink); background: var(--color-paper); font-family: var(--font-sans); font-size: 17px; line-height: 1.6;
     color-scheme: dark; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-  :root[data-theme="light"] { color-scheme: light; }
+
   body { background: var(--color-paper); overflow-wrap: break-word; }
   a { color: var(--color-accent-text); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
   a:hover { color: var(--color-ink); text-decoration-thickness: 2px; }
@@ -475,4 +475,25 @@
   }
   .site-header { position: static; }
   .theme-btn, .skip-link, .site-nav, .footer-nav, .back-link { display: none; }
+}
+
+@layer base {
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) {
+      color-scheme: dark;
+      --color-paper: revert-layer;
+      --color-panel: revert-layer;
+      --color-line: revert-layer;
+      --color-line-strong: revert-layer;
+      --color-ink: revert-layer;
+      --color-muted: revert-layer;
+      --color-accent: revert-layer;
+      --color-accent-text: revert-layer;
+      --color-good: revert-layer;
+      --color-spent: revert-layer;
+      --color-bad: revert-layer;
+      --color-graphic: revert-layer;
+    }
+  }
+  [data-theme-system] button { border:0; color:var(--color-accent-text); background:transparent; min-height:44px; cursor:pointer; padding:0; text-decoration:underline; font:inherit }
 }

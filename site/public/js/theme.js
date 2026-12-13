@@ -1,10 +1,9 @@
-// Theme: light unless the reader chose dark. One button in the header switches and stores the choice.
-// Loaded synchronously from <head>, so the stored theme is applied before the first paint (the CSP allows no
-// inline script). Without JavaScript the page stays light and the button stays hidden.
+// Apply a saved override before first paint. Otherwise follow the current device preference.
 (function () {
   var KEY = "sphincs-theme";
   var root = document.documentElement;
 
+  var system = window.matchMedia?.("(prefers-color-scheme: dark)");
   function readTheme() {
     var v = null;
     try {
@@ -12,9 +11,12 @@
     } catch {
       // Storage unavailable (for example private browsing restrictions): fall through to the default.
     }
-    if (v === "dark" || v === "light") return v;
-    if (v === "system" && window.matchMedia?.("(prefers-color-scheme: dark)").matches) return "dark";
-    return "light";
+    return v === "dark" || v === "light" ? v : "system";
+  }
+
+  var preference = readTheme();
+  function resolved() {
+    return preference === "system" ? (system?.matches ? "dark" : "light") : preference;
   }
 
   function apply(theme) {
@@ -30,7 +32,7 @@
   }
 
   // Apply before first paint.
-  var current = readTheme();
+  var current = resolved();
   apply(current);
 
   function init() {
@@ -53,27 +55,38 @@
     var btn = document.querySelector("[data-theme-toggle]");
     if (!btn) return;
 
+    var reset = document.querySelector("[data-theme-system]");
     // The button names what it does: "Light theme" while the page is dark, "Dark theme" while it is light.
     function label() {
+      if (reset) reset.hidden = preference === "system";
       btn.querySelector('span').textContent = current === "dark" ? "Light theme" : "Dark theme";
     }
 
-    label();
-    btn.hidden = false;
-
-    btn.addEventListener("click", function () {
-      current = current === "dark" ? "light" : "dark";
+    function sync() {
+      current = resolved();
       apply(current);
-      save(current);
       label();
+    }
+    function choose(value) {
+      preference = value;
+      save(value);
+      sync();
+    }
+    sync();
+    btn.hidden = false;
+    btn.addEventListener("click", () => choose(current === "dark" ? "light" : "dark"));
+    reset?.addEventListener("click", () => {
+      choose("system");
+      btn.focus({ preventScroll: true });
     });
-
-    // Another tab changed the theme: follow it.
+    system?.addEventListener?.("change", sync);
     window.addEventListener("storage", function (e) {
       if (e.key !== null && e.key !== KEY) return;
-      current = readTheme();
-      apply(current);
-      label();
+      preference = readTheme();
+      sync();
+    });
+    window.addEventListener("pageshow", e => {
+      if (e.persisted) { preference = readTheme(); sync(); }
     });
   }
 

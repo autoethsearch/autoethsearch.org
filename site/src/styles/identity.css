@@ -28,3 +28,7 @@ main:has(.wash) { padding-top: 0; }
 @media (max-width: 760px) {
   .review-kicker { font-size: 15px; letter-spacing: 1.24px; }
 }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { --wash: radial-gradient(ellipse at 80% 47%,#353663 0,transparent 45%),linear-gradient(110deg,#16142a,#211b3f 65%,#28224f); }
+}

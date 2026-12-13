@@ -36,7 +36,7 @@ const ogImage = `${config.siteOrigin}/og.png`;
 const ogImageAlt = "sphincs.review: Open security review of SPHINCS";
 ---
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -107,6 +107,7 @@ const ogImageAlt = "sphincs.review: Open security review of SPHINCS";
           </ul>
         </nav>
         <ul class="footer-meta">
+          <li data-theme-system hidden><button type="button">Use system theme</button></li>
           <li>MIT licensed. A free, non-commercial public-good resource; editorially independent.</li>
           <li><a href={discord.invite} rel="noopener noreferrer">Join ETH R&amp;D Discord</a></li>
           <li><a href={discord.channel} rel="noopener noreferrer">Open #pq-general</a></li>
