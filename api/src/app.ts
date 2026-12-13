@@ -1,5 +1,6 @@
 // Task API (01 §6) as a Hono app. createApp(deps) wires routes to the service modules.
 import { allDesignations, designationRow, publicDesignation } from "./autoreview.ts";
+import { publicBoard } from "./board.ts";
 import type { OrchestratorCredentialResponse } from "@sphincs/checker/internal-dto";
 import { Hono, type Context } from "hono";
 import { listAudit, verifyDbChain } from "./audit.ts";
@@ -24,6 +25,7 @@ import {
   requestSecondLook, respond, snapshotSection, subjectView, watchItems, watchRss,
 } from "./implementers.ts";
 import { RateLimiter } from "./ratelimit.ts";
+import { askQuestion, howToAsk, questionViews } from "./questions.ts";
 import { INTAKE_CSP, buildSnapshot, followUpItems, protocolInfo, renderIntake, snapshotLeases, statusObject } from "./snapshot.ts";
 import { importRepo, taskPublic, taskRow, type TaskRow } from "./tasks.ts";
 import { all } from "./db.ts";
@@ -148,9 +150,11 @@ export function createApp(deps: Deps): App {
     const hit = cache.get(key);
     if (hit) {
       cache.delete(key); // re-inserted below (fresh) or dropped (stale): Map order stays least-recently-used first
-      if (nowMs() - hit.at < CACHE_MS) {
+      const remaining = CACHE_MS - (nowMs() - hit.at);
+      if (remaining > 0) {
         cache.set(key, hit);
-        return c.body(hit.body, hit.status as 200, { "Content-Type": "application/json", "Cache-Control": "public, max-age=15" });
+        // A downstream cache must not start a second 15-second window on a hit.
+        return c.body(hit.body, hit.status as 200, { "Content-Type": "application/json", "Cache-Control": `public, max-age=${Math.floor(remaining / 1000)}` });
       }
     }
     const r = produce();
@@ -219,6 +223,7 @@ export function createApp(deps: Deps): App {
     return { status: 200, body: p };
   }));
   app.get("/api/v1/status", (c) => cached(c, () => ({ status: 200, body: statusObject(ctx) })));
+  app.get("/api/v1/board", (c) => cached(c, () => ({ status: 200, body: publicBoard(ctx) })));
   // ADR 0035: automatic designations (public; also in the snapshot and MCP `get` / `list_findings`).
   app.get("/api/v1/designations", (c) => cached(c, () => ({ status: 200, body: { designations: allDesignations(ctx) } })));
   app.get("/api/v1/designations/:id", (c) => cached(c, () => {
@@ -270,6 +275,8 @@ export function createApp(deps: Deps): App {
   // Implementer reads (ADR 0025). Public, the same for everyone, at the same time: richer views over public data.
   app.get("/api/v1/implementer", (c) => cached(c, () => ({ status: 200, body: { generated_at: iso(ctx.now()), ...snapshotSection(ctx), reads: readIndex() } })));
   app.get("/api/v1/implementer/subjects/:id", (c) => cached(c, () => ({ status: 200, body: subjectView(ctx, c.req.param("id")) })));
+  // Questions put to the swarm by anyone at T1 or above (ADR 0039). Public, cached, contributor text enveloped.
+  app.get("/api/v1/questions", (c) => cached(c, () => ({ status: 200, body: { generated_at: iso(ctx.now()), questions: questionViews(ctx), ask: howToAsk(ctx) } })));
   app.get("/api/v1/implementer/focus", (c) => cached(c, () => ({ status: 200, body: { proposals: allEntries(ctx, "kind = 'focus'") } })));
   app.get("/api/v1/implementer/context-index", (c) => cached(c, () => ({ status: 200, body: { generated_at: iso(ctx.now()), context: contextIndex(ctx) } })));
   app.get("/api/v1/implementer/watch", (c) => {
@@ -282,7 +289,7 @@ export function createApp(deps: Deps): App {
     return c.json({ generated_at: iso(ctx.now()), scope, items }, 200, { "Cache-Control": "public, max-age=60" });
   });
 
-  // ---- MCP (ADR 0029): read-only, unauthenticated, Streamable HTTP, stateless, JSON responses -------------
+  // ---- MCP (ADR 0029): public reads and bearer-only bug filing, stateless Streamable HTTP ----------------
   const rpcError = (c: Context<Env>, status: number, code: number, message: string, data?: Record<string, unknown>) =>
     c.body(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code, message, ...(data ? { data } : {}) } }), status as 400, { "Content-Type": "application/json", "Cache-Control": "no-store" });
   app.post("/api/v1/mcp", async (c) => {
@@ -433,6 +440,8 @@ export function createApp(deps: Deps): App {
     if (a.session.channel !== "browser") throw new ApiError("not-eligible", "browser-confirmation-required");
     return confirmHuman(ctx, a.person, c.req.param("id"), c.get("requestId"));
   }));
+  // ADR 0039: ask the swarm. The collection route; `/questions/:n/accept-answer` below is the Discussions answer route.
+  app.post("/api/v1/questions", (c) => mutate(c, (a, b) => askQuestion(ctx, a.person, b, c.get("requestId"))));
   app.post("/api/v1/questions/:n/accept-answer", (c) => mutate(c, (a, b) => {
     const rawN = c.req.param("n");
     const n = /^[1-9]\d*$/.test(rawN) ? Number(rawN) : Number.NaN;

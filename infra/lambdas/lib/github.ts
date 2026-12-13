@@ -145,6 +145,10 @@ export interface GhPull {
   draft?: boolean;
   merged?: boolean;
   mergeable_state?: string;
+  /** `null` while GitHub is still computing the test merge; present on a single-PR GET. */
+  mergeable?: boolean | null;
+  /** The test merge commit (`refs/pull/<n>/merge`) while the PR is open; it can be of an older head or base. */
+  merge_commit_sha?: string | null;
   user: { id: number; login: string } | null;
   head: { sha: string; ref: string; repo: { full_name: string } | null };
   base: { sha: string; ref: string };
@@ -418,6 +422,12 @@ export class GitHubClient {
     return (await this.request<{ object: { sha: string } }>("GET", this.r(`/git/ref/${ref}`))).data.object.sha;
   }
   /** SHA at `refs/heads/<branch>`; throws BaseBranchMissingError when the branch (or any commit) does not exist yet. */
+  /** Parents of a commit, in order (for a test merge commit: the base, then the PR head). */
+  async getCommitParents(sha: string): Promise<string[]> {
+    if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error("github: commit lookup needs a full commit SHA");
+    const r = await this.request<{ parents?: { sha?: string }[] }>("GET", this.r(`/git/commits/${sha}`));
+    return (r.data?.parents ?? []).map((x) => String(x.sha ?? ""));
+  }
   async getBranchSha(branch: string): Promise<string> {
     const r = await this.request<{ object?: { sha?: string } }>("GET", this.r(`/git/ref/heads/${branch}`), { allow: [404, 409] });
     if (r.status === 404 || r.status === 409) throw new BaseBranchMissingError(branch, r.status);
@@ -487,6 +497,16 @@ export class GitHubClient {
   /** 404 (label not on the PR) is not an error. */
   async removeLabel(n: number, label: string): Promise<void> {
     await this.request("DELETE", this.r(`/issues/${n}/labels/${encodeURIComponent(label)}`), { allow: [404] });
+  }
+
+  /**
+   * Numbers of one author's open PRs, oldest first, optionally only those that carry `label`. Read from the issues
+   * listing (core rate limit; at most 300 of the author's open issues and PRs are looked at), which reflects a
+   * PR closed a moment ago; the search index can lag behind it.
+   */
+  async listOpenPrNumbers(creator: string, label?: string): Promise<number[]> {
+    const items = await this.paginate<{ number: number; pull_request?: unknown }>(this.r("/issues"), { state: "open", creator, labels: label, sort: "created", direction: "asc" }, undefined, 3);
+    return items.filter((i) => i.pull_request !== undefined && i.pull_request !== null).map((i) => i.number);
   }
 
   // ---- search (separate 30/min rate limit)

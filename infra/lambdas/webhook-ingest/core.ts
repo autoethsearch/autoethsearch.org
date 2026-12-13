@@ -43,7 +43,7 @@ export interface NormalizedEvent {
   push?: { ref: string; before: string; after: string };
   merge_group?: { head_sha: string; head_ref: string; base_sha?: string; base_ref?: string };
   workflow_run?: { id: number; run_number?: number; run_attempt?: number; workflow_id?: number; path: string; head_branch: string; head_sha: string; event: string; status: string; conclusion: string | null };
-  check?: { head_sha: string; status: string; conclusion: string | null; app_slug: string | null; name: string | null; pull_requests: number[] };
+  check?: { head_sha: string; status: string; conclusion: string | null; app_slug: string | null; name: string | null; pull_requests: number[]; external_id?: string | null };
   review?: { pr: number; state: string; user_id: number | null; commit_id: string | null };
   discussion?: { number: number; category: string | null; author_id: number | null };
 }
@@ -157,6 +157,8 @@ export function normalize(eventName: string, delivery: string, p: Json): Normali
     const prs: unknown[] = Array.isArray(c.pull_requests) ? c.pull_requests : [];
     ev.check = {
       head_sha: str(c.head_sha) ?? "", status: str(c.status) ?? "", conclusion: str(c.conclusion), app_slug: str(c.app?.slug), name: str(c.name),
+      // The creating App's own tag. merge-queue uses the gate's `pr:<number>` to find a fork PR (ADR 5034).
+      external_id: str(c.external_id),
       pull_requests: prs.map((x) => num((x as Json)?.number)).filter((x): x is number => x !== null),
     };
   }

@@ -55,6 +55,11 @@ Title: `<TASK-id> triage: <summary, max 70 chars>` · Branch: `t/<TASK-id>/<leas
 - proposed classification per item:
 - affected IDs:
 
+### Repository scope
+Confirm this statement before submitting the form.
+
+- [ ] No writes outside the `leansphincs/sphincs.review` repository (protocol F4).
+
 ### Agent declaration
 - tool:
 - model:

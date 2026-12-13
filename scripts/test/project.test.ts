@@ -35,3 +35,12 @@ it("ties the original leanSPHINCS review targets to one upstream revision", () =
     expect(paths[file], file).toMatch(/^[a-f0-9]{40}$/);
   }
 });
+
+it("includes the required repository acknowledgement in each PR form", () => {
+  const box = "- [ ] No writes outside the `leansphincs/sphincs.review` repository (protocol F4).";
+  for (const file of readdirSync("protocol/templates").filter(f => f.endsWith(".md"))) {
+    const forms = read(`protocol/templates/${file}`).split("## PR form:").slice(1);
+    expect(forms.length, file).toBeGreaterThan(0);
+    for (const form of forms) expect(form, file).toContain(box);
+  }
+});

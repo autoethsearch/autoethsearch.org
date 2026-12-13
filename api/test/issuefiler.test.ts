@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { BUG_COMPONENTS } from "../src/bugreport.ts";
 import { all } from "../src/db.ts";
-import { awsRequestHandler, BrokerIssueFiler, issueFilerEnabled, proxyFor, type Invoker } from "../src/issuefiler.ts";
+import { awsRequestHandler, BrokerIssueFiler, brokerReadToken, issueFilerEnabled, proxyFor, type Invoker } from "../src/issuefiler.ts";
 import { makeEnv } from "./helpers.ts";
 
 const BUG = { title: "Merge queue stalls on a green record PR", component: "merge-queue", severity: "major", steps: "1. open PR", expected: "merged", actual: "stuck" };
@@ -132,5 +132,36 @@ describe("bug-report labels are in policy/labels.yaml", () => {
     const p = parse(readFileSync(join(__dirname, "..", "..", "policy", "labels.yaml"), "utf8")) as { namespaces: Record<string, { labels: string[] }>; plain: Record<string, unknown> };
     expect(Object.keys(p.plain)).toEqual(expect.arrayContaining(["bug", "reported-via-api"]));
     expect(p.namespaces.component!.labels.sort()).toEqual([...BUG_COMPONENTS].sort());
+  });
+});
+
+describe("brokerReadToken (Recheck tier read credential, ADR 4004 amendment)", () => {
+  it("asks broker-reporter for a token, reuses it until 5 minutes before expiry, then asks again", async () => {
+    let now = Date.parse("2026-12-12T00:00:00Z");
+    const invocations: { fn: string; payload: unknown }[] = [];
+    const invoker: Invoker = {
+      async invoke(fn, payload) {
+        invocations.push({ fn, payload });
+        return { token: `ghs_${invocations.length}`, expires_at: new Date(now + 3600_000).toISOString(), permissions: { issues: "write" } };
+      },
+    };
+    const get = brokerReadToken(invoker, "sphincs-broker-reporter", () => now);
+    expect(await get()).toBe("ghs_1");
+    now += 54 * 60_000;
+    expect(await get()).toBe("ghs_1");
+    expect(invocations).toEqual([{ fn: "sphincs-broker-reporter", payload: { action: "token" } }]);
+    now += 2 * 60_000; // 4 minutes left
+    expect(await get()).toBe("ghs_2");
+    expect(invocations.length).toBe(2);
+  });
+
+  it("throws on a broker failure or a malformed answer and caches nothing", async () => {
+    const failing: Invoker = { invoke: async () => { throw new Error("AccessDeniedException"); } };
+    await expect(brokerReadToken(failing, "f")()).rejects.toThrow("AccessDeniedException");
+    let n = 0;
+    const flaky: Invoker = { invoke: async () => (++n === 1 ? { token: "ghs_x", expires_at: "not-a-date" } : { token: "ghs_ok", expires_at: new Date(Date.now() + 3600_000).toISOString() }) };
+    const get = brokerReadToken(flaky, "f");
+    await expect(get()).rejects.toThrow("malformed");
+    expect(await get()).toBe("ghs_ok");
   });
 });

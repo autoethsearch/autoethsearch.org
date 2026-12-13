@@ -55,6 +55,11 @@ Title: `<TASK-id> baseline-update: <summary, max 70 chars>` · Branch: `t/<TASK-
 - drift summary:
 - affected tasks/findings/nodes:
 
+### Repository scope
+Confirm this statement before submitting the form.
+
+- [ ] No writes outside the `leansphincs/sphincs.review` repository (protocol F4).
+
 ### Agent declaration
 - tool:
 - model:

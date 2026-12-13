@@ -1,18 +1,32 @@
 // Onboarding facts shown beside the join line and on /join (ADR 0019). Numbers come from policy/tiers.yaml at build time.
 import { policy } from "./data.ts";
 import { EXCEPTION_ISSUE_URL, GITHUB_APP } from "./config.ts";
-
-interface EntryBar { account_age_days: number; min_contributions: number; min_distinct_months: number; window_days: [number, number] }
+import { entryBarText, type EntryBar } from "./entry-bar.ts";
 
 export const entryBar = (policy.tiers as unknown as { entry_bar: EntryBar }).entry_bar;
 export const recheckPerDay = (policy.tiers as unknown as { recheck_per_day?: number }).recheck_per_day ?? 1;
 
-/** One plain-English sentence stating the entry bar. */
-export function entryBarSentence(): string {
-  const b = entryBar;
-  return `To claim tasks, your GitHub account must be at least ${b.account_age_days} days old and have at least ` +
-    `${b.min_contributions} public contributions in the past ${b.window_days[1]} days, spread over at least ` +
-    `${b.min_distinct_months} different calendar months.`;
+/** One plain-English sentence stating the entry bar in force. */
+export const entryBarSentence = (): string => entryBarText(entryBar);
+
+interface TierRule { accepted_outputs?: number; matched_reviews?: number; distinct_days?: number; match_rate?: number; no_reversal_days?: number }
+const days = (n: number) => (n === 1 ? "1 UTC day" : `${n} UTC days`);
+
+/**
+ * How T2 and T3 are reached, as plain sentences with the numbers of policy/tiers.yaml (the rule is `computeTier` in
+ * the task API). T3 rests on the review record alone and does not need T2 (owner decision 2026-12-12, ADR 0032).
+ */
+export function tierRuleSentences(): { tier: string; text: string }[] {
+  const t = policy.tiers.tiers as unknown as Record<string, TierRule | undefined>;
+  const out: { tier: string; text: string }[] = [];
+  const t2 = t.T2, t3 = t.T3;
+  if (typeof t2?.accepted_outputs === "number") {
+    out.push({ tier: "T2", text: `${t2.accepted_outputs} accepted outputs (accepted findings, graph nodes, deliverables and answers, and matched reviews of findings) on at least ${days(t2.distinct_days ?? 1)}, and no reversed result in the last ${t2.no_reversal_days ?? 30} days.` });
+  }
+  if (typeof t3?.matched_reviews === "number") {
+    out.push({ tier: "T3", text: `${t3.matched_reviews} reviews that matched the final outcome, on at least ${days(t3.distinct_days ?? 1)}, with at least ${Math.round((t3.match_rate ?? 0.8) * 100)}% of your decided reviews matching. T3 does not need T2 first: a reviewer who writes nothing else can reach it.` });
+  }
+  return out;
 }
 
 export const EXCEPTION_LINE = "Don't meet the bar? File an issue to request an exception, and we'll work with you.";

@@ -7,8 +7,9 @@ import type { Issue } from "../../../checker/src/issues.ts";
 import type { Policy } from "../../../checker/src/policy.ts";
 import { parseBranch, type CommitInput, type PrFile, type PrForm } from "../../../checker/src/pr.ts";
 import type { TaskKind, Tier } from "../../../checker/src/model.ts";
+import { BudgetExhaustedError } from "../lib/github.ts";
 import type { NormalizedEvent } from "../webhook-ingest/core.ts";
-import { evaluateGate, type Approval, type GateDecision, type LeaseVerification } from "./gate.ts";
+import { OPEN_PR_LIMIT_LABEL, evaluateGate, waitsOnOthers, type Approval, type GateDecision, type LeaseVerification } from "./gate.ts";
 
 export const CHECK_NAME = "sphincs-gate";
 
@@ -39,6 +40,11 @@ export interface GithubPort {
   postCheckRun(run: { name: string; head_sha: string; external_id: string; conclusion: "success" | "failure"; output: { title: string; summary: string } }): Promise<void>;
   setLabels(number: number, change: { add: string[]; remove: string[] }): Promise<void>;
   close(number: number, reason: string): Promise<void>;
+  /**
+   * Open PRs of one author that carry `label`, oldest first. Optional: without it, a PR that waits on the open-PR
+   * limit is only evaluated again by its own events (push, edit, review).
+   */
+  listOpenPrsByAuthor?(authorLogin: string, label: string): Promise<number[]>;
 }
 
 export interface LeaseVerifyResponse {
@@ -46,8 +52,17 @@ export interface LeaseVerifyResponse {
   reason: string;
   in_grace?: boolean;
   holder_tier?: string;
+  review_subject?: string;
+  task?: string;
   kind?: string;
   reserved_ids?: string[];
+  /** IDs reserved by the lease's holder under any lease or none (issue 1166); absent from an older API. */
+  holder_reserved_ids?: string[];
+}
+
+/** The IDs a PR may use for new records: its lease's and its author's reservations (undefined: the API did not say). */
+function reservedFor(r: LeaseVerifyResponse): string[] | undefined {
+  return r.holder_reserved_ids === undefined ? undefined : [...(r.reserved_ids ?? []), ...r.holder_reserved_ids];
 }
 
 export interface TaskApiPort {
@@ -70,32 +85,56 @@ export interface HygieneDeps {
   reconcileQueueEligibility?: (pr: PrDetails, revoke: boolean) => Promise<void>;
   github: GithubPort;
   api: TaskApiPort;
-  /** `validate` on the merged tree, restricted to changed paths. */
-  validateTree(headSha: string, paths: string[]): Promise<Issue[]>;
+  /**
+   * `validate` on the merged tree, restricted to changed paths (plus tree-wide follow-up rules). The merged tree is
+   * `mergeGroupSha` for a merge group, else the PR's current test merge; it throws while GitHub has none yet.
+   */
+  validateTree(pr: PrDetails, paths: string[], mergeGroupSha?: string): Promise<Issue[]>;
   repoUrl: string; // https://github.com/<CONTENT_REPO>, from configuration (ADR 0001)
+  /** Clock for the re-evaluation deadline (tests); defaults to Date.now. */
+  nowMs?: () => number;
 }
 
 /**
- * Parse the fenced `key: value` blocks of the PR template (.github/pull_request_template.md).
- * `none` and empty values are treated as absent. Unknown keys are ignored.
+ * Parse the PR form: the fenced `key: value` blocks of the PR template (.github/pull_request_template.md), and the
+ * `- key: value` list items of the task-kind templates (protocol/templates/<kind>.md, protocol 6.5), which is how
+ * an agent following its template writes the form (issue 754). A list item counts only when its value is one token.
+ * Last, a bare `key: value` line outside the fenced blocks, starting at the line's first column (a form written as
+ * plain lines, or a record's YAML front matter pasted into the body, issue 1181); the value may be quoted.
+ * The fenced block wins over list items, and list items over bare lines. `none` and empty values are treated as
+ * absent; unknown keys are ignored.
  */
-export function parsePrForm(body: string): PrForm {
-  const out: PrForm = {};
+export function parsePrForm(raw: string): PrForm {
+  const body = raw.replace(/\r\n?/g, "\n"); // bodies edited on github.com carry CRLF line ends
   const keys = new Set<keyof PrForm>(["task", "lease", "finding", "review", "subject"]);
+  const fenced: PrForm = {};
+  const listed: PrForm = {};
+  const bare: PrForm = {};
+  const take = (into: PrForm, m: RegExpExecArray | null) => {
+    if (!m) return;
+    const k = m[1] as keyof PrForm;
+    const v = m[2] ?? "";
+    if (keys.has(k) && v !== "" && v !== "none") into[k] = v;
+  };
   for (const block of body.matchAll(/```[^\n]*\n([\s\S]*?)```/g)) {
-    for (const ln of (block[1] ?? "").split("\n")) {
-      const m = /^\s*([a-z_]+)\s*:\s*(\S*)\s*$/.exec(ln);
-      if (!m) continue;
-      const k = m[1] as keyof PrForm;
-      const v = m[2] ?? "";
-      if (keys.has(k) && v !== "" && v !== "none") out[k] = v;
-    }
+    for (const ln of (block[1] ?? "").split("\n")) take(fenced, /^\s*([a-z_]+)\s*:\s*(\S*)\s*$/.exec(ln));
   }
-  return out;
+  for (const ln of body.replace(/```[^\n]*\n[\s\S]*?```/g, "").split("\n")) {
+    take(listed, /^[ \t]*[-*][ \t]+([a-z_]+)[ \t]*:[ \t]*`?([^\s`]+)`?[ \t]*$/.exec(ln));
+    take(bare, /^([a-z_]+)[ \t]*:[ \t]*["'`]?([^\s"'`]+)["'`]?[ \t]*$/.exec(ln));
+  }
+  return { ...bare, ...listed, ...fenced };
 }
 
-async function verify(deps: HygieneDeps, pr: PrDetails): Promise<LeaseVerification> {
+/** A lease as the PR form writes it (`266`, `LSE-266` or `LSE-000266`), in the Task API's ID form. */
+export function formLeaseId(value: string | undefined): string | undefined {
+  const m = /^(?:LSE-)?(\d+)$/.exec(value ?? "");
+  return m ? `LSE-${(m[1] ?? "").padStart(6, "0")}` : undefined;
+}
+
+async function verify(deps: HygieneDeps, pr: PrDetails, contents: Record<string, string>): Promise<LeaseVerification> {
   const b = parseBranch(pr.head_ref);
+  if (b?.kind === "review" && b.review) return verifyReview(deps, pr, b.review, contents);
   if (!b?.lease) return { status: "none" };
   let r: LeaseVerifyResponse;
   try {
@@ -104,18 +143,58 @@ async function verify(deps: HygieneDeps, pr: PrDetails): Promise<LeaseVerificati
     return { status: "unreachable" };
   }
   const kind = r.kind as TaskKind | undefined;
-  if (r.reason === "finding-id-not-reserved") return { status: "active", lease: b.lease, owns_finding_id: false, task_kind: kind };
+  if (r.valid && r.task && r.task !== b.task) return { status: "none", lease: b.lease, task_kind: kind };
+  if (r.reason === "finding-id-not-reserved") return { status: "active", lease: b.lease, owns_finding_id: false, task_kind: kind, review_subject: r.review_subject, reserved_ids: reservedFor(r) };
   if (!r.valid) return { status: "none", lease: b.lease, task_kind: kind };
-  return { status: r.in_grace ? "grace" : "active", lease: b.lease, owns_finding_id: b.finding ? true : undefined, task_kind: kind };
+  return { status: r.in_grace ? "grace" : "active", lease: b.lease, owns_finding_id: b.finding ? true : undefined, task_kind: kind, review_subject: r.review_subject, reserved_ids: reservedFor(r) };
+}
+
+/** The `lease:` front-matter field of the PR's own review record (`…/<REV-id>.md`), if the PR changes one. */
+function recordLease(review: string, contents: Record<string, string>): string | undefined {
+  for (const [path, text] of Object.entries(contents)) {
+    if (!path.endsWith(`/${review}.md`)) continue;
+    try {
+      const lease = parseFrontMatter(text).data.lease;
+      if (typeof lease === "string" || typeof lease === "number") return formLeaseId(String(lease));
+    } catch {
+      // Malformed front matter is reported by the tree rules; it just names no lease here.
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Review PRs (`r/<REV-id>`, protocol 6.4) carry no lease in the branch: the lease is the PR form's `lease:` field,
+ * or else the `lease:` field of the review record the PR adds. It counts only when the Task API confirms that it is
+ * the author's and that it reserved the branch's REV ID; the lease's kind then selects the path rule. A lease that
+ * fails that is `none` (the gate closes with `no-lease`); no lease named anywhere is `unnamed` (the gate fails with
+ * `no-lease` and the PR stays open for the author to add it, issue 1181). A fulfilled lease still counts (the API
+ * reports it valid), so a corrected PR for the same REV ID passes after an earlier one was closed.
+ */
+async function verifyReview(deps: HygieneDeps, pr: PrDetails, review: string, contents: Record<string, string>): Promise<LeaseVerification> {
+  const lease = formLeaseId(parsePrForm(pr.body ?? "").lease) ?? recordLease(review, contents);
+  if (!lease) return { status: "unnamed" };
+  let r: LeaseVerifyResponse;
+  try {
+    r = await deps.api.verifyLease({ lease, holder: pr.author_id });
+  } catch {
+    return { status: "unreachable" };
+  }
+  const kind = r.kind as TaskKind | undefined;
+  if (!r.valid || !(r.reserved_ids ?? []).includes(review)) return { status: "none", lease, task_kind: kind };
+  return { status: r.in_grace ? "grace" : "active", lease, task_kind: kind, review_subject: r.review_subject, reserved_ids: reservedFor(r) };
 }
 
 const TEXT = /\.(?:md|ya?ml|json|txt|lean|v|toml|csv)$/;
 
-/** Evaluate the current PR head without writing checks, labels or intake events. */
-export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "merge_group", number: number): Promise<{ pr: PrDetails; decision: GateDecision }> {
+/**
+ * Evaluate the current PR head without writing checks, labels or intake events. Path rules use the PR's own diff;
+ * tree rules use the merge result (`mergeGroupSha`: the merge group commit the PR is being evaluated in).
+ */
+export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "merge_group", number: number, mergeGroupSha?: string): Promise<{ pr: PrDetails; decision: GateDecision }> {
   const gh = deps.github;
   const pr = await gh.getPr(number);
-  const [commits, files, rawApprovals, lease] = await Promise.all([gh.listCommits(number), gh.listFiles(number), gh.listApprovals(number), verify(deps, pr)]);
+  const [commits, files, rawApprovals] = await Promise.all([gh.listCommits(number), gh.listFiles(number), gh.listApprovals(number)]);
   const maintainer = await gh.isMaintainer(pr.author_id);
   let author: { tier: Tier; open_prs: number; open_prs_limit?: number };
   try {
@@ -138,7 +217,9 @@ export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "mer
     const t = await gh.readFile(pr.head_sha, f.path);
     if (t !== undefined) contents[f.path] = t;
   }
-  const treeIssues = await deps.validateTree(pr.head_sha, changed.map((f) => f.path));
+  // After the contents: a review PR may name its lease only in the review record it adds.
+  const lease = await verify(deps, pr, contents);
+  const treeIssues = await deps.validateTree(pr, changed.map((f) => f.path), mergeGroupSha);
   const body = pr.body ?? "";
   const decision = evaluateGate({
     event,
@@ -153,15 +234,25 @@ export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "mer
 /** Check-run text is built only from structured fields (REQ-577): reason codes, rule IDs and paths. */
 export function checkOutput(d: GateDecision): { title: string; summary: string } {
   const lines = [`status: ${d.summary.status}`, `reasons: ${d.summary.reasons.join(", ")}`, `errors: ${d.summary.error_count}`, `flags: ${d.summary.flag_count}`];
+  for (const n of d.notes) lines.push(`note: ${n}`);
   for (const i of d.issues.slice(0, 50)) lines.push(`- ${i.rule} ${JSON.stringify(i.path)}`);
   if (d.issues.length > 50) lines.push(`- (+${d.issues.length - 50} more)`);
   return { title: `${CHECK_NAME}: ${d.conclusion}`, summary: "```\n" + lines.join("\n") + "\n```" };
 }
 
+/**
+ * `failing` when the author has something to fix. A gate that passes, or fails only while it waits on approvals
+ * (`approval-required`, `platform-approval-required`), is `passing`: a new commit cannot supply an independent
+ * approval, so the PR must not land on the author's attention list (protocol 5.2, issue 1131).
+ */
+export function authorChecks(d: GateDecision): "passing" | "failing" {
+  return d.conclusion === "success" || waitsOnOthers(d.reasons) ? "passing" : "failing";
+}
+
 async function intakeEvent(deps: HygieneDeps, pr: PrDetails, d: GateDecision): Promise<Record<string, unknown>> {
   const ev: Record<string, unknown> = {
     type: "pr.opened", pr: pr.number, author: pr.author_id, author_login: pr.author_login,
-    lease: parseBranch(pr.head_ref)?.lease ?? null, checks: d.conclusion === "success" ? "passing" : "failing",
+    lease: parseBranch(pr.head_ref)?.lease ?? null, checks: authorChecks(d),
     pr_url: `${deps.repoUrl}/pull/${pr.number}`,
   };
   if (d.intake) {
@@ -195,6 +286,39 @@ export interface HygieneResult {
 /** Review actions that change which approvals count, so the gate (e.g. `platform-approval-required`) is re-run. */
 export const REVIEW_REEVALUATE = /^pull_request_review\.(?:submitted|dismissed)$/;
 
+/** At most this many waiting PRs are evaluated again per closed PR, and none is started after the deadline. */
+export const RECHECK_MAX = 5;
+export const RECHECK_DEADLINE_MS = 25_000;
+
+/**
+ * A PR of `authorLogin` was merged or closed, so the author may be back under the open-PR limit: evaluate the
+ * author's PRs that wait on it (label `hygiene:open-pr-limit`) again, oldest first. Like a review event this only
+ * re-posts `sphincs-gate` and the labels; it never closes a PR and records no intake. Each PR counts the author's
+ * open PRs afresh, so the ones still over the limit keep waiting. One failed evaluation does not stop the others.
+ */
+async function recheckWaiting(deps: HygieneDeps, authorLogin: string, res: HygieneResult): Promise<HygieneResult> {
+  if (!deps.github.listOpenPrsByAuthor || !authorLogin) return res;
+  const now = deps.nowMs ?? Date.now;
+  const start = now();
+  const waiting = (await deps.github.listOpenPrsByAuthor(authorLogin, OPEN_PR_LIMIT_LABEL)).slice(0, RECHECK_MAX);
+  let failure: { error: unknown } | undefined;
+  for (const n of waiting) {
+    if (now() - start > RECHECK_DEADLINE_MS) break;
+    try {
+      res.evaluated.push(...(await handlePrGate(deps, n, RECHECK_KIND)).evaluated);
+    } catch (error) {
+      // Out of GitHub calls for this invocation: the rest wait for the next closed PR (or their own next event).
+      if (error instanceof BudgetExhaustedError) break;
+      failure ??= { error };
+    }
+  }
+  if (failure) throw failure.error;
+  return res;
+}
+
+/** `handlePrGate` kind for a re-evaluation that must not close the PR or record intake. */
+const RECHECK_KIND = "recheck.open-pr-limit";
+
 /**
  * Entry point for `pull_request.*`, `pull_request_review.submitted|dismissed` and `merge_group.checks_requested`
  * events routed to `hygiene`.
@@ -216,7 +340,8 @@ export async function handleHygiene(event: NormalizedEvent, deps: HygieneDeps): 
     if (event.kind !== "merge_group.checks_requested") return res;
     // One check run on the synthetic merge-group SHA: success only when every PR in the batch passes.
     const nums = await deps.github.prsForMergeGroup(event.merge_group.head_sha);
-    const decisions = await Promise.all(nums.map((n) => evaluatePr(deps, "merge_group", n)));
+    const groupSha = event.merge_group.head_sha;
+    const decisions = await Promise.all(nums.map((n) => evaluatePr(deps, "merge_group", n, groupSha)));
     const failing = decisions.filter((x) => x.decision.conclusion === "failure");
     const summary = [
       `prs: ${nums.join(", ") || "unresolved"}`,
@@ -231,6 +356,7 @@ export async function handleHygiene(event: NormalizedEvent, deps: HygieneDeps): 
     });
     return res;
   }
+  if (event.pr && event.kind === "pull_request.closed") return recheckWaiting(deps, event.pr.author_login, res);
   if (!event.pr || !/^pull_request\.(?:opened|reopened|synchronize|edited|ready_for_review|labeled|unlabeled)$/.test(event.kind)) return res;
   if (event.pr.state !== "open") return res;
   return handlePrGate(deps, event.pr.number, event.kind);
@@ -259,7 +385,7 @@ async function handlePrGate(deps: HygieneDeps, number: number, kind: string): Pr
     await deps.github.postCheckRun({ name: CHECK_NAME, head_sha: pr.head_sha, external_id: `pr:${pr.number}`, conclusion: decision.conclusion, output: checkOutput(decision) });
   }
   if (decision.labels.add.length || decision.labels.remove.length) await deps.github.setLabels(pr.number, decision.labels);
-  if (decision.close && !REVIEW_REEVALUATE.test(kind)) {
+  if (decision.close && !REVIEW_REEVALUATE.test(kind) && kind !== RECHECK_KIND) {
     await deps.github.close(pr.number, decision.close);
     res.closed.push(pr.number);
   }

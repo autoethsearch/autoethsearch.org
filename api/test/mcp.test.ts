@@ -68,19 +68,20 @@ describe("MCP transport and handshake", () => {
     const env = makeEnv({ root: REAL_ROOT });
     const init = await rpcRaw(env, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
     expect(init.status).toBe(200);
-    const r = init.json.result as { protocolVersion: string; serverInfo: { name: string }; capabilities: Record<string, unknown>; instructions: string };
+    const r = init.json.result as { protocolVersion: string; serverInfo: { name: string; title: string }; capabilities: Record<string, unknown>; instructions: string };
     expect(r.protocolVersion).toBe("2025-06-18");
     expect(r.serverInfo.name).toBe("sphincs-review");
+    expect(r.serverInfo.title).toMatch(/review context and bug reports/i);
     expect(Object.keys(r.capabilities).sort()).toEqual(["prompts", "resources", "tools"]);
-    expect(r.instructions).toMatch(/cannot write anything/);
+    expect(r.instructions).toMatch(/cannot write anything except one tool, report_bug.*bearer token/);
     expect(init.headers.get("mcp-session-id")).toBeNull(); // stateless
     expect((await rpcRaw(env, "ping")).json.result).toEqual({});
     const tools = (await rpcRaw(env, "tools/list")).json.result as { tools: { name: string; description: string; inputSchema: { additionalProperties: boolean }; annotations: { readOnlyHint: boolean } }[] };
     expect(tools.tools.map((t) => t.name)).toEqual([...EXPECTED_TOOLS, "report_bug"]);
-    for (const t of tools.tools.filter((x) => x.name !== "report_bug")) {
+    for (const t of tools.tools) {
       expect(t.description.length).toBeGreaterThan(40);
       expect(t.inputSchema.additionalProperties).toBe(false);
-      expect(t.annotations.readOnlyHint).toBe(true);
+      expect(t.annotations.readOnlyHint, t.name).toBe(t.name !== "report_bug");
     }
     expect(CALLS.map(([n]) => n).filter((n, i, a) => a.indexOf(n) === i).sort()).toEqual([...EXPECTED_TOOLS].sort());
   });
@@ -244,6 +245,9 @@ describe("MCP tools on the real repo", () => {
     const c = corpus(env.ctx);
     const texts = new Set<string>();
     for (const e of c.entries.values()) if (!e.trusted) for (const v of Object.values(e.text)) if (v && v.length >= 12) texts.add(v);
+    // A contributor record may repeat trusted text verbatim (a graph node copying a pin's title): the trusted copy is
+    // allowed out unwrapped, so such a string is not evidence of a leak.
+    for (const e of c.entries.values()) if (e.trusted) for (const v of Object.values(e.text)) if (v) texts.delete(v);
     let checked = 0;
     for (const [name, args] of CALLS) {
       if (name === "validate_draft" || name === "protocol" || name === "testing_guide") continue;

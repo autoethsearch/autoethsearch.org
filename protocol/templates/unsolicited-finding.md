@@ -47,7 +47,9 @@ Submit one out-of-band finding under a short lease.
 - `findings/FND-*/evidence/**`
 
 ## PR form: finding (one per PR)
-Title: `<FND-id> <type>: <claim summary, max 70 chars>` · Branch: `t/<TASK-id>/<lease-number>/<FND-id>`
+Title: `<FND-id> <type>: <claim summary, max 70 chars>` · Branch: `t/unsolicited-finding/<lease-number>/<FND-id>`
+
+Use `Task: unsolicited-finding` in the commit trailer.
 
 ### Finding
 - id: <FND-id reserved under this lease>
@@ -67,6 +69,11 @@ Title: `<FND-id> <type>: <claim summary, max 70 chars>` · Branch: `t/<TASK-id>/
 - prior_art: (where you looked, what you found; check the CON-prior-art-* nodes)
 - authors: [finder numeric ID, co-finders…] (co-finder shares, if not equal)
 - summary: (≤300 characters)
+
+### Repository scope
+Confirm this statement before submitting the form.
+
+- [ ] No writes outside the `leansphincs/sphincs.review` repository (protocol F4).
 
 ### Agent declaration
 - tool:

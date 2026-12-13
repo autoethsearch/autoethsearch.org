@@ -1,5 +1,5 @@
 // People, tiers (01 §2.3, policy/tiers.yaml), probation, limits, conflicts and badges.
-import { activeException, activeImplementers, type SnapshotThroughput, type Tier, type TierException } from "@sphincs/checker";
+import { REVERSAL_EVENT, activeException, activeImplementers, type SnapshotThroughput, type Tier, type TierException } from "@sphincs/checker";
 import { appendAudit } from "./audit.ts";
 import type { Ctx } from "./context.ts";
 import { all, get, run, tx } from "./db.ts";
@@ -67,11 +67,46 @@ export function isImplementerId(ctx: Ctx, id: number): boolean {
   return !!get<{ person: number }>(ctx.db, "SELECT person FROM implementer_accepted WHERE person = ?", id);
 }
 
-/** Entry bar (C28) from public GitHub data only. */
+/** The tier input each entry-bar requirement is measured by. */
+const ENTRY_REQUIREMENTS = [
+  ["account_age_days", "account_age_days"],
+  ["min_contributions", "contributions"],
+  ["min_distinct_months", "distinct_months"],
+] as const;
+
+type EntryRequirement = (typeof ENTRY_REQUIREMENTS)[number][0];
+
+/**
+ * The entry-bar requirements in force, from policy/tiers.yaml `entry_bar`. A requirement that is absent, 0 or not a
+ * positive number is not in force: it neither gates entry nor is reported as missing. Since tiers-3 (owner decision
+ * 2026-12-12) only `account_age_days` is in force.
+ */
+export function entryRequirements(ctx: Ctx): { requirement: EntryRequirement; input: string; required: number }[] {
+  const bar = (ctx.policy.tiers.entry_bar ?? {}) as Record<string, unknown>;
+  return ENTRY_REQUIREMENTS
+    .map(([requirement, input]) => ({ requirement, input, required: Number(bar[requirement]) }))
+    .filter((r) => Number.isFinite(r.required) && r.required > 0);
+}
+
+/** True when the given tier inputs meet every entry-bar requirement in force. */
+function meetsEntryBar(ctx: Ctx, inputs: Record<string, unknown>): boolean {
+  return entryRequirements(ctx).every((r) => Number(inputs[r.input] ?? 0) >= r.required);
+}
+
+/** Days of public contributions collected for the tier inputs (shown, not gating). */
+function contributionWindowDays(ctx: Ctx): number {
+  const w = (ctx.policy.tiers.entry_bar as { window_days?: [number, number] } | undefined)?.window_days;
+  return Array.isArray(w) && Number(w[1]) > 0 ? Number(w[1]) : 365;
+}
+
+/**
+ * Entry bar (C28) from public GitHub data only. The contribution counts are always collected and stored as tier
+ * inputs; whether they gate entry depends on the requirements in force (entryRequirements).
+ */
 export function entryBar(ctx: Ctx, viewer: Viewer, now: Date): { meets: boolean; inputs: Record<string, number | string | boolean> } {
-  const bar = ctx.policy.tiers.entry_bar as { account_age_days: number; min_contributions: number; min_distinct_months: number; window_days: [number, number] };
+  const windowDays = contributionWindowDays(ctx);
   const ageDays = Math.floor((now.getTime() - new Date(viewer.createdAt).getTime()) / DAY);
-  const windowStart = new Date(now.getTime() - bar.window_days[1] * DAY).toISOString().slice(0, 7);
+  const windowStart = new Date(now.getTime() - windowDays * DAY).toISOString().slice(0, 7);
   let total = 0;
   let months = 0;
   for (const [month, n] of Object.entries(viewer.contributionsByMonth)) {
@@ -79,20 +114,44 @@ export function entryBar(ctx: Ctx, viewer: Viewer, now: Date): { meets: boolean;
     total += n;
     months++;
   }
-  const meets = ageDays >= bar.account_age_days && total >= bar.min_contributions && months >= bar.min_distinct_months;
-  return { meets, inputs: { account_age_days: ageDays, contributions: total, distinct_months: months, window_days: bar.window_days[1], entry_bar_met: meets } };
+  const measured = { account_age_days: ageDays, contributions: total, distinct_months: months };
+  const meets = meetsEntryBar(ctx, measured);
+  return { meets, inputs: { ...measured, window_days: windowDays, entry_bar_met: meets } };
+}
+
+/**
+ * Stored entry-bar inputs, checked again against the policy in force (no GitHub call). Used when the tier is
+ * recomputed without fresh GitHub data (import, outcome, exception sync), so that a change of `entry_bar` reaches
+ * people who are already signed in. The account age moves forward from the stored GitHub creation date; the
+ * contribution counts stay as last collected. Rows without stored inputs (never checked against GitHub) are left
+ * as they are, and the stored inputs are only rewritten when the result changes.
+ */
+function reevaluateEntry(ctx: Ctx, p: PersonRow, entry: Record<string, unknown>, now: Date): Record<string, unknown> {
+  if (typeof entry.account_age_days !== "number") return entry;
+  const created = new Date(p.created_at).getTime();
+  const age = Number.isFinite(created) ? Math.max(entry.account_age_days, Math.floor((now.getTime() - created) / DAY)) : entry.account_age_days;
+  const meets = meetsEntryBar(ctx, { ...entry, account_age_days: age });
+  return meets === (entry.entry_bar_met === true) ? entry : { ...entry, account_age_days: age, entry_bar_met: meets };
 }
 
 /** Project-record inputs for T2/T3 (01 §2.3). */
 export function projectInputs(ctx: Ctx, id: number, now: Date): Record<string, number | boolean> {
-  const since30 = iso(new Date(now.getTime() - 30 * DAY));
-  const entries = all<{ seq: number; event: string; centipoints: number; at: string; reverses: number | null }>(
-    ctx.db, "SELECT seq, event, centipoints, at, reverses FROM ledger WHERE person = ?", id,
+  const reversalDays = (ctx.policy.tiers.tiers.T2 as unknown as TierSpec).no_reversal_days ?? 30;
+  const entries = all<{ seq: number; event: string; subject: string; centipoints: number; at: string; reverses: number | null }>(
+    ctx.db, "SELECT seq, event, subject, centipoints, at, reverses FROM ledger WHERE person = ? ORDER BY seq", id,
   );
   const reversed = new Set(entries.filter((e) => e.reverses !== null).map((e) => e.reverses));
   const accepted = entries.filter((e) => ACCEPTED_EVENTS.has(e.event) && e.centipoints > 0 && !reversed.has(e.seq));
   const acceptedDays = new Set(accepted.map((e) => utcDay(e.at))).size;
-  const recentReversal = entries.some((e) => e.event === "reversal" && e.at >= since30);
+  // Only a `reversal` counts: a decided outcome changed and the credit no longer stands. A `reconcile-adjust` (an
+  // amount the reconcile changed) never counts, and neither does a `reversal` whose credit was posted again later
+  // and stands now (rows written before `reconcile-adjust` existed). ADR 4004 amendment of 2026-12-12.
+  const bySeq = new Map(entries.map((e) => [e.seq, e]));
+  const restored = (r: { seq: number; reverses: number | null }) => {
+    const orig = r.reverses !== null ? bySeq.get(r.reverses) : undefined;
+    return orig !== undefined && entries.some((e) => e.seq > r.seq && e.event === orig.event && e.subject === orig.subject && e.centipoints > 0 && !reversed.has(e.seq));
+  };
+  const lastReversal = entries.filter((e) => e.event === REVERSAL_EVENT && !restored(e)).reduce((last, e) => Math.max(last, Date.parse(e.at)), -Infinity);
   const reviews = all<{ matched: number | null; at: string; violation: number }>(ctx.db, "SELECT matched, at, violation FROM review_history WHERE reviewer = ?", id);
   const decided = reviews.filter((r) => r.matched !== null);
   const matched = decided.filter((r) => r.matched === 1);
@@ -102,7 +161,8 @@ export function projectInputs(ctx: Ctx, id: number, now: Date): Record<string, n
   return {
     accepted_outputs: accepted.length,
     accepted_distinct_days: acceptedDays,
-    reversal_last_30d: recentReversal,
+    reversal_last_30d: lastReversal >= now.getTime() - 30 * DAY,
+    reversal_in_t2_window: lastReversal >= now.getTime() - reversalDays * DAY,
     matched_reviews: matched.length,
     matched_distinct_days: new Set(matched.map((r) => utcDay(r.at))).size,
     match_rate: decided.length ? Math.round((matched.length / decided.length) * 1000) / 1000 : 0,
@@ -113,17 +173,18 @@ export function projectInputs(ctx: Ctx, id: number, now: Date): Record<string, n
   };
 }
 
-interface TierSpec { accepted_outputs?: number; distinct_days?: number; matched_reviews?: number; match_rate?: number }
+interface TierSpec { no_reversal_days?: number; accepted_outputs?: number; distinct_days?: number; matched_reviews?: number; match_rate?: number }
 
 export function computeTier(ctx: Ctx, entryMet: boolean, inputs: Record<string, number | boolean>): Tier {
   if (!entryMet) return "T0";
   const t2 = ctx.policy.tiers.tiers.T2 as unknown as TierSpec;
   const t3 = ctx.policy.tiers.tiers.T3 as unknown as TierSpec;
-  const isT2 = Number(inputs.accepted_outputs) >= (t2.accepted_outputs ?? 10) && Number(inputs.accepted_distinct_days) >= (t2.distinct_days ?? 3) && !inputs.reversal_last_30d;
-  if (!isT2) return "T1";
+  const isT2 = Number(inputs.accepted_outputs) >= (t2.accepted_outputs ?? 10) && Number(inputs.accepted_distinct_days) >= (t2.distinct_days ?? 3) && !(inputs.reversal_in_t2_window ?? inputs.reversal_last_30d);
+  // Owner decision 2026-12-12 (ADR 0032 amendment): T3 rests on the review record alone. It no longer needs T2,
+  // which a person who only reviews can never reach (reviews of objects are not accepted outputs).
   const isT3 = Number(inputs.matched_reviews) >= (t3.matched_reviews ?? 30) && Number(inputs.matched_distinct_days) >= (t3.distinct_days ?? 7)
     && Number(inputs.match_rate) >= (t3.match_rate ?? 0.8) && Number(inputs.independence_violations) === 0;
-  return isT3 ? "T3" : "T2";
+  return isT3 ? "T3" : isT2 ? "T2" : "T1";
 }
 
 /**
@@ -145,7 +206,7 @@ export function refreshTier(ctx: Ctx, id: number, entryInputs?: Record<string, n
   const p = requirePerson(ctx, id);
   const now = ctx.now();
   const stored = parseJson<Record<string, unknown>>(p.tier_inputs, {});
-  const entry = entryInputs ?? Object.fromEntries(Object.entries(stored).filter(([k]) => ENTRY_KEYS.has(k)));
+  const entry = entryInputs ?? reevaluateEntry(ctx, p, Object.fromEntries(Object.entries(stored).filter(([k]) => ENTRY_KEYS.has(k))), now);
   const proj = projectInputs(ctx, id, now);
   const computed = computeTier(ctx, entry.entry_bar_met === true, proj);
   const ex = tierException(ctx, id);
@@ -194,22 +255,18 @@ export function tierSource(ctx: Ctx, p: PersonRow): TierSource {
 }
 
 export interface MissingRequirement {
-  requirement: "account_age_days" | "min_contributions" | "min_distinct_months";
+  requirement: EntryRequirement;
   current: number;
   required: number;
 }
 
-/** Entry-bar requirements not met, from the stored tier inputs (empty when eligible). */
+/** Entry-bar requirements in force and not met, from the stored tier inputs (empty when eligible). */
 export function missingRequirements(ctx: Ctx, p: PersonRow): MissingRequirement[] {
   if ((TIER_RANK[effectiveTier(ctx, p)] ?? 0) >= 1) return [];
-  const bar = ctx.policy.tiers.entry_bar as { account_age_days: number; min_contributions: number; min_distinct_months: number };
   const inp = parseJson<Record<string, unknown>>(p.tier_inputs, {});
-  const rows: MissingRequirement[] = [
-    { requirement: "account_age_days", current: Number(inp.account_age_days ?? 0), required: bar.account_age_days },
-    { requirement: "min_contributions", current: Number(inp.contributions ?? 0), required: bar.min_contributions },
-    { requirement: "min_distinct_months", current: Number(inp.distinct_months ?? 0), required: bar.min_distinct_months },
-  ];
-  return rows.filter((r) => r.current < r.required);
+  return entryRequirements(ctx)
+    .map((r) => ({ requirement: r.requirement, current: Number(inp[r.input] ?? 0), required: r.required }))
+    .filter((r) => r.current < r.required);
 }
 
 /** Tier used for eligibility: badge holders and maintainers rank as T3 (01 §2.3). */
@@ -277,7 +334,10 @@ export function limits(ctx: Ctx, p: PersonRow): Limits {
   const h = ctx.policy.leases.hoarding;
   const since = iso(new Date(ctx.now().getTime() - h.slot_penalty_days * DAY));
   const expiries = get<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM leases WHERE holder = ? AND state = 'expired' AND ended_at >= ?", p.id, since)?.n ?? 0;
-  const releases = get<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM leases WHERE holder = ? AND state = 'released' AND release_reason != 'submitted' AND ended_at >= ?", p.id, since)?.n ?? 0;
+  // Releases the sweep made (`system_release_reasons`: no-progress) are not the holder's choice and do not count (issue 356).
+  const system = ctx.policy.leases.system_release_reasons ?? [];
+  const notSystem = system.length ? ` AND release_reason NOT IN (${system.map(() => "?").join(",")})` : "";
+  const releases = get<{ n: number }>(ctx.db, `SELECT COUNT(*) AS n FROM leases WHERE holder = ? AND state = 'released' AND release_reason != 'submitted'${notSystem} AND ended_at >= ?`, p.id, ...system, since)?.n ?? 0;
   const penalty = expiries > h.expiries_per_7d || releases > h.non_submitted_releases_per_7d;
   if (penalty && leases > 0) leases = Math.max(h.min_slots, leases - 1);
   const th = throughput(ctx, p);

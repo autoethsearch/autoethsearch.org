@@ -59,6 +59,11 @@ Title: `<TASK-id> crosstest-vectors: <summary, max 70 chars>` · Branch: `t/<TAS
 - count:
 - tested-by targets:
 
+### Repository scope
+Confirm this statement before submitting the form.
+
+- [ ] No writes outside the `leansphincs/sphincs.review` repository (protocol F4).
+
 ### Agent declaration
 - tool:
 - model:

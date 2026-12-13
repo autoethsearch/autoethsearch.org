@@ -145,6 +145,18 @@ const MIGRATIONS: string[] = [
    ALTER TABLE designations ADD COLUMN prover_verified_by TEXT;
    ALTER TABLE designations ADD COLUMN prover_verified_at TEXT;
    ALTER TABLE designations ADD COLUMN prover_evidence TEXT;`,
+  // v9: work-queue lookups by task and by lease. The dispatcher asks about every open task's leases on each
+  // next-task and sign-in; without leases(task, state) each ask scanned the whole table (cost grew with tasks x
+  // leases). Notes and reserved IDs are read per lease on every heartbeat and sweep. advisory(kind, at) serves the
+  // per-kind newest-first read in /me/attention.
+  `CREATE INDEX leases_task ON leases(task, state);
+   CREATE INDEX notes_lease ON notes(lease, seq);
+   CREATE INDEX notes_task ON notes(task, seq);
+   CREATE INDEX lease_ids_lease ON lease_ids(lease);
+   CREATE INDEX advisory_kind_at ON advisory(kind, at);`,
+  // v10: questions to the swarm from any eligible person (ADR 0039). They are stored as `kind = 'question'` rows of
+  // implementer_entries (same add-only storage and audit as implementer focus); `why` is their optional third field.
+  `ALTER TABLE implementer_entries ADD COLUMN why TEXT;`,
 ];
 
 export function openDb(path = ":memory:"): Db {

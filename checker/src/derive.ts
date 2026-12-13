@@ -443,6 +443,42 @@ export function deriveNodeStatus(
   return "draft"; // ADR-1002: both thresholds met → stays draft for a maintainer decision.
 }
 
+/**
+ * When an accepted node or deliverable was accepted (issue #584): the earliest of the automatic designation that
+ * accepts it (ADR 0035: its `accepted_since` when settlement supplies it, else its `at`) and the counted supporting
+ * review that completed the threshold (its `created`; for an explainer that needs a badge approval, the later of
+ * that and the first human badge-holder support). An edit that is designated again therefore keeps its first date.
+ * A date without a time counts as the end of that UTC day, so a review merged later never moves an acceptance
+ * that a designation already dated earlier the same day. Undefined when neither exists.
+ */
+export function nodeAcceptedAt(node: RecordFile<CommonFrontMatter>, reviews: RecordFile<ReviewFrontMatter>[], ctx: DeriveContext): string | undefined {
+  const candidates: string[] = [];
+  const des = ctx.designation?.(String(node.data.id));
+  if (des && designationNodeStatus(des) === "accepted") candidates.push(...[des.at, des.accepted_since].filter((x): x is string => typeof x === "string").map(acceptanceInstant));
+  const mine = reviews.filter((r) => r.data.subject === node.data.id);
+  if (mine.length > 0) {
+    const round = Math.max(...mine.map((r) => r.data.review_round ?? 1));
+    const S = tally(classifyReviews(node.data.id, node.data.authors ?? [], mine, round, ctx)).S;
+    const need = ctx.policy.quorum.curated_node.accept_supporting;
+    const nth = S[need - 1]?.created;
+    const badge = node.data.type === "explainer" && Number(ctx.policy.quorum.deliverables.explainer_badge_approvals ?? 1) !== 0;
+    const firstBadge = S.find((r) => r.human_badge)?.created;
+    if (nth && (!badge || firstBadge)) {
+      const at = acceptanceInstant(String(nth));
+      const b = badge ? acceptanceInstant(String(firstBadge)) : at;
+      candidates.push(b > at ? b : at);
+    }
+  }
+  return candidates.sort()[0];
+}
+
+/** ISO instant for a record date: a bare `YYYY-MM-DD` is the end of that UTC day; anything unparseable sorts last. */
+export function acceptanceInstant(s: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return `${s}T23:59:59.999Z`;
+  const t = Date.parse(s);
+  return Number.isNaN(t) ? "9999-12-31T23:59:59.999Z" : new Date(t).toISOString();
+}
+
 const DAY_MS = 86_400_000;
 const TERMINAL_BY_REVIEW = new Set<FindingState>(["accepted", "refuted", "duplicate", "rescoped"]);
 
@@ -533,7 +569,7 @@ export interface DerivedAll {
 }
 
 /** Supersession: `supersedes` links (declared on the newer node) deprecate their targets (§11.2). */
-function supersessions(repo: RepoContent): Map<string, string[]> {
+export function supersessions(repo: RepoContent): Map<string, string[]> {
   const m = new Map<string, string[]>();
   for (const n of [...repo.nodes, ...repo.graveyard] as RecordFile<CommonFrontMatter>[]) {
     for (const l of n.data.links ?? []) if (l.type === "supersedes") m.set(l.target, [...(m.get(l.target) ?? []), n.data.id]);

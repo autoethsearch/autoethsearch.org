@@ -2,9 +2,9 @@
 // Only SHA-256 hashes of tokens are stored. GitHub tokens are used once and discarded.
 import { appendAudit } from "./audit.ts";
 import type { Ctx } from "./context.ts";
-import { all, get, getMeta, run, setMeta, tx } from "./db.ts";
-import { ApiError, DAY, HOUR, MIN, addMs, iso, randomToken, safeEqual, sha256, utcDay } from "./util.ts";
-import { standing } from "./onboarding.ts";
+import { all, get, run, setMeta, tx } from "./db.ts";
+import { ApiError, DAY, HOUR, MIN, addMs, iso, randomToken, safeEqual, sha256 } from "./util.ts";
+import { recheckQuota, standing } from "./onboarding.ts";
 import { entryBar, isMaintainer, refreshTier, requirePerson, upsertFromViewer, personRow } from "./people.ts";
 
 export type Role = "contributor" | "maintainer" | "orchestrator";
@@ -267,21 +267,24 @@ export function revokeSession(ctx: Ctx, person: number, sessionId: string, reque
   });
 }
 
-/** Recheck tier, at most once per identity per UTC day (REQ-211). Re-queries public GitHub data by login. */
+/** Recheck tier, with a per-identity daily quota (REQ-211). Re-queries public GitHub data by login. */
 export async function recheckTier(ctx: Ctx, person: number, requestId: string): Promise<Record<string, unknown>> {
   const p = personRow(ctx, person);
   if (!p) throw new ApiError("unauthenticated");
-  const today = utcDay(ctx.now());
-  const key = `recheck:${person}:${today}`;
-  if (getMeta(ctx.db, key)) {
-    const tomorrow = new Date(`${today}T00:00:00.000Z`).getTime() + DAY;
-    throw new ApiError("rate-limited", "recheck-tier-1-per-day", Math.ceil((tomorrow - ctx.now().getTime()) / 1000));
-  }
+  const available = () => {
+    const quota = recheckQuota(ctx, person);
+    if (quota.used >= quota.limit) {
+      throw new ApiError("rate-limited", `recheck-tier-${quota.limit}-per-day`, Math.ceil((quota.reset - ctx.now().getTime()) / 1000));
+    }
+    return quota;
+  };
+  available();
   const v = await ctx.github.fetchUser(p.login, new Date(ctx.now().getTime() - 365 * DAY), ctx.now());
   if (v.databaseId !== person) throw new ApiError("invalid-input", "login-now-belongs-to-another-account");
   const entryInputs = entryBar(ctx, v, ctx.now()).inputs;
   return tx(ctx.db, () => {
-    setMeta(ctx.db, key, iso(ctx.now()));
+    const { key, used } = available(); // Check again under the transaction after the GitHub request.
+    setMeta(ctx.db, key, String(used + 1));
     const t = refreshTier(ctx, person, entryInputs, requestId);
     if (t.prior !== t.tier) {
       appendAudit(ctx.db, { at: iso(ctx.now()), actor: `u${person}`, op: "person.tier", object: `u${person}`, prior_state: t.prior, new_state: t.tier, reason: "recheck-tier", request_id: requestId, data: { inputs: t.inputs } });

@@ -24,7 +24,7 @@ locals {
   deployer_fn         = "${var.name_prefix}-site-deployer"
   deployer_zip        = "${var.lambda_dist_dir}/site-deployer.zip"
   broker_webhost_arn  = var.enable_prelaunch_brokers ? "${local.lambda_arn}:${var.broker_webhost_function_name}" : null
-  broker_deployer_arn = var.enable_prelaunch_brokers ? "${local.lambda_arn}:${var.broker_deployer_function_name}" : null
+  broker_deployer_arn = var.enable_prelaunch_brokers || var.enable_deployer_broker ? "${local.lambda_arn}:${var.broker_deployer_function_name}" : null
   broker_reporter_arn = "${local.lambda_arn}:${var.broker_reporter_function_name}"
 
   # NO_PROXY must contain IMDS and the S3 gateway endpoint names (infra/host/install.sh checks it).
@@ -857,6 +857,8 @@ data "aws_iam_policy_document" "api" {
     }
   }
   # Bug reports (POST /api/v1/reports/bug, MCP report_bug): broker-reporter only, fixed scope {issues: write}.
+  # Recheck tier (POST /api/v1/auth/recheck-tier) reads public data by login with the same short-lived token
+  # (ADR 4004 amendment): no long-lived GitHub token is stored for the host.
   statement {
     sid       = "BrokerReporter"
     actions   = ["lambda:InvokeFunction"]
@@ -1047,7 +1049,7 @@ data "aws_iam_policy_document" "deployer" {
     resources = ["${aws_cloudwatch_log_group.deployer.arn}:*"]
   }
   dynamic "statement" {
-    for_each = var.enable_prelaunch_brokers ? [1] : []
+    for_each = var.enable_prelaunch_brokers || var.enable_deployer_broker ? [1] : []
     content {
       sid       = "PrelaunchBrokerDeployer"
       actions   = ["lambda:InvokeFunction"]

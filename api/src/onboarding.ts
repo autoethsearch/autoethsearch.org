@@ -29,11 +29,20 @@ export function exceptionIssueUrl(ctx: Ctx): string {
   return `https://github.com/${ctx.config.contentRepo}/issues/new?template=${encodeURIComponent(ctx.config.exceptionTemplate)}`;
 }
 
-/** When POST /auth/recheck-tier may next be called: next UTC midnight once today's recheck is used, else null. */
-export function recheckAfter(ctx: Ctx, person: number): string | null {
+export function recheckQuota(ctx: Ctx, person: number) {
   const today = utcDay(ctx.now());
-  if (!getMeta(ctx.db, `recheck:${person}:${today}`)) return null;
-  return new Date(new Date(`${today}T00:00:00.000Z`).getTime() + DAY).toISOString();
+  const key = `recheck:${person}:${today}`;
+  const value = getMeta(ctx.db, key);
+  // Before counters, a successful recheck stored an ISO timestamp.
+  const used = !value ? 0 : /^\d+$/.test(value) ? Number(value) : 1;
+  const limit = Number(ctx.policy.tiers.recheck_per_day ?? 1);
+  const reset = new Date(`${today}T00:00:00.000Z`).getTime() + DAY;
+  return { key, used, limit, reset };
+}
+
+export function recheckAfter(ctx: Ctx, person: number): string | null {
+  const { used, limit, reset } = recheckQuota(ctx, person);
+  return used >= limit ? new Date(reset).toISOString() : null;
 }
 
 export function standing(ctx: Ctx, p: PersonRow): Standing {

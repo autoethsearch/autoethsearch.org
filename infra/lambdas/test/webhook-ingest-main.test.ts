@@ -140,6 +140,14 @@ describe("webhook-ingest main", () => {
     expect(cs.check.pull_requests).toEqual([12]);
   });
 
+  it("carries the gate's external_id to merge-queue: a fork check has no PR numbers", async () => {
+    const w = world();
+    await w.h(event("check_run", { action: "completed", repository, check_run: { name: "sphincs-gate", head_sha: "c".repeat(40), status: "completed", conclusion: "success", external_id: "pr:603", app: { slug: "sphincs-review-bot" }, pull_requests: [] } }, "d-gate"));
+    const sent = w.invoker.calls.find((c) => c.name === env.MERGE_QUEUE_FUNCTION_NAME)!.payload as { kind: string; check: Record<string, unknown> };
+    expect(sent.kind).toBe("check_run.completed");
+    expect(sent.check).toMatchObject({ head_sha: "c".repeat(40), conclusion: "success", app_slug: "sphincs-review-bot", external_id: "pr:603", pull_requests: [] });
+  });
+
   it.each(["in_progress", "completed"])("forwards the merge group run identity to hygiene on workflow_run.%s", async (action) => {
     const w = world();
     const run = {
@@ -167,6 +175,8 @@ describe("webhook-ingest main", () => {
     const w = world();
     await w.h(event("workflow_run", { action: "completed", repository, workflow_run: run }, "d-wd"));
     expect(w.invoker.calls.filter((c) => c.name === env.SITE_DEPLOYER_FUNCTION_NAME)).toHaveLength(1);
+    await w.h(event("workflow_run", { action: "completed", repository, workflow_run: { ...run, id: 101, event: "schedule" } }, "d-schedule"));
+    expect(w.invoker.calls.filter((c) => c.name === env.SITE_DEPLOYER_FUNCTION_NAME)).toHaveLength(2);
   });
 
   it("ignores events from repositories outside CONTENT_REPO / PLATFORM_REPO", async () => {

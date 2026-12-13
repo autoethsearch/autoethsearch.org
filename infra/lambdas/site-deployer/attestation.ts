@@ -98,6 +98,7 @@ export interface ExpectedAttestation {
 }
 
 export interface VerifiedAttestation {
+  trigger: string;
   sha: string;
   runId: number;
   signedAt: Date;
@@ -406,6 +407,6 @@ export function verifyAttestation(bundleJson: string, expected: ExpectedAttestat
   const commit = st.predicate?.buildDefinition?.resolvedDependencies?.[0]?.digest?.gitCommit;
   if (commit !== undefined && commit !== expected.sha) fail("statement", `resolved commit ${commit}`);
 
-  return { sha: expected.sha, runId: expected.runId, signedAt, timestamps: times.map((t) => t.kind), signerUri };
+  return { trigger, sha: expected.sha, runId: expected.runId, signedAt, timestamps: times.map((t) => t.kind), signerUri };
 }
 

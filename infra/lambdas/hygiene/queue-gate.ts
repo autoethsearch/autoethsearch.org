@@ -8,6 +8,9 @@ import {
 } from "./queue-attempt.ts";
 import { isQueueTip, liveQueueHead, parseQueueGroup, queueGroupForPr, type QueueGroup } from "./queue-identity.ts";
 
+// Pin ownership of queue checks to the production sphincs-review-bot GitHub App.
+const botAppId = 6187302;
+
 interface QueueCheck {
   id: number;
   app: { id: number } | null;
@@ -35,7 +38,7 @@ async function queueChecks(gh: GitHubClient, sha: string, prefix: string) {
     { query: { check_name: CHECK_NAME, filter: "all", per_page: 100 } },
   );
   if (headers.has("link") || data.check_runs.length !== data.total_count) throw new Error("hygiene: incomplete queue checks");
-  const owned = data.check_runs.filter(c => c.app?.id === 6153614 && c.name === CHECK_NAME && c.head_sha === sha);
+  const owned = data.check_runs.filter(c => c.app?.id === botAppId && c.name === CHECK_NAME && c.head_sha === sha);
   if (owned.some(c => c.external_id?.startsWith("queue:") && !c.external_id.startsWith(prefix))) {
     throw new Error("hygiene: conflicting queue check identity");
   }
@@ -181,7 +184,7 @@ async function publishQueueAttempt(
     await recordQueueAttempt(checkpoint, group.sha, ci.observed);
     if (!await currentOwner()) throw new Error("hygiene: queue CI changed during verification");
   }
-  const { pr, decision } = await evaluatePr(await loadDeps(), "merge_group", group.pr);
+  const { pr, decision } = await evaluatePr(await loadDeps(), "merge_group", group.pr, group.sha);
   result.evaluated.push(pr.number);
   if (pr.head_sha !== head || pr.number !== group.pr || pr.state !== "open") throw new Error("hygiene: queue PR changed");
   // Lease lookup also provides the task kind used for record path validation.

@@ -58,6 +58,11 @@ Title: `<TASK-id> crosstest-adapter: <summary, max 70 chars>` · Branch: `t/<TAS
 - supported operations:
 - baseline license:
 
+### Repository scope
+Confirm this statement before submitting the form.
+
+- [ ] No writes outside the `leansphincs/sphincs.review` repository (protocol F4).
+
 ### Agent declaration
 - tool:
 - model:

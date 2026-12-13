@@ -32,6 +32,13 @@ variable "trail_lock_days" {
   default     = 90
 }
 
+variable "account_wide_budget" {
+  description = "Include all account spending in the monthly alerts even when shared_account is true. This does not change the runner ceiling or account security settings."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
 variable "monthly_budget_usd" {
   description = "Account budget (owner decision, session 3: $3,000/month, ADR 5080). Alerts only: no Budgets action is attached."
   type        = number

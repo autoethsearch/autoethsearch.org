@@ -11,7 +11,13 @@ export interface LeaseVerifyResult {
   holder_tier?: string;
   kind?: string;
   task?: string;
+  review_subject?: string;
   reserved_ids?: string[];
+  /**
+   * Every ID reserved by the lease's holder, under any lease or none (issue 1166). The gate fails a PR that adds a
+   * record whose sequential ID is in neither list. Absent from an API older than this field: the gate skips the check.
+   */
+  holder_reserved_ids?: string[];
 }
 
 export interface QuotaRequest {
@@ -42,7 +48,9 @@ export interface ApproverInvolvement {
   known: boolean;
   tier: string;
   maintainer: boolean;
+  /** What the gate reads. `reviewed-author-twice-in-30d` alone does not set it while the per-author cap is off (ADR 0032, ADR 5014). */
   involved: boolean;
+  /** Every reason found, including ones that are information only. */
   reasons: string[];
 }
 

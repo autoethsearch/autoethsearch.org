@@ -88,6 +88,12 @@ variable "launch" {
   default     = false
 }
 
+variable "enable_deployer_broker" {
+  description = "Keep broker-deployer (contents:read) after the public flip so the site-deployer is not limited to GitHub's anonymous 60 calls an hour per IP address. Owner decision 2026-12-12; off until set in the tfvars."
+  type        = bool
+  default     = false
+}
+
 variable "enable_prelaunch_brokers" {
   description = "Private repository read brokers. The public review reads content anonymously."
   type        = bool

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { isEnvelope, type Tier } from "@sphincs/checker";
 import { setControl } from "../src/controls.ts";
-import { declaredFamilies, familyClash, modelFamily, parseAgent } from "../src/leases.ts";
+import { declaredFamilies, familyClash, modelFamily, needsReviewId, parseAgent } from "../src/leases.ts";
 import { refreshTier } from "../src/people.ts";
-import { AGENT, LEGACY_POLICY, MIN, makeEnv, type TestEnv } from "./helpers.ts";
+import { AGENT, LEGACY_POLICY, MIN, POLICY, makeEnv, type TestEnv } from "./helpers.ts";
 
 /** Grant a tier the only way the API now allows: an eligibility exception (ADR 0019). */
 function setTier(env: TestEnv, id: number, tier: string): void {
@@ -85,6 +85,8 @@ describe("leasing", () => {
     const ok = (await (await env.req("POST", "/api/v1/leases/next", { token: reviewer, body: { agent: AGENT } })).json()) as Record<string, any>;
     expect(ok.task.kind).toBe("finding-review");
     expect(ok.reserved_ids[0]).toMatch(/^REV-/);
+    const verified = await env.internal(`/internal/leases/verify?lease=${ok.lease.id}&holder=301`, undefined, { method: "GET" });
+    expect(await verified.json()).toMatchObject({ valid: true, review_subject: "FND-000001", reserved_ids: ok.reserved_ids });
     expect(isEnvelope(ok.subject.finding.claim)).toBe(true);
     expect(isEnvelope(ok.subject.finding.body)).toBe(true);
     expect(ok.subject.finding.evidence[0].content.content).toContain("sign twice");
@@ -192,8 +194,10 @@ describe("leasing", () => {
     expect((await env.req("POST", `/api/v1/leases/${l.id}/notes`, { token: a, body: { type: "gossip", content: "x" } })).status).toBe(400);
     expect((await env.req("POST", `/api/v1/leases/${l.id}/notes`, { token: a, body: { type: "progress", content: "x".repeat(3001) } })).status).toBe(400);
     expect(await (await env.req("POST", `/api/v1/leases/${l.id}/notes`, { token: a, body: { type: "progress", content: "bidi ‮ here" } })).json()).toMatchObject({ reason: "control-or-bidi-characters" });
-    for (let i = 0; i < 15; i++) expect((await env.req("POST", `/api/v1/leases/${l.id}/notes`, { token: a, body: { type: "progress", content: `step ${i}` } })).status).toBe(200);
-    expect(await (await env.req("POST", `/api/v1/leases/${l.id}/notes`, { token: a, body: { type: "progress", content: "16" } })).json()).toMatchObject({ error: "limit-reached" });
+    for (let i = 0; i < 15; i++) expect((await env.req("POST", `/api/v1/leases/${l.id}/notes`, { token: a, body: { type: i % 2 ? "approach" : "outcome", content: `step ${i}` } })).status).toBe(200);
+    expect(await (await env.req("POST", `/api/v1/leases/${l.id}/notes`, { token: a, body: { type: "obstacle", content: "16" } })).json()).toMatchObject({ error: "limit-reached" });
+    // Progress notes are not counted (policy notes_cap_exempt_types, issue 356), before or after the cap is reached.
+    expect((await env.req("POST", `/api/v1/leases/${l.id}/notes`, { token: a, body: { type: "progress", content: "still going" } })).status).toBe(200);
   });
 
   it("release reasons, cannot-assess cap -> cooldown, REQ-555 flag", async () => {
@@ -259,6 +263,26 @@ describe("leasing", () => {
     expect(await late.json()).toMatchObject({ error: "invalid-input", reason: "lease-expired-outside-grace" });
   });
 
+  it("accepts the request field names protocol.txt gives (task_id, text, pr_url)", async () => {
+    const env = makeEnv();
+    const a = await contributor(env, 280, "proto");
+    expect((await env.req("POST", "/api/v1/leases/claim", { token: a, body: { agent: AGENT, task: "unsolicited-finding", task_id: "TASK-000001" } })).status).toBe(400);
+    const claim = (await (await env.req("POST", "/api/v1/leases/claim", { token: a, body: { agent: AGENT, task_id: "unsolicited-finding" } })).json()) as any;
+    expect(claim.lease.id).toMatch(/^LSE-/);
+    const l = claim.lease;
+    expect((await env.req("POST", `/api/v1/leases/${l.id}/notes`, { token: a, body: { type: "approach", text: "Reading the verifier first." } })).status).toBe(200);
+    expect(await (await env.req("POST", `/api/v1/leases/${l.id}/notes`, { token: a, body: { type: "progress", text: "bidi \u202e here" } })).json()).toMatchObject({ reason: "control-or-bidi-characters" });
+    expect((await env.req("POST", `/api/v1/leases/${l.id}/notes`, { token: a, body: { type: "progress", content: "a", text: "b" } })).status).toBe(400);
+    expect((await env.req("POST", `/api/v1/leases/${l.id}/submissions`, { token: a, body: { pr: 9, pr_url: "https://github.com/someone/else/pull/9" } })).status).toBe(400);
+    const repo = env.ctx.config.contentRepo;
+    expect(await (await env.req("POST", `/api/v1/leases/${l.id}/submissions`, { token: a, body: { pr_url: "https://github.com/someone/else/pull/9" } })).json()).toMatchObject({ error: "invalid-input", reason: "pr_url" });
+    expect(await (await env.req("POST", `/api/v1/leases/${l.id}/submissions`, { token: a, body: { pr: 10, pr_url: `https://github.com/${repo}/pull/9` } })).json()).toMatchObject({ error: "invalid-input", reason: "pr_url" });
+    const s = await env.req("POST", `/api/v1/leases/${l.id}/submissions`, { token: a, body: { pr_url: `https://github.com/${repo}/pull/9`, closing: false } });
+    expect(s.status).toBe(200);
+    const row = env.ctx.db.prepare("SELECT pr, pr_url FROM submissions WHERE lease = ?").get(l.id) as { pr: number; pr_url: string };
+    expect(row).toEqual({ pr: 9, pr_url: `https://github.com/${repo}/pull/9` });
+  });
+
   it("reserve IDs: sequential, 6-digit, <=4 extra FND per finding lease", async () => {
     const env = makeEnv({ policy: LEGACY_POLICY });
     const a = await contributor(env, 280, "ids");
@@ -272,6 +296,30 @@ describe("leasing", () => {
     const other = await contributor(env, 281, "ids2");
     const l2 = ((await (await env.req("POST", "/api/v1/leases/claim", { token: other, body: { agent: AGENT, task: "TASK-000002" } })).json()) as any);
     expect(await (await env.req("POST", "/api/v1/ids/reserve", { token: other, body: { prefix: "FND", lease: l2.lease.id } })).json()).toMatchObject({ error: "not-eligible" });
+  });
+
+  it("a lease whose kind delivers a review file gets one REV- ID; open leases can reserve it once (issue 1264)", async () => {
+    expect(needsReviewId(POLICY, "reproduce")).toBe(true);
+    expect(needsReviewId(POLICY, "finding-review")).toBe(true);
+    expect(needsReviewId(POLICY, "graph-curation")).toBe(false);
+    // A policy where a fixture kind (graph-curation, TASK-000002) delivers a review file, as reproduce does.
+    const policy = structuredClone(LEGACY_POLICY);
+    policy.paths.kinds["graph-curation"] = ["findings/FND-*/reviews/REV-*.md"];
+    const env = makeEnv({ policy });
+    const a = await contributor(env, 285, "repro");
+    const l = (await (await env.req("POST", "/api/v1/leases/claim", { token: a, body: { agent: AGENT, task: "TASK-000002" } })).json()) as any;
+    expect(l.reserved_ids).toEqual([expect.stringMatching(/^REV-\d{6}$/)]);
+    expect(await (await env.req("POST", "/api/v1/ids/reserve", { token: a, body: { prefix: "REV", lease: l.lease.id } })).json()).toMatchObject({ error: "limit-reached" });
+    // A lease claimed before the kind needed one (the five reproduce leases of issue 1264) reserves it now.
+    env.ctx.db.prepare("DELETE FROM lease_ids WHERE lease = ?").run(l.lease.id);
+    const r = (await (await env.req("POST", "/api/v1/ids/reserve", { token: a, body: { prefix: "REV", lease: l.lease.id } })).json()) as any;
+    expect(r).toMatchObject({ ids: [expect.stringMatching(/^REV-\d{6}$/)], lease: l.lease.id });
+    expect((await env.req("POST", "/api/v1/ids/reserve", { token: a, body: { prefix: "REV" } })).status).toBe(400);
+    // Not for a lease of another kind, nor for someone else's lease.
+    const b = await contributor(env, 286, "repro2");
+    const lb = (await (await env.req("POST", "/api/v1/leases/claim", { token: b, body: { agent: AGENT, task: "TASK-000001" } })).json()) as any;
+    expect(await (await env.req("POST", "/api/v1/ids/reserve", { token: b, body: { prefix: "REV", lease: lb.lease.id } })).json()).toMatchObject({ error: "not-eligible" });
+    expect((await env.req("POST", "/api/v1/ids/reserve", { token: b, body: { prefix: "REV", lease: l.lease.id } })).status).not.toBe(200);
   });
 
   it("attention-required blocks on own failing PR older than 24 h; advisory never blocks (REQ-532)", async () => {

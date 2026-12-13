@@ -8,6 +8,7 @@ site_hostnames = ["sphincs.review"]
 artifacts_hostname = "artifacts.sphincs.review"
 launch = true
 enable_prelaunch_brokers = false
+enable_deployer_broker = true
 
 # Set the AMI and enable in quarantine first. Switch to live after isolation checks.
 enable_runner_fleet = false
@@ -25,6 +26,7 @@ orchestrator_installation_id = "192182282"
 enable_github = false
 require_ci_merge_group = true
 verify_merge_group_ci = false
+review_ci_workflow_id = 451513718 # ci.yml on the production repository
 
 alert_email = "ops+alerts@sphincs.review"
 api_release_version = "1.0.0"

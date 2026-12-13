@@ -1,8 +1,18 @@
 # GitHub Actions
 
-See [deployment](../../DEPLOY.md) for fork setup. The read-only CI runs the full suite on pull requests and pushes to main or build/**. Merge groups run a shorter suite. The infra job checks formatting and validates the AWS modules without cloud credentials.
+The [production repository](https://github.com/leansphincs/sphincs.review) is standalone. See [deployment](../../DEPLOY.md) for setup.
 
-The site workflow builds on pushes to main and manual runs on main. Leave SITE_TARGET unset during setup. Set SITE_TARGET to aws and leave SITE_ORIGIN at its default https://sphincs.review to load the live API snapshot and enable scheduled refreshes every 15 minutes. Only site-publish requests write access, restricted to leansphincs/sphincs.review on main. Production releases require a signed protocol. A failed refresh leaves the previous site available.
+The read-only CI workflow checks the proposed merge. A PR that only adds regular Markdown files in the listed
+review, finding, coverage and code-node paths gets record validation. Other PRs and pushes to main or `build/**`
+run the full suite. Merge groups validate the combined tree without browser tests. The infra job checks formatting
+and validates the AWS modules without cloud credentials. When editing `ci.yml`, review and update the workflow
+blob pinned by the merge-group verifier and its tests.
+
+With `SITE_TARGET=aws`, pushes to main, manual runs on main and a ten-minute schedule build from the live
+Task API. A separate workflow checks timestamps in the published board and leaderboards every ten minutes.
+The 15-minute freshness limit is a monitoring target. Only `site-publish` requests write access, on the production
+repository's main branch. If a snapshot is stale, mismatched or missing a verified protocol signature, the
+previous release stays available. A release must have a newer workflow run ID and must never move main backwards.
 
 ## Reviewed action pins
 

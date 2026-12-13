@@ -5,7 +5,10 @@ import {
 } from "../src/points.ts";
 import { rec, bundle, ctx, findingData, policy, reviewRec } from "./fixtures.ts";
 
-const pp = policy.points as unknown as PointsPolicy;
+const real = policy.points as unknown as PointsPolicy;
+// The cap tests were sized for the first caps (10 points a day, 3 paid reviews per pair); they keep checking the
+// mechanism with those numbers. The values in force are pinned in "launch-phase caps" below.
+const pp: PointsPolicy = { ...real, graph_daily_cap: 1000, pair_cap_per_30d: 3 };
 const F = "FND-000001";
 const sum = (xs: { centipoints: number }[]) => xs.reduce((a, b) => a + b.centipoints, 0);
 const of = (xs: { person: number; event: string; centipoints: number }[]) => xs.map((x) => [x.person, x.event, x.centipoints]);
@@ -77,6 +80,23 @@ describe("finding points (§9.2)", () => {
   });
 });
 
+describe("launch-phase caps (ADR 0037)", () => {
+  it("the repository policy is points-4: 50 points of graph work a day, 10 paid reviews per pair, 0.25 point per matched object review, 5 and 10 points per by-outcome vector set and adapter, other amounts unchanged", () => {
+    expect(real).toMatchObject({ version: "points-4", graph_daily_cap: 5000, pair_cap_per_30d: 10, graph_node: 50, graph_link: 20, review_matched_object: 25, vectors_by_outcome: 500, adapter_by_outcome: 1000 });
+    const [lo, hi] = real.deliverable_range;
+    for (const v of [real.vectors_by_outcome!, real.adapter_by_outcome!]) expect(v >= lo && v <= hi).toBe(true);
+    expect(real.finding_accepted).toEqual({ informational: 100, low: 300, medium: 1000, high: 3000, critical: 6000 });
+    // 100 nodes of 70 cp in one day (7000 uncapped) pay 5000.
+    const items = Array.from({ length: 100 }, (_, i) => ({ subject: `CON-n${i}`, authors: [1], links: 1, day: "2026-12-10" }));
+    expect(sum(graphPoints(items, real))).toBe(5000);
+    // The pair cap stops the 11th paid review of the same author, not the 4th.
+    const b = bundle(findingData(F), [reviewRec(F, 2, "valid"), reviewRec(F, 3, "valid"), reviewRec(F, 4, "valid")]);
+    const paid = (prior: number) => of(findingPoints(b, deriveFinding(b, ctx()), real, { ctx: ctx(), history: { pairPaid: (r) => (r === 2 ? prior : 0) } })).map((x) => x[0]);
+    expect(paid(9)).toEqual([1, 2, 3, 4]);
+    expect(paid(10)).toEqual([1, 3, 4]);
+  });
+});
+
 describe("deliverables, graph and answers", () => {
   it("deliverables use fixed amounts or the locked amount within range", () => {
     expect(of(deliverablePoints({ kind: "failed-refutation", subject: "GRV-000001", authors: [1] }, pp))).toEqual([[1, "failed-refutation-accepted", 200]]);
@@ -95,11 +115,32 @@ describe("deliverables, graph and answers", () => {
 });
 
 describe("reconcileLedger (REQ-903, REQ-5104)", () => {
-  it("reverses changed entries and appends new ones; unchanged entries produce nothing", () => {
+  it("takes back changed entries and appends new ones; unchanged entries produce nothing", () => {
     const posted = [{ person: 1, centipoints: 1000, event: "finding-accepted", subject: F, policy_version: "points-1" }];
     expect(reconcileLedger(posted, posted, "points-1")).toEqual([]);
     const r = reconcileLedger(posted, [{ ...posted[0]!, centipoints: 300 }], "points-2");
-    expect(of(r)).toEqual([[1, "reversal", -1000], [1, "finding-accepted", 300]]);
+    // Only the amount changed: the outcome stands, so the take-back is a reconcile-adjust, not a reversal.
+    expect(of(r)).toEqual([[1, "reconcile-adjust", -1000], [1, "finding-accepted", 300]]);
+    expect(r[0]!.note).toBe("reversal-of:finding-accepted");
     expect(reconcileLedger([...posted, ...r], [{ ...posted[0]!, centipoints: 300 }], "points-2")).toEqual([]);
+  });
+  it("is a reversal only when the outcome no longer stands (ADR 4004 amendment, 2026-12-12)", () => {
+    const posted = [{ person: 1, centipoints: 70, event: "graph-accepted", subject: "CON-a", policy_version: "points-1" }];
+    // The node is no longer accepted: nothing is desired and nothing stands.
+    expect(of(reconcileLedger(posted, [], "points-2"))).toEqual([[1, "reversal", -70]]);
+    expect(of(reconcileLedger(posted, [], "points-2", { stands: () => false }))).toEqual([[1, "reversal", -70]]);
+    // Still accepted, but a cap now pays it 0 (acceptance order moved under the daily cap): an adjustment.
+    expect(of(reconcileLedger(posted, [], "points-2", { stands: (d) => d.subject === "CON-a" }))).toEqual([[1, "reconcile-adjust", -70]]);
+    // The cap rose and the node is paid in full: an adjustment whatever `stands` says.
+    expect(of(reconcileLedger(posted, [{ ...posted[0]!, centipoints: 150 }], "points-2", { stands: () => false }))).toEqual([[1, "reconcile-adjust", -70], [1, "graph-accepted", 150]]);
+  });
+  it("counts posted reconcile-adjust rows like reversals, so settlement stays idempotent", () => {
+    const posted = [
+      { person: 1, centipoints: 70, event: "graph-accepted", subject: "CON-a", policy_version: "points-1" },
+      { person: 1, centipoints: -70, event: "reconcile-adjust", subject: "CON-a", policy_version: "points-2", note: "reversal-of:graph-accepted" },
+      { person: 1, centipoints: 150, event: "graph-accepted", subject: "CON-a", policy_version: "points-2" },
+    ];
+    expect(reconcileLedger(posted, [{ ...posted[2]! }], "points-2")).toEqual([]);
+    expect(of(reconcileLedger(posted, [], "points-2"))).toEqual([[1, "reversal", -150]]);
   });
 });

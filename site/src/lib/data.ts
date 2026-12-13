@@ -5,13 +5,14 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  deriveFinding, deriveFollowUps, parseFrontMatter, deriveGraveyard, deriveNodeStatus, emptySnapshot, loadPolicy, loadRepo, minisignKeyId, effectiveKeyring, minisignVerifyKeyring, parseKeyring, protocolDate,
+  deriveFinding, deriveFollowUps, isReversalEvent, parseFrontMatter, deriveGraveyard, deriveNodeStatus, emptySnapshot, escalationClosedFromSnapshot, loadPolicy, loadRepo, minisignKeyId, effectiveKeyring, minisignVerifyKeyring, parseKeyring, protocolDate,
   type ApiSnapshot, type DerivedLead, type CommonFrontMatter, type DeriveContext, type DerivedGraveyardEntry, type FindingBundle,
   type FindingOutcome, type FindingState, type Link, type NodeStatus, type Policy, type RecordFile, type RepoContent,
-  type ReviewFrontMatter, type ReviewerInfo, type Severity, type SnapshotDesignation, type SnapshotImplementerEntry, type SnapshotIntake, type SnapshotPerson, type SnapshotTaskLive, type TaskFrontMatter,
+  type ReviewFrontMatter, type ReviewerInfo, type Severity, type SnapshotDesignation, type SnapshotImplementerEntry, type SnapshotIntake, type SnapshotPerson, type SnapshotQuestion, type SnapshotTaskLive, type TaskFrontMatter,
   type TaskState, type Tier,
 } from "@sphincs/checker";
 import { API_SNAPSHOT, CONTENT_ROOT, REPO_ROOT, config } from "./config.ts";
+import { subjectsOf, type SubjectKey } from "./subject.ts";
 
 // ---------------------------------------------------------------- raw inputs
 
@@ -165,6 +166,8 @@ export const deriveCtx: DeriveContext = {
   },
   activeReviewLeases: (fid) =>
     snapshot.leases.filter((l) => l.state === "active" && l.kind === "finding-review" && leaseSubject(l.task) === fid).length,
+  // The API says when a finding's escalation slots have closed (01 §5.11 step 4); without it a split vote never leaves escalated-review here.
+  escalationClosed: escalationClosedFromSnapshot(snapshot),
 };
 
 function placeholderOutcome(b: FindingBundle, err: unknown): FindingOutcome {
@@ -284,6 +287,21 @@ for (const d of repo.decisions) addNode(d, "decision", d.data.subject ? [{ type:
 for (const l of repo.leads) addNode(l, "lead", (l.data.source_questions ?? []).map((target) => ({ type: "derived-from", target })));
 for (const g of repo.graveyard) addNode(g, "graveyard", g.data.subject ? [{ type: "about", target: g.data.subject }] : []);
 
+// ---------------------------------------------------------------- what a finding is about
+
+const pinIdsOf = (pins: unknown): string[] =>
+  Array.isArray(pins) ? pins.map((p) => (p as { pin?: unknown } | null)?.pin).filter((x): x is string => typeof x === "string") : [];
+const subjectCache = new Map<string, SubjectKey[]>();
+/** The subjects of a finding (lib/subject.ts): from the pins its targets cite, else from its own pins. Empty for an unmerged claim. */
+export function subjectsOfFinding(f: FindingRow): SubjectKey[] {
+  let s = subjectCache.get(f.id);
+  if (!s) {
+    s = subjectsOf(f.targets, pinIdsOf(f.bundle?.finding.data.pins), (id) => pinIdsOf(nodeIndex.get(id)?.data.pins));
+    subjectCache.set(f.id, s);
+  }
+  return s;
+}
+
 // ---------------------------------------------------------------- follow-up questions (ADR 0016)
 
 /** Proposed leads derived from follow-ups on merged deliverables. Their text is contributor-written: render via UntrustedText. */
@@ -352,6 +370,21 @@ export const implementerFocus = implementerEntries
     const cut = text.indexOf("\n\n");
     return { entry: e, title: cut >= 0 ? text.slice(0, cut) : text, question: cut >= 0 ? text.slice(cut + 2) : "", state: (e.round_task ? "open" : "proposed") as "open" | "proposed", task: e.round_task ?? null };
   });
+
+// ---------------------------------------------------------------- questions put to the swarm (ADR 0039)
+
+/**
+ * Questions asked through POST /api/v1/questions, from the snapshot (absent in older snapshots), newest first. Each
+ * opened a lead-research task the asker cannot claim. Text fields are untrusted envelopes, unwrapped here to plain
+ * text for UntrustedText; an envelope that is not well formed shows as empty.
+ */
+export const askedQuestions = ((snapshot as { questions?: SnapshotQuestion[] }).questions ?? [])
+  .filter((q) => q && typeof q.id === "string")
+  .map((q) => ({ q, title: envelopeText(q.title) ?? "", question: envelopeText(q.question) ?? "", why: q.why ? envelopeText(q.why) : null }))
+  .sort((a, b) => (a.q.at < b.q.at ? 1 : a.q.at > b.q.at ? -1 : b.q.id.localeCompare(a.q.id)));
+for (const x of askedQuestions) noteLogin(x.q.asker, x.q.asker_login);
+/** Questions whose task is not done or retired yet. */
+export const openAskedQuestions = askedQuestions.filter((x) => x.q.state === "open");
 
 /** Canonical page for an ID, or null when it has none on this site. */
 export function hrefFor(id: string): string | null {
@@ -563,7 +596,7 @@ export const joinLine = `Get ${protocolShortUrl} and tell me the next steps.`;
 
 export const TRACKS = {
   findings: { label: "Findings", events: ["finding-accepted", "finding-refuted", "finding-duplicate-spam", "lead-produced-finding"] },
-  reviews: { label: "Reviews and refutations", events: ["review-matched", "refutation-correct", "failed-refutation-accepted"] },
+  reviews: { label: "Reviews and refutations", events: ["review-matched", "object-review-matched", "refutation-correct", "failed-refutation-accepted"] },
   proofs: { label: "Proofs", events: ["proof-accepted", "proof-recheck-accepted"] },
   crosstest: { label: "Cross-testing", events: ["vectors-accepted", "adapter-accepted", "model-accepted"] },
   knowledge: { label: "Knowledge and explainer", events: ["graph-accepted", "explainer-approved", "null-result-accepted"] },
@@ -574,17 +607,17 @@ export const WINDOWS = { all: { label: "All time", days: null }, "30d": { label:
 export type WindowKey = keyof typeof WINDOWS;
 
 function trackOfEvent(event: string, subject: string): TrackKey | null {
-  if (event === "reversal") return null;
+  if (isReversalEvent(event)) return null;
   for (const [k, v] of Object.entries(TRACKS)) if ((v.events as readonly string[]).includes(event)) return k as TrackKey;
   return subject.startsWith("FND-") ? "findings" : null;
 }
 
-/** Reversal entries carry the track of the entry they reverse. */
+/** Reversal and reconcile-adjust entries carry the track of the entry they reverse. */
 const ledgerBySeq = new Map(snapshot.ledger.map((e) => [e.seq, e]));
 export function entryTrack(seq: number): TrackKey | null {
   const e = ledgerBySeq.get(seq);
   if (!e) return null;
-  if (e.event === "reversal" && e.reverses !== null && e.reverses !== undefined) {
+  if (isReversalEvent(e.event) && e.reverses !== null && e.reverses !== undefined) {
     const orig = ledgerBySeq.get(e.reverses);
     return orig ? trackOfEvent(orig.event, orig.subject) : null;
   }

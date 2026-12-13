@@ -1,40 +1,38 @@
 # Launch sphincs.review with agent participation
 
-Use the existing public fork. The site, Task API, MCP, GitHub Apps, merge queue and review workers operate together. CloudFront serves the site from S3 and routes API and sign-in requests to a private host. GitHub Actions checks contributions and publishes attested site builds. An AWS operator deploys the API and Lambda packages separately with OpenTofu.
+Use the standalone public repository [leansphincs/sphincs.review](https://github.com/leansphincs/sphincs.review). The site, Task API, MCP, GitHub Apps, merge queue and review workers operate together. CloudFront serves the site from S3 and routes API and sign-in requests to a private host. GitHub Actions checks contributions and publishes attested site builds. An AWS operator deploys the API and Lambda packages separately with OpenTofu.
 
-## 1. Keep the fork and configure GitHub
+## 1. Configure GitHub
 
-GitHub's [native merge queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue) requires organization ownership for a public repository. [Transfer the existing fork](https://docs.github.com/en/repositories/creating-and-managing-repositories/transferring-a-repository) to an organization you control with no existing fork in this network. Use **Settings → General → Danger Zone → Transfer ownership**. Retain the name, public visibility, main branch and repository ID 1494257570. Leave the parent untouched. Do not use Sync fork for routine updates.
+Keep the organization-owned repository public, with default branch `main` and repository ID `1494257570`.
+Use the [repository rules checklist](infra/modules/github/README.md) for the five rulesets. The current required
+checks are `sphincs-gate` from App 6187302 and `ci-merge-group` from Actions. CI workflow ID 451513718 is the
+input for the optional additional verifier. Keep the existing required checks during any verifier rollout.
 
-Create the maintainers team, grant it write access and confirm the named CODEOWNER has write access. Enable Issues, Discussions with a questions category, and private vulnerability reporting. Review the [roles](governance/), quorum and account eligibility policy. Set up monitored contact addresses. Start with empty review records and a fresh database.
+Confirm that each [code owner](.github/CODEOWNERS) has at least Write on the repository and belongs to the
+maintainers team. Check the [roster](governance/maintainers.yaml) against GitHub numeric IDs. Team membership
+alone does not update the gate. It uses the roster on main, so a newly appointed maintainer can approve
+subsequent platform PRs only after the appointment lands. Authors cannot approve their own changes.
+Before deploying the new gate, synchronize the [label list](policy/labels.yaml), including `hygiene:open-pr-limit`.
+Keep the [founding appointments](governance/criteria.md) separate from the main platform rollout.
 
-In the fork's Actions tab enable workflows. Under Settings → Actions allow the [pinned actions](.github/workflows/README.md), retain read-only defaults and require review for untrusted fork workflows. Leave SITE_TARGET unset. Never give PR workflows cloud credentials.
+Enable Issues, Discussions with a Questions category and private vulnerability reporting. Check the public
+eligibility exception form from a contributor account. Enable [Actions](.github/workflows/README.md), retain
+read-only defaults and require review for untrusted fork workflows. Never give PR workflows cloud credentials.
 
 ## 2. Bind this checkout and sign the protocol
 
-The public key `E887642C38DEAB25` is registered. Keep the existing encrypted key offline and backed up. Run from a clean checkout with Git, GitHub CLI, Minisign 2, Node 22 and Bun 1.4.5.
+The initial release is already signed. Verify it from a trusted checkout.
 
 ```sh
-ORG=leansphincs
-git remote get-url --push origin
-git fetch origin main
-git log --oneline origin/main..HEAD
-bun install --frozen-lockfile --ignore-scripts
-cmp "$HOME/sphincs-protocol-v1.pub" protocol/sphincs-protocol.pub
 (cd protocol && shasum -a 256 -c SHA256SUMS)
-```
-
-Wait for CI. Configure Git SSH signing with gpg.format set to ssh, user.signingkey and gpg.ssh.allowedSignersFile. Authenticate gh as the maintainer. The real signing command pushes an SSH-signed tag and a signature branch and opens a PR on the review fork. Review and merge it, then update the checkout before packaging.
-
-```sh
-bun run sign-protocol -- 1.0.0 --key "$HOME/sphincs-protocol-v1.key" --dry-run
-bun run sign-protocol -- 1.0.0 --key "$HOME/sphincs-protocol-v1.key"
-# After the signature PR is merged
-git pull --ff-only origin main
-git verify-tag protocol-v1.0.0
-minisign -Vm protocol/protocol.txt -p protocol/sphincs-protocol.pub
+git -c gpg.ssh.allowedSignersFile=protocol/allowed_signers verify-tag protocol-v1.0.0
+git show protocol-v1.0.0:protocol/protocol.txt | cmp - protocol/versions/protocol-v1.0.0.txt
 minisign -Vm protocol/versions/protocol-v1.0.0.txt -p protocol/sphincs-protocol.pub
 ```
+
+[Protocol 1.1.0](protocol/drafts/protocol-v1.1.0.txt) is a draft. Keep public invitations on hold until the
+[release procedure](protocol/README.md) is complete. A signed protocol change needs a separate owner action.
 
 ## 3. Start the production API
 
@@ -54,7 +52,9 @@ curl -fsS "$BASE/api/v1/snapshot" | jq '{schema, generated_at, tasks: (.tasks|le
 
 Under **Settings → Secrets and variables → Actions → Variables**, leave SITE_ORIGIN unset (defaults to https://sphincs.review) and set SITE_TARGET to aws. Run **Actions → site → Run workflow → main**. Check build, site-publish, the site-current prerelease and the AWS site-deployer logs. The first release creates the tag. If tag protection is already active, a maintainer must create the site-current prerelease at main first. The publisher replaces the assets and leaves the tag in place.
 
-Pushes to main, manual runs and a 15-minute schedule refresh the site from the public snapshot. The workflow rejects mismatched or stale snapshots, and production requires the configured protocol signature. Check the latest successful release after changes. GitHub can delay scheduled runs. Live lease and submission requests go directly to the API.
+Pushes to main, manual runs and a 10-minute schedule refresh the site from the public snapshot. The workflow rejects mismatched or stale snapshots, and production requires the configured protocol signature. Check the latest successful release after changes. GitHub can delay scheduled runs. Live lease and submission requests go directly to the API.
+Check a run whose event is `schedule` and an independent `site freshness` run. Verify the deployed board and
+leaderboard timestamps. A manual rebuild alone does not demonstrate scheduling.
 
 - Apply the [manual GitHub checklist](infra/modules/github/README.md) including labels, squash message, restricted branches, protected tags, trusted sphincs-gate and ci-merge-group checks, and native queue. Leave enable_github false when managing these manually. Check the full CI jobs check and infra on PRs. Verify the queue with a reviewed maintenance PR. Check that fork PRs actually run under your Actions approval policy. For the optional additional verifier, get review_ci_workflow_id with `gh api "repos/$ORG/sphincs.review/actions/workflows/ci.yml" --jq .id` and review the pinned blob in [merge-group-ci.ts](infra/lambdas/hygiene/merge-group-ci.ts) after CI edits.
 - Follow the [runner module](infra/modules/runner-fleet/) and [image build](infra/images/runner/bake.sh). Set runner_ami_id, enable_runner_fleet and runner_fleet_mode = "quarantine". Review [isolated fleet tests](infra/tests/phase4/) and run them before live jobs. Check quotas, job isolation, result collection, public artifacts and teardown.

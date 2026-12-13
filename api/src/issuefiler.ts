@@ -125,6 +125,24 @@ export async function lambdaInvoker(env: Record<string, string | undefined> = pr
   };
 }
 
+/**
+ * Read credential for public GitHub queries by login (Recheck tier, ADR 4004 amendment): the installation token of
+ * `broker-reporter`, cached until 5 minutes before it expires. The API host already may invoke that broker and
+ * holds no App key and no long-lived GitHub token (03 §2.1 principle 2). The query reads public data only; the
+ * token's `issues: write` scope on the content repository is not used. Throws when the broker gives no token.
+ */
+export function brokerReadToken(invoker: Invoker, functionName: string, now: () => number = Date.now): () => Promise<string> {
+  let cached: { token: string; expires: number } | undefined;
+  return async () => {
+    if (cached && cached.expires - 5 * 60_000 > now()) return cached.token;
+    const r = (await invoker.invoke(functionName, { action: "token" })) as Partial<BrokerToken> | null;
+    const expires = typeof r?.expires_at === "string" ? Date.parse(r.expires_at) : NaN;
+    if (!r || typeof r.token !== "string" || !r.token || !Number.isFinite(expires)) throw new Error("broker-reporter: malformed token response");
+    cached = { token: r.token, expires };
+    return cached.token;
+  };
+}
+
 /** On unless ISSUE_FILER=0; needs BROKER_REPORTER_FUNCTION_NAME. Tests build the app without it (createApp). */
 export function issueFilerEnabled(env: Record<string, string | undefined>): string | null {
   if (env.ISSUE_FILER === "0") return null;

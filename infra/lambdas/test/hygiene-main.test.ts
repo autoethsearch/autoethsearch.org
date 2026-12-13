@@ -5,6 +5,7 @@ import { join, relative } from "node:path";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { verifyInternal } from "../../../checker/src/internal-hmac.ts";
+import { loadPolicy } from "../../../checker/src/policy.ts";
 import { StaticTokenSource } from "../lib/broker-client.ts";
 import { FakeInvoker, MemoryObjectStore, StaticSecrets, fakeFetch, jsonResponse, type FakeRequest } from "../lib/fakes.ts";
 import { extractTarGz, safeRelative, TarLimitError } from "../lib/tar.ts";
@@ -15,11 +16,16 @@ import type { HygieneResult } from "../hygiene/handler.ts";
 
 const ROOT = new URL("../../..", import.meta.url).pathname;
 const REPO = "leansphincs/sphincs.review";
+// Simulate the App installed at launch so a mismatched check owner fails the queue tests.
+const BOT_APP_ID = Number(readFileSync(join(ROOT, "infra/envs/prod/launch.tfvars.example"), "utf8")
+  .match(/^bot_app_id\s*=\s*"(\d+)"$/m)?.[1]);
 const GH = "https://api.github.test";
 const API = "https://staging.sphincs.test";
 const HMAC = "hmac-test";
 const MAIN = "f".repeat(40);
 const HEAD = "b".repeat(40);
+// GitHub's test merge of HEAD into MAIN (`refs/pull/5/merge`): the tree `validate` runs on.
+const MERGE = "e".repeat(40);
 
 // ---- tiny ustar writer for tests
 function header(name: string, size: number, type = "0"): Buffer {
@@ -89,11 +95,21 @@ function walk(dir: string): string[] {
 }
 
 interface HeadOpts {
+  /** The author's open PRs in the issues listing (PR 5 is the one that carries `hygiene:open-pr-limit`). */
+  openPrs?: number[];
   /** The PR's files listing (default: the one finding file). */
   files?: Record<string, unknown>[];
   /** Extra tarball entries, named relative to the repository root. */
   extra?: { name: string; data: string; type: string }[];
   changedFiles?: number;
+  /** Extra tarball entries only the merge result holds (what `main` adds to the head tree). */
+  mergeExtra?: { name: string; data: string }[];
+  /** `mergeable` / `merge_commit_sha` of each successive PR read (the last one repeats). Default: merged at MERGE. */
+  mergeable?: { mergeable: boolean | null; merge_commit_sha: string | null }[];
+  /** Parents of the test merge commit (default: MAIN, HEAD). */
+  mergeParents?: string[];
+  /** Rewrites the trusted `policy/rates.yaml` served from main (default: the repository's file as it is). */
+  rates?: (yaml: string) => string;
 }
 
 function github(opts: HeadOpts = {}) {
@@ -103,10 +119,16 @@ function github(opts: HeadOpts = {}) {
   // The PR head tree: the checker's fixture content repo (valid on its own), which already holds FND-000005.
   const top = `leansphincs-sphincs.review-${HEAD.slice(0, 7)}`;
   const tar = tgz(...walk(FIXTURE).map((abs) => entry(`${top}/${relative(FIXTURE, abs)}`, readFileSync(abs))), ...(opts.extra ?? []).map((e) => entry(`${top}/${e.name}`, e.data, e.type)));
+  const mergeTar = tgz(...walk(FIXTURE).map((abs) => entry(`${top}/${relative(FIXTURE, abs)}`, readFileSync(abs))), ...(opts.extra ?? []).map((e) => entry(`${top}/${e.name}`, e.data, e.type)), ...(opts.mergeExtra ?? []).map((e) => entry(`${top}/${e.name}`, e.data)));
+  let prReads = 0;
+  const mergeState = () => {
+    const seq = opts.mergeable ?? [{ mergeable: true, merge_commit_sha: MERGE }];
+    return seq[Math.min(prReads++, seq.length - 1)]!;
+  };
   const files = opts.files ?? [{ filename: "findings/FND-000005/finding.md", status: "added", additions: 7, deletions: 0, changes: 7 }];
   const dirFiles = (dir: string) => readdirSync(join(ROOT, dir)).filter((f) => f.endsWith(".yaml")).map((name) => ({ name, path: `${dir}/${name}`, type: "file", size: 1 }));
   const route = (r: FakeRequest): Response | undefined => {
-    if (r.url.origin === "https://codeload.github.test") return new Response(new Uint8Array(tar));
+    if (r.url.origin === "https://codeload.github.test") return new Response(new Uint8Array(r.url.pathname === "/merge.tar.gz" ? mergeTar : tar));
     if (r.url.origin !== GH) return undefined;
     const p = r.url.pathname.replace(`/repos/${REPO}`, "");
     if (r.headers.authorization !== "Bearer ghs_hygiene") return jsonResponse({ message: "Bad credentials" }, 401);
@@ -115,14 +137,17 @@ function github(opts: HeadOpts = {}) {
     const dir = /^\/contents\/(policy|governance)$/.exec(p);
     if (dir && r.url.searchParams.get("ref") === MAIN) return jsonResponse(dirFiles(dir[1]!));
     const file = /^\/contents\/((?:policy|governance)\/[a-z0-9-]+\.yaml)$/.exec(p);
-    if (file) return new Response(readFileSync(join(ROOT, file[1]!), "utf8"), { headers: { "content-type": "application/vnd.github.raw+json; charset=utf-8" } });
+    if (file) return new Response(file[1] === "policy/rates.yaml" && opts.rates ? opts.rates(readFileSync(join(ROOT, file[1]), "utf8")) : readFileSync(join(ROOT, file[1]!), "utf8"), { headers: { "content-type": "application/vnd.github.raw+json; charset=utf-8" } });
     if (p === "/pulls/5" && r.method === "GET") {
-      return jsonResponse({ number: 5, node_id: "PR_5", state: "open", title: "FND-000005 docs: explainer wording about tree height", body: FORM, user: { id: 42, login: "alice" }, changed_files: opts.changedFiles ?? files.length, head: { sha: HEAD, ref: "t/TASK-000001/7/FND-000005", repo: { full_name: "alice/sphincs.review" } }, base: { sha: MAIN, ref: "main" }, labels: [{ name: "triage:needs-info" }, { name: "hygiene:lease-unverified" }] });
+      return jsonResponse({ number: 5, node_id: "PR_5", state: "open", title: "FND-000005 docs: explainer wording about tree height", body: FORM, user: { id: 42, login: "alice" }, changed_files: opts.changedFiles ?? files.length, head: { sha: HEAD, ref: "t/TASK-000001/7/FND-000005", repo: { full_name: "alice/sphincs.review" } }, base: { sha: MAIN, ref: "main" }, labels: [{ name: "triage:needs-info" }, { name: "hygiene:lease-unverified" }], ...mergeState() });
     }
+    if (p === `/git/commits/${MERGE}`) return jsonResponse({ sha: MERGE, parents: (opts.mergeParents ?? [MAIN, HEAD]).map((sha) => ({ sha })) });
     if (p === "/pulls/5/commits") return jsonResponse([{ sha: "c".repeat(40), commit: { message: MSG } }]);
     if (p === "/pulls/5/files") return jsonResponse(files);
     if (p === "/pulls/5/reviews") return jsonResponse([]);
     if (p === `/tarball/${HEAD}`) return new Response(null, { status: 302, headers: { location: "https://codeload.github.test/t.tar.gz" } });
+    // The merge result: the PR's test merge commit, or a merge group's own commit.
+    if (/^\/tarball\/[0-9a-f]{40}$/.test(p)) return new Response(null, { status: 302, headers: { location: "https://codeload.github.test/merge.tar.gz" } });
     if (p === "/check-runs" && r.method === "POST") {
       checks.push(JSON.parse(r.body));
       return jsonResponse({ id: 1 }, 201);
@@ -140,6 +165,10 @@ function github(opts: HeadOpts = {}) {
       return jsonResponse({});
     }
     if (r.url.pathname === "/search/issues") return jsonResponse({ total_count: 1 });
+    if (p === "/issues" && r.method === "GET" && opts.openPrs) {
+      const waiting = r.url.searchParams.get("labels") === "hygiene:open-pr-limit";
+      return jsonResponse([{ number: 2 }, ...opts.openPrs.filter((n) => !waiting || n === 5).map((n) => ({ number: n, pull_request: {} }))]);
+    }
     return undefined;
   };
   return { route, checks, labels, closed };
@@ -215,7 +244,7 @@ describe("hygiene with verified merge group CI", () => {
       if (platform && path === "/pulls/5" && method === "GET") return jsonResponse({
         number: 5, node_id: "PR_5", state: "open", title, body: "Clarify queue checks.", changed_files: 1,
         user: { id: 42, login: "alice" }, head: { sha: HEAD, ref: "m/queue-checks", repo: { full_name: REPO } },
-        base: { sha: MAIN, ref: "main" }, labels: [],
+        base: { sha: MAIN, ref: "main" }, labels: [], mergeable: true, merge_commit_sha: MERGE,
       });
       if (platform && path === "/pulls/5/commits") return jsonResponse([{
         sha: HEAD, commit: { message: `${title}\n\nAgent: x/y\nTask: none\nSigned-off-by: A <a@users.noreply.github.com>\n` },
@@ -253,7 +282,7 @@ describe("hygiene with verified merge group CI", () => {
           return jsonResponse({ message: "Service Unavailable" }, 503);
         }
         const id = gh.checks.length + 1;
-        gh.checks.push({ ...check, id, app: { id: 6153614 } });
+        gh.checks.push({ ...check, id, app: { id: BOT_APP_ID } });
         return jsonResponse({ id }, 201);
       }
       if (path.startsWith("/check-runs/") && method === "PATCH") {
@@ -276,7 +305,7 @@ describe("hygiene with verified merge group CI", () => {
       if (path === "/actions/workflows/100002/runs") return jsonResponse({ total_count: 1, workflow_runs: [
         { ...attempt, repository: repo, head_repository: repo },
       ] });
-      if (path === `/contents/${workflow.path}`) return jsonResponse({ path: workflow.path, type: "file", sha: "b8feb278779d634a21eededc6ba0fe1ff7c271c7" });
+      if (path === `/contents/${workflow.path}`) return jsonResponse({ path: workflow.path, type: "file", sha: "18927784227e92c5b6935316e82f2ed0e44d8b6c" });
       if (path === `/actions/runs/17/attempts/${state.attempt}/jobs`) return jsonResponse({
         total_count: 1, jobs: [{ ...attempt, run_id: 17, name: "ci-merge-group" }],
       });
@@ -669,8 +698,8 @@ describe("hygiene with verified merge group CI", () => {
     state.status = "completed";
     state.conclusion = "success";
     await h(completion);
-    expect(checks[1]).toMatchObject({ conclusion: "success", app: { id: 6153614 } });
-    checks[0]!.app = { id: 6153614 };
+    expect(checks[1]).toMatchObject({ conclusion: "success", app: { id: BOT_APP_ID } });
+    checks[0]!.app = { id: BOT_APP_ID };
     await h(workflowEvent(1, "completed", "pull_request"));
     state.head = MAIN;
     await expect(h(completion)).rejects.toThrow("conflicting queue check identity");
@@ -739,12 +768,119 @@ describe("hygiene main", () => {
     expect(c.output.summary).toContain("platform-approval-required");
   });
 
+  // ADR 0016: tree-wide rules apply to the MERGED tree. The head tree alone is what a stale branch looks like.
+  describe("validates the merge result, not the bare head", () => {
+    const WORDS = ["counter", "fallback", "merkle", "tweak", "chain", "leaf", "root", "index", "nonce", "digest", "batch", "path"];
+    const day = (back: number) => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
+    const base = readFileSync(join(FIXTURE, "findings/FND-000005/finding.md"), "utf8");
+    /** FND-000005's fixture text as record `id`, created `back` days ago, carrying follow-ups `ns` by the same author. */
+    const finding = (id: string, back: number, ns: number[]) => base
+      .replace("id: FND-000005", `id: ${id}`)
+      .replace(/^title: .*$/m, `title: Distinct fixture claim ${id} about ${WORDS[ns[0]! % 12]} handling`)
+      .replace(/^created: .*$/m, `created: ${day(back)}`).replace(/^updated: .*$/m, `updated: ${day(back)}`)
+      .replace(/^claimed_severity:/m, `follow_ups:\n${ns.map((n) => `  - title: "Follow-up ${n}: does ${WORDS[n % 12]} handling ${n} hold under restore?"\n    question: "Question number ${n} about a distinct property ${"abcdefghijklmnopqrstuvwxyz"[n % 26]}${n} of the scheme."\n    why: "It sits outside the scope of this lease."\n    targets: [CON-merkle-tree]`).join("\n")}\nclaimed_severity:`);
+    // The PR's own record asks three follow-up questions; on its own branch that is within every limit.
+    const own = { name: "findings/FND-000005/finding.md", data: finding("FND-000005", 0, [1, 2, 3]), type: "0" };
+    // `main` has since gained nine more follow-ups by the same person (three merged records): twelve in the window.
+    // The limit in force is 200 (ADR 0037); these tests keep the 10 they were written for, to show the merged tree is
+    // what the trusted policy is applied to.
+    const rates = (yaml: string) => {
+      expect(yaml).toContain("per_person_window: 200,");
+      return yaml.replace("per_person_window: 200,", "per_person_window: 10,");
+    };
+    const onMain = [["FND-000101", [4, 5, 6]], ["FND-000102", [7, 8, 9]], ["FND-000103", [10, 11, 12]]].map(([id, ns]) => ({ name: `findings/${id}/finding.md`, data: finding(id as string, 1, ns as number[]) }));
+    const check = (s: ReturnType<typeof setup>) => s.gh.checks[0] as { conclusion: string; output: { summary: string } } | undefined;
+    const tarballs = (s: ReturnType<typeof setup>) => s.f.requests.filter((q) => q.url.pathname.includes("/tarball/")).map((q) => q.url.pathname.split("/").pop());
+
+    it("passes when the merge result is clean, validating the test merge commit", async () => {
+      const s = setup(true, { extra: [own] });
+      await s.h(prEvent());
+      expect(check(s)?.output.summary).toContain("reasons: ok\nerrors: 0");
+      expect(tarballs(s).sort()).toEqual([HEAD, MERGE]);
+      expect(s.f.requests.some((q) => q.url.pathname.endsWith(`/git/commits/${MERGE}`))).toBe(true);
+    });
+    it("fails a stale branch that is only over the follow-up rate limit once merged (the case of PRs 557, 569, 573, 585, 591, 600)", async () => {
+      const s = setup(true, { extra: [own], mergeExtra: onMain, rates });
+      const r = await s.h(prEvent()) as HygieneResult;
+      expect(check(s)?.conclusion).toBe("failure");
+      expect(check(s)?.output.summary).toContain("reasons: schema");
+      expect(check(s)?.output.summary).toContain("- follow-up.rate-limit ");
+      expect(r.closed).toEqual([]);
+      expect(r.intake).toEqual([]);
+    });
+    it("uses the test merge even when GitHub built it on an older base commit (the tree CI's check ran on)", async () => {
+      const s = setup(true, { extra: [own], mergeExtra: onMain, rates, mergeParents: ["9".repeat(40), HEAD] });
+      await s.h(prEvent());
+      expect(check(s)?.output.summary).toContain("- follow-up.rate-limit ");
+    });
+    it("waits for GitHub to compute the test merge, then validates it", async () => {
+      const s = setup(true, { extra: [own], mergeExtra: onMain, rates, mergeable: [{ mergeable: null, merge_commit_sha: null }, { mergeable: null, merge_commit_sha: MERGE }, { mergeable: true, merge_commit_sha: MERGE }] });
+      await s.h(prEvent());
+      expect(check(s)?.output.summary).toContain("- follow-up.rate-limit ");
+    });
+    it.each([
+      ["GitHub has not computed it", { mergeable: [{ mergeable: null, merge_commit_sha: null }] }],
+      ["the test merge is of an older head", { mergeParents: [MAIN, "9".repeat(40)] }],
+    ])("posts nothing and fails the invocation (so it is retried) when %s", async (_why, o) => {
+      const s = setup(true, { extra: [own], ...o });
+      await expect(s.h(prEvent())).rejects.toThrow("hygiene: merge result of PR 5 not yet available");
+      expect(s.gh.checks).toEqual([]);
+      expect(s.gh.closed).toEqual([]);
+      expect(s.api.events).toEqual([]);
+      expect(tarballs(s)).not.toContain(MERGE);
+    });
+    it("fails, without closing, a PR that conflicts with its base; the head tree is still validated", async () => {
+      const s = setup(true, { extra: [own], mergeable: [{ mergeable: false, merge_commit_sha: MERGE }] });
+      const r = await s.h(prEvent()) as HygieneResult;
+      expect(check(s)?.conclusion).toBe("failure");
+      expect(check(s)?.output.summary).toContain('- tree.merge-conflict "merge"');
+      expect(r.closed).toEqual([]);
+      expect(tarballs(s)).toEqual([HEAD]);
+    });
+    it("validates the merge group's own commit for a merge group, without asking for a test merge", async () => {
+      const group = "a".repeat(40);
+      const s = setup(true, { extra: [own], mergeExtra: onMain, mergeable: [{ mergeable: null, merge_commit_sha: null }] });
+      const rules = (r: FakeRequest) => (r.url.pathname.endsWith("/rules/branches/main") ? jsonResponse([{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "ci-merge-group", integration_id: 15368 }] } }]) : undefined);
+      const f = fakeFetch(rules, s.gh.route, s.api.route);
+      const h = makeHygieneHandler(configFromEnv(env), { secrets: new StaticSecrets({ "arn:hmac": HMAC }), invoker: new FakeInvoker(), tokens: new StaticTokenSource("ghs_hygiene"), fetch: f, sleep: async () => {}, scratchDir: s.scratchDir, logger: quiet });
+      await h({ kind: "merge_group.checks_requested", delivery: "d-mg", repo: REPO, sender: { id: null, login: null }, merge_group: { head_sha: group, head_ref: `refs/heads/gh-readonly-queue/main/pr-5-${MAIN}` } } as NormalizedEvent);
+      expect(s.gh.checks).toEqual([expect.objectContaining({ head_sha: group, external_id: "merge-group", conclusion: "failure" })]);
+      expect((s.gh.checks[0] as { output: { summary: string } }).output.summary).toContain("pr 5: schema");
+      expect(f.requests.filter((q) => q.url.pathname.includes("/tarball/")).map((q) => q.url.pathname.split("/").pop()).sort()).toEqual([group, HEAD]);
+    });
+  });
+
   it("closes with no-lease (PATCH state=closed, no comment) when the lease is invalid", async () => {
     const s = setup(false);
     const r = await s.h(prEvent());
     expect((r as HygieneResult).closed).toEqual([5]);
     expect(s.gh.closed).toEqual([5]);
     expect(s.api.events).toEqual([]);
+  });
+
+  it("after a merged PR, runs the gate again for the author's PR that waits on the open-PR limit, counting from the issues listing", async () => {
+    const closedEvent = { ...prEvent("pull_request.closed"), pr: { ...prEvent().pr!, number: 3, state: "closed", merged: true } };
+    const limit = loadPolicy(ROOT).tiers.tiers.T1!.open_prs;
+    // Still over the limit: the waiting PR fails again, keeps its label and stays open.
+    const over = setup(true, { openPrs: [5, ...Array.from({ length: limit }, (_, i) => 20 + i)] });
+    expect(await over.h(closedEvent)).toEqual({ evaluated: [5], closed: [], intake: [] });
+    expect(over.gh.checks).toEqual([expect.objectContaining({ head_sha: HEAD, conclusion: "failure", external_id: "pr:5" })]);
+    expect((over.gh.checks[0] as { output: { summary: string } }).output.summary).toContain(`note: limit-open-prs: the author has ${limit + 1} open pull requests and the limit is ${limit}.`);
+    expect(over.gh.labels).toContainEqual({ add: ["hygiene:open-pr-limit"] });
+    expect(over.gh.closed).toEqual([]);
+    // Back under the limit: it passes. No close, no intake, and the search index is not asked.
+    const under = setup(true, { openPrs: [5, 20] });
+    expect(await under.h(closedEvent)).toEqual({ evaluated: [5], closed: [], intake: [] });
+    expect(under.gh.checks).toEqual([expect.objectContaining({ head_sha: HEAD, conclusion: "success", external_id: "pr:5" })]);
+    expect(under.gh.closed).toEqual([]);
+    expect(under.api.events).toEqual([]);
+    const issueQueries = under.f.requests.filter((r) => r.url.pathname === `/repos/${REPO}/issues`).map((r) => [r.url.searchParams.get("creator"), r.url.searchParams.get("labels")]);
+    expect(issueQueries).toEqual([["alice", "hygiene:open-pr-limit"], ["alice", null]]);
+    expect(under.f.requests.some((r) => r.url.pathname === "/search/issues")).toBe(false);
+    // Nothing waits: one listing call and nothing else is evaluated.
+    const none = setup(true, { openPrs: [20] });
+    expect(await none.h(closedEvent)).toEqual({ evaluated: [], closed: [], intake: [] });
+    expect(none.gh.checks).toEqual([]);
   });
 
   it("ignores events for other repositories and acknowledges SQS batches", async () => {

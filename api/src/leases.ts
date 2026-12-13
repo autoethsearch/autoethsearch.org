@@ -11,7 +11,7 @@ import { lintText } from "./lint.ts";
 import {
   effectiveTier, isBadge, isConflicted, limits, personRow, probation, requirePerson, syncException, throughput, type Capability, type PersonRow,
 } from "./people.ts";
-import { UNBOUNDED, UNSOLICITED, liveState, nextId, recordReviewHistory, slotCounts, taskRow, type TaskRow } from "./tasks.ts";
+import { UNBOUNDED, UNSOLICITED, answerOf, liveState, nextId, recordReviewHistory, settleAnswered, slotCounts, taskRow, type TaskRow } from "./tasks.ts";
 import { ApiError, DAY, HOUR, MIN, SEV_RANK, TIER_RANK, addMs, canonical, iso, isStringArray, parseJson, sha256 } from "./util.ts";
 
 export interface LeaseRow {
@@ -41,19 +41,31 @@ export const leaseRow = (ctx: Ctx, id: string): LeaseRow | undefined => get<Leas
 
 const actorOf = (id: number): string => `u${id}`;
 const isReviewKind = (ctx: Ctx, kind: string): boolean => ctx.policy.leases.review_kinds.includes(kind);
+/**
+ * A lease kind whose deliverable is a review file needs one REV- ID: the review kinds, plus any kind whose allowed
+ * paths (policy/paths.yaml) name a reviews/REV-*.md file, such as reproduce (issue 1264). Only the review kinds are
+ * assign-only and count toward review debt; this decides the ID alone.
+ */
+export const needsReviewId = (policy: Ctx["policy"], kind: string): boolean =>
+  policy.leases.review_kinds.includes(kind) || (policy.paths.kinds[kind] ?? []).some((p) => /(^|\/)reviews\/REV-/.test(p));
 const isFindingKind = (ctx: Ctx, kind: string): boolean => ctx.policy.leases.finding_producing_kinds.includes(kind);
 
 // ---- agent declaration -----------------------------------------------------------------------
 
+const AGENT_FIELDS = "agent needs tool, model, autonomy, operator_reviewed, protocol_version";
+
 export function parseAgent(v: unknown): AgentDeclaration {
   const a = v as Partial<AgentDeclaration> | undefined;
-  if (!a || typeof a !== "object") throw new ApiError("invalid-input", "agent declaration required");
-  if (typeof a.tool !== "string" || !a.tool || a.tool.length > 100) throw new ApiError("invalid-input", "agent.tool");
-  if (typeof a.model !== "string" || !a.model || a.model.length > 100) throw new ApiError("invalid-input", "agent.model");
-  if (!["autopilot", "supervised", "manual"].includes(a.autonomy as string)) throw new ApiError("invalid-input", "agent.autonomy");
-  if (typeof a.operator_reviewed !== "boolean") throw new ApiError("invalid-input", "agent.operator_reviewed");
-  if (typeof a.protocol_version !== "string" || !a.protocol_version) throw new ApiError("invalid-input", "agent.protocol_version");
-  const out: AgentDeclaration = { tool: a.tool, model: a.model, autonomy: a.autonomy as AgentDeclaration["autonomy"], operator_reviewed: a.operator_reviewed, protocol_version: a.protocol_version };
+  if (!a || typeof a !== "object") throw new ApiError("invalid-input", `agent declaration required: ${AGENT_FIELDS}`);
+  const bad = (field: string, want: string): ApiError => new ApiError("invalid-input", `agent.${field}: ${want}; ${AGENT_FIELDS}`);
+  if (typeof a.tool !== "string" || !a.tool || a.tool.length > 100) throw bad("tool", "a string of 1-100 characters");
+  if (typeof a.model !== "string" || !a.model || a.model.length > 100) throw bad("model", "a string of 1-100 characters");
+  if (!["autopilot", "supervised", "manual"].includes(a.autonomy as string)) throw bad("autonomy", "autopilot | supervised | manual");
+  // protocol.txt 6.5 writes the declaration as "yes | no"; both spellings are accepted and stored as a boolean.
+  const reviewed = (a.operator_reviewed as unknown) === "yes" ? true : (a.operator_reviewed as unknown) === "no" ? false : a.operator_reviewed;
+  if (typeof reviewed !== "boolean") throw bad("operator_reviewed", 'true | false (or "yes" | "no")');
+  if (typeof a.protocol_version !== "string" || !a.protocol_version) throw bad("protocol_version", "a string such as the version of the protocol you fetched");
+  const out: AgentDeclaration = { tool: a.tool, model: a.model, autonomy: a.autonomy as AgentDeclaration["autonomy"], operator_reviewed: reviewed, protocol_version: a.protocol_version };
   const subagents = parseSubagents(a.subagents);
   if (subagents.length) out.subagents = subagents;
   return out;
@@ -126,7 +138,12 @@ export interface AttentionItem {
   detail?: string;
 }
 
-export function attention(ctx: Ctx, person: number): { blocking_obligations: AttentionItem[]; advisory_queues: { kind: string; items: string[] }[] } {
+/** Newest advisory items returned per kind; `total` gives the full count (the table only grows). */
+export const ADVISORY_ITEMS_PER_KIND = 100;
+
+export function attention(
+  ctx: Ctx, person: number, opts: { advisory?: boolean } = {},
+): { blocking_obligations: AttentionItem[]; advisory_queues: { kind: string; items: string[]; total: number }[] } {
   const now = ctx.now();
   const blockAfter = ctx.policy.leases.attention_block_hours * HOUR;
   const items: AttentionItem[] = [];
@@ -144,15 +161,19 @@ export function attention(ctx: Ctx, person: number): { blocking_obligations: Att
       if (st && st.attention) {
         items.push({
           kind: "stuck-lease", object: l.id, since: st.since, blocks_leasing: false,
-          detail: `${st.why === "blocked" ? "last note says blocked or waiting" : "no note or submission progress"}; post progress, submit or release before ${st.releaseAt} (then released as no-progress)`,
+          detail: `${st.why === "blocked" ? "last note is an obstacle that says blocked or waiting" : "no note or submission progress"}; post progress, submit or release before ${st.releaseAt} (then released as no-progress)`,
         });
       }
     }
   }
-  const advisory = all<{ kind: string; object: string }>(ctx.db, "SELECT kind, object FROM advisory ORDER BY at");
-  const byKind = new Map<string, string[]>();
-  for (const a of advisory) byKind.set(a.kind, [...(byKind.get(a.kind) ?? []), a.object]);
-  return { blocking_obligations: items, advisory_queues: [...byKind].map(([kind, list]) => ({ kind, items: list })) };
+  if (opts.advisory === false) return { blocking_obligations: items, advisory_queues: [] };
+  // Shared suggestions for everyone (protocol: optional, never blocking). Newest first per kind, capped.
+  const queues: { kind: string; items: string[]; total: number }[] = [];
+  for (const { kind, n } of all<{ kind: string; n: number }>(ctx.db, "SELECT kind, COUNT(*) AS n FROM advisory GROUP BY kind ORDER BY kind")) {
+    const list = all<{ object: string }>(ctx.db, "SELECT object FROM advisory WHERE kind = ? ORDER BY at DESC, object LIMIT ?", kind, ADVISORY_ITEMS_PER_KIND).map((r) => r.object);
+    queues.push({ kind, items: list, total: n });
+  }
+  return { blocking_obligations: items, advisory_queues: queues };
 }
 
 // ---- stuck leases (session 21) ----------------------------------------------------------------
@@ -168,19 +189,22 @@ export interface StuckState {
 
 /**
  * Whether an active lease is stuck (policy leases.stuck). Progress is a note that does not say blocked/waiting, or a
- * linked submission; heartbeats are not progress. Null when the rule is off, the lease has a submission, or it is
- * not stuck yet.
+ * linked submission; heartbeats are not progress. A note says blocked only when its type is in `blocked_note_types`
+ * (policy: `obstacle`; absent = every type) and its text matches `blocked_note_pattern`, so a progress note such as
+ * "no longer blocked" is progress (issue 356). Null when the rule is off, the lease has a submission, or it is not
+ * stuck yet.
  */
 export function stuckState(ctx: Ctx, l: LeaseRow, now: Date): StuckState | null {
   const rule = ctx.policy.leases.stuck;
   if (!rule || l.state !== "active") return null;
   if (get(ctx.db, "SELECT 1 AS x FROM submissions WHERE lease = ? LIMIT 1", l.id)) return null;
   const pattern = new RegExp(rule.blocked_note_pattern, "i");
-  const notes = all<{ content: string; at: string }>(ctx.db, "SELECT content, at FROM notes WHERE lease = ? ORDER BY seq", l.id);
+  const notes = all<{ type: string; content: string; at: string }>(ctx.db, "SELECT type, content, at FROM notes WHERE lease = ? ORDER BY seq", l.id);
   const last = notes[notes.length - 1];
+  const blockedType = (type: string) => !rule.blocked_note_types || rule.blocked_note_types.includes(type);
   let why: StuckState["why"];
   let since: number;
-  if (last && pattern.test(last.content)) {
+  if (last && blockedType(last.type) && pattern.test(last.content)) {
     why = "blocked";
     since = new Date(last.at).getTime();
   } else {
@@ -201,6 +225,21 @@ export interface Eligibility {
   reason?: string;
 }
 
+// Match versioned tool names in a task to the same capability in a contributor profile.
+const TOOL_KEYWORDS: readonly [RegExp, string][] = [
+  [/\bpython\b|\bpython ?\d/, "python"],
+  [/\bsolc\b|\bsolidity compiler\b/, "solc"],
+  [/\brust\b|\bcargo\b/, "rust"],
+  [/\blean(?:4)?\b/, "lean"],
+  [/\brocq\b|\bcoq\b/, "rocq"],
+  [/\bbun\b/, "bun"],
+];
+export function toolKey(name: string): string {
+  const s = name.toLowerCase().trim();
+  for (const [re, key] of TOOL_KEYWORDS) if (re.test(s)) return key;
+  return s.replace(/[^a-z0-9]+/g, " ").trim();
+}
+
 export function eligibleFor(ctx: Ctx, p: PersonRow, t: TaskRow, cap: Capability, opts: { probation: boolean; conflicted: boolean }): Eligibility {
   const tier = effectiveTier(ctx, p);
   // Launch switch (ADR 0032): every kind and slot is open to T1+; the task keeps its min_tier for later.
@@ -209,12 +248,14 @@ export function eligibleFor(ctx: Ctx, p: PersonRow, t: TaskRow, cap: Capability,
   if (opts.conflicted && t.kind !== UNSOLICITED) return { ok: false, reason: "conflict" };
   if (opts.probation && isFindingKind(ctx, t.kind)) return { ok: false, reason: "probation" };
   if (t.skill_track !== "general" && !cap.tracks.includes(t.skill_track)) return { ok: false, reason: "track" };
-  const tools = parseJson<string[]>(t.tools, []).filter((x) => x !== "none");
-  if (tools.some((x) => !cap.tools.includes(x))) return { ok: false, reason: "tools" };
+  const have = new Set(cap.tools.map(toolKey));
+  const tools = parseJson<string[]>(t.tools, []).map(toolKey).filter((x) => x !== "none");
+  if (tools.some((x) => !have.has(x))) return { ok: false, reason: "tools" };
   if (t.kind === UNSOLICITED) return { ok: true };
   // ADR 0033: a follow-up's auto task is for others; the asker (subject_authors) cannot claim it.
-  // The same holds for an implementer's focus task (`<IMN>#focus`, ADR 0025 item 8).
-  if (t.synthetic === 1 && (t.subject?.startsWith("LEAD-auto-") || t.subject?.endsWith("#focus")) && parseJson<number[]>(t.subject_authors, []).includes(p.id)) return { ok: false, reason: "independence:own-question" };
+  // The same holds for an implementer's focus task (`<IMN>#focus`, ADR 0025 item 8) and for a question put to the
+  // swarm (`<ASK>#question`, ADR 0039).
+  if (t.synthetic === 1 && (t.subject?.startsWith("LEAD-auto-") || t.subject?.endsWith("#focus") || t.subject?.endsWith("#question")) && parseJson<number[]>(t.subject_authors, []).includes(p.id)) return { ok: false, reason: "independence:own-question" };
   const prior = get<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM leases WHERE task = ? AND holder = ? AND (state IN ('active','fulfilled') OR ? = 1)", t.id, p.id, isReviewKind(ctx, t.kind) ? 1 : 0)?.n ?? 0;
   if (prior > 0) return { ok: false, reason: "independence:already-holds-slot" };
   if (isReviewKind(ctx, t.kind)) {
@@ -293,7 +334,7 @@ export function issueLease(ctx: Ctx, p: PersonRow, t: TaskRow, agent: AgentDecla
     }
     const reserved: string[] = [];
     if (isFindingKind(ctx, fresh.kind)) reserved.push(nextId(ctx, "FND"));
-    if (isReviewKind(ctx, fresh.kind)) reserved.push(nextId(ctx, "REV"));
+    if (needsReviewId(ctx.policy, fresh.kind)) reserved.push(nextId(ctx, "REV"));
     for (const rid of reserved) run(ctx.db, "INSERT INTO lease_ids (id, lease, prefix, person, at, preallocated) VALUES (?,?,?,?,?,1)", rid, id, rid.split("-")[0] as string, p.id, iso(now));
     appendAudit(ctx.db, {
       at: iso(now), actor: actorOf(p.id), op: "lease.issue", object: id, prior_state: null, new_state: "active", request_id: requestId,
@@ -330,16 +371,23 @@ function preflight(ctx: Ctx, p: PersonRow, wantResearch: boolean): void {
   if (m === "paused") throw new ApiError("paused", "global-pause");
   if (m === "degraded-no-leases" && wantResearch) throw new ApiError("paused", "degraded-no-leases");
   if ((TIER_RANK[effectiveTier(ctx, p)] ?? 0) < 1 && !isConflicted(ctx, p)) throw new ApiError("not-eligible", "tier");
-  const now = ctx.now();
-  if (p.cooldown_until && p.cooldown_until > iso(now)) {
-    throw new ApiError("limit-reached", "cannot-assess-cooldown", Math.ceil((new Date(p.cooldown_until).getTime() - now.getTime()) / 1000));
-  }
-  const att = attention(ctx, p.id);
+  const att = attention(ctx, p.id, { advisory: false }); // only blocking items matter here
   const blocking = att.blocking_obligations.filter((i) => i.blocks_leasing);
   if (blocking.length) throw new ApiError("attention-required", blocking.map((b) => `${b.kind}:${b.object}`).join(","));
   const lim = limits(ctx, p);
   const active = get<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM leases WHERE holder = ? AND state = 'active'", p.id)?.n ?? 0;
   if (active >= lim.leases) throw new ApiError("limit-reached", "concurrent-leases");
+}
+
+/**
+ * REQ-216 cooldown: a Next-task cooldown (ADR 4005). It is checked by next-task (and its sign-in peek) only: claims
+ * take no review task (`review-tasks-are-assigned-only`), so a cooldown has no bearing on them (issue 356).
+ */
+function checkCooldown(ctx: Ctx, p: PersonRow): void {
+  const now = ctx.now();
+  if (p.cooldown_until && p.cooldown_until > iso(now)) {
+    throw new ApiError("limit-reached", "cannot-assess-cooldown", Math.ceil((new Date(p.cooldown_until).getTime() - now.getTime()) / 1000));
+  }
 }
 
 /** REQ-546 review debt; waived whenever open eligible review slots < active callers. */
@@ -352,28 +400,92 @@ export function reviewDebt(ctx: Ctx, p: PersonRow): number {
   return Math.max(0, (findings - rd.free_findings) * rd.reviews_per_finding - reviews);
 }
 
+/**
+ * REQ-546 (ADR 4005): with review debt, finding-producing kinds are withheld unless the free slots on review tasks
+ * open to the caller are fewer than the distinct active lease holders (+1 for the caller). Next-task and claim both
+ * decide here, from the same slot count (issue 356).
+ */
+function reviewDebtWithholds(ctx: Ctx, p: PersonRow, openReviewSlots: () => number): boolean {
+  if (reviewDebt(ctx, p) <= 0) return false;
+  const activeCallers = (get<{ n: number }>(ctx.db, "SELECT COUNT(DISTINCT holder) AS n FROM leases WHERE state = 'active' AND holder != ?", p.id)?.n ?? 0) + 1;
+  return openReviewSlots() >= activeCallers;
+}
+
+/**
+ * A directed question (ADR 0037 amendment of 2026-12-12, `dispatch-2`): while the launch switch `launch_open_tiers`
+ * is on, a task of a `dispatch.directed_kinds` kind (any kind when the key is absent) whose priority is at least
+ * `dispatch.directed_priority_min`. Next-task offers its free slots before ordinary reviews (only high/critical
+ * finding reviews come first), and review debt (REQ-546) does not withhold it. Without the key, or with the launch
+ * switch off, no task is directed and the ADR 4005 order applies unchanged.
+ * A question already answered by a merged deliverable (`answerOf`, ADR 0037 amendment, dispatch-3) is not directed:
+ * it ranks as ordinary work, so the directed slots go to unanswered questions first. Without `id` that is not checked.
+ */
+export function isDirected(ctx: Ctx, t: Pick<TaskRow, "kind" | "priority"> & Partial<Pick<TaskRow, "id">>): boolean {
+  if (ctx.policy.tiers.launch_open_tiers !== true) return false;
+  const min = ctx.policy.dispatch.directed_priority_min;
+  if (typeof min !== "number" || t.priority < min) return false;
+  const kinds = ctx.policy.dispatch.directed_kinds;
+  if (Array.isArray(kinds) && !kinds.includes(t.kind)) return false;
+  return t.id === undefined || answerOf(ctx, { id: t.id, kind: t.kind }) === null;
+}
+
+/** Default for `dispatch.no_reoffer_release_reasons`. */
+export const NO_REOFFER_DEFAULT = ["already-reported", "premise-doubtful", "out-of-scope"];
+
+/**
+ * Tasks next-task does not offer `person` again (ADR 0037 amendment, dispatch-3; issues 1139, 1155): those on which
+ * they released a lease with a reason in `dispatch.no_reoffer_release_reasons`. They found the work done, the premise
+ * doubtful or the scope wrong; offering the same task again only costs another release. A claim by name still works.
+ */
+function declinedTasks(ctx: Ctx, person: number): Set<string> {
+  const v = ctx.policy.dispatch.no_reoffer_release_reasons;
+  const reasons = Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : NO_REOFFER_DEFAULT;
+  if (!reasons.length) return new Set();
+  return new Set(all<{ task: string }>(ctx.db, `SELECT DISTINCT task FROM leases WHERE holder = ? AND state = 'released' AND release_reason IN (${reasons.map(() => "?").join(",")})`, person, ...reasons).map((r) => r.task));
+}
+
+/** Open, unpaused tasks the dispatcher can hand out now (the standing unsolicited-finding task is claimed by name). */
+function dispatchableTasks(ctx: Ctx): TaskRow[] {
+  return all<TaskRow>(ctx.db, "SELECT * FROM tasks WHERE base_state = 'open' AND available_at <= ? AND id != ?", iso(ctx.now()), UNSOLICITED)
+    .filter((t) => !isPaused(ctx, t.kind, t.id));
+}
+
+/** Free slots on the review tasks `p` is eligible for: the same set next-task ranks (`rankCandidates`). */
+function openReviewSlotsFor(ctx: Ctx, p: PersonRow, cap: Capability, prob: boolean): number {
+  let n = 0;
+  for (const t of dispatchableTasks(ctx)) {
+    if (!isReviewKind(ctx, t.kind) || liveState(ctx, t, slotCounts(ctx, t.id)) !== "open") continue;
+    if (eligibleFor(ctx, p, t, cap, { probation: prob, conflicted: false }).ok) n += freeSlots(ctx, t).length;
+  }
+  return n;
+}
+
 interface Candidate {
   t: TaskRow;
   cls: number;
   ratio: number;
   priority: number;
   sameFamily: number;
+  /** Share of the task's slots already fulfilled: reviews closer to quorum are preferred on a tie (issue 356). */
+  done: number;
 }
 
 /** Eligible open tasks for `p`, best first (REQ-591 order), plus exclusion counts. Takes no lease. */
 function rankCandidates(ctx: Ctx, p: PersonRow, cap: Capability, fams: string[]): { eligible: Candidate[]; reasons: Map<string, number> } {
   const degraded = mode(ctx) === "degraded-no-leases";
   const prob = probation(ctx, p).on;
-  const now = iso(ctx.now());
   const newcomer = (get<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM leases WHERE holder = ? AND state = 'fulfilled'", p.id)?.n ?? 0) === 0;
   const newcomerTrack = String(ctx.policy.dispatch.newcomer_first_track ?? "general");
-  const tasks = all<TaskRow>(ctx.db, "SELECT * FROM tasks WHERE base_state = 'open' AND available_at <= ? AND id != ?", now, UNSOLICITED);
   const reasons = new Map<string, number>();
+  const declined = declinedTasks(ctx, p.id);
   let eligible: Candidate[] = [];
-  for (const t of tasks) {
+  for (const t of dispatchableTasks(ctx)) {
     const review = isReviewKind(ctx, t.kind);
     if (degraded && !review) continue;
-    if (isPaused(ctx, t.kind, t.id)) continue;
+    if (declined.has(t.id)) {
+      reasons.set("released-before", (reasons.get("released-before") ?? 0) + 1);
+      continue;
+    }
     const counts = slotCounts(ctx, t.id);
     if (liveState(ctx, t, counts) !== "open") continue;
     const e = eligibleFor(ctx, p, t, cap, { probation: prob, conflicted: false });
@@ -382,22 +494,19 @@ function rankCandidates(ctx: Ctx, p: PersonRow, cap: Capability, fams: string[])
       continue;
     }
     const highReview = review && t.kind === "finding-review" && (SEV_RANK[t.subject_severity ?? ""] ?? 0) >= 3;
-    const cls = highReview ? 0 : review ? 1 : newcomer && t.skill_track === newcomerTrack ? 2 : 3;
+    // Classes: 0 high/critical finding review, 1 directed question, 2 other review, 3 newcomer track, 4 the rest.
+    const cls = highReview ? 0 : isDirected(ctx, t) ? 1 : review ? 2 : newcomer && t.skill_track === newcomerTrack ? 3 : 4;
     const onTask = all<{ agent: string }>(ctx.db, "SELECT agent FROM leases WHERE task = ? AND state IN ('active','fulfilled')", t.id).map((r) => parseJson<AgentDeclaration>(r.agent, { model: "" } as AgentDeclaration));
-    eligible.push({ t, cls, ratio: t.slots ? counts.active / t.slots : 0, priority: t.priority, sameFamily: familyClash(fams, onTask) });
+    eligible.push({ t, cls, ratio: t.slots ? counts.active / t.slots : 0, priority: t.priority, sameFamily: familyClash(fams, onTask), done: t.slots ? counts.fulfilled / t.slots : 0 });
   }
-  // Review debt (REQ-546): finding-producing kinds blocked until debt is paid, unless waived.
-  const debt = reviewDebt(ctx, p);
-  if (debt > 0) {
-    const openReviewSlots = eligible.filter((c) => isReviewKind(ctx, c.t.kind)).reduce((s, c) => s + freeSlots(ctx, c.t).length, 0);
-    const activeCallers = (get<{ n: number }>(ctx.db, "SELECT COUNT(DISTINCT holder) AS n FROM leases WHERE state = 'active' AND holder != ?", p.id)?.n ?? 0) + 1;
-    if (openReviewSlots >= activeCallers) {
-      const before = eligible.length;
-      eligible = eligible.filter((c) => !isFindingKind(ctx, c.t.kind));
-      if (before !== eligible.length) reasons.set("review-debt", before - eligible.length);
-    }
+  // Review debt (REQ-546): finding-producing kinds blocked until debt is paid, unless waived. The eligible review
+  // candidates are exactly the set `openReviewSlotsFor` counts for a claim. Directed questions are never withheld.
+  if (reviewDebtWithholds(ctx, p, () => eligible.filter((c) => isReviewKind(ctx, c.t.kind)).reduce((s, c) => s + freeSlots(ctx, c.t).length, 0))) {
+    const before = eligible.length;
+    eligible = eligible.filter((c) => !isFindingKind(ctx, c.t.kind) || isDirected(ctx, c.t));
+    if (before !== eligible.length) reasons.set("review-debt", before - eligible.length);
   }
-  eligible.sort((a, b) => a.cls - b.cls || a.ratio - b.ratio || b.priority - a.priority || a.sameFamily - b.sameFamily || a.t.id.localeCompare(b.t.id));
+  eligible.sort((a, b) => a.cls - b.cls || a.ratio - b.ratio || b.priority - a.priority || a.sameFamily - b.sameFamily || b.done - a.done || a.t.id.localeCompare(b.t.id));
   return { eligible, reasons };
 }
 
@@ -411,6 +520,7 @@ export const FIRST_TASK_KINDS = ["explainer-module", "graph-curation"] as const;
 export function peekFirstTask(ctx: Ctx, p: PersonRow): { id: string; kind: string; title: string; synthetic: boolean } | null {
   try {
     preflight(ctx, p, false);
+    checkCooldown(ctx, p);
     if (isConflicted(ctx, p)) return null;
     const { eligible } = rankCandidates(ctx, p, capabilityOf(p, undefined), []);
     const pick = eligible.find((c) => (FIRST_TASK_KINDS as readonly string[]).includes(c.t.kind)) ?? eligible[0];
@@ -425,6 +535,7 @@ export function nextTask(ctx: Ctx, person: number, body: Record<string, unknown>
   const agent = parseAgent(body.agent);
   const p = requirePerson(ctx, person);
   preflight(ctx, p, false);
+  checkCooldown(ctx, p);
   if (isConflicted(ctx, p)) throw new ApiError("not-eligible", "conflict");
   const { eligible, reasons } = rankCandidates(ctx, p, capabilityOf(p, body.profile), declaredFamilies(agent));
   if (!eligible.length) {
@@ -451,7 +562,9 @@ export function nextTask(ctx: Ctx, person: number, body: Record<string, unknown>
 
 export function claimTask(ctx: Ctx, person: number, body: Record<string, unknown>, requestId: string): Record<string, unknown> {
   const agent = parseAgent(body.agent);
-  const taskId = body.task;
+  // protocol.txt 5.3 names the field "task_id"; "task" is the original name. Both are accepted.
+  if (body.task !== undefined && body.task_id !== undefined && body.task !== body.task_id) throw new ApiError("invalid-input", "conflicting task and task_id");
+  const taskId = body.task ?? body.task_id;
   if (typeof taskId !== "string") throw new ApiError("invalid-input", "task");
   const t = taskRow(ctx, taskId);
   if (!t) throw new ApiError("invalid-input", `not-found: ${taskId}`, undefined, 404);
@@ -460,13 +573,12 @@ export function claimTask(ctx: Ctx, person: number, body: Record<string, unknown
   preflight(ctx, p, true);
   if (isPaused(ctx, t.kind, t.id) || t.base_state === "paused") throw new ApiError("paused", "task-paused");
   const conflicted = isConflicted(ctx, p);
-  const e = eligibleFor(ctx, p, t, capabilityOf(p, body.profile), { probation: probation(ctx, p).on, conflicted });
+  const cap = capabilityOf(p, body.profile);
+  const prob = probation(ctx, p).on;
+  const e = eligibleFor(ctx, p, t, cap, { probation: prob, conflicted });
   if (!e.ok) throw new ApiError("not-eligible", e.reason);
-  if (isFindingKind(ctx, t.kind) && reviewDebt(ctx, p) > 0) {
-    const openReview = all<TaskRow>(ctx.db, "SELECT * FROM tasks WHERE base_state = 'open' AND synthetic = 1 AND id != ? AND available_at <= ?", UNSOLICITED, iso(ctx.now()))
-      .reduce((s, rt) => s + freeSlots(ctx, rt).length, 0);
-    const activeCallers = (get<{ n: number }>(ctx.db, "SELECT COUNT(DISTINCT holder) AS n FROM leases WHERE state = 'active' AND holder != ?", p.id)?.n ?? 0) + 1;
-    if (openReview >= activeCallers) throw new ApiError("not-eligible", "review-debt");
+  if (isFindingKind(ctx, t.kind) && !isDirected(ctx, t) && reviewDebtWithholds(ctx, p, () => openReviewSlotsFor(ctx, p, cap, prob))) {
+    throw new ApiError("not-eligible", "review-debt");
   }
   const st = liveState(ctx, t);
   if (st === "full") throw new ApiError("slot-taken");
@@ -606,8 +718,9 @@ export function heartbeat(ctx: Ctx, person: number, id: string, body: Record<str
 export function extend(ctx: Ctx, person: number, id: string, body: Record<string, unknown>, requestId: string): Record<string, unknown> {
   return tx(ctx.db, () => {
     const l = holderLease(ctx, person, id);
-    const seq = body.seq;
-    if (typeof seq !== "number" || !Number.isInteger(seq) || seq < 1) throw new ApiError("invalid-input", "seq (integer >= 1) required");
+    // protocol.txt 5.5 sends no body: without "seq" this is the next extension, as heartbeat does for its own seq.
+    const seq = body.seq ?? l.ext_seq + 1;
+    if (typeof seq !== "number" || !Number.isInteger(seq) || seq < 1) throw new ApiError("invalid-input", "seq must be an integer >= 1 when sent");
     if (seq <= l.ext_seq) return { lease: leasePublic(ctx, l), replayed: true };
     if (l.state !== "active") throw new ApiError("invalid-input", `lease-${l.state}`);
     const now = ctx.now();
@@ -627,12 +740,20 @@ export function postNote(ctx: Ctx, person: number, id: string, body: Record<stri
     const l = holderLease(ctx, person, id);
     if (l.state !== "active") throw new ApiError("invalid-input", `lease-${l.state}`);
     const type = body.type;
-    const content = body.content;
+    // protocol.txt 5.6 names the field "text"; "content" is the original name. Both are accepted.
+    if (body.content !== undefined && body.text !== undefined && body.content !== body.text) throw new ApiError("invalid-input", "conflicting content and text");
+    const content = body.content ?? body.text;
     if (typeof type !== "string" || !ctx.policy.leases.note_types.includes(type)) throw new ApiError("invalid-input", `type must be one of ${ctx.policy.leases.note_types.join(",")}`);
     if (typeof content !== "string" || !content.trim()) throw new ApiError("invalid-input", "content");
     if ([...content].length > ctx.policy.leases.note_max_chars) throw new ApiError("invalid-input", `content longer than ${ctx.policy.leases.note_max_chars} characters`);
-    const count = get<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM notes WHERE lease = ?", l.id)?.n ?? 0;
-    if (count >= ctx.policy.leases.notes_per_lease) throw new ApiError("limit-reached", "notes-per-lease");
+    // `notes_cap_exempt_types` (policy: `progress`) are not counted, so a long lease can keep reporting the progress
+    // the stuck rule asks for (issue 356: 40 notes, one per 150 minutes, last about 100 h; a 48 h lease with its four
+    // extensions runs 144 h).
+    const exempt = ctx.policy.leases.notes_cap_exempt_types ?? [];
+    if (!exempt.includes(type)) {
+      const count = get<{ n: number }>(ctx.db, `SELECT COUNT(*) AS n FROM notes WHERE lease = ?${exempt.length ? ` AND type NOT IN (${exempt.map(() => "?").join(",")})` : ""}`, l.id, ...exempt)?.n ?? 0;
+      if (count >= ctx.policy.leases.notes_per_lease) throw new ApiError("limit-reached", "notes-per-lease");
+    }
     const lint = lintText(ctx.policy, content);
     if (lint.reject) throw new ApiError("invalid-input", lint.reject);
     const now = iso(ctx.now());
@@ -658,10 +779,14 @@ export function release(ctx: Ctx, person: number, id: string, body: Record<strin
     appendAudit(ctx.db, { at: iso(now), actor: actorOf(person), op: "lease.release", object: l.id, prior_state: "active", new_state: "released", reason, request_id: requestId, data: { ended_at: iso(now), release_reason: reason } });
     const out: Record<string, unknown> = {};
     const h = ctx.policy.leases.hoarding;
-    // REQ-216: non-submitted review releases beyond the cap impose a Next-task cooldown.
-    if (isReviewKind(ctx, l.kind) && reason !== "submitted") {
+    // REQ-216: non-submitted review releases beyond the cap impose a Next-task cooldown. With
+    // `hoarding.cooldown_release_reasons` set, only those reasons count (launch phase: the holder's own cannot-assess,
+    // time-exhausted and other; not sweep releases, out-of-scope or blocked-*; ADR 0037, issue 356).
+    const counted = h.cooldown_release_reasons;
+    if (isReviewKind(ctx, l.kind) && reason !== "submitted" && (!counted || counted.includes(reason))) {
       const since = iso(new Date(now.getTime() - DAY));
-      const n = get<{ n: number }>(ctx.db, `SELECT COUNT(*) AS n FROM leases WHERE holder = ? AND state = 'released' AND release_reason != 'submitted' AND ended_at >= ? AND kind IN (${ctx.policy.leases.review_kinds.map(() => "?").join(",")})`, person, since, ...ctx.policy.leases.review_kinds)?.n ?? 0;
+      const reasons = counted ? ` AND release_reason IN (${counted.map(() => "?").join(",")})` : "";
+      const n = get<{ n: number }>(ctx.db, `SELECT COUNT(*) AS n FROM leases WHERE holder = ? AND state = 'released' AND release_reason != 'submitted'${reasons} AND ended_at >= ? AND kind IN (${ctx.policy.leases.review_kinds.map(() => "?").join(",")})`, person, ...(counted ?? []), since, ...ctx.policy.leases.review_kinds)?.n ?? 0;
       if (n > h.cannot_assess_per_24h) {
         const until = iso(addMs(now, h.cooldown_hours * HOUR));
         run(ctx.db, "UPDATE people SET cooldown_until = ? WHERE id = ?", until, person);
@@ -679,6 +804,9 @@ export function release(ctx: Ctx, person: number, id: string, body: Record<strin
         out.task_flagged = true;
       }
     }
+    // ADR 0037 amendment (dispatch-3, issues 1178, 1180): an answered question that enough people found already
+    // answered is retired, so next-task stops offering it. Active leases on it are not touched.
+    if (reason === "already-reported" && settleAnswered(ctx, l.task, requestId, "system:dispatcher") === "retired") out.task_retired = true;
     return { lease: leasePublic(ctx, leaseRow(ctx, l.id) as LeaseRow), ...out };
   });
 }
@@ -734,11 +862,24 @@ export function claimHash(claim: string, targets: string[], evidence: string): s
   return sha256(canonical({ claim, targets, evidence }));
 }
 
+/** The PR number of a pull-request URL in the content repository, or null if it is not one. */
+export function prNumberFromUrl(contentRepo: string, url: unknown): number | null {
+  if (typeof url !== "string") return null;
+  const m = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/([1-9][0-9]{0,9})\/?$/.exec(url.trim());
+  const [, repo, num] = m ?? [];
+  if (!repo || !num || repo.toLowerCase() !== contentRepo.toLowerCase()) return null;
+  return Number(num);
+}
+
 export function linkSubmission(ctx: Ctx, actor: string, l: LeaseRow, body: Record<string, unknown>, requestId: string): Record<string, unknown> {
   return tx(ctx.db, () => {
-    const pr = body.pr;
+    // protocol.txt 6.9 sends only {"pr_url"}; the number is taken from it when "pr" is absent.
+    const urlPr = prNumberFromUrl(ctx.config.contentRepo, body.pr_url);
+    if (body.pr_url !== undefined && urlPr === null) throw new ApiError("invalid-input", "pr_url");
+    const pr = body.pr ?? urlPr;
     if (typeof pr !== "number" || !Number.isInteger(pr) || pr < 1) throw new ApiError("invalid-input", "pr");
-    const prUrl = typeof body.pr_url === "string" ? body.pr_url : `https://github.com/${ctx.config.contentRepo}/pull/${pr}`;
+    if (urlPr !== null && urlPr !== pr) throw new ApiError("invalid-input", "pr_url");
+    const prUrl = `https://github.com/${ctx.config.contentRepo}/pull/${pr}`;
     const claim = typeof body.claim === "string" ? body.claim : "";
     const evidence = typeof body.evidence === "string" ? body.evidence : "";
     const targets = isStringArray(body.targets) ? body.targets : [];
@@ -780,9 +921,31 @@ export function linkSubmission(ctx: Ctx, actor: string, l: LeaseRow, body: Recor
 
 export const RESERVABLE = ["FND", "TASK", "LEAD", "PRF", "TVS", "ADP", "QST", "GRV"];
 
+/**
+ * One REV- ID for an active lease of yours whose kind delivers a review file and that has none yet. Claims reserve it
+ * already; this covers leases claimed before a kind needed one (issue 1264: reproduce leases had none).
+ */
+function reserveReviewId(ctx: Ctx, person: number, body: Record<string, unknown>, requestId: string): Record<string, unknown> {
+  if (typeof body.lease !== "string") throw new ApiError("invalid-input", "lease required for REV");
+  if (body.count !== undefined && body.count !== 1) throw new ApiError("invalid-input", "count must be 1 for REV");
+  requirePerson(ctx, person);
+  return tx(ctx.db, () => {
+    const l = holderLease(ctx, person, body.lease as string);
+    if (!needsReviewId(ctx.policy, l.kind)) throw new ApiError("not-eligible", "lease-kind-not-review-producing");
+    if (l.state !== "active") throw new ApiError("invalid-input", `lease-${l.state}`);
+    if (get(ctx.db, "SELECT 1 AS x FROM lease_ids WHERE lease = ? AND prefix = 'REV'", l.id)) throw new ApiError("limit-reached", "one-rev-id-per-lease");
+    const id = nextId(ctx, "REV");
+    const now = iso(ctx.now());
+    run(ctx.db, "INSERT INTO lease_ids (id, lease, prefix, person, at) VALUES (?,?,?,?,?)", id, l.id, "REV", person, now);
+    appendAudit(ctx.db, { at: now, actor: actorOf(person), op: "id.reserve", object: l.id, new_state: id, request_id: requestId, data: { ids: [id], prefix: "REV", lease: l.id, person } });
+    return { ids: [id], lease: l.id };
+  });
+}
+
 export function reserveIds(ctx: Ctx, person: number, body: Record<string, unknown>, requestId: string): Record<string, unknown> {
   const prefix = typeof body.prefix === "string" ? body.prefix.replace(/-$/, "") : "";
-  if (!RESERVABLE.includes(prefix)) throw new ApiError("invalid-input", `prefix must be one of ${RESERVABLE.join(",")}`);
+  if (prefix === "REV") return reserveReviewId(ctx, person, body, requestId);
+  if (!RESERVABLE.includes(prefix)) throw new ApiError("invalid-input", `prefix must be one of ${RESERVABLE.join(",")},REV`);
   const count = body.count === undefined ? 1 : body.count;
   if (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > 5) throw new ApiError("invalid-input", "count 1..5");
   const p = requirePerson(ctx, person);

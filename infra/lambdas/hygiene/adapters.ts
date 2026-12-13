@@ -1,7 +1,8 @@
 // Maps the hygiene handler's ports (handler.ts) onto lib/github.ts and lib/task-api.ts (ADR 5025).
 // - Policy and the maintainer roster come from the DEFAULT BRANCH (trusted), never from the PR head.
-// - The PR head tree is fetched once as a tarball and extracted to /tmp; file reads, sizes and `validate` use it,
-//   which keeps the per-PR GitHub cost at roughly ten calls (01 REQ-762 hygiene share).
+// - The PR head tree is fetched once as a tarball and extracted to /tmp; file reads and sizes use it. `validate`
+//   runs on the merge result (GitHub's test merge commit, or the merge group's commit), a second tarball. The per-PR
+//   GitHub cost stays at roughly thirteen calls (01 REQ-762 hygiene share).
 // - Labels are differential and never touch `triage:` or `gate:` (01 §7.4); no PR comments are ever posted.
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,11 +12,12 @@ import { loadGovernance, loadRepo } from "../../../checker/src/loader.ts";
 import { loadPolicy, type Policy } from "../../../checker/src/policy.ts";
 import { validateContent } from "../../../checker/src/validate.ts";
 import { FOLLOW_UP_TREE_RULES } from "../../../checker/src/follow-ups.ts";
-import type { Issue } from "../../../checker/src/issues.ts";
+import { err, type Issue } from "../../../checker/src/issues.ts";
 import type { GovernanceRoster, Tier } from "../../../checker/src/model.ts";
 import type { CommitInput, PrFile } from "../../../checker/src/pr.ts";
 import type { GitHubClient, GhPull } from "../lib/github.ts";
 import type { TaskApiClient } from "../lib/task-api.ts";
+import { realSleep, type Sleep } from "../lib/ports.ts";
 import { extractTarGz, type TarLimits } from "../lib/tar.ts";
 import type { NormalizedEvent } from "../webhook-ingest/core.ts";
 import type { GithubPort, PrDetails, TaskApiPort } from "./handler.ts";
@@ -23,6 +25,8 @@ import type { GithubPort, PrDetails, TaskApiPort } from "./handler.ts";
 /** Label namespaces the App may add or remove (01 §7.4). `triage:` is the orchestrator's, `gate:` maintainers'. */
 export const APP_LABEL_NAMESPACES = ["kind:", "state:", "sev:", "hygiene:"];
 const appLabel = (l: string) => APP_LABEL_NAMESPACES.some((p) => l.startsWith(p));
+/** A GitHub login, including an App's (`name[bot]`); anything else is never sent as a query value. */
+const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?$/;
 
 // ---------------------------------------------------------------- trusted config from the default branch
 
@@ -122,7 +126,7 @@ function isBinary(abs: string): boolean {
 
 const STATUS: Record<string, PrFile["status"]> = { added: "added", removed: "removed", modified: "modified", renamed: "renamed", changed: "modified", copied: "added" };
 
-/** `validate` on the head tree with the TRUSTED policy and roster; issues restricted to changed paths. */
+/** `validate` on the tree at `sha` with the TRUSTED policy and roster; issues restricted to changed paths. */
 export async function validateHeadTree(trees: HeadTrees, trusted: TrustedConfig, sha: string, paths: string[]): Promise<Issue[]> {
   const root = await trees.root(sha);
   const issues: Issue[] = [];
@@ -130,6 +134,70 @@ export async function validateHeadTree(trees: HeadTrees, trusted: TrustedConfig,
   repo.governance = trusted.governance;
   issues.push(...validateContent(repo, trusted.policy));
   return keepTreeIssues(issues, paths);
+}
+
+/** What merging the PR into its base gives: GitHub's test merge commit, a conflict, or a PR that is no longer open. */
+export type MergeResult = { state: "merged"; sha: string } | { state: "conflict" } | { state: "closed" };
+
+export interface MergeResultOptions {
+  /** Reads of the PR before giving up (GitHub computes the test merge in the background). */
+  attempts?: number;
+  delayMs?: number;
+  sleep?: Sleep;
+}
+
+/** Thrown when GitHub has no current test merge yet. The invocation fails, so Lambda retries it; nothing is posted. */
+export class MergeResultPendingError extends Error {
+  constructor(readonly pr: number) {
+    super(`hygiene: merge result of PR ${pr} not yet available`);
+    this.name = "MergeResultPendingError";
+  }
+}
+
+/**
+ * The commit GitHub built by merging the PR head into its base (`merge_commit_sha`, the tip of
+ * `refs/pull/<n>/merge`): the tree CI's `check` job runs on. It is used only when it is a merge of this head: two
+ * parents, the second being `headSha`. The first parent is the base commit GitHub merged into. GitHub builds the test
+ * merge when the PR is opened or pushed and does not rebuild it each time the base moves, so that commit can be older
+ * than the base tip; the gate then judges the same tree as `check` did. `mergeable: false` is a conflict. While
+ * GitHub has not computed it (`mergeable: null`) or it is of another head, the PR is read again; after `attempts`
+ * reads this throws MergeResultPendingError. It never falls back to the bare head tree.
+ */
+export async function resolveMergeResult(gh: GitHubClient, number: number, headSha: string, o: MergeResultOptions = {}): Promise<MergeResult> {
+  const attempts = o.attempts ?? 4;
+  const sleep = o.sleep ?? realSleep;
+  for (let i = 0; i < attempts; i++) {
+    if (i > 0) await sleep(o.delayMs ?? 2000);
+    const p = await gh.getPr(number);
+    if (p.state !== "open") return { state: "closed" };
+    if (p.head.sha !== headSha) throw new Error("hygiene: PR head changed during evaluation");
+    if (p.mergeable === false) return { state: "conflict" };
+    const sha = p.merge_commit_sha;
+    if (p.mergeable !== true || typeof sha !== "string" || !/^[0-9a-f]{40}$/.test(sha)) continue;
+    const parents = await gh.getCommitParents(sha);
+    if (parents.length === 2 && parents[1] === headSha) return { state: "merged", sha };
+  }
+  throw new MergeResultPendingError(number);
+}
+
+/**
+ * `validate` on the MERGED tree (ADR 0016: tree-wide rules such as `follow-up.rate-limit` and duplicates apply to
+ * what `main` would hold after the merge, which is also what CI's `check` validates).
+ * - Merge group: the group's own commit (`groupSha`) is the merge result.
+ * - Pull request: GitHub's test merge commit, when current (resolveMergeResult). Not yet available: throws, so the
+ *   event is retried and no check is posted. Conflict: the head tree is still validated, and `tree.merge-conflict`
+ *   is added, so the gate fails until the branch is brought up to date.
+ */
+export async function validateMergeTree(
+  gh: GitHubClient, trees: HeadTrees, trusted: TrustedConfig, pr: { number: number; head_sha: string }, paths: string[],
+  o: MergeResultOptions & { groupSha?: string } = {},
+): Promise<Issue[]> {
+  if (o.groupSha) return validateHeadTree(trees, trusted, o.groupSha, paths);
+  const merge = await resolveMergeResult(gh, pr.number, pr.head_sha, o);
+  if (merge.state === "merged") return validateHeadTree(trees, trusted, merge.sha, paths);
+  const issues = await validateHeadTree(trees, trusted, pr.head_sha, paths);
+  if (merge.state === "conflict") issues.push(err("merge", "tree.merge-conflict", "the PR conflicts with its base, so the merged tree cannot be validated; update the branch"));
+  return issues;
 }
 
 /**
@@ -224,6 +292,9 @@ export function makeGithubPort(gh: GitHubClient, trees: HeadTrees, trusted: Trus
       // The reason code is in the sphincs-gate check-run output (REQ-742); no comment is posted (REQ-762).
       await gh.closePr(n);
     },
+    async listOpenPrsByAuthor(login, label) {
+      return appLabel(label) && LOGIN.test(login) ? gh.listOpenPrNumbers(login, label) : [];
+    },
   };
 }
 
@@ -290,7 +361,10 @@ export function makeTaskApiPort(api: TaskApiClient, gh: GitHubClient, people: Pe
       const p = (await people.get(api)).get(id);
       if (!p) throw new Error("person not in snapshot"); // handler falls back to "unknown → T1, mark not close"
       // The open-PR cap applies only at admission. Queue reconciliation must not depend on Search.
+      // After a closed PR (the re-run for the author's waiting PRs) the count is read from the issues listing:
+      // the search index may still count the PR that closed a moment ago, and the waiting PR would fail again.
       const open_prs = event.merge_group || event.workflow_run?.event === "merge_group" ? 0
+        : event.kind === "pull_request.closed" && LOGIN.test(p.login) ? (await gh.listOpenPrNumbers(p.login)).length
         : await gh.searchIssuesCount(`repo:${gh.repo} is:pr is:open author:${p.login}`);
       const open_prs_limit = p.throughput?.limits.open_prs;
       return typeof open_prs_limit === "number" ? { tier: p.tier, open_prs, open_prs_limit } : { tier: p.tier, open_prs };

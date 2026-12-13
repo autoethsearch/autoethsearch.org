@@ -35,9 +35,7 @@ targets:
   - SPC-sphincs-overview
 claimed_severity: low
 severity_argument: Fits the low definition because the effect is bounded as described.
-assumptions:
-  - The signer follows the spec text literally.
-  - No external state oracle exists.
+assumptions: The signer follows the spec text literally.
 evidence: See evidence/ and the reproduction steps in the body.
 finder_confidence: 0.7
 prior_art: Searched the spec, issues and analysis drafts; found nothing equivalent.

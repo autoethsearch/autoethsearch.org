@@ -11,7 +11,7 @@ import { BaseBranchMissingError, GitHubClient } from "../lib/github.ts";
 import type { FetchLike, FunctionInvoker, SecretStore, TokenSource } from "../lib/ports.ts";
 import { TaskApiClient } from "../lib/task-api.ts";
 import type { NormalizedEvent } from "../webhook-ingest/core.ts";
-import { HeadTrees, PeopleCache, TrustedConfigLoader, makeGithubPort, makeTaskApiPort, validateHeadTree } from "./adapters.ts";
+import { HeadTrees, PeopleCache, TrustedConfigLoader, makeGithubPort, makeTaskApiPort, validateMergeTree } from "./adapters.ts";
 import { handleHygiene, type HygieneDeps, type HygieneResult } from "./handler.ts";
 import type { QueueCheckpoint } from "./queue-attempt.ts";
 import { reconcileQueueEligibility, requireNativeQueueCi, reconcileQueueGate } from "./queue-gate.ts";
@@ -84,7 +84,7 @@ export function makeHygieneHandler(cfg: HygieneConfig, ports: HygienePorts) {
           reconcileQueueEligibility: checkpoint ? (pr, revoke) => reconcileQueueEligibility(gh, pr, checkpoint, revoke) : undefined,
           github: makeGithubPort(gh, trees, trusted, event),
           api: makeTaskApiPort(api, gh, people, trusted, event),
-          validateTree: (sha: string, paths: string[]) => validateHeadTree(trees, trusted, sha, paths),
+          validateTree: (pr, paths, groupSha) => validateMergeTree(gh, trees, trusted, pr, paths, { groupSha, sleep: ports.sleep }),
           repoUrl: `https://github.com/${cfg.CONTENT_REPO}`,
         };
       };

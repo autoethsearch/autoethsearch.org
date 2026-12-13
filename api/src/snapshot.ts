@@ -9,31 +9,49 @@ import { mode, pauses } from "./controls.ts";
 import { all, run, tx } from "./db.ts";
 import { leasePublic, type LeaseRow } from "./leases.ts";
 import { publicPerson, type PersonRow } from "./people.ts";
-import { bumpCounter, importRepo, taskPublic, type TaskRow } from "./tasks.ts";
-import { restoreFocusTask, restoreSecondLook, snapshotSection } from "./implementers.ts";
+import { ANSWERED_RETIRED, ANSWER_REVERTED, bumpCounter, closedEscalations, importRepo, taskPublic, type TaskRow } from "./tasks.ts";
+import { FOCUS_SUFFIX, QUESTION_OP, QUESTION_SUFFIX, restoreAskTask, restoreSecondLook, snapshotSection } from "./implementers.ts";
+import { questionViews } from "./questions.ts";
 import { canonical, iso, parseIdNumber, parseJson, sha256 } from "./util.ts";
+
+const keyring = (ctx: Ctx) => effectiveKeyring(ctx.config.minisignKeys ?? [], ctx.config.minisignPubkey);
+const verifies = (ctx: Ctx, bytes: Buffer, sig: string) => minisignVerifyKeyring(bytes, sig, keyring(ctx), protocolDate(bytes.toString("utf8")));
+
+/** The `Version: X.Y.Z` header of a protocol text, or null. */
+export function protocolTextVersion(text: string): string | null {
+  return /^Version:\s*(\d+\.\d+\.\d+)\s*$/m.exec(text.split("\n").slice(0, 12).join("\n"))?.[1] ?? null;
+}
 
 /**
  * A protocol version's text, hash and minisign signature. The signature is returned only when it verifies against
  * these exact bytes with the configured key (so a signature left over from an earlier text is never served as this
- * version's). The current version also accepts its per-release copy `versions/protocol-v<v>.txt.minisig`.
+ * version's). A signature may sit beside the file or in the per-release copy `versions/protocol-v<v>.txt.minisig`.
+ *
+ * The version is the one the served text names in its header, never only the configured one: content sync (ADR 0031)
+ * moves `protocol/protocol.txt` to a new release while `config.protocolVersion` keeps its boot value until the API
+ * restarts, so labelling the current file with the configured version served one release's text and digest under the
+ * other's name (issues 855, 908). A named version is served from its own copy in `protocol/versions/`, and from
+ * `protocol/protocol.txt` only when that file's header names it. A text without a parsable header falls back to the
+ * configured version.
  */
-const keyring = (ctx: Ctx) => effectiveKeyring(ctx.config.minisignKeys ?? [], ctx.config.minisignPubkey);
-const verifies = (ctx: Ctx, bytes: Buffer, sig: string) => minisignVerifyKeyring(bytes, sig, keyring(ctx), protocolDate(bytes.toString("utf8")));
-
 export function protocolInfo(ctx: Ctx, version: string): { version: string; text: string; sha256: string; minisign_signature: string | null; minisign_key_id: string | null; url: string } | null {
-  const current = version === "latest" || version === ctx.config.protocolVersion;
   if (!/^[0-9A-Za-z.-]+$/.test(version)) return null;
-  const v = current ? ctx.config.protocolVersion : version;
-  const candidates = current ? ["protocol/protocol.txt"] : [`protocol/versions/protocol-v${version}.txt`, `protocol/versions/${version}/protocol.txt`];
+  const latest = version === "latest";
+  const candidates = latest ? ["protocol/protocol.txt"] : [`protocol/versions/protocol-v${version}.txt`, `protocol/versions/${version}/protocol.txt`, "protocol/protocol.txt"];
   for (const rel of candidates) {
     const abs = join(ctx.repoRoot, rel);
     if (!existsSync(abs)) continue;
     const bytes = readFileSync(abs);
     const text = bytes.toString("utf8");
-    const sigPaths = [`${abs}.minisig`, ...(current ? [join(ctx.repoRoot, "protocol", "versions", `protocol-v${v}.txt.minisig`)] : [])];
+    const named = protocolTextVersion(text);
+    const isCurrentFile = rel === "protocol/protocol.txt";
+    const v = latest ? (named ?? ctx.config.protocolVersion) : version;
+    // Never serve another release's text under this version's name.
+    if (named !== null && named !== v) continue;
+    if (named === null && isCurrentFile && v !== ctx.config.protocolVersion) continue;
+    const sigPaths = [...new Set([`${abs}.minisig`, join(ctx.repoRoot, "protocol", "versions", `protocol-v${v}.txt.minisig`)])];
     const checked = sigPaths.filter((f) => existsSync(f)).map((f) => readFileSync(f, "utf8")).map((s) => ({ s, r: verifies(ctx, bytes, s) })).find((x) => x.r.ok) ?? null;
-    return { version: v, text, sha256: sha256(text), minisign_signature: checked?.s ?? null, minisign_key_id: checked?.r.signedBy ?? null, url: `https://github.com/${ctx.config.contentRepo}/blob/main/protocol/${current ? "protocol.txt" : `versions/protocol-v${v}.txt`}` };
+    return { version: v, text, sha256: sha256(text), minisign_signature: checked?.s ?? null, minisign_key_id: checked?.r.signedBy ?? null, url: `https://github.com/${ctx.config.contentRepo}/blob/protocol-v${v}/protocol/protocol.txt` };
   }
   return null;
 }
@@ -63,7 +81,7 @@ export function statusObject(ctx: Ctx): ApiSnapshot["status"] {
     ],
     mode: m,
     pauses: pauses(ctx),
-    protocol: { version: ctx.config.protocolVersion, sha256: proto?.sha256 ?? "", minisign_pubkey: ctx.config.minisignPubkey, url: proto?.url ?? "", minisign_signed: !!proto?.minisign_signature, minisign_key_id: proto?.minisign_key_id ?? null, last_signed_version: lastSignedProtocolVersion(ctx) },
+    protocol: { version: proto?.version ?? ctx.config.protocolVersion, sha256: proto?.sha256 ?? "", minisign_pubkey: ctx.config.minisignPubkey, url: proto?.url ?? "", minisign_signed: !!proto?.minisign_signature, minisign_key_id: proto?.minisign_key_id ?? null, last_signed_version: lastSignedProtocolVersion(ctx) },
     limits: { tiers: ctx.policy.tiers.tiers, rates: ctx.policy.rates, leases: { ttl_hours: ctx.policy.leases.ttl_hours, max_extensions: ctx.policy.leases.max_extensions, grace_minutes: ctx.policy.leases.grace_minutes, hoarding: ctx.policy.leases.hoarding } },
     budget: { github_api: {}, llm_month_usd: 0, llm_cap_usd: 1000, job_hours_today: 0, job_hours_cap: 40 },
     repo: { size_mb: null, commits_per_day: null, open_prs: all<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM prs WHERE state = 'open'")[0]?.n ?? 0 },
@@ -110,8 +128,10 @@ export function buildSnapshot(ctx: Ctx, auditTailSize = 500): ApiSnapshot {
     intake: intakeItems(ctx),
     orchestrator_runs: all<{ data: string }>(ctx.db, "SELECT data FROM orchestrator_runs ORDER BY at").map((r) => JSON.parse(r.data) as ApiSnapshot["orchestrator_runs"][number]),
     follow_ups: followUpItems(ctx),
+    escalations_closed: closedEscalations(ctx),
     implementer: snapshotSection(ctx) as unknown as ApiSnapshot["implementer"],
     designations: allDesignations(ctx) as unknown as ApiSnapshot["designations"],
+    questions: questionViews(ctx),
   };
 }
 
@@ -147,6 +167,7 @@ export function exportData(ctx: Ctx, dir: string, segmentSize = 1000): { manifes
   put("people", snap.people);
   put("intake", snap.intake);
   put("follow-ups", snap.follow_ups ?? []);
+  put("questions", snap.questions ?? []);
   put("status", snap.status);
   const chain = verifyChain(audit);
   const manifest = { schema: "sphincs-api-manifest/1", generated_at: iso(ctx.now()), audit_head: chain.head, audit_entries: audit.length, chain_ok: chain.ok, files };
@@ -164,7 +185,9 @@ export function rebuildFromAudit(ctx: Ctx, entries: AuditEntry[]): { ok: boolean
   const db = ctx.db;
   suppressed.add(db);
   try {
-    importRepo(ctx, "rebuild", "system:rebuild");
+    // No settlement here: the replay below restores every ledger entry with its original seq, and settling first
+    // would post entries of its own under those seqs. The next import settles and finds nothing to add.
+    importRepo(ctx, "rebuild", "system:rebuild", undefined, { settle: false });
   } finally {
     suppressed.delete(db);
   }
@@ -185,10 +208,10 @@ export function rebuildFromAudit(ctx: Ctx, entries: AuditEntry[]): { ok: boolean
               suppressed.delete(db);
             }
           }
-          if (String(d.subject ?? "").endsWith("#focus")) {
+          if (String(d.subject ?? "").endsWith(FOCUS_SUFFIX) || String(d.subject ?? "").endsWith(QUESTION_SUFFIX)) {
             suppressed.add(db);
             try {
-              restoreFocusTask(ctx, e.object, d);
+              restoreAskTask(ctx, e.object, d);
             } finally {
               suppressed.delete(db);
             }
@@ -253,9 +276,10 @@ export function rebuildFromAudit(ctx: Ctx, entries: AuditEntry[]): { ok: boolean
         case "implementer.focus":
         case "implementer.answer":
         case "implementer.verified-fixed":
-          run(db, "INSERT OR IGNORE INTO implementer_entries (id, kind, subject, author, version, supersedes, category, body, link, round_task, at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-            e.object, s("kind"), s("subject"), Number(d.author), Number(d.version ?? 1), s("supersedes"), s("category"), s("body") ?? "", s("link"), s("round_task"), e.at);
-          bumpCounter(ctx, "IMN", parseIdNumber(e.object) ?? 0);
+        case QUESTION_OP: // questions to the swarm (ADR 0039) share the table; their IDs are ASK-
+          run(db, "INSERT OR IGNORE INTO implementer_entries (id, kind, subject, author, version, supersedes, category, body, link, round_task, why, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            e.object, s("kind"), s("subject"), Number(d.author), Number(d.version ?? 1), s("supersedes"), s("category"), s("body") ?? "", s("link"), s("round_task"), s("why"), e.at);
+          bumpCounter(ctx, e.object.split("-")[0] as string, parseIdNumber(e.object) ?? 0);
           break;
                 case "person.profile":
           // Older entries also carried employers/funders/author ties; those are ignored (ADR 0019).
@@ -266,6 +290,12 @@ export function rebuildFromAudit(ctx: Ctx, entries: AuditEntry[]): { ok: boolean
           break;
         case "task.flag":
           run(db, "UPDATE tasks SET flagged = 1 WHERE id = ?", e.object);
+          break;
+        case "task.state":
+          // Only the moves that depend on lease history the rebuild's import cannot see (ADR 0037 amendment,
+          // dispatch-3): an answered question retired, or reopened when its answer left main.
+          if (e.reason !== ANSWERED_RETIRED && e.reason !== ANSWER_REVERTED) continue;
+          run(db, "UPDATE tasks SET base_state = ? WHERE id = ?", e.new_state, e.object);
           break;
         default:
           if (replayAutoReview(ctx, e)) break; // ADR 0035: designations, confirmations, clears

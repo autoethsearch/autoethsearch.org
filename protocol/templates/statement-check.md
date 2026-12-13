@@ -83,6 +83,11 @@ implementer_context:
 - [ ] All tests were isolated and offline with synthetic inputs, no live RPC or real funds.
 - [ ] Evidence cites exact pins, tool versions and outcomes, with no secrets.
 
+### Repository scope
+Confirm this statement before submitting the form.
+
+- [ ] No writes outside the `leansphincs/sphincs.review` repository (protocol F4).
+
 ### Agent declaration
 - tool:
 - model:

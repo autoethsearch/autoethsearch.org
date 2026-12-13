@@ -3,8 +3,9 @@
 import { describe, expect, it } from "vitest";
 import { all } from "../src/db.ts";
 import { sweep } from "../src/leases.ts";
-import { HOUR } from "../src/util.ts";
-import { makeEnv, type TestEnv } from "./helpers.ts";
+import { importRepo } from "../src/tasks.ts";
+import { DAY, HOUR } from "../src/util.ts";
+import { POLICY, makeEnv, type TestEnv } from "./helpers.ts";
 
 const EXCEPTION_URL = "https://github.com/leansphincs/sphincs.review/issues/new?template=eligibility-exception.yml";
 
@@ -17,6 +18,7 @@ async function poll(env: TestEnv, id: number, login: string, o: { ageDays?: numb
 }
 
 const me = async (env: TestEnv, token: string) => (await (await env.req("GET", "/api/v1/me", { token })).json()) as Record<string, any>;
+const requireInputs = (env: TestEnv, id: number) => JSON.parse(all<{ tier_inputs: string }>(env.ctx.db, "SELECT tier_inputs FROM people WHERE id = ?", id)[0]!.tier_inputs) as Record<string, unknown>;
 const audits = (env: TestEnv, object: string) =>
   all<{ op: string; prior_state: string | null; new_state: string | null }>(env.ctx.db, "SELECT op, prior_state, new_state FROM audit WHERE object = ? AND op LIKE 'person.tier-exception.%' ORDER BY seq", object);
 
@@ -30,11 +32,8 @@ describe("sign-in standing (ADR 0019)", () => {
       next_action: { code: "request-exception", url: EXCEPTION_URL, questions_url: "https://sphincs.review/questions/" },
       person: { login: "newbie" },
     });
-    expect(r.missing_requirements).toEqual([
-      { requirement: "account_age_days", current: 10, required: 90 },
-      { requirement: "min_contributions", current: 1, required: 5 },
-      { requirement: "min_distinct_months", current: 1, required: 2 },
-    ]);
+    // tiers-3 (owner decision 2026-12-12): only the account age is in force; the contribution rule is never listed.
+    expect(r.missing_requirements).toEqual([{ requirement: "account_age_days", current: 10, required: 90 }]);
     const m = await me(env, r.access_token);
     for (const k of ["tier", "eligible", "tier_source", "missing_requirements", "recheck_after", "next_action"]) expect(m[k]).toEqual(r[k]);
     expect(m).not.toHaveProperty("employers");
@@ -48,9 +47,69 @@ describe("sign-in standing (ADR 0019)", () => {
     expect(r.missing_requirements).toEqual([{ requirement: "account_age_days", current: 30, required: 90 }]);
   });
 
-  it("recheck_after is the next UTC midnight once today's recheck is used", async () => {
+  it("account age is the only gate: an old account with no public contributions is eligible (tiers-3, kept by tiers-4)", async () => {
+    const env = makeEnv();
+    expect(POLICY.tiers.version).toBe("tiers-4");
+    expect(POLICY.tiers.entry_bar).toMatchObject({ account_age_days: 90 });
+    const r = await poll(env, 7030, "quiet", { ageDays: 4000, contributions: 0 });
+    expect(r).toMatchObject({ tier: "T1", eligible: true, tier_source: "computed", missing_requirements: [] });
+    // The counts are still collected and shown, as information.
+    expect(requireInputs(env, 7030)).toMatchObject({ account_age_days: 4000, contributions: 0, distinct_months: 0, window_days: 365, entry_bar_met: true });
+    const edge = await poll(env, 7031, "edge", { ageDays: 90, contributions: 0 });
+    expect(edge).toMatchObject({ tier: "T1", eligible: true });
+    const young = await poll(env, 7032, "young2", { ageDays: 89, contributions: 500 });
+    expect(young).toMatchObject({ tier: "T0", eligible: false });
+    expect(young.missing_requirements).toEqual([{ requirement: "account_age_days", current: 89, required: 90 }]);
+  });
+
+  it("requirements absent from the policy are not in force either; ones put back in force gate and are listed", async () => {
+    const absent = structuredClone(POLICY);
+    absent.tiers.entry_bar = { account_age_days: 90 };
+    const env = makeEnv({ policy: absent });
+    expect(await poll(env, 7040, "old", { ageDays: 400, contributions: 0 })).toMatchObject({ tier: "T1", missing_requirements: [] });
+    const r = await poll(env, 7041, "new", { ageDays: 10, contributions: 0 });
+    expect(r.missing_requirements).toEqual([{ requirement: "account_age_days", current: 10, required: 90 }]);
+
+    const strict = structuredClone(POLICY);
+    strict.tiers.entry_bar = { account_age_days: 90, min_contributions: 5, min_distinct_months: 2, window_days: [60, 365] };
+    const env2 = makeEnv({ policy: strict });
+    const s = await poll(env2, 7042, "quiet", { ageDays: 400, contributions: 1 });
+    expect(s).toMatchObject({ tier: "T0", eligible: false });
+    expect(s.missing_requirements).toEqual([
+      { requirement: "min_contributions", current: 1, required: 5 },
+      { requirement: "min_distinct_months", current: 1, required: 2 },
+    ]);
+  });
+
+  it("people held at T0 by the old contribution rule are lifted on the next import, without a new sign-in", async () => {
+    const strict = structuredClone(POLICY);
+    strict.tiers.entry_bar = { account_age_days: 90, min_contributions: 5, min_distinct_months: 2, window_days: [60, 365] };
+    const env = makeEnv({ policy: strict });
+    const old = await poll(env, 7050, "decade", { ageDays: 4000, contributions: 1 });
+    const young = await poll(env, 7051, "fresh", { ageDays: 80, contributions: 1 });
+    expect([old.tier, young.tier]).toEqual(["T0", "T0"]);
+    env.ctx.policy = POLICY; // content sync brings tiers-3 (ADR 0031)
+    importRepo(env.ctx, "test");
+    expect(await me(env, old.access_token)).toMatchObject({ tier: "T1", eligible: true, tier_source: "computed", missing_requirements: [] });
+    expect(all<{ reason: string; prior_state: string; new_state: string }>(env.ctx.db, "SELECT reason, prior_state, new_state FROM audit WHERE object = 'u7050' AND op = 'person.tier' ORDER BY seq DESC LIMIT 1"))
+      .toEqual([{ reason: "import", prior_state: "T0", new_state: "T1" }]);
+    const y = await me(env, young.access_token);
+    expect(y).toMatchObject({ tier: "T0", eligible: false });
+    expect(y.missing_requirements).toEqual([{ requirement: "account_age_days", current: 80, required: 90 }]);
+    // The young account reaches 90 days: the next import lifts it from the stored GitHub creation date.
+    env.clock.advance(10 * DAY);
+    importRepo(env.ctx, "test");
+    expect(requireInputs(env, 7051)).toMatchObject({ account_age_days: 90, entry_bar_met: true });
+    expect(all<{ tier: string }>(env.ctx.db, "SELECT tier FROM people WHERE id = 7051")).toEqual([{ tier: "T1" }]);
+  });
+
+  it("recheck_after is the next UTC midnight once today's quota is used", async () => {
     const env = makeEnv();
     const r = await poll(env, 7003, "waiting", { ageDays: 10, contributions: 1 });
+    for (let i = 0; i < 9; i++) {
+      const result = await env.req("POST", "/api/v1/auth/recheck-tier", { token: r.access_token });
+      expect(await result.json()).toMatchObject({ recheck_after: null });
+    }
     const rc = (await (await env.req("POST", "/api/v1/auth/recheck-tier", { token: r.access_token })).json()) as Record<string, any>;
     expect(rc).toMatchObject({ tier: "T0", eligible: false, recheck_after: "2026-12-11T00:00:00.000Z" });
     expect((await me(env, r.access_token)).recheck_after).toBe("2026-12-11T00:00:00.000Z");

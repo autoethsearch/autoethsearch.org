@@ -8,7 +8,9 @@ Choose `shared_account = true` in both roots before the first deployment. Do not
 
 Keep your account ID, monitored email, monthly budget and alert amounts in a private file at `.sphincs-local/bootstrap.tfvars` under the repository root. Set `shared_account`, `account_id`, `alert_email`, `monthly_budget_usd` and `budget_alert_thresholds_usd`. Use the same account and email in `.sphincs-local/production.tfvars`.
 
-If the `project` cost allocation tag is inactive, first create only the tagged state storage. From the repository root, review the six proposed additions before applying.
+For account-wide alerts, set `account_wide_budget = true` in the private bootstrap variables and keep `shared_account = true`. All projects in the billing scope count toward the monthly thresholds, including untagged costs. Skip tag activation and run the full budget plan below after backend initialization. This choice persists until you change it. Setting it back to false after tag activation restores the project filter. The optional runner ceiling stays project-specific.
+
+For project-only alerts, if the `project` cost allocation tag is inactive, first create only the tagged state storage. From the repository root, review the six proposed additions before applying.
 
 ```sh
 export AWS_DEFAULT_REGION=us-east-1
@@ -24,7 +26,7 @@ tofu -chdir=infra/bootstrap apply "$LOCAL_DIR/state.plan"
 
 Have the billing owner [activate the project tag](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/activating-tags.html). Activation covers all values of the key. Allow up to 24 hours for discovery and another 24 for activation. The monthly budget and optional runner threshold filter on `project=sphincs-review`. Untagged costs, including some model charges, may be missing. Monitor the bill separately. The runner threshold is independent of the monthly alerts.
 
-Once the tag is active, create a fresh full plan. If state storage already exists in this state, expect only the budget. Review the filter, recipient and amounts before applying.
+For account-wide alerts or once the tag is active, create a fresh full plan. If state storage already exists in this state, expect only the budget. Review the filter, recipient and amounts before applying.
 
 ```sh
 tofu -chdir=infra/bootstrap plan -var-file="$LOCAL_DIR/bootstrap.tfvars" -out="$LOCAL_DIR/budget.plan"

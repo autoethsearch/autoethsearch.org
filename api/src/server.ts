@@ -1,6 +1,6 @@
 // Production entry point: `bun api/src/server.ts`. Configuration via environment (see api/README.md).
 import { asyncLambdaInvoker, autoReviewEnabled, dispatch } from "./autoreview.ts";
-import { BrokerIssueFiler, issueFilerEnabled, lambdaInvoker } from "./issuefiler.ts";
+import { BrokerIssueFiler, brokerReadToken, issueFilerEnabled, lambdaInvoker } from "./issuefiler.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseKeyring } from "@sphincs/checker";
@@ -40,7 +40,11 @@ const config = defaultConfig({
 });
 
 const db = openDb(process.env.DB_PATH ?? process.env.DATABASE_PATH ??join(repoRoot, "api", "data", "api.sqlite"));
-const github = new HttpGitHubClient(need("GITHUB_CLIENT_ID"), need("GITHUB_CLIENT_SECRET"), `${siteOrigin}/auth/github/callback`, process.env.GITHUB_APP_READ_TOKEN ?? null);
+// Recheck tier reads public data by login (ADR 4004 amendment): GITHUB_APP_READ_TOKEN when set (dev, emergency),
+// else a short-lived installation token from broker-reporter. ISSUE_FILER=0 does not turn this off.
+const brokerInvoker = process.env.BROKER_REPORTER_FUNCTION_NAME ? await lambdaInvoker(process.env) : null;
+const readCredential = process.env.GITHUB_APP_READ_TOKEN || (brokerInvoker ? brokerReadToken(brokerInvoker, process.env.BROKER_REPORTER_FUNCTION_NAME!) : null);
+const github = new HttpGitHubClient(need("GITHUB_CLIENT_ID"), need("GITHUB_CLIENT_SECRET"), `${siteOrigin}/auth/github/callback`, readCredential);
 const { app, sweep, ctx } = createApp({
   db,
   clock: systemClock,
@@ -52,7 +56,7 @@ const { app, sweep, ctx } = createApp({
 
 // Bug reports file through broker-reporter ({issues: write}) unless ISSUE_FILER=0 (ADR 0029 amendment; ADR 0034: proxied invoke, 8 s deadline, disabled/unconfigured reasons).
 const reporterBroker = issueFilerEnabled(process.env);
-if (reporterBroker) ctx.issueFiler = new BrokerIssueFiler(await lambdaInvoker(process.env), reporterBroker, config.contentRepo);
+if (reporterBroker) ctx.issueFiler = new BrokerIssueFiler(brokerInvoker ?? (await lambdaInvoker(process.env)), reporterBroker, config.contentRepo);
 else ctx.issueFilerAbsence = process.env.ISSUE_FILER === "0" ? "disabled" : "unconfigured";
 
 // ADR 0035: automatic AI review. Off with AUTO_REVIEW=0 or without AUTO_REVIEW_FUNCTION_NAME.

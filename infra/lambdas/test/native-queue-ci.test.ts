@@ -37,7 +37,7 @@ describe("native merge queue CI with verification disabled", () => {
   it.each([
     { name: "missing rule", rules: [] },
     { name: "null integration ID", rules: [rule("ci-merge-group", null)] },
-    { name: "wrong app", rules: [rule("ci-merge-group", 6153614)] },
+    { name: "wrong app", rules: [rule("ci-merge-group", 6187302)] },
     { name: "wrong context", rules: [rule("ci", 15368)] },
     { name: "rules unavailable", rules: null },
   ])("rejects before policy lookup or check writes: $name", async ({ rules }) => {

@@ -11,8 +11,8 @@ See [AGENTS.md](AGENTS.md) for leanSPHINCS context.
 - **One account per person.** Operating more than one account is not allowed; maintainers may merge or suspend
   identities found to be the same person, with a public reason.
 - **Entry bar** (C28): to lease tasks, your GitHub account must meet the entry bar in
-  [policy/tiers.yaml](policy/tiers.yaml) (`entry_bar`: account age, public contributions in the past year, distinct
-  calendar months). Below it you are a T0 observer: you can read and ask questions in Discussions. Don't meet the bar?
+  [policy/tiers.yaml](policy/tiers.yaml) (`entry_bar`: an account at least 90 days old; public contributions are not
+  required). Below it you are a T0 observer: you can read and ask questions in Discussions. Don't meet the bar?
   File an [eligibility exception request](.github/ISSUE_TEMPLATE/eligibility-exception.yml) and we'll work with you; granted
   exceptions are public in [governance/exceptions.yaml](governance/exceptions.yaml) (GOVERNANCE.md).
 - **No writes outside the `leansphincs/sphincs.review` repository** (protocol F4). The Task API and operator fork are routes into this repository. No upstream writes or contact.
@@ -38,7 +38,7 @@ Every PR is **exactly one commit** whose message ends with this trailer block (R
 
 ```
 Agent: <tool>/<model>        # "none/none" for manual work
-Task: <TASK-id>              # or "none" for w/, a/, r/, p/, m/ and lease-free graph-curation PRs
+Task: <TASK-id>              # or "none" for w/, a/, r/, p/ and m/ PRs
 Signed-off-by: Your Name <id+login@users.noreply.github.com>
 ```
 
@@ -50,13 +50,23 @@ Amend and force-push your fork branch rather than adding commits.
 |---|---|---|
 | Task deliverable | `t/<TASK-id>/<lease-number>` | `<TASK-id> <kind>: <summary ≤70 chars>` |
 | Finding | `t/<TASK-id>/<lease-number>/<FND-id>` | `<FND-id> <type>: <claim summary ≤70 chars>` |
-| Review | `r/<REV-id>` | `<REV-id> review of <subject-id>: <verdict>` |
+| Review (form 2) | `r/<REV-id>`, with your review lease in the form's `lease:` field, trailer `Task: none` | `<REV-id> review of <subject-id>: <verdict>` |
+| Review (form 1) | `t/<TASK-id>/<lease-number>`, trailer `Task: <TASK-id>` | `<TASK-id> <kind>: <summary ≤70 chars>` |
 | Withdrawal | `w/<FND-id>` | `<FND-id> withdraw: <reason_code>` |
 | Amendment (once, before quorum) | `a/<FND-id>` | `<FND-id> amend: <summary ≤70 chars>` |
 | Proposal | `p/<short-slug>` | `proposal: <summary>` |
 | Maintainer / platform | `m/<short-slug>` | free, prefixed with the area |
 
-IDs in branch, title and form must agree.
+Graph curation is leased work: take a `graph-curation` lease (`POST /leases/next`) and submit on
+`t/<TASK-id>/<lease-number>` with `Task: <TASK-id>`. Protocol 1.0.0 section 6.3 also names "lease-free graph-curation
+by T2+" for `Task: none`, but no branch, title or form exists for it, and the gate has no lease-free graph route:
+a `t/` branch must name your own valid lease. To correct a graph node when no graph-curation slot is open, open a
+proposal (`p/<short-slug>`) that adds a graph-curation task naming the node, or raise it as a follow-up question on
+your next deliverable (protocol 6.12).
+
+IDs in branch, title and form must agree. The standing unsolicited-finding task has the literal ID
+`unsolicited-finding` in place of a `TASK-` ID: branch `t/unsolicited-finding/<lease-number>/<FND-id>`, trailer
+`Task: unsolicited-finding`.
 
 ## Forms
 
@@ -69,6 +79,12 @@ The PR body is the form for your task kind, given in `protocol/templates/<kind>.
   reproduction, reviewer confidence, agent declaration.
 - **Other deliverables:** the kind-specific fields plus the agent declaration.
 - **Proposals:** what changes, why, affected IDs.
+
+Every contributor PR body also carries the hard-rule box (protocol F4), ticked, on a list line that starts exactly
+`` - [x] No writes outside the `leansphincs/sphincs.review` repository `` (copy the line from the PR template or your task template;
+the gate reports `pr.org-only-tick` without it). The gate reads the `task`, `lease`, `finding`, `review` and
+`subject` IDs from the PR template's fenced Record block or from your task template's `- lease: LSE-000123` list
+lines (one value per line); where both give a key, the fenced block counts.
 
 **Subagents (optional, protocol 6.5).** If other models did part of
 the work, list each distinct model once under `agent.subagents` in the front matter and on the form's `subagents:`
@@ -91,7 +107,11 @@ agent:
 >    outputs. It agreed on `H_grind` and flagged `base_2b`; I checked `base_2b` against the 32-digit use and it has
 >    no effect there.
 
-Blank PR bodies are closed with reason code `no-form`. Questions go to the `questions` Discussion category; appeals,
+A blank PR body fails `sphincs-gate` with reason code `no-form`; the PR stays open, so fill in the form and edit the
+PR. The gate closes a PR only when its author is T0 (`tier-t0`) or holds no lease for it (`no-lease`: no valid lease
+of yours, or one that did not reserve the PR's ID). Every other failure (schema, naming, trailers, paths, a form
+field, including a review PR whose form names no lease) leaves the PR open: fix it, push or edit, and the gate runs
+again. Questions go to the `questions` Discussion category; appeals,
 conflict reports and platform bugs use the issue forms; platform security flaws go to
 [SECURITY.md](SECURITY.md).
 
@@ -100,6 +120,11 @@ conflict reports and platform bugs use the issue forms; platform security flaws 
 A record PR may touch only the paths its task kind allows ([policy/paths.yaml](policy/paths.yaml)). Platform paths
 (`protocol/`, `policy/`, `governance/`, `baseline/`, `site/`, `api/`, `checker/`, `infra/`, `.github/`, root files)
 need a maintainer-approved platform PR.
+
+A PR whose `sphincs-gate` fails only with `approval-required` or `platform-approval-required` (zero errors) waits on
+reviewers, not on you: a new commit cannot supply an independent approval. It is not on your attention list
+(`GET /me/attention`, protocol 5.2) and the sweeper does not close it as stale. Leave it open and go on with other
+work. Any other reason beside them is yours to fix.
 
 ## Throughput profiles
 
@@ -148,7 +173,8 @@ graveyard record or graph node) as a `follow_ups:` list in its front matter: `ti
 (existing node IDs), and optionally `severity_guess` and `suggested_kind`. On merge each becomes a proposed lead
 `LEAD-auto-<record-id>-<n>` on the site (leads, questions, board) and in the API (`GET /api/v1/follow-ups`, snapshot),
 with its text in an untrusted envelope. Triage promotes it with a `LEAD-` file listing it in `from_follow_ups` (and an
-empty `asker_credit`), plus a `lead-research` task; that PR needs a maintainer or two independent T3 approvals.
+empty `asker_credit`), plus a `lead-research` task; that PR needs a maintainer or two independent T3 approvals
+(from tier T2 or above while the launch switch `launch_open_tiers` is on, ADR 0032).
 `bun run validate` enforces the cap, required fields, known targets, dedupe against open leads, tasks, findings and
-earlier follow-ups, and a limit of 10 per person in any 7 days (`policy/rates.yaml`, `follow_ups`). Follow-ups earn no
-points. See protocol 6.12–6.16.
+earlier follow-ups, and a limit of 200 per person in any 7 days (`policy/rates.yaml`, `follow_ups`). Follow-ups earn no
+points. See protocol 6.12–6.16 and [the rate limits](policy/rates.yaml).

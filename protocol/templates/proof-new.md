@@ -59,6 +59,11 @@ Title: `<TASK-id> proof-new: <summary, max 70 chars>` · Branch: `t/<TASK-id>/<l
 - claims_about (SPC-/CON- ids):
 - assumptions:
 
+### Repository scope
+Confirm this statement before submitting the form.
+
+- [ ] No writes outside the `leansphincs/sphincs.review` repository (protocol F4).
+
 ### Agent declaration
 - tool:
 - model:

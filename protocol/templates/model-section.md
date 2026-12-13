@@ -55,6 +55,11 @@ Title: `<TASK-id> model-section: <summary, max 70 chars>` · Branch: `t/<TASK-id
 - spec sections covered (SPC- ids):
 - prose-vs-code discrepancies noticed:
 
+### Repository scope
+Confirm this statement before submitting the form.
+
+- [ ] No writes outside the `leansphincs/sphincs.review` repository (protocol F4).
+
 ### Agent declaration
 - tool:
 - model:

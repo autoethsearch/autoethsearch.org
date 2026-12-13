@@ -40,12 +40,20 @@ describe("shared AWS accounts", () => {
     }
   });
 
-  it("filters both spend thresholds by project and excludes account-wide alerts", () => {
+  it("allows account-wide monthly alerts while keeping the runner ceiling project-specific", () => {
+    expect(variableDefault("bootstrap/variables.tf", "account_wide_budget")).toBe("false");
+    const monthly = block("bootstrap/main.tf", "aws_budgets_budget", "monthly");
+    expect(monthly).toMatch(/dynamic "cost_filter"\s*\{\s*for_each\s*=\s*var\.shared_account && !var\.account_wide_budget \? \[1\] : \[\]/);
+    expect(code("bootstrap/main.tf").match(/var\.account_wide_budget/g)).toHaveLength(1);
+    const runner = block("modules/runner-fleet/main.tf", "aws_budgets_budget", "hard_ceiling");
+    expect(runner).toMatch(/dynamic "cost_filter"\s*\{\s*for_each\s*=\s*var\.shared_account \? \[1\] : \[\]/);
     for (const [path, name] of [["bootstrap/main.tf", "monthly"], ["modules/runner-fleet/main.tf", "hard_ceiling"]] as const) {
       const budget = block(path, "aws_budgets_budget", name);
-      expect(budget).toMatch(/dynamic "cost_filter"\s*\{\s*for_each\s*=\s*var\.shared_account \? \[1\] : \[\]/);
       expect(budget).toMatch(/name\s*=\s*"TagKeyValue"\s+values\s*=\s*\["user:project\$sphincs-review"\]/);
     }
+  });
+
+  it("leaves account-level monitoring outside the project", () => {
     for (const [type, name] of [
       ["aws_cloudwatch_event_rule", "sensitive_changes"],
       ["aws_cloudwatch_event_target", "sensitive_changes"],

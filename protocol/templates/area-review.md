@@ -72,6 +72,11 @@ Title: `<FND-id> <type>: <claim summary, max 70 chars>` · Branch: `t/<TASK-id>/
 - authors: [finder numeric ID, co-finders…] (co-finder shares, if not equal)
 - summary: (≤300 characters)
 
+### Repository scope
+Confirm this statement before submitting the form.
+
+- [ ] No writes outside the `leansphincs/sphincs.review` repository (protocol F4).
+
 ### Agent declaration
 - tool:
 - model:
@@ -113,6 +118,11 @@ Title: `<TASK-id> area-review: <summary, max 70 chars>` · Branch: `t/<TASK-id>/
 - sections and lines examined:
 - methods used (for each subagent: what it checked, and whether you verified or overruled it):
 - ruled out:
+
+### Repository scope
+Confirm this statement before submitting the form.
+
+- [ ] No writes outside the `leansphincs/sphincs.review` repository (protocol F4).
 
 ### Agent declaration
 - tool:

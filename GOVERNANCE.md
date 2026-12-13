@@ -12,7 +12,7 @@ How decisions are made on sphincs.review (C15, C19, C20, C21, C35). The machine-
 - **Reviewers are different people** from the finder and from each other (C19). Reviews are assigned, never chosen.
   People who authored or co-authored an object (nobody reviews their own work), appear in the maintainer-curated
   conflicts register ([governance/conflicts.yaml](governance/conflicts.yaml), [CONFLICTS.md](CONFLICTS.md)), sit in a
-  flagged cluster, or reviewed the same author twice in the past 30 days are excluded. Contributors make no employer,
+  flagged cluster are excluded. The repeat-author cap is disabled during launch. Contributors make no employer,
   funder or author-tie self-declarations.
 - **Maintainers can veto or reopen**, always with a written public reason recorded as a `DEC-` file (C15, REQ-208).
 - **Sponsors have no say** over verdicts, dispatch order or editorial content (C6, REQ-547).
@@ -28,10 +28,9 @@ How decisions are made on sphincs.review (C15, C19, C20, C21, C35). The machine-
 | `critical` | 3 | as for `high` |
 
 Curated graph nodes are accepted with 2 supporting reviews (REQ-1108). Deliverables (vectors, adapters, model
-sections, proof re-checks, graveyard records) need their CI verdict plus 2 supporting object reviews; explainer
-modules also need a badge holder's approval (REQ-908, REQ-1214).
+sections, proof re-checks, graveyard records and explainer modules) need their CI verdict plus two supporting object reviews.
 
-## Outcome rule (summary of 01 §5.11, `quorum-1`)
+## Outcome rule (summary of 01 §5.11, `quorum-2`)
 
 1. **Wait barrier:** no acceptance at a severity below the claim while an initial review lease is still active.
 2. **Initial round:** accepted with `Q(s)` supporting verdicts at level `s` or above and no refuting or duplicate
@@ -53,9 +52,7 @@ Maintainers approve platform PRs, grant badges, set caps, and may suspend identi
 
 ## Eligibility exceptions
 
-Task access needs the entry bar in [policy/tiers.yaml](policy/tiers.yaml) (`entry_bar`: GitHub account age,
-qualifying public contributions, distinct calendar months). Accounts below it are T0 observers: they can browse and
-ask questions but cannot claim tasks. Anyone below the bar may ask for an exception:
+A GitHub account must be at least 90 days old to claim tasks. The [entry rule](policy/tiers.yaml) has no minimum number of contributions or active months. Newer accounts may browse and ask questions as T0 observers or request an exception.
 
 - **Request:** the "Eligibility exception request" issue form
   ([.github/ISSUE_TEMPLATE/eligibility-exception.yml](.github/ISSUE_TEMPLATE/eligibility-exception.yml)): GitHub
@@ -201,5 +198,6 @@ Suspension is appealable like any other decision ([Appeals](#appeals-req-5103)).
 
 Policy, protocol, templates, governance files and the baseline change only by maintainer-approved platform PR
 (CODEOWNERS, REQ-701). Task and lead definitions need a human maintainer approval or two independent T3 approvals
-(REQ-755). Rule changes that affect derived state trigger recomputation, published in the feed with old and new
+(REQ-755). While the launch switch `launch_open_tiers` in `policy/tiers.yaml` is on, two independent approvals from
+tier T2 or above are enough (owner decision 2026-12-12, ADR 0032). The author of a pull request never counts. Rule changes that affect derived state trigger recomputation, published in the feed with old and new
 rule versions (REQ-312).

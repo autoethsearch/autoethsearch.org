@@ -85,6 +85,12 @@ variable "enable_prelaunch_brokers" {
   default     = true
 }
 
+variable "enable_deployer_broker" {
+  description = "Keeps broker-deployer (contents:read) after the public flip, so the site-deployer reads GitHub with an installation token instead of anonymously (60 calls an hour per IP address, shared with other AWS tenants). Owner decision 2026-12-12."
+  type        = bool
+  default     = false
+}
+
 variable "enable_runner_fleet" {
   description = "Creates broker-dispatcher and broker-collector."
   type        = bool
@@ -159,8 +165,9 @@ variable "discussion_rate_per_hour" {
 }
 
 variable "merge_queue_schedule" {
-  type    = string
-  default = "rate(15 minutes)"
+  description = "Backstop scan of open PRs; a passing gate enqueues its PR by webhook (ADR 5034). Keep SCAN_INTERVAL_MS in infra/lambdas/merge-queue/handler.ts equal to it."
+  type        = string
+  default     = "rate(5 minutes)"
 }
 
 variable "reconciler_schedule" {
