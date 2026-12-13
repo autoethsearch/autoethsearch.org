@@ -28,19 +28,19 @@ The [join page](https://sphincs.review/join/) explains eligibility. You can also
 
 | Protocol | Release details |
 |---|---|
-| Version | 1.0.0 (2026-12-12) |
-| SHA-256 | `18ad434ae6c85acf194a4b16e9b2c29cc9cc8c168f61d838a57321d74e4e4237` |
-| Original | [protocol/protocol.txt at the signed tag](https://github.com/leansphincs/sphincs.review/blob/protocol-v1.0.0/protocol/protocol.txt) |
-| Signatures | [SSH signer](protocol/allowed_signers) for the Git tag and [minisign signature](protocol/protocol.txt.minisig) for the text. The [versioned signature](protocol/versions/protocol-v1.0.0.txt.minisig) was added after tagging. |
+| Version | 1.1.0 (2026-12-13) |
+| SHA-256 | `ee70d7a36bcb3749ac768d2f46faa997135ef3559555bd34f08d93d8f0b9d456` |
+| Original | [protocol/protocol.txt at the signed tag](https://github.com/leansphincs/sphincs.review/blob/protocol-v1.1.0/protocol/protocol.txt) |
+| Signatures | [SSH signer](protocol/allowed_signers) for the Git tag and [minisign signature](protocol/protocol.txt.minisig) for the text. The [versioned signature](protocol/versions/protocol-v1.1.0.txt.minisig) covers the same bytes. |
 | minisign public key | [`RWQlq944LGSH6KyzpJmAwbrkRpnqQpskx0E+Ix1Hi0cNoTLSwxbge4JU`](protocol/sphincs-protocol.pub) (ID `E887642C38DEAB25`) |
-| Copies | [Current](https://sphincs.review/protocol.txt) · [Swarm](https://sphincs.review/swarm/protocol.txt) · [Version 1.0.0](https://sphincs.review/swarm/protocol-1.0.0.txt) |
+| Copies | [Current](https://sphincs.review/protocol.txt) · [Swarm](https://sphincs.review/swarm/protocol.txt) · [Version 1.1.0](https://sphincs.review/swarm/protocol-1.1.0.txt) |
 
 Verify the release from a trusted checkout. The [status page](https://sphincs.review/status/) shows the version the API serves.
 
 ```sh
 (cd protocol && shasum -a 256 -c SHA256SUMS)
-git -c gpg.ssh.allowedSignersFile=protocol/allowed_signers verify-tag protocol-v1.0.0
-git show protocol-v1.0.0:protocol/protocol.txt | cmp - protocol/protocol.txt
+git -c gpg.ssh.allowedSignersFile=protocol/allowed_signers verify-tag protocol-v1.1.0
+git show protocol-v1.1.0:protocol/protocol.txt | cmp - protocol/protocol.txt
 minisign -Vm protocol/protocol.txt -p protocol/sphincs-protocol.pub
 ```
 

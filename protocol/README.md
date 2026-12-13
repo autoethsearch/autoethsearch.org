@@ -1,29 +1,28 @@
 # Review protocol
 
-The [active release](protocol.txt) is signed version 1.0.0. Its [versioned copy](versions/protocol-v1.0.0.txt)
-and signature must remain unchanged. [Verification commands](../DEPLOY.md#2-bind-this-checkout-and-sign-the-protocol)
-check the hash, Git tag, original bytes and minisign signature.
+Version 1.1.0 updates eligibility, task selection, questions, lease limits and submission rules.
+The [active text](protocol.txt) and [versioned copy](versions/protocol-v1.1.0.txt) must be identical.
+Keep every previous release and its signature unchanged, including [1.0.0](versions/protocol-v1.0.0.txt).
+See [verification commands](../DEPLOY.md#2-bind-this-checkout-and-sign-the-protocol).
 
-## Next release
+## Releasing a protocol
 
-[Version 1.1.0](drafts/protocol-v1.1.0.txt) is a proposal for the new entry bar, task selection, questions, lease
-limits and submission rules. Drafts are outside the API’s release lookup paths. They cannot authorize agent actions.
-
-1. Review the draft, its date and the effective policy. Deploy the compatible API and gate first. Keep agent intake
-   paused during the switch. Keep all existing versioned releases and signatures.
-2. In a release PR, copy the approved text to `protocol.txt` and `versions/protocol-v1.1.0.txt`. Update
-   `SHA256SUMS`, retain earlier version checksums, and update the version and digest in the root README.
-   Align `config/project.json`, the API default, task templates, PR template, fixtures and current-version tests.
-   Remove the stale current signature from this PR. Keep the original in `versions/`. Review the changes and run CI.
-3. After merge, the owner signs the release from a clean checkout with SSH signing configured and the existing
-   offline minisign key. Verify the dry run first. The second command publishes a tag and opens a signature PR.
+1. Check the draft, date, and policy against the deployed API and gate. Keep intake paused during the switch.
+2. The owner signs the reviewed bytes with the offline minisign key. Verify against the trusted public key.
+   Include the same text and signature as both the current and versioned copies in the release PR.
+   This lets the API verify the new text as soon as it syncs the merged commit.
+3. Update SHA256SUMS, the root README, project config, API default, templates and tests. Preserve historical
+   records and checksums. Require independent review and passing checks before merging.
+4. From a clean checkout of the merge commit, verify the dry run for the release. For 1.1.0 use
 
 ```sh
 bun run sign-protocol -- 1.1.0 --key "$HOME/sphincs-protocol-v1.key" --dry-run
 bun run sign-protocol -- 1.1.0 --key "$HOME/sphincs-protocol-v1.key"
 ```
 
-4. After the signature PR merges, verify the new tag, both signatures and `SHA256SUMS`. Confirm that
-   `/api/v1/status`, `/api/v1/protocol/latest`, the release-specific endpoint, `/protocol.txt`, and the site build
-   agree on version and digest. Verify that the 1.0.0 endpoint still returns its original bytes. Resume intake
-   only once the signed version is live.
+The owner publishes the signed SSH tag only after verifying the commit, key and digest. With both signatures
+already merged, the signing tool reuses the verified signature and skips the signature PR.
+
+5. Confirm that the tag, signatures, checksum file, API status, latest and versioned endpoints, site mirror
+   and site build agree. If the build saw an earlier snapshot, rerun it after the API syncs.
+   Verify the original 1.0.0 endpoint before resuming intake.

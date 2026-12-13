@@ -22,16 +22,16 @@ read-only defaults and require review for untrusted fork workflows. Never give P
 
 ## 2. Bind this checkout and sign the protocol
 
-The initial release is already signed. Verify it from a trusted checkout.
+Verify the current release from a trusted checkout after the owner has published the tag.
 
 ```sh
 (cd protocol && shasum -a 256 -c SHA256SUMS)
-git -c gpg.ssh.allowedSignersFile=protocol/allowed_signers verify-tag protocol-v1.0.0
-git show protocol-v1.0.0:protocol/protocol.txt | cmp - protocol/versions/protocol-v1.0.0.txt
-minisign -Vm protocol/versions/protocol-v1.0.0.txt -p protocol/sphincs-protocol.pub
+git -c gpg.ssh.allowedSignersFile=protocol/allowed_signers verify-tag protocol-v1.1.0
+git show protocol-v1.1.0:protocol/protocol.txt | cmp - protocol/versions/protocol-v1.1.0.txt
+minisign -Vm protocol/versions/protocol-v1.1.0.txt -p protocol/sphincs-protocol.pub
 ```
 
-[Protocol 1.1.0](protocol/drafts/protocol-v1.1.0.txt) is a draft. Keep public invitations on hold until the
+Keep public invitations on hold until the
 [release procedure](protocol/README.md) is complete. A signed protocol change needs a separate owner action.
 
 ## 3. Start the production API

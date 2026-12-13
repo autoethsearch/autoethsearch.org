@@ -9,6 +9,34 @@ import { refreshTier } from "../src/people.ts";
 import { AGENT, REAL_ROOT, makeEnv } from "./helpers.ts";
 
 describe("task API on the real repo", () => {
+  it("serves both verified releases after sync even when the API started on 1.0.0", async () => {
+    const env = makeEnv({
+      root: REAL_ROOT,
+      config: {
+        protocolVersion: "1.0.0",
+        minisignPubkey: "RWQlq944LGSH6KyzpJmAwbrkRpnqQpskx0E+Ix1Hi0cNoTLSwxbge4JU",
+      },
+    });
+    for (const [version, digest] of [
+      ["1.0.0", "18ad434ae6c85acf194a4b16e9b2c29cc9cc8c168f61d838a57321d74e4e4237"],
+      ["1.1.0", "ee70d7a36bcb3749ac768d2f46faa997135ef3559555bd34f08d93d8f0b9d456"],
+    ] as const) {
+      const file = join(REAL_ROOT, "protocol", "versions", `protocol-v${version}.txt`);
+      const text = readFileSync(file, "utf8");
+      const signature = readFileSync(`${file}.minisig`, "utf8");
+      const response = await env.req("GET", `/api/v1/protocol/${version}`);
+      expect(response.status).toBe(200);
+      const release = await response.json();
+      expect(release).toMatchObject({
+        version, text, sha256: digest, minisign_signature: signature, minisign_key_id: "E887642C38DEAB25",
+      });
+      if (version === "1.1.0") {
+        expect(readFileSync(join(REAL_ROOT, "protocol", "protocol.txt.minisig"), "utf8")).toBe(signature);
+        expect(await (await env.req("GET", "/api/v1/protocol/latest")).json()).toEqual(release);
+      }
+    }
+  });
+
   it("imports the Day-1 seed pack with ≥60 slots and publishes the protocol hash", async () => {
     const env = makeEnv({ root: REAL_ROOT });
     const t = (await (await env.req("GET", "/api/v1/tasks")).json()) as { tasks: { id: string; slots: number; kind: string }[] };
@@ -18,7 +46,7 @@ describe("task API on the real repo", () => {
     const status = (await (await env.req("GET", "/api/v1/status")).json()) as { protocol: { version: string; sha256: string } };
     const sha = createHash("sha256").update(readFileSync(join(REAL_ROOT, "protocol", "protocol.txt"))).digest("hex");
     expect(status.protocol.sha256).toBe(sha);
-    expect(status.protocol.version).toBe("1.0.0");
+    expect(status.protocol.version).toBe("1.1.0");
     const current = await (await env.req("GET", "/api/v1/protocol/latest")).json();
     expect(current).toMatchObject({version:status.protocol.version, sha256:sha, minisign_signature:null});
     expect((await env.req("GET", "/api/v1/protocol/0.1.0")).status).toBe(404);
