@@ -1,4 +1,5 @@
 ---
+import "../../styles/readiness.css";
 // The Board section, on one page (owner amendment 6): the task board, the proposed follow-ups that are not tasks
 // yet (ADR 0016 puts them on the public board), then the latest activity with a link to the full log.
 import "../../styles/pages-board.css";
@@ -11,7 +12,7 @@ import BoardView from "../../components/BoardView.astro";
 import FollowUpList from "../../components/FollowUpList.astro";
 import BoardFreshness from "../../components/board/BoardFreshness.astro";
 import { activity, openFollowUps, tasks } from "../../lib/data.ts";
-import { BOARD_FACETS, boardTotals, columnCap, facetHref, facetRows, type BoardFacet } from "../../lib/board.ts";
+import { BOARD_FACETS, boardSummary, boardTotals, columnCap, facetHref, facetRows, type BoardFacet } from "../../lib/board.ts";
 import { plural } from "../../lib/format.ts";
 
 const RECENT = 10;
@@ -33,7 +34,7 @@ const facets: [BoardFacet, readonly string[]][] = [["kind", TASK_KINDS], ["track
     <div class="section-head">
       <h2 id="tasks-h">Tasks by state</h2>
       <p data-board-count data-live-tasks={tasks.filter((t) => t.live).map((t) => t.id).join(" ")}
-        data-local-slots={JSON.stringify(tasks.filter((t) => !t.live).map((t) => [t.id, t.slots]))}>{plural(totals.tasks, "task")} · {totals.leased} of {plural(totals.slots, "slot")} leased{totals.fulfilled > 0 && ` · ${totals.fulfilled} fulfilled`}</p>
+        data-local-slots={JSON.stringify(tasks.filter((t) => !t.live).map((t) => [t.id, t.slots]))}>{boardSummary(totals)}</p>
     </div>
     <BoardFreshness tasks />
     <p class="note">The Task API grants time-limited leases. Multiple slots let contributors review the same task independently.</p>
@@ -54,6 +55,7 @@ const facets: [BoardFacet, readonly string[]][] = [["kind", TASK_KINDS], ["track
     </details>
   </section>
 
+  <p class="review-links"><a href="/board/queue/">Maintainer queue</a> <a href="/join/preflight/">Check a draft</a></p>
   <section aria-labelledby="board-fu-h" class="section bd-follow-ups" data-follow-ups-section>
     <div class="section-head">
       <h2 id="board-fu-h">Proposed follow-ups</h2>

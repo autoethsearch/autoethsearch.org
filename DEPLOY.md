@@ -77,3 +77,9 @@ Keep the same production.tfvars and state. After the fleet passes isolation chec
 For updates, main automatically refreshes review content. Changes to server code, infrastructure or workers also need a new versioned package, reviewed plan and [host installation](infra/host/README.md#install-on-the-host-as-root). Clearing SITE_TARGET pauses new publications. Use the service pause controls separately for active work.
 
 See [merge queue operations](infra/docs/runbooks/merge-queue.md) for capacity settings, release checks and optional GitHub Apps.
+
+### Public readiness
+
+After verifying a release, update the repository variable `PUBLIC_DEPLOYMENT` before rebuilding. Set its value to the pipe-separated API version, worker mode, orchestrator mode, automatic review setting and UTC verification date. An example is `1.2.0|live|dry-run|enabled|2026-12-13`. Keep credentials and internal addresses out of this public value. Clear it during an uncertain rollout. The status page distinguishes the dated settings from the live leasing check, signed protocol and site commit.
+
+Check the board totals on an unlimited task and on a mixed view, then verify the links to the assessment, queue and submission preview. The queue reads up to 100 public PR check summaries and can fall back to GitHub. The submission preview uses the existing unauthenticated read-only MCP tools only after a click. It is not a private reporting channel.

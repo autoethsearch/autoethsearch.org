@@ -50,17 +50,37 @@ export function boardColumns<T extends Pick<TaskRow, "state">>(rows: readonly T[
 
 export interface BoardTotals {
   tasks: number;
-  /** Concurrent leases the tasks allow in total. */
+  unlimited: number;
+  unlimitedLeases: number;
+  /** Capacity of limited tasks only. */
   slots: number;
-  /** Slots under an active lease. */
+  /** Occupied limited slots. */
   leased: number;
   /** Slots whose work was handed in. */
   fulfilled: number;
 }
 
 export function boardTotals(rows: readonly Pick<TaskRow, "slots" | "active" | "fulfilled">[]): BoardTotals {
-  return rows.reduce((s, r) => ({ tasks: s.tasks + 1, slots: s.slots + r.slots, leased: s.leased + r.active, fulfilled: s.fulfilled + r.fulfilled }),
-    { tasks: 0, slots: 0, leased: 0, fulfilled: 0 });
+  const result = { tasks: rows.length, slots: 0, leased: 0, unlimited: 0, unlimitedLeases: 0, fulfilled: 0 };
+  for (const row of rows) {
+    if (row.slots === NO_LIMIT) {
+      result.unlimited++;
+      result.unlimitedLeases += row.active;
+    } else {
+      result.slots += row.slots;
+      result.leased += row.active;
+    }
+    result.fulfilled += row.fulfilled;
+  }
+  return result;
+}
+
+export function boardSummary(t: BoardTotals): string {
+  const parts = [plural(t.tasks, "task")];
+  if (t.slots) parts.push(t.leased + " of " + plural(t.slots, t.unlimited ? "limited slot" : "slot") + " leased");
+  if (t.unlimited) parts.push(plural(t.unlimitedLeases, "active lease") + (t.slots ? " on unlimited tasks" : " · No slot limit"));
+  if (t.fulfilled) parts.push(t.fulfilled + " fulfilled");
+  return parts.join(" · ");
 }
 
 /** The task API's value for a task without a slot limit (api/src/tasks.ts, UNBOUNDED). */

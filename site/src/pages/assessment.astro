@@ -1,6 +1,8 @@
 ---
 import Base from "../layouts/Base.astro";
-import { repo, tasks, hrefFor } from "../lib/data.ts";
+import "../styles/readiness.css";
+import { progress } from "../lib/readiness.ts";
+import { repo, tasks, hrefFor, findings } from "../lib/data.ts";
 import { blobUrl, repoUrl } from "../lib/config.ts";
 import { questions, answers, checkAnswer, checkVerifier, verifier, type Assessment } from "../lib/assessment.ts";
 
@@ -24,7 +26,7 @@ const rows = questions.map(q => {
     if (!task) throw new Error("Missing R1 task for " + q.id);
     checkAnswer(answer, new Set(items.keys()));
   }
-  return { ...q, task, items, answer };
+  return { ...q, task, items, answer, ...progress(findings, items, !!answer) };
 });
 const groups = [
   { title: "Ethereum audit questions", items: rows.slice(0, 9) },
@@ -55,12 +57,27 @@ const links = new Map([...evidence.values()].flatMap(m => [...m]));
     ) : <p><strong>Assessment pending.</strong> The final report must identify the build and address <a href="#TASK-000109">Q9</a>, the <a href="#TASK-000112">four Solidity checks</a>, unresolved findings and integration assumptions.</p>}
     <p>Conclusions apply only to the reviewed revision and build. A deployed contract requires separate verification of its bytecode and calling application.</p>
   </section>
+  <h2>Coverage by topic</h2>
+  <div class="review-grid">
+    {groups.map(group => {
+      const completed = group.items.filter(r => r.answer).length;
+      return <div class="review-box">
+        <small>{group.title}</small><strong>{completed} of {group.items.length} reviewed</strong>
+        <progress aria-label={group.title} max={group.items.length} value={completed}></progress>
+        <a href={"#" + (group.items.find(r => !r.answer) ?? group.items[0])!.id}>{completed === group.items.length ? "Read conclusions" : "First unanswered topic"}</a>
+      </div>;
+    })}
+  </div>
+  <p>Reviewer counts include distinct reviewers whose votes count on related findings. Coverage notes alone do not add votes. Any open assumptions stay visible with the conclusion.</p>
+  <div class="review-links"><a href="/board/queue/">Maintainer queue</a><a href="/join/preflight/">Check a draft</a></div>
   {groups.map(group => <section>
     <h2>{group.title}</h2>
     <ol>
-      {group.items.map(({ id, label, title, task, items, answer }) => <li id={id}>
+      {group.items.map(({ id, label, title, task, items, answer, next, pending, reviewers }) => <li id={id}>
         <h3>{label} · {title}</h3>
         <p>{task ? <a href={hrefFor(id) ?? blobUrl("tasks/" + id + ".md")}>{id}</a> : "Task pending"} · {answer ? "Reviewed answer" : items.size ? "Evidence awaiting assessment" : "Awaiting evidence"}</p>
+        <p class="note">{items.size} evidence records · {reviewers} independent reviewers · {pending} unresolved findings</p>
+        <p><strong>{next}</strong>{task && <> · Task {task.state.replaceAll("-", " ")}{task.state === "open" && task.live && <> · {task.slots ? Math.max(0, task.slots - task.active - task.fulfilled) + " free slots" : "No slot limit"}</>}</>}</p>
         {answer && <div>
           <p>{answer.conclusion}</p><p>Assumptions · {answer.assumptions}</p>
           <p>Remaining questions · {answer.remaining}</p>

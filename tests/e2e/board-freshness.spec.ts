@@ -72,3 +72,11 @@ test("the open-task list refreshes free slots and marks a changed state without 
   await expect(row).toHaveAttribute("data-free", "0");
   await expect(page.locator('[data-open-task="TASK-000002"] [data-free-label]')).toHaveText("1 / 1");
 });
+test("keeps live unlimited leases outside finite capacity", async ({ page }) => {
+  await page.route("**/api/v1/board", route => route.fulfill({ json: {
+    schema: "sphincs-board/1", generated_at: new Date(now),
+    tasks: [tasks[0], { ...tasks[1], slots: 0, active: 2 }, tasks[2]],
+  } }));
+  await page.goto("/board/");
+  await expect(page.locator("[data-board-count]")).toContainText(/1 of \d+ limited slots leased · 2 active leases on unlimited tasks · 2 fulfilled/);
+});

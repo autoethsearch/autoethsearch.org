@@ -20,6 +20,9 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      checks: read
+      pull-requests: read
+      statuses: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,8 +44,24 @@ jobs:
         run: |
           bun scripts/ops/live-snapshot.ts "$RUNNER_TEMP/api-snapshot.json"
           echo "API_SNAPSHOT=$RUNNER_TEMP/api-snapshot.json" >> "$GITHUB_ENV"
+      - name: Snapshot public check status without contributor text
+        if: vars.SITE_TARGET == 'aws'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if timeout 25 gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 100 \
+            --json number,author,isDraft,updatedAt,reviewDecision,mergeStateStatus,statusCheckRollup \
+            --jq '[.[] | {number, owner: .author.login, draft: .isDraft, updated: .updatedAt, review: .reviewDecision,
+              blocked: (.mergeStateStatus == "BLOCKED"),
+              failed: any(.statusCheckRollup[]; ((.conclusion // .state) | IN("FAILURE","ERROR","TIMED_OUT","CANCELLED","ACTION_REQUIRED"))),
+              pending: any(.statusCheckRollup[]; ((.status // .state) | IN("PENDING","QUEUED","IN_PROGRESS","WAITING","EXPECTED")))}]' > "$RUNNER_TEMP/queue.json"; then
+            echo "PUBLIC_QUEUE_FILE=$RUNNER_TEMP/queue.json" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Public queue unavailable for this snapshot"
+          fi
       - name: build
         env:
+          PUBLIC_DEPLOYMENT: ${{ vars.PUBLIC_DEPLOYMENT }}
           SITE_ORIGIN: ${{ vars.SITE_ORIGIN || 'https://sphincs.review' }}
           CONTENT_REPO: ${{ github.repository }}
           PLATFORM_REPO: ${{ github.repository }}

@@ -2,7 +2,7 @@
 // (UX audit: the board was about 48,500px tall; KICKOFF19 section 5).
 import { describe, expect, it } from "vitest";
 import { TASK_STATES } from "@sphincs/checker";
-import { COLUMN_CAP, boardColumns, boardTotals, columnCap, facetHref, facetRows, slotText } from "../src/lib/board.ts";
+import { COLUMN_CAP, boardColumns, boardSummary, boardTotals, columnCap, facetHref, facetRows, slotText } from "../src/lib/board.ts";
 
 type Row = { id: string; state: (typeof TASK_STATES)[number]; kind: string; track: string; slots: number; active: number; fulfilled: number };
 const row = (n: number, over: Partial<Row> = {}): Row => ({
@@ -96,8 +96,8 @@ describe("facet pages", () => {
 
 describe("totals and slot text", () => {
   it("adds up tasks, slots, active leases and fulfilled slots", () => {
-    expect(boardTotals([row(1, { slots: 3, active: 1 }), row(2), row(3, { slots: 2, active: 1, fulfilled: 1 })])).toEqual({ tasks: 3, slots: 6, leased: 2, fulfilled: 1 });
-    expect(boardTotals([])).toEqual({ tasks: 0, slots: 0, leased: 0, fulfilled: 0 });
+    expect(boardTotals([row(1, { slots: 3, active: 1 }), row(2), row(3, { slots: 2, active: 1, fulfilled: 1 })])).toEqual({ tasks: 3, slots: 6, unlimited: 0, unlimitedLeases: 0, leased: 2, fulfilled: 1 });
+    expect(boardTotals([])).toEqual({ tasks: 0, slots: 0, unlimited: 0, unlimitedLeases: 0, leased: 0, fulfilled: 0 });
   });
   it("writes the slots of a task with the right plural", () => {
     expect(slotText({ slots: 3, active: 1, fulfilled: 0 })).toBe("1 of 3 slots leased");
@@ -108,4 +108,13 @@ describe("totals and slot text", () => {
     expect(slotText({ slots: 0, active: 3, fulfilled: 0 })).toBe("3 leased, no slot limit");
     expect(slotText({ slots: 0, active: 1, fulfilled: 2 })).toBe("1 leased, 2 fulfilled, no slot limit");
   });
+});
+
+it("never includes unlimited leases in a finite capacity ratio", () => {
+  const open = { slots: 0, active: 2, fulfilled: 1 };
+  const full = { slots: 1, active: 1, fulfilled: 0 };
+  expect(boardSummary(boardTotals([open, full]))).toBe("2 tasks · 1 of 1 limited slot leased · 2 active leases on unlimited tasks · 1 fulfilled");
+  expect(boardSummary(boardTotals([{ ...open, active: 0 }]))).toBe("1 task · 0 active leases · No slot limit · 1 fulfilled");
+  expect(boardSummary(boardTotals([full]))).toBe("1 task · 1 of 1 slot leased");
+  expect(boardSummary(boardTotals([]))).toBe("0 tasks");
 });

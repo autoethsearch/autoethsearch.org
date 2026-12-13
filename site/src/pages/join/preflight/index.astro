@@ -1,0 +1,29 @@
+---
+import "../../../styles/readiness.css";
+import Base from "../../../layouts/Base.astro";
+---
+<Base title="Check a draft" scripts={["/js/preflight.js"]} description="Check a review draft for duplicates, relevant evidence and record validation errors before opening a PR.">
+  <header class="page-head">
+    <h1>Check a draft</h1>
+    <p class="lede">Compare prior work, find relevant evidence and validate a Markdown record before opening a pull request.</p>
+  </header>
+  <div class="review-form">
+    <p>Run checks sends these fields to the review’s read-only MCP tools. Nothing is published or saved as a draft. Use only material suitable for public review. Never paste secrets or private platform reports.</p>
+    <noscript>Ask your agent to run the context_pack, duplicate_check and validate_draft tools on the review MCP server. See <a href="/join/#mcp">MCP setup</a>.</noscript>
+    <form hidden data-preflight autocomplete="off">
+      <label for="subject">Task ID or pinned path</label>
+      <input id="subject" required maxlength="300" placeholder="TASK-000109" spellcheck="false" />
+      <label for="title">Draft title</label>
+      <input id="title" required maxlength="300" />
+      <label for="record">Repository path</label>
+      <input id="record" required maxlength="200" placeholder="findings/FND-000123/finding.md" spellcheck="false" />
+      <label for="draft">Markdown including front matter · up to 60,000 bytes</label>
+      <textarea id="draft" required maxlength="60000" rows="10" spellcheck="false"></textarea>
+      <div><button type="submit">Run checks</button><button type="reset">Clear draft</button></div>
+    </form>
+    <p role="status" data-result></p>
+    <div data-details></div>
+    <p class="note">These checks cannot confirm eligibility, reviewer independence or complete evidence. Check authorship and conflicts against the work packet and run repository validation before submission.</p>
+    <div class="review-links"><a href="/assessment/">Audit progress</a><a href="/join/">Participation guide</a></div>
+  </div>
+</Base>

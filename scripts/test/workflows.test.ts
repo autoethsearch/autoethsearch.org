@@ -23,6 +23,7 @@ const PINS: Record<string, { sha: string; version: string }> = {
 
 /** The only job allowed more than `contents: read`, and exactly what it may hold. */
 const ELEVATED: Record<string, Record<string, string>> = {
+  "site.yml#build": { contents: "read", checks: "read", "pull-requests": "read", statuses: "read" },
   "site.yml#site-publish": { contents: "write", "id-token": "write", attestations: "write" },
 };
 
@@ -226,7 +227,7 @@ describe("workflow files", () => {
     expect(Object.keys(wf.jobs!).sort()).toEqual(["build", "site-publish"]);
     expect(raw.get("site.yml")).toContain("bun scripts/ops/live-snapshot.ts");
     const build = wf.jobs!.build!;
-    expect(build.permissions).toEqual({ contents: "read" });
+    expect(build.permissions).toEqual({ contents: "read", checks: "read", "pull-requests": "read", statuses: "read" });
     const pub = wf.jobs!["site-publish"]!;
     expect(pub.needs).toBe("build");
     expect(pub.concurrency).toEqual({ group: "site-publish", "cancel-in-progress": false });

@@ -1,0 +1,49 @@
+---
+import "../../../styles/readiness.css";
+import Base from "../../../layouts/Base.astro";
+import SnapshotNote from "../../../components/SnapshotNote.astro";
+import { readFileSync } from "node:fs";
+import { findings, hrefFor, snapshot, buildNow } from "../../../lib/data.ts";
+import { repoUrl } from "../../../lib/config.ts";
+import { queueItems } from "../../../lib/readiness.ts";
+
+function load() {
+  try {
+    const file = process.env.PUBLIC_QUEUE_FILE;
+    return file ? queueItems(JSON.parse(readFileSync(file, "utf8")), buildNow.getTime()) : null;
+  } catch { return null; }
+}
+const pulls = load();
+const decisions = findings.filter(f => ["maintainer-decision", "contested", "escalated-review"].includes(f.state));
+const leases = snapshot.leases.filter(l => l.state === "active" && l.kind.endsWith("-review"))
+  .sort((a,b) => a.expires_at.localeCompare(b.expires_at));
+const remaining = (date: string) => Math.ceil((Date.parse(date) - buildNow.getTime()) / 60000);
+---
+<Base title="Maintainer queue" description="Checks, outstanding decisions and active review deadlines.">
+  <header class="page-head">
+    <h1>Maintainer queue</h1>
+    <p>Public, read-only view. Verify the current checks and independent approval on GitHub before queuing a change.</p>
+    <SnapshotNote />
+    <div class="review-links"><a href={repoUrl() + "/queue/main"}>Live merge queue</a><a href={repoUrl() + "/pulls"}>All pull requests</a><a href="/assessment/">Audit progress</a></div>
+  </header>
+  <div class="review-grid">
+    <div class="review-box"><small>Failed or delayed checks</small><strong>{pulls ? pulls.filter(p => p.rank === 0).length : "Unavailable"}</strong></div>
+    <div class="review-box"><small>Disputed or escalated</small><strong>{decisions.length}</strong></div>
+    <div class="review-box"><small>Reviews due within an hour</small><strong>{leases.filter(l => remaining(l.expires_at) <= 60).length}</strong></div>
+  </div>
+  <h2>Pull requests</h2>
+  <p class="note">Up to 100 recent open requests. Pending checks are flagged after 30 minutes without a PR update.</p>
+  {pulls === null ? <p>Check data unavailable. <a href={repoUrl() + "/pulls"}>Check GitHub directly</a>.</p> :
+    !pulls.length ? <p>No open pull requests at publication.</p> : pulls.map(p =>
+    <div class="review-row"><a href={repoUrl() + "/pull/" + p.number}>#{p.number} · {p.owner}</a>
+      <div>{p.action}<small>Updated {p.minutes < 60 ? p.minutes + " min" : Math.floor(p.minutes / 60) + " h"} before this snapshot</small></div>
+      <a href={repoUrl() + "/pull/" + p.number + "/checks"}>Checks</a>
+    </div>)}
+  <h2>Decisions</h2>
+  {!decisions.length && <p>No disputed or escalated findings.</p>}
+  {decisions.map(f => <div class="review-row"><a href={hrefFor(f.id)}>{f.id}</a><span>{f.state.replaceAll("-", " ")}</span><span>{f.outcome?.reviews.filter(v => v.counted).length ?? 0} counted reviews</span></div>)}
+  <h2>Active review slots</h2>
+  {!leases.length && <p>No active review leases in this snapshot.</p>}
+  {leases.map(l => <div class="review-row"><a href={hrefFor(l.task) ?? "/api/v1/tasks/" + encodeURIComponent(l.task)}>{l.task}</a>
+    <span>{l.holder_login}</span><span>{remaining(l.expires_at) <= 0 ? "Check expiry" : "Due in " + remaining(l.expires_at) + " min"}<small>{l.expires_at}</small></span></div>)}
+</Base>
