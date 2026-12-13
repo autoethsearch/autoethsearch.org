@@ -25,12 +25,18 @@ function codeowners(): Map<string, string[]> {
 
 describe("CODEOWNERS (REQ-701)", () => {
   const co = codeowners();
+  const roster = parse(readFileSync(join(ROOT, "governance/maintainers.yaml"), "utf8")).maintainers as { id: number; login: string }[];
+  it("recognises both founding maintainers by numeric identity", () => {
+    expect(roster).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 84518844, login: "0xFredrik" }),
+      expect.objectContaining({ id: 368390932, login: "JerichoNow" }),
+    ]));
+  });
   it("assigns every platform path, root files and baseline/ to maintainers", () => {
     for (const p of REQ_701) {
       expect(co.get(p), p).toBeDefined();
       expect(co.get(p)!.length, p).toBeGreaterThan(0);
-      // ADR 0010: the sole maintainer by name until the leansphincs maintainers team exists.
-      for (const o of co.get(p)!) expect(["@0xFredrik", "@leansphincs/maintainers"], p).toContain(o);
+      expect(co.get(p), p).toEqual(roster.map((m) => `@${m.login}`));
     }
   });
   it("leaves tasks/, leads/ and content paths to sphincs-gate and the merge queue", () => {

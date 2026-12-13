@@ -47,8 +47,8 @@ Anyone can recompute every status from the public records with the published che
 
 ## Maintainers (C20)
 
-The owner is the sole initial maintainer ([governance/maintainers.yaml](governance/maintainers.yaml)). New maintainers
-are appointed against the published criteria in [governance/criteria.md](governance/criteria.md) (REQ-207).
+The [roster](governance/maintainers.yaml) lists both founding maintainers. The [appointment criteria](governance/criteria.md)
+document the one-time launch exception for JerichoNow and the requirements for all future appointments.
 Maintainers approve platform PRs, grant badges, set caps, and may suspend identities, each with a public reason.
 
 ## Eligibility exceptions

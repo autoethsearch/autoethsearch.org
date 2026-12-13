@@ -4,3 +4,8 @@ maintainers:
     since: "2026-12-12"
     reason: Repository owner
     granted_by: Initial configuration
+  - id: 368390932
+    login: "JerichoNow"
+    since: "2026-12-13"
+    reason: Founding maintainer appointed to provide independent review of platform changes at launch
+    granted_by: "0xFredrik"

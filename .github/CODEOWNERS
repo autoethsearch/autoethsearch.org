@@ -1,19 +1,19 @@
 # Platform changes and upstream pins need maintainer review.
-/*                       @0xFredrik
-/.github/**              @0xFredrik
-/infra/**                @0xFredrik
-/api/**                  @0xFredrik
-/site/**                 @0xFredrik
-/orchestrator/**         @0xFredrik
-/checker/**              @0xFredrik
-/scripts/**              @0xFredrik
-/tests/**                @0xFredrik
-/crosstest/harness/**    @0xFredrik
-/proofs/**/lakefile*     @0xFredrik
-/proofs/**/lean-toolchain @0xFredrik
-/proofs/**/flake.*       @0xFredrik
-/protocol/**             @0xFredrik
-/policy/**               @0xFredrik
-/governance/**           @0xFredrik
-/baseline/**             @0xFredrik
-/ops/**                  @0xFredrik
+/*                       @0xFredrik @JerichoNow
+/.github/**              @0xFredrik @JerichoNow
+/infra/**                @0xFredrik @JerichoNow
+/api/**                  @0xFredrik @JerichoNow
+/site/**                 @0xFredrik @JerichoNow
+/orchestrator/**         @0xFredrik @JerichoNow
+/checker/**              @0xFredrik @JerichoNow
+/scripts/**              @0xFredrik @JerichoNow
+/tests/**                @0xFredrik @JerichoNow
+/crosstest/harness/**    @0xFredrik @JerichoNow
+/proofs/**/lakefile*     @0xFredrik @JerichoNow
+/proofs/**/lean-toolchain @0xFredrik @JerichoNow
+/proofs/**/flake.*       @0xFredrik @JerichoNow
+/protocol/**             @0xFredrik @JerichoNow
+/policy/**               @0xFredrik @JerichoNow
+/governance/**           @0xFredrik @JerichoNow
+/baseline/**             @0xFredrik @JerichoNow
+/ops/**                  @0xFredrik @JerichoNow

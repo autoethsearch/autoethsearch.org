@@ -45,7 +45,9 @@ const decisions = allDecisions().sort((a, b) => String(b.rec.data.id).localeComp
   </ol>
 
   <Sub id="maintainers">Maintainers</Sub>
-  <p>Criteria: tier T3 for at least 60 days or the expert badge; at least 50 reviews that matched final verdicts; no SPHINCS conflict; appointment by an existing maintainer with a public reason. The owner is the sole initial maintainer.</p>
+  <p>The <a href={blobUrl("governance/criteria.md")}>appointment criteria</a> document a one-time exception for the second
+    founding maintainer. Future candidates need 50 reviews that matched final verdicts and either 60 days at T3 or an
+    expert badge. An existing maintainer checks for conflicts and records a public reason for each appointment.</p>
   {repo.governance.maintainers.length === 0 ? <p class="empty">The maintainer roster is empty in this build.</p> : (
     <div class="table-scroll" tabindex="0" role="region" aria-label="Maintainers">
       <table data-maintainers>

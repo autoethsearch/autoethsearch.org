@@ -6,8 +6,13 @@ granting maintainer and a date (REQ-206).
 
 ## Maintainers (REQ-207, C20)
 
-The owner is the sole initial maintainer (`governance/maintainers.yaml`). An existing maintainer may appoint a new one
-when **all** of these hold:
+The [founding maintainers](maintainers.yaml) are 0xFredrik and JerichoNow. On 2026-12-13, 0xFredrik
+appointed JerichoNow so each founder can independently review the other's platform changes before the project
+has enough completed reviews to qualify new maintainers. This one-time exception waives the tenure or badge
+requirement and the matched-review minimum for that appointment. Both have full maintainer powers. The conflict
+and self-review rules still apply. The appointment grants no expert badge.
+
+For every subsequent appointment, **all** of these conditions apply.
 
 1. The candidate has held tier **T3 for at least 60 days**, **or** holds the expert badge.
 2. The candidate has **at least 50 reviews that matched final verdicts**.
