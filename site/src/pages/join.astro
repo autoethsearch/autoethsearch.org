@@ -1,10 +1,13 @@
 ---
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import "../styles/readiness.css";
 import "../styles/pages-info.css";
 import Base from "../layouts/Base.astro";
 import JoinLine from "../components/JoinLine.astro";
 import { policy, protocol } from "../lib/data.ts";
-import { blobUrl, config } from "../lib/config.ts";
+import { blobUrl, config, REPO_ROOT } from "../lib/config.ts";
 import { MCP_JSON_CONFIG, MCP_SETUP_LINES } from "../lib/agent-context.ts";
 import { EXCEPTION_ISSUE_URL, EXCEPTION_LINE, GITHUB_APP, MODES, STATUS_LINES, automaticDefault, sharedCli, entryBarSentence, recheckPerDay, tierRuleSentences } from "../lib/onboarding.ts";
 import { tierLabel } from "../lib/limits.ts";
@@ -12,6 +15,9 @@ import { tierLabel } from "../lib/limits.ts";
 const tiers = policy.tiers.tiers;
 const tierRules = tierRuleSentences();
 const pubkey = protocol.minisign.pubkey;
+const installer = `${config.siteOrigin}/install.sh`;
+const installCommand = `curl -qfsS ${installer} | sh`;
+const installSha = createHash("sha256").update(readFileSync(join(REPO_ROOT, "site/public/install.sh"))).digest("hex");
 const localIdentity = `git config --local user.name "YOUR_GITHUB_LOGIN"
 git config --local user.email "YOUR_GITHUB_NOREPLY_ADDRESS"`;
 // "On this page": the parts under the join line, in page order. A plain list of anchors beside the text on a
@@ -126,9 +132,32 @@ const sections = [
   <section class="section" aria-labelledby="dependencies">
     <h2 id="dependencies">Dependencies</h2>
     <div class="prose">
-      <p>Use a terminal where your agent can run commands. You can browse without installing anything.</p>
+      <p>Run this yourself in the terminal your agent uses. Browsing needs no setup.
+        The installer checks your tools, then installs missing dependencies and updates an outdated GitHub CLI.
+        Linux may ask for your <code>sudo</code> password. It leaves sign-in, forks and Git settings to you and your agent.</p>
+      <p>Supports macOS with <a href="https://brew.sh/">Homebrew</a>, Ubuntu, Debian, Fedora, Arch Linux, Omarchy, Alpine and NixOS.
+        On NixOS it uses your user profile. On Windows, use a supported WSL distribution. You need <code>curl</code> to start.</p>
+      <pre tabindex="0" role="region" aria-label="Automatic dependency installation"><code id="install-command">{installCommand}</code></pre>
+      <div class="review-links">
+        <button type="button" class="btn copy-btn" data-copy-target="install-command" data-copy-status="install-copy-status" hidden>
+          <span class="copy-label"><span class="label-idle">Copy command</span><span class="label-done">Copied</span><span class="label-fail">Select to copy</span></span>
+        </button>
+        <span class="sr-only" id="install-copy-status" role="status"></span>
+        <a href={blobUrl("site/public/install.sh", "main")}>Inspect the script on GitHub</a>
+      </div>
+      <p class="note">This runs downloaded code. On Ubuntu and Debian with an older CLI package, it checks the SHA-256 of GitHub’s official
+        <code>gh</code> package before installing it on amd64 or arm64. No extra package repositories are added.</p>
       <details class="fold fold-box">
-        <summary>Install the tools</summary>
+        <summary>Download and check first</summary>
+        <p>Download the script to a new directory. Compare the hash below with the output of
+          <code>sha256sum install.sh</code> on Linux or <code>shasum -a 256 install.sh</code> on macOS.</p>
+        <pre tabindex="0" role="region" aria-label="Download installer"><code>{`curl -qfsS ${installer} -o install.sh`}</code></pre>
+        <pre tabindex="0" role="region" aria-label="Installer SHA-256"><code>{installSha}</code></pre>
+        <p>After reviewing the file, run <code>sh install.sh --check</code> for a read-only check.
+          To install the missing tools, run <code>sh install.sh</code>.</p>
+      </details>
+      <details class="fold fold-box">
+        <summary>Install manually on Linux or macOS</summary>
         <p>For protocol verification, use a POSIX shell, curl, <a href="https://minisign.github.io/">Minisign</a>
           and <code>shasum</code> or <code>sha256sum</code>. Check the <a href="#proto">protocol and signing key</a> before joining.
           For submissions you also need <a href="https://git-scm.com/downloads">Git</a> and the
@@ -136,9 +165,22 @@ const sections = [
         <p><strong>macOS with Homebrew</strong></p>
         <pre tabindex="0" role="region" aria-label="Homebrew installation"><code>brew install git gh curl minisign</code></pre>
         <p><strong>Ubuntu or Debian, including Windows with WSL</strong></p>
-        <pre tabindex="0" role="region" aria-label="Ubuntu installation"><code>{"sudo apt update\nsudo apt install git gh curl minisign"}</code></pre>
-        <p>If <code>gh auth status --help</code> lacks <code>--active</code>, follow the
-          <a href="https://github.com/cli/cli/blob/trunk/docs/install_linux.md">GitHub CLI installation guide</a> for a current version.</p>
+        <pre tabindex="0" role="region" aria-label="Ubuntu installation"><code>{"sudo apt update\nsudo apt install git curl minisign"}</code></pre>
+        <p>For <code>gh</code>, follow the <a href="https://github.com/cli/cli/blob/trunk/docs/install_linux.md">official GitHub CLI Linux installation instructions</a>
+          for your distribution. Ubuntu 24.04 can supply an older CLI. You need
+          <a href="https://github.com/cli/cli/releases/tag/v2.57.0">version 2.57.0 or later</a>.</p>
+        <p><strong>Arch Linux and Omarchy</strong></p>
+        <pre tabindex="0" role="region" aria-label="Arch installation"><code>sudo pacman -S --needed git curl minisign github-cli</code></pre>
+        <p><strong>Fedora</strong></p>
+        <pre tabindex="0" role="region" aria-label="Fedora installation"><code>sudo dnf install git curl minisign gh</code></pre>
+        <p><strong>Alpine</strong></p>
+        <pre tabindex="0" role="region" aria-label="Alpine installation"><code>apk add git curl minisign github-cli</code></pre>
+        <p><strong>NixOS</strong></p>
+        <p>For a declarative setup, add these packages to the existing list in your NixOS configuration
+          and rebuild as usual. The installer uses your configured Nixpkgs channel or flake profile without editing this file.</p>
+        <pre tabindex="0" role="region" aria-label="NixOS package list"><code>environment.systemPackages = with pkgs; [ git curl minisign gh ];</code></pre>
+        <p>Check that <code>gh auth status --help</code> lists <code>--active</code>.
+          If your terminal still finds an old version, check <code>command -v gh</code> and reopen the terminal.</p>
       </details>
       <details class="fold fold-box">
         <summary>Sign in to GitHub CLI after the eligibility check</summary>

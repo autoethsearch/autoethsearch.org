@@ -49,7 +49,7 @@ test("homepage has exactly one short join line naming the same-origin protocol U
   await expect(page.getByText("A free, non-commercial public-good resource; editorially independent")).toBeVisible();
 });
 
-test("dependencies are reachable from the homepage without scripts and cover local setup", async ({ page }) => {
+test("dependencies are reachable from the homepage without scripts and cover local setup", async ({ page, context, javaScriptEnabled }) => {
   await page.goto("/");
   await page.setViewportSize({ width: 375, height: 812 });
   await page.locator("[data-join-box] a[href='/join/#dependencies']").click();
@@ -57,7 +57,24 @@ test("dependencies are reachable from the homepage without scripts and cover loc
   const deps = page.locator("section[aria-labelledby='dependencies']");
   for (const summary of await deps.locator("summary").all()) await summary.click();
   await expect(deps.getByText("brew install git gh curl minisign")).toBeVisible();
-  await expect(deps).toContainText("sudo apt install git gh curl minisign");
+  await expect(deps).toContainText("sudo apt install git curl minisign");
+  await expect(deps).toContainText("version 2.57.0 or later");
+  await expect(deps.locator("a[href='https://github.com/cli/cli/blob/trunk/docs/install_linux.md']")).toBeVisible();
+  await expect(deps.locator("#install-command")).toHaveText("curl -qfsS https://sphincs.review/install.sh | sh");
+  const copy = deps.locator("[data-copy-target='install-command']");
+  if (javaScriptEnabled) {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await copy.click();
+    await expect(copy).toHaveAttribute("data-copy-state", "copied");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await deps.locator("#install-command").innerText());
+  } else {
+    await expect(copy).toBeHidden();
+  }
+  const script = await page.request.get("/install.sh");
+  expect(script.status()).toBe(200);
+  const bytes = await script.body();
+  expect(bytes.equals(readFileSync(resolve("site/public/install.sh")))).toBe(true);
+  await expect(deps).toContainText(createHash("sha256").update(bytes).digest("hex"));
   await expect(deps).toContainText("gh auth login --hostname github.com --web --git-protocol https");
   await expect(deps.locator("a[href='https://github.com/leansphincs/sphincs.review/fork']")).toBeVisible();
   await expect(deps.locator("a[href='https://github.com/settings/emails']")).toBeVisible();
