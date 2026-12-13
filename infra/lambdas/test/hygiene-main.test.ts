@@ -305,7 +305,7 @@ describe("hygiene with verified merge group CI", () => {
       if (path === "/actions/workflows/100002/runs") return jsonResponse({ total_count: 1, workflow_runs: [
         { ...attempt, repository: repo, head_repository: repo },
       ] });
-      if (path === `/contents/${workflow.path}`) return jsonResponse({ path: workflow.path, type: "file", sha: "18927784227e92c5b6935316e82f2ed0e44d8b6c" });
+      if (path === `/contents/${workflow.path}`) return jsonResponse({ path: workflow.path, type: "file", sha: "39e70c8303f45506c5e52426ab8c61892bf5df48" });
       if (path === `/actions/runs/17/attempts/${state.attempt}/jobs`) return jsonResponse({
         total_count: 1, jobs: [{ ...attempt, run_id: 17, name: "ci-merge-group" }],
       });
