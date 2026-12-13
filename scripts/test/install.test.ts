@@ -26,6 +26,7 @@ function run(env: Record<string, string> = {}, args: string[] = [], input = inst
     stub("nix-instantiate", 'exit "${NO_CHANNEL:-0}"');
     stub("nix", 'echo "nix $*" >>calls; : >ready');
     stub("nix-env", 'echo "nix-env $*" >>calls; : >ready');
+    stub("python3", env.NO_PYTHON ? "test -f ready" : "exit 0");
     stub("git", 'test "$*" = --version');
     if (!env.NO_MINISIGN) stub("minisign", "exit 0");
     stub("gh", `[ "$*" = 'auth status --help' ] || { echo "unexpected gh $*" >>calls; exit 1; }
@@ -53,6 +54,24 @@ it("does nothing for an already compatible CLI and never needs sign-in", () => {
   expect(run({}, ["--check"])).toMatchObject({ status: 1, calls: "" });
   expect(run({}, ["--unknown"])).toMatchObject({ status: 1, calls: "" });
   expect(run({ DISTRO: "unsupported" })).toMatchObject({ status: 1, calls: "" });
+});
+
+it.each([
+  ["macos", "brew upgrade python"],
+  ["debian", "apt-get install -y --no-remove python3"],
+  ["ubuntu", "apt-get install -y --no-remove python3"],
+  ["arch", "pacman -S --needed --noconfirm python"],
+  ["omarchy", "pacman -S --needed --noconfirm python"],
+  ["alpine", "apk add --upgrade python3"],
+  ["fedora", "dnf install -y python3"],
+  ["nixos", "nix-env -f <nixpkgs> -iA python3"],
+])("checks Python without touching user packages on %s", (system, install) => {
+  const env = { OS: system === "macos" ? "Darwin" : "Linux", DISTRO: system, READY: "1", NO_PYTHON: "1" };
+  expect(run(env, ["--check"])).toMatchObject({ status: 1, calls: "" });
+  const result = run(env);
+  expect(result.status, result.message).toBe(0);
+  expect(result.calls).toContain(install + "\n");
+  expect(result.calls).not.toContain(" gh");
 });
 
 it("does not start package installation on a truncated pipe", () => {

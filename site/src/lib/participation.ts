@@ -5,3 +5,7 @@ export function participation(text: string | null | undefined, signed: boolean) 
   const automaticDefault = sharedCli && !!text?.includes("Automatic mode is the default after explicit consent.");
   return { sharedCli, automaticDefault };
 }
+
+export function rememberedSessions(text: string | null | undefined, signed: boolean): boolean {
+  return signed && !!text?.includes("3.1  RESUME FIRST.");
+}

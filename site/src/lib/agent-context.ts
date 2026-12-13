@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CONTENT_ROOT, REPO_ROOT, blobUrl, config } from "./config.ts";
+import { rememberedSessions } from "./participation.ts";
 import { askPrompt } from "./ask.ts";
 import { joinLine, protocol, protocolShortUrl, repo } from "./data.ts";
 
@@ -149,8 +150,13 @@ export function sessionLines(): string[] {
   return [
     "## Ending your session",
     "",
-    `- End the session of the token you hold: curl -X DELETE ${config.apiBase}/auth/sessions/current -H 'Authorization: Bearer <access token>' (works for device-flow sessions; no ID needed).`,
-    `- List your sessions (session_id, channel, current): GET ${config.apiBase}/auth/sessions; end one: DELETE ${config.apiBase}/auth/sessions/<session_id> (the session_id device/poll returned).`,
+    ...(rememberedSessions(protocol.text, protocol.minisign.signed) ? [
+      "- After consent, follow Part 3 to resume the same device login. Never open or copy the credentials file.",
+      "- Stopping work leaves the login available. On explicit sign-out, follow Part 12.3 to revoke this device and remove the saved login.",
+    ] : [
+      `- End the current device session with DELETE ${config.apiBase}/auth/sessions/current (no ID needed).`,
+      `- List your sessions with GET ${config.apiBase}/auth/sessions. End one with DELETE ${config.apiBase}/auth/sessions/<session_id>.`,
+    ]),
     "- Paths in protocol Part 13 are relative to the base /api/v1. A 404 with reason not-found: session means the ID is not one of your sessions.",
     "",
   ];

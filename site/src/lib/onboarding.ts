@@ -2,9 +2,10 @@
 import { policy, protocol } from "./data.ts";
 import { EXCEPTION_ISSUE_URL, GITHUB_APP } from "./config.ts";
 import { entryBarText, type EntryBar } from "./entry-bar.ts";
-import { participation } from "./participation.ts";
+import { participation, rememberedSessions } from "./participation.ts";
 
 export const { sharedCli, automaticDefault } = participation(protocol.text, protocol.minisign.signed);
+export const rememberDevice = rememberedSessions(protocol.text, protocol.minisign.signed);
 export const entryBar = (policy.tiers as unknown as { entry_bar: EntryBar }).entry_bar;
 export const recheckPerDay = (policy.tiers as unknown as { recheck_per_day?: number }).recheck_per_day ?? 1;
 

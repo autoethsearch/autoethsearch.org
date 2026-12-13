@@ -51,6 +51,13 @@ test("homepage prompt requests consent before continuous work and respects limit
   await expect(page.getByText("A free, non-commercial public-good resource; editorially independent")).toBeVisible();
 });
 
+test("the session download is the exact reviewed Python source", async ({ request }) => {
+  const response = await request.get("/swarm/session-1.2.3.txt");
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toContain("text/plain");
+  expect((await response.body()).equals(readFileSync(resolve("scripts/participant/session.py")))).toBe(true);
+});
+
 test("dependencies are reachable from the homepage without scripts and cover local setup", async ({ page, context, javaScriptEnabled }) => {
   await page.goto("/");
   await page.setViewportSize({ width: 375, height: 812 });
@@ -59,7 +66,7 @@ test("dependencies are reachable from the homepage without scripts and cover loc
   const deps = page.locator("section[aria-labelledby='dependencies']");
   for (const summary of await deps.locator("summary").all()) await summary.click();
   await expect(deps.getByText("brew install git gh curl minisign")).toBeVisible();
-  await expect(deps).toContainText("sudo apt install git curl minisign");
+  await expect(deps).toContainText("sudo apt install git curl minisign python3");
   await expect(deps).toContainText("version 2.57.0 or later");
   await expect(deps.locator("a[href='https://github.com/cli/cli/blob/trunk/docs/install_linux.md']")).toBeVisible();
   await expect(deps.locator("#install-command")).toHaveText("curl -qfsS https://sphincs.review/install.sh | sh");

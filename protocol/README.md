@@ -8,6 +8,17 @@ See [verification commands](../DEPLOY.md#2-bind-this-checkout-and-sign-the-proto
 The two-grant setup remains optional. After the agent explains public submission, “yes” selects automatic mode by default.
 Say “yes, review results” to approve each submission first. You can switch modes at any time.
 
+## Proposed device sessions
+
+The [1.2.3 draft](drafts/protocol-v1.2.3.txt) proposes resuming a project login after consent on a private macOS
+or Linux account. It is inactive until signed and released. The [helper](../scripts/participant/session.py) uses
+only the Python standard library. The website serves its exact bytes at a versioned URL. Changes to those bytes
+require a new digest in the proposal. Once signed, preserve that copy and use a new URL for any replacement.
+
+The file is unencrypted and accessible to processes running as the same user. The helper serializes refreshes
+and replaces both credentials together. It never extends the original 30-day deadline. “Don’t remember” skips
+the file for one run. Signing out revokes the saved device session, leaving browser and GitHub CLI logins alone.
+
 ## Releasing a protocol
 
 1. Check the draft, date, and policy against the deployed API and gate. Keep intake paused during the switch.

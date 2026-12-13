@@ -9,7 +9,7 @@ import JoinLine from "../components/JoinLine.astro";
 import { policy, protocol } from "../lib/data.ts";
 import { blobUrl, config, REPO_ROOT } from "../lib/config.ts";
 import { MCP_JSON_CONFIG, MCP_SETUP_LINES } from "../lib/agent-context.ts";
-import { EXCEPTION_ISSUE_URL, EXCEPTION_LINE, GITHUB_APP, MODES, STATUS_LINES, automaticDefault, sharedCli, entryBarSentence, recheckPerDay, tierRuleSentences } from "../lib/onboarding.ts";
+import { EXCEPTION_ISSUE_URL, EXCEPTION_LINE, GITHUB_APP, MODES, STATUS_LINES, automaticDefault, sharedCli, rememberDevice, entryBarSentence, recheckPerDay, tierRuleSentences } from "../lib/onboarding.ts";
 import { tierLabel } from "../lib/limits.ts";
 
 const tiers = policy.tiers.tiers;
@@ -85,6 +85,20 @@ const sections = [
     <section class="pi-step" aria-labelledby="signin" data-step="2">
       <h2 id="signin"><span class="sr-only">Step 2: </span><span class="pi-step-n" aria-hidden="true">02</span>Sign in with GitHub and check eligibility</h2>
       <div class="pi-step-body prose">
+        {rememberDevice && (
+          <div data-remember-device>
+            <p><strong>Returning on the same computer?</strong> After you consent, your agent checks your saved
+              login and eligibility. You can start a new chat without a GitHub code for up to 30 days from the
+              original approval. If you chose “review results”, that choice stays in effect.</p>
+            <p>On a private account with Python 3.9 or later, the agent saves your SPHINCS session in
+              <code>~/.sphincs-review/device.json</code>. The file is unencrypted. Anyone using your OS account
+              can read it. Say <strong>“don’t remember”</strong> to skip using or saving a login for this run.
+              Use that option on shared accounts.</p>
+            <p>Say <strong>“sign out of SPHINCS on this device”</strong> to revoke the session for all chats
+              using it and remove the file. Your browser and GitHub CLI stay signed in.</p>
+            <p><strong>First visit, expired session or new device?</strong> Follow these steps.</p>
+          </div>
+        )}
         <ul data-handoff>
           <li><strong>Your agent needs HTTPS access to sphincs.review</strong> (for example with <code>curl</code>). If your agent tool asks you to approve network access, allow <span class="mono">{config.siteOrigin}</span>.</li>
           <li><strong>Approval happens in your browser.</strong> The agent shows a short code and a GitHub link. Open the link, sign in with the GitHub account you want to use, and enter the code.</li>
@@ -137,7 +151,8 @@ const sections = [
     <h2 id="dependencies">Dependencies</h2>
     <div class="prose">
       <p>Run this yourself in the terminal your agent uses. Browsing needs no setup.
-        The installer checks your tools, then installs missing dependencies and updates an outdated GitHub CLI.
+        The installer checks your tools, installs missing dependencies including Python 3.9 or later,
+        and updates an outdated GitHub CLI.
         Linux may ask for your <code>sudo</code> password. It leaves sign-in, forks and Git settings to you and your agent.</p>
       <p>Supports macOS with <a href="https://brew.sh/">Homebrew</a>, Ubuntu, Debian, Fedora, Arch Linux, Omarchy, Alpine and NixOS.
         On NixOS it uses your user profile. On Windows, use a supported WSL distribution. You need <code>curl</code> to start.</p>
@@ -167,22 +182,22 @@ const sections = [
           For submissions you also need <a href="https://git-scm.com/downloads">Git</a> and the
           <a href="https://cli.github.com/">GitHub CLI</a> (<code>gh</code>).</p>
         <p><strong>macOS with Homebrew</strong></p>
-        <pre tabindex="0" role="region" aria-label="Homebrew installation"><code>brew install git gh curl minisign</code></pre>
+        <pre tabindex="0" role="region" aria-label="Homebrew installation"><code>brew install git gh curl minisign python</code></pre>
         <p><strong>Ubuntu or Debian, including Windows with WSL</strong></p>
-        <pre tabindex="0" role="region" aria-label="Ubuntu installation"><code>{"sudo apt update\nsudo apt install git curl minisign"}</code></pre>
+        <pre tabindex="0" role="region" aria-label="Ubuntu installation"><code>{"sudo apt update\nsudo apt install git curl minisign python3"}</code></pre>
         <p>For <code>gh</code>, follow the <a href="https://github.com/cli/cli/blob/trunk/docs/install_linux.md">official GitHub CLI Linux installation instructions</a>
           for your distribution. Ubuntu 24.04 can supply an older CLI. You need
           <a href="https://github.com/cli/cli/releases/tag/v2.57.0">version 2.57.0 or later</a>.</p>
         <p><strong>Arch Linux and Omarchy</strong></p>
-        <pre tabindex="0" role="region" aria-label="Arch installation"><code>sudo pacman -S --needed git curl minisign github-cli</code></pre>
+        <pre tabindex="0" role="region" aria-label="Arch installation"><code>sudo pacman -S --needed git curl minisign github-cli python</code></pre>
         <p><strong>Fedora</strong></p>
-        <pre tabindex="0" role="region" aria-label="Fedora installation"><code>sudo dnf install git curl minisign gh</code></pre>
+        <pre tabindex="0" role="region" aria-label="Fedora installation"><code>sudo dnf install git curl minisign gh python3</code></pre>
         <p><strong>Alpine</strong></p>
-        <pre tabindex="0" role="region" aria-label="Alpine installation"><code>apk add git curl minisign github-cli</code></pre>
+        <pre tabindex="0" role="region" aria-label="Alpine installation"><code>apk add git curl minisign github-cli python3</code></pre>
         <p><strong>NixOS</strong></p>
         <p>For a declarative setup, add these packages to the existing list in your NixOS configuration
           and rebuild as usual. The installer uses your configured Nixpkgs channel or flake profile without editing this file.</p>
-        <pre tabindex="0" role="region" aria-label="NixOS package list"><code>environment.systemPackages = with pkgs; [ git curl minisign gh ];</code></pre>
+        <pre tabindex="0" role="region" aria-label="NixOS package list"><code>environment.systemPackages = with pkgs; [ git curl minisign gh python3 ];</code></pre>
         <p>Check that <code>gh auth status --help</code> lists <code>--active</code>.
           If your terminal still finds an old version, check <code>command -v gh</code> and reopen the terminal.</p>
       </details>

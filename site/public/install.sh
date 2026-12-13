@@ -14,6 +14,13 @@ gh_ready() {
     has gh && gh auth status --help 2>/dev/null | grep -q -e '--active'
 }
 sha_ready() { has sha256sum || has shasum; }
+python_ready() {
+    has python3 || return 1
+    if [ "$os" = Darwin ] && [ "$(command -v python3)" = /usr/bin/python3 ] && ! xcode-select -p >/dev/null 2>&1; then
+        return 1
+    fi
+    python3 -I -S -c 'import fcntl, ssl, sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1
+}
 
 # Build the argument list from constants only, never from os-release or user input.
 missing_tools() {
@@ -26,6 +33,12 @@ missing_tools() {
     if ! has curl; then missing="${missing:+$missing }curl"; fi
     if ! has minisign; then missing="${missing:+$missing }minisign"; fi
     if ! sha_ready; then missing="${missing:+$missing }coreutils"; fi
+    if ! python_ready; then
+        case "$system" in
+            macos|arch|omarchy|manjaro) missing="${missing:+$missing }python" ;;
+            *) missing="${missing:+$missing }python3" ;;
+        esac
+    fi
     if ! gh_ready; then missing="${missing:+$missing }gh"; fi
 }
 
