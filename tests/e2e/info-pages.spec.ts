@@ -177,9 +177,9 @@ test.describe("join", () => {
 });
 
 test.describe("join: the page uses its width", () => {
-  const PARTS = ["#consent", "#signin", "#setup", "#rules", "#bar", "#mcp", "#bugs", "#proto"];
+  const PARTS = ["#consent", "#signin", "#setup", "#dependencies", "#rules", "#bar", "#mcp", "#bugs", "#proto"];
 
-  test("'On this page' lists the eight parts: at the side on desktop, folded on a phone, never tabs", async ({ page }) => {
+  test("'On this page' lists the page sections: at the side on desktop, folded on a phone, never tabs", async ({ page }) => {
     await page.goto("/join/");
     await expect(page.locator("[role='tablist'], [role='tab'], .tabs, .tab-row, .tab-bar, .subnav, .sub-nav")).toHaveCount(0);
     const side = page.locator("nav[data-on-this-page='side']");

@@ -1,0 +1,7 @@
+// Display only capabilities present in the signed text served by this build.
+// A draft in the repository must never change the instructions visitors see.
+export function participation(text: string | null | undefined, signed: boolean) {
+  const sharedCli = signed && !!text?.includes("F10. The normal contributor flow is open to everyone");
+  const automaticDefault = sharedCli && !!text?.includes("Automatic mode is the default after explicit consent.");
+  return { sharedCli, automaticDefault };
+}

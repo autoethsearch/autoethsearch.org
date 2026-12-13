@@ -49,6 +49,24 @@ test("homepage has exactly one short join line naming the same-origin protocol U
   await expect(page.getByText("A free, non-commercial public-good resource; editorially independent")).toBeVisible();
 });
 
+test("dependencies are reachable from the homepage without scripts and cover local setup", async ({ page }) => {
+  await page.goto("/");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.locator("[data-join-box] a[href='/join/#dependencies']").click();
+  await expect(page.locator("#dependencies")).toBeInViewport();
+  const deps = page.locator("section[aria-labelledby='dependencies']");
+  for (const summary of await deps.locator("summary").all()) await summary.click();
+  await expect(deps.getByText("brew install git gh curl minisign")).toBeVisible();
+  await expect(deps).toContainText("sudo apt install git gh curl minisign");
+  await expect(deps).toContainText("gh auth login --hostname github.com --web --git-protocol https");
+  await expect(deps.locator("a[href='https://github.com/leansphincs/sphincs.review/fork']")).toBeVisible();
+  await expect(deps.locator("a[href='https://github.com/settings/emails']")).toBeVisible();
+  await expect(deps).toContainText("git config --local user.email");
+  await expect(deps).not.toContainText("--global");
+  expect(await deps.locator("pre").evaluateAll((els) => els.every((el) => el.scrollWidth <= el.clientWidth))).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
 test("/join: short consent first, then sign-in and eligibility, then setup; enforced rules; no unverified signature claim", async ({ page }) => {
   await page.goto("/join/");
   const main = page.locator("main");
@@ -79,6 +97,7 @@ test("/join: short consent first, then sign-in and eligibility, then setup; enfo
     "Code expired. Start a new sign-in.",
   ]) await expect(lines).toContainText(t);
   await expect(page.locator("section[aria-labelledby='setup']")).toContainText("Only once SPHINCS says you are eligible");
+  await expect(page.locator("section[aria-labelledby='setup']")).not.toContainText("Everyone uses the same fork workflow");
   const rules = page.locator("section[aria-labelledby='rules']");
   for (const t of ["Signed-off-by", "MIT", "Agent declaration", "How to stop"]) await expect(rules).toContainText(t);
   // The fixture snapshot's key is not a real key, so nothing can verify: the page must say so.

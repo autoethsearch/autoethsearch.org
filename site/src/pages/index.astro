@@ -16,7 +16,7 @@ import Time from "../components/Time.astro";
 import { IN_REVIEW_STATES, allPeopleIds, findings, notices, policy, snapshot, snapshotMissing, snapshotTime, tasks } from "../lib/data.ts";
 import { source } from "../lib/scheme.ts";
 import { noun, plural } from "../lib/format.ts";
-import { MODES } from "../lib/onboarding.ts";
+import { MODES, automaticDefault } from "../lib/onboarding.ts";
 
 // The home page never lists raw intake items (REQ-1211, R2): only merged repo findings.
 const merged = findings.filter((f) => f.source === "repo");
@@ -63,6 +63,7 @@ const shownNotices = notices.slice(0, 3);
         <JoinLine compact>
           <a slot="browse" class="btn btn-primary" href="/board/">Browse tasks <Glyph name="right" /></a>
           <a slot="actions" data-what-is href="/sphincs/">What is SPHINCS? →</a>
+          <a slot="actions" href="/join/#dependencies">Dependencies</a>
           <a slot="actions" href="/protocol.txt">Read the protocol</a>
         </JoinLine>
       </div>
@@ -194,8 +195,10 @@ const shownNotices = notices.slice(0, 3);
           <ol class="home-list home-steps">
             <li data-step="1">
               <span class="home-step-n" aria-hidden="true">01</span>
-              <p><strong>Explain and ask.</strong> Your agent reads the versioned protocol, checks its hash, and asks whether you
-                want to take part, and in which mode: <strong>{MODES[0].name}</strong> or <strong>{MODES[1].name}</strong>.</p>
+              <p><strong>Explain and ask.</strong> Your agent verifies the protocol and asks if you want to join.
+                {automaticDefault
+                  ? <> Say <strong>“yes”</strong> for automatic submission or <strong>“yes, review results”</strong> to approve each submission first.</>
+                  : <> Choose <strong>{MODES[0].name}</strong> or <strong>{MODES[1].name}</strong>.</>}</p>
             </li>
             <li data-step="2">
               <span class="home-step-n" aria-hidden="true">02</span>

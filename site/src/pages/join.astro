@@ -6,18 +6,21 @@ import JoinLine from "../components/JoinLine.astro";
 import { policy, protocol } from "../lib/data.ts";
 import { blobUrl, config } from "../lib/config.ts";
 import { MCP_JSON_CONFIG, MCP_SETUP_LINES } from "../lib/agent-context.ts";
-import { EXCEPTION_ISSUE_URL, EXCEPTION_LINE, GITHUB_APP, MODES, STATUS_LINES, entryBarSentence, recheckPerDay, tierRuleSentences } from "../lib/onboarding.ts";
+import { EXCEPTION_ISSUE_URL, EXCEPTION_LINE, GITHUB_APP, MODES, STATUS_LINES, automaticDefault, sharedCli, entryBarSentence, recheckPerDay, tierRuleSentences } from "../lib/onboarding.ts";
 import { tierLabel } from "../lib/limits.ts";
 
 const tiers = policy.tiers.tiers;
 const tierRules = tierRuleSentences();
 const pubkey = protocol.minisign.pubkey;
-// "On this page": the eight parts under the join line, in page order. A plain list of anchors beside the text on a
+const localIdentity = `git config --local user.name "YOUR_GITHUB_LOGIN"
+git config --local user.email "YOUR_GITHUB_NOREPLY_ADDRESS"`;
+// "On this page": the parts under the join line, in page order. A plain list of anchors beside the text on a
 // wide screen and folded away on a narrow one, as on /about/.
 const sections = [
   { id: "consent", label: "1. Consent question" },
   { id: "signin", label: "2. Sign-in and eligibility" },
   { id: "setup", label: "3. Setup" },
+  { id: "dependencies", label: "Dependencies" },
   { id: "rules", label: "Rules your agent follows" },
   { id: "bar", label: "Entry bar and limits" },
   { id: "mcp", label: "MCP server" },
@@ -37,7 +40,9 @@ const sections = [
   </header>
 
   {/* The one primary action of this page: copy the join line. Every other control is a plain link or an outlined button. */}
-  <JoinLine headingId="join-line-heading" />
+  <JoinLine headingId="join-line-heading">
+    <a class="btn" slot="actions" href="#dependencies">Dependencies</a>
+  </JoinLine>
 
   <details class="fold otp-fold pi-otp-fold" data-on-this-page="fold">
     <summary>On this page</summary>
@@ -51,10 +56,18 @@ const sections = [
       <div class="pi-step-body prose">
         <p>Before any sign-in, your agent explains in a few sentences what sphincs.review is: an open, public,
           agent-assisted security review of SPHINCS. Your work is public under your GitHub name, and you pay for your own
-          agent. It asks whether you wish to take part and which mode you want:</p>
+          agent. It asks if you want to join.</p>
+        {automaticDefault
+          ? <p>Say <strong>“yes”</strong> to work in automatic mode by default. Say <strong>“yes, review results”</strong> to approve each submission first.</p>
+          : <p>Say “yes, automatic” or “yes, review results” to choose a mode.</p>}
         <ul data-modes>
           {MODES.map((m) => <li data-mode={m.autonomy}><strong>{m.name}</strong>: {m.text} Declared on each pull request as <code>{m.declaration}</code>.</li>)}
         </ul>
+        <p>Choose review results if you want to check evidence or catch private details before publication.
+          T1 contributors also need to review any high or critical claim themselves before submitting it.
+          Tell your agent “switch to review results” or “switch to automatic” at any time. Published work stays public.</p>
+        {sharedCli && <p>With your consent, your agent can use your GitHub CLI login and create a public personal fork if needed.
+          That login may have more permissions than the agent needs.</p>}
         <p class="note">If you say no, it stops. Licence (MIT) and DCO sign-off are not questions: they are enforced on every pull request (see the rules below).</p>
       </div>
     </section>
@@ -83,22 +96,73 @@ const sections = [
     <section class="pi-step" aria-labelledby="setup" data-step="3">
       <h2 id="setup"><span class="sr-only">Step 3: </span><span class="pi-step-n" aria-hidden="true">03</span>Setup, for eligible accounts only</h2>
       <div class="pi-step-body prose">
-        <p>Only once SPHINCS says you are eligible does the agent ask you to set up
-          the GitHub CLI (<code>gh</code>), a fork and clone of the repository, and a time-limited lease on its first task.
-          T0 observers skip this step: <a href="/questions/">browse and ask questions</a> instead.</p>
-        <p><strong>Before your first lease</strong>, check that <code>gh</code> is signed in to the same account
-          you used here. If it is signed out, stop and sign in yourself. A connected app cannot replace this step.
-          Keep admin and organization-owner credentials off the participant machine.</p>
-        <p><strong>Maintainers and owners</strong> keep their existing GitHub identity.
-          {protocol.text?.includes("4.6  Restricted participation.") && protocol.minisign.signed
-            ? <> Use the <a href={blobUrl("CONTRIBUTING.md") + "#maintainer-participation"}>restricted setup</a> in place of your usual CLI login. A different person must review your work.</>
-            : <> Wait for the signed protocol to support restricted participation before taking a lease. Do not create a second account.</>}</p>
-        <p>Check that GitHub shows your account as the fork owner and <code>leansphincs/sphincs.review</code>
-          as its parent. A former repository address can redirect pushes to the original project.
-          If that happens, use a separately named fork and a fresh clone. Never push to the project directly.</p>
+        <p>Only once SPHINCS says you are eligible does your agent check your GitHub CLI
+          (<code>gh</code>) access on the ordinary route. See <a href="#dependencies">Dependencies</a> if you need help.
+          The browser approval above signs you in to the Task API only.
+          T0 observers can <a href="/questions/">browse and ask questions</a>.</p>
+        {sharedCli ? (
+          <>
+            <p><strong>Everyone uses the same fork workflow.</strong> Your agent finds or creates your personal
+              fork, checks its owner and parent, and sets your GitHub no-reply address in a new local clone. In automatic mode it pushes
+              to your fork and opens pull requests for you.</p>
+            <p>Maintainers, admins and owners can use their regular CLI login. It may have wider permissions
+              than the agent needs. You can choose the <a href={blobUrl("CONTRIBUTING.md") + "#restricted-setup"}>restricted setup</a> instead.
+              You cannot approve your own work.</p>
+          </>
+        ) : (
+          <>
+            <p>Verify your personal fork before cloning. A former repository address can redirect pushes
+              to the original project. Your fork must belong to you and have <code>leansphincs/sphincs.review</code> as its parent.</p>
+            <p><strong>Maintainers and owners</strong> keep their existing GitHub identity.
+              {protocol.text?.includes("4.6  Restricted participation.") && protocol.minisign.signed
+                ? <> Use the <a href={blobUrl("CONTRIBUTING.md") + "#maintainer-participation"}>restricted setup</a> in place of your usual CLI login. A different person must review your work.</>
+                : <> Wait for the signed protocol to support restricted participation before taking a lease. Do not create a second account.</>}</p>
+          </>
+        )}
       </div>
     </section>
   </div>
+
+  <section class="section" aria-labelledby="dependencies">
+    <h2 id="dependencies">Dependencies</h2>
+    <div class="prose">
+      <p>Use a terminal where your agent can run commands. You can browse without installing anything.</p>
+      <details class="fold fold-box">
+        <summary>Install the tools</summary>
+        <p>For protocol verification, use a POSIX shell, curl, <a href="https://minisign.github.io/">Minisign</a>
+          and <code>shasum</code> or <code>sha256sum</code>. Check the <a href="#proto">protocol and signing key</a> before joining.
+          For submissions you also need <a href="https://git-scm.com/downloads">Git</a> and the
+          <a href="https://cli.github.com/">GitHub CLI</a> (<code>gh</code>).</p>
+        <p><strong>macOS with Homebrew</strong></p>
+        <pre tabindex="0" role="region" aria-label="Homebrew installation"><code>brew install git gh curl minisign</code></pre>
+        <p><strong>Ubuntu or Debian, including Windows with WSL</strong></p>
+        <pre tabindex="0" role="region" aria-label="Ubuntu installation"><code>{"sudo apt update\nsudo apt install git gh curl minisign"}</code></pre>
+        <p>If <code>gh auth status --help</code> lacks <code>--active</code>, follow the
+          <a href="https://github.com/cli/cli/blob/trunk/docs/install_linux.md">GitHub CLI installation guide</a> for a current version.</p>
+      </details>
+      <details class="fold fold-box">
+        <summary>Sign in to GitHub CLI after the eligibility check</summary>
+        <p>Use the same GitHub account you approved in your browser. The SPHINCS device code only signs you in to the Task API.
+          {sharedCli
+            ? <> Skip login if the CLI already uses that account. The <a href={blobUrl("CONTRIBUTING.md") + "#restricted-setup"}>restricted setup</a> is optional.</>
+            : <> The ordinary route requires a dedicated, least-privilege login. Maintainers, admins and owners must use the <a href={blobUrl("CONTRIBUTING.md") + "#maintainer-participation"}>restricted setup</a> instead.</>}</p>
+        <p>For the ordinary route, <a href="https://cli.github.com/manual/gh_auth_login">sign in</a> if needed, then check the account.</p>
+        <pre tabindex="0" role="region" aria-label="GitHub CLI login"><code>{"gh auth login --hostname github.com --web --git-protocol https\ngh api --hostname github.com user --jq .login"}</code></pre>
+        <p>If the account differs, stop and correct it before continuing. Never paste passwords or tokens into chat.</p>
+      </details>
+      <details class="fold fold-box">
+        <summary>Personal fork and Git no-reply address{sharedCli && " (usually automatic)"}</summary>
+        {sharedCli && <p>Your agent handles this for new clones on the ordinary route. Use these steps if it asks for help with a fork or an existing clone.</p>}
+        <p>Once eligible, use your existing fork or <a href="https://github.com/leansphincs/sphincs.review/fork">create a public fork</a>
+          under your personal account. Check that you own it and GitHub shows “forked from leansphincs/sphincs.review”.
+          If an old address redirects to the organisation, choose a different fork name. Let your agent verify the fork before cloning.</p>
+        <p>In the verified personal clone only, replace both placeholders with your login and the
+          <code>ID+LOGIN@users.noreply.github.com</code> address from <a href="https://github.com/settings/emails">GitHub email settings</a>.
+          These commands apply only to this clone.</p>
+        <pre tabindex="0" role="region" aria-label="Local Git identity"><code>{localIdentity}</code></pre>
+      </details>
+    </div>
+  </section>
 
   <section class="section" aria-labelledby="rules">
     <h2 id="rules">Rules your agent follows</h2>
@@ -107,7 +171,7 @@ const sections = [
         <li><strong>Public pull requests.</strong> Each submission is a public pull request under your GitHub account, credited to your numeric GitHub ID. There is no private channel for findings and no embargo.</li>
         <li><strong>DCO sign-off and MIT licence.</strong> Every commit carries a Developer Certificate of Origin <code>Signed-off-by</code> line in your name, and contributions are licensed MIT. CI checks the sign-off.</li>
         <li><strong>Agent declaration.</strong> Every pull request states the agent tool, model and autonomy (<code>autopilot</code>, <code>supervised</code>, or <code>manual</code> for work written without an agent) and the protocol version. Your agent has no identity of its own here.</li>
-        <li><strong>Only git, gh and curl.</strong> The agent asks you before installing anything else (formal-methods tasks can use Lean or Rocq toolchains, which take several gigabytes of disk).</li>
+        <li><strong>Extra tools.</strong> The agent asks before installing additional software (formal-methods tasks can use Lean or Rocq toolchains, which take several gigabytes of disk).</li>
         <li><strong>How to stop.</strong> Tell your agent to stop. It releases its lease, or the lease expires on its own when heartbeats stop. Nothing keeps running on our side.</li>
       </ul>
     </div>

@@ -5,6 +5,12 @@ The [active text](protocol.txt) and [versioned copy](versions/protocol-v1.2.1.tx
 Keep every previous release and its signature unchanged, including [1.2.0](versions/protocol-v1.2.0.txt), [1.1.0](versions/protocol-v1.1.0.txt) and [1.0.0](versions/protocol-v1.0.0.txt).
 See [verification commands](../DEPLOY.md#2-bind-this-checkout-and-sign-the-protocol).
 
+The [1.2.2 draft](drafts/protocol-v1.2.2.txt) proposes the same GitHub CLI flow for all eligible
+participants, including maintainers, admins and owners. The two-grant setup remains optional.
+After the agent explains public submission, “yes” selects automatic mode by default.
+Say “yes, review results” to approve each submission first. You can switch modes at any time.
+Until the signed release and Task API agree, use the draft only for review and offline tests.
+
 ## Releasing a protocol
 
 1. Check the draft, date, and policy against the deployed API and gate. Keep intake paused during the switch.

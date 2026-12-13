@@ -52,6 +52,8 @@
      the button and the panel's text runs in two columns. */
   .pi-join .jl:not(.jl--compact) { margin: 0; }
   .pi-join .jl p { max-width: none; }
+  .pi-join [aria-labelledby="dependencies"] pre { white-space: pre-wrap; }
+  .pi-join [aria-labelledby="dependencies"] pre code { overflow-wrap: anywhere; }
   .pi-join .pi-otp-fold { margin: 20px 0 0; }
   @media (min-width: 900px) {
     .pi-join :is(.jl:not(.jl--compact), .pi-otp-fold) { max-width: var(--measure-wide); }
