@@ -91,9 +91,9 @@ const policyWith = (dispatch: Record<string, unknown>): Policy => {
   return p;
 };
 
-describe("the repository policy (dispatch-4)", () => {
-  it("retires answered questions on merge and does not re-offer after already-reported, premise-doubtful or out-of-scope", () => {
-    expect(POLICY.dispatch).toMatchObject({ version: "dispatch-4", answered_retire_after: 0, no_reoffer_release_reasons: ["already-reported", "premise-doubtful", "out-of-scope"] });
+describe("the repository policy (dispatch-5)", () => {
+  it("keeps capacity for additional answers and does not re-offer after already-reported, premise-doubtful or out-of-scope", () => {
+    expect(POLICY.dispatch).toMatchObject({ version: "dispatch-5", task_slots: 100, answered_retire_after: 100, no_reoffer_release_reasons: ["already-reported", "premise-doubtful", "out-of-scope"] });
   });
 });
 
@@ -152,6 +152,7 @@ describe("2. a question answered by a merged deliverable is not directed", () =>
     emptyQueue(env);
     task(env, { id: "TASK-009831", priority: 90 });
     task(env, { id: "TASK-009832", priority: 80, slots: 1 });
+    delete env.ctx.policy.dispatch.task_slots; // keep this single-slot fixture on reimport
     for (let i = 0; i < 3; i++) task(env, { id: `TASK-00984${i}`, kind: "finding-review", slots: 3 });
     expect(isDirected(env.ctx, row(env, "TASK-009831"))).toBe(true);
     onMain(env, base, [grv(901, "TASK-009831")]);
@@ -240,8 +241,21 @@ describe("2. a question answered by a merged deliverable is not directed", () =>
 });
 
 describe("3. retiring an answered question", () => {
-  it("answered_retire_after: 0 (repo policy) retires immediately on pr.merged while leaving active leases untouched", async () => {
+  it("keeps a second independent approach available after the first merged answer", async () => {
     const env = makeEnv();
+    emptyQueue(env);
+    const id = "TASK-009877";
+    task(env, { id, slots: 100 });
+    const first = await contributor(env, 9_400_177);
+    await mergeAnswer(env, first, 9_400_177, await claim(env, first, id), 977);
+    expect(isDirected(env.ctx, row(env, id))).toBe(false);
+    expect(liveState(env.ctx, row(env, id))).toBe("open");
+    expect((await nextTask(env, first)).error).toBe("no-work");
+    expect((await nextTask(env, await contributor(env, 9_400_277))).task.id).toBe(id);
+  });
+
+  it("answered_retire_after: 0 retires immediately on pr.merged while leaving active leases untouched", async () => {
+    const env = makeEnv({ policy: policyWith({ answered_retire_after: 0 }) });
     emptyQueue(env);
     task(env, { id: "TASK-009870", slots: 3 });
     const [a, b, c] = [await contributor(env, 9_400_170), await contributor(env, 9_400_270), await contributor(env, 9_400_370)];
@@ -338,7 +352,7 @@ describe("3. retiring an answered question", () => {
     const asker = await env.signIn(ASKER, "asker");
     const q = await j(await env.req("POST", "/api/v1/questions", { token: asker, body: { title: "Reused state on restore", question: "What does a node do with a reused state after a restore?" } }));
     const id = q.task as string;
-    expect(row(env, id)).toMatchObject({ kind: "lead-research", slots: 2, base_state: "open" });
+    expect(row(env, id)).toMatchObject({ kind: "lead-research", slots: 100, base_state: "open" });
     onMain(env, base, [grv(905, id)]); // answered by a record only: the answer time is this import
     for (const p of [9_400_211, 9_400_212]) {
       const t = await contributor(env, p);

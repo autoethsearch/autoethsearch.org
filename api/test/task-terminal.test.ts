@@ -38,9 +38,13 @@ async function submit(env: TestEnv, token: string, author: number, lease: string
 const merged = async (env: TestEnv, pr: number) => expect((await env.internal("/internal/events", { type: "pr.merged", pr })).status).toBe(200);
 const closed = async (env: TestEnv, pr: number) => expect((await env.internal("/internal/events", { type: "pr.closed", pr })).status).toBe(200);
 
+// Exercise the fixture records' own one- and two-slot lifecycle.
+const fixtureCapacity = structuredClone(POLICY);
+delete fixtureCapacity.dispatch.task_slots;
+
 describe("(a) a task is done once every slot's pull request is merged", () => {
   it("one slot: full, awaiting-outcome while the pull request is open, done when it is merged", async () => {
-    const env = makeEnv();
+    const env = makeEnv({ policy: fixtureCapacity });
     const a = await contributor(env, 301, "a");
     expect(state(env.ctx, "TASK-000002")).toBe("open");
     const lease = await claim(env, a, "TASK-000002");
@@ -65,7 +69,7 @@ describe("(a) a task is done once every slot's pull request is merged", () => {
   });
 
   it("two slots: done only when both are merged", async () => {
-    const env = makeEnv();
+    const env = makeEnv({ policy: fixtureCapacity });
     const a = await contributor(env, 311, "a");
     const b = await contributor(env, 312, "b");
     const la = await claim(env, a, "TASK-000001");
@@ -83,7 +87,7 @@ describe("(a) a task is done once every slot's pull request is merged", () => {
   });
 
   it("an area review with a finding pull request still open is not done until that is merged too", async () => {
-    const env = makeEnv();
+    const env = makeEnv({ policy: fixtureCapacity });
     const a = await contributor(env, 321, "a");
     const b = await contributor(env, 322, "b");
     const la = await claim(env, a, "TASK-000001");
@@ -100,7 +104,7 @@ describe("(a) a task is done once every slot's pull request is merged", () => {
   });
 
   it("a slot whose only pull request was closed unmerged keeps the task awaiting-outcome (no policy reopens it)", async () => {
-    const env = makeEnv();
+    const env = makeEnv({ policy: fixtureCapacity });
     const a = await contributor(env, 331, "a");
     const lease = await claim(env, a, "TASK-000002");
     await submit(env, a, 331, lease, 41);
@@ -115,7 +119,7 @@ describe("(a) a task is done once every slot's pull request is merged", () => {
   });
 
   it("a pull request the API has no record of does not count as merged", async () => {
-    const env = makeEnv();
+    const env = makeEnv({ policy: fixtureCapacity });
     const a = await contributor(env, 341, "a");
     const lease = await claim(env, a, "TASK-000002");
     const r = await env.req("POST", `/api/v1/leases/${lease}/submissions`, { token: a, body: { pr: 51, claim: "c", evidence: "e" } });

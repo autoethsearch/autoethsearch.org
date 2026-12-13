@@ -41,7 +41,8 @@ test("homepage prompt requests consent before continuous work and respects limit
   const line = page.locator("[data-join-line]");
   await expect(line).toHaveCount(1);
   await expect(line).toHaveText(joinPrompt);
-  expect(joinPrompt).toMatch(/Ask for consent.*Once I agree, keep working one task at a time.*Respect my limits and required pauses/);
+  expect(joinPrompt).toMatch(/Ask for consent.*Once I agree, work one task at a time.*Respect my limits and required pauses/);
+  expect(joinPrompt).toContain("In automatic mode, wait and retry if idle.");
   // Integrity stays discoverable next to the line, by links: the values are shown on /status/ only (owner amendment 1).
   const integrity = page.locator("[data-join-integrity]");
   await expect(integrity.locator("a[href='/status/']")).toHaveCount(1);

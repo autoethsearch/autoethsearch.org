@@ -25,6 +25,7 @@ const MAINT = 1; // the maintainer in api/test/fixtures/repo/governance/maintain
 const j = async (r: Response) => (await r.json()) as any;
 const policyWith = (extra: Record<string, unknown> = {}) => {
   const p = structuredClone(POLICY);
+  delete p.dispatch.task_slots; // exercise rate-specific capacities
   (p.rates as Record<string, unknown>).questions = { auto_task: true, auto_tasks_per_person_per_day: 25, auto_task_slots: 1, priority: 5, ...extra };
   return p;
 };
@@ -63,14 +64,14 @@ describe("POST /api/v1/questions (ADR 0039)", () => {
     expect((await j(await env.req("GET", `/api/v1/tasks/${r.task}`))).kind).toBe("lead-research");
   });
 
-  it("the repository policy opens two slots per question above batch lead-research priority", async () => {
+  it("the repository policy opens 100 slots per question above batch lead-research priority", async () => {
     // rates-10: priority 92 (above batch lead-research 66-90), 2 slots.
     expect((POLICY.rates as any).questions).toEqual({ auto_task: true, auto_tasks_per_person_per_day: 25, auto_task_slots: 2, priority: 92 });
     expect((POLICY.rates as any).questions.priority).toBeGreaterThanOrEqual((POLICY.dispatch as any).directed_priority_min);
     const env = makeEnv();
     const t = await env.signIn(ASKER, "asker");
     const r = await j(await ask(env, t, Q));
-    expect(taskRow(env.ctx, r.task)).toMatchObject({ slots: 2, priority: 92, base_state: "open" });
+    expect(taskRow(env.ctx, r.task)).toMatchObject({ slots: 100, priority: 92, base_state: "open" });
   });
 
   it("T0 is refused; an eligibility exception and a maintainer are allowed, the maintainer at implementer priority", async () => {

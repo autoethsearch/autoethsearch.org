@@ -17,6 +17,7 @@ export const POLICY = loadPolicy(REAL_ROOT); // shared policy contract (policy/*
  */
 export const LEGACY_POLICY: Policy = (() => {
   const p = structuredClone(POLICY) as Policy & { tiers: Record<string, unknown>; quorum: Record<string, unknown> };
+  delete p.dispatch.task_slots;
   p.tiers.launch_open_tiers = false;
   p.tiers.tiers.T1 = { leases: 2, open_prs: 3, submissions_per_day: 5 };
   p.tiers.tiers.T2 = { leases: 4, open_prs: 6, submissions_per_day: 10, accepted_outputs: 10, distinct_days: 3, no_reversal_days: 30 } as never;

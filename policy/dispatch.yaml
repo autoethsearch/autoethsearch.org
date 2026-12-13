@@ -1,5 +1,12 @@
 # Next-task ordering (REQ-543). Applied in order; ties broken at random among the top candidates (REQ-592).
-version: dispatch-4
+version: dispatch-5
+# Automatic next-task calls default to all subjects when no track preference
+# is present. Draw randomly across the least-loaded tasks in the best class.
+# Explicit constraints and required tools still apply. Other modes use top-k.
+spread_automatic: true
+# Capacity for every bounded task. Overrides the defaults in record files,
+# rates and review synthesis. Never changes the number of votes needed.
+task_slots: 100
 order:
   - high-critical-review-slots
   - directed-questions
@@ -27,10 +34,9 @@ directed_kinds: [lead-research]
 # task is answered once a deliverable on main cites it (a graveyard record whose subject is the task, a finding whose
 # task is the task, a record whose lease is one of the task's leases) or one of its leases has a merged closing pull
 # request. An answered task (or one with an open closing/finding PR in flight) is not directed: it leaves Class 1 so
-# unanswered questions go first. With answered_retire_after: 0, a merged answer retires the task immediately (base
-# state done, audit task.state reason answered-retired; reopened with answer-reverted if the answer leaves main).
-# Active leases are not touched.
-answered_retire_after: 0
+# unanswered questions go first. Keep answered questions available for distinct
+# approaches until filled or independently exhausted. Respect existing closures.
+answered_retire_after: 100
 # Next-task never offers a task again to a person who released a lease on it with one of these reasons. A claim by
 # name still works.
 no_reoffer_release_reasons: [already-reported, premise-doubtful, out-of-scope]

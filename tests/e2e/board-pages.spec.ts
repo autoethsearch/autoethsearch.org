@@ -502,11 +502,14 @@ test.describe("across the Board and Leaderboard pages", () => {
 
   test("counts use the right plural", async ({ page }) => {
     await page.goto("/board/");
-    await expect(page.locator("[data-board-count]")).toHaveText("5 tasks · 3 of 9 slots leased");
+    // The snapshot supplies six slots. Two local records use the policy default of 100 each.
+    await expect(page.locator("[data-board-count]")).toHaveText("5 tasks · 3 of 206 slots leased");
     await page.goto("/board/kind/area-review/");
     await expect(page.locator("[data-board-count]")).toHaveText(/^1 task · /);
     await page.goto("/board/state/retired/");
-    await expect(page.locator("[data-board-count]")).toHaveText("1 task · 0 of 1 slot leased");
+    await expect(page.locator("[data-board-count]")).toHaveText("1 task · 0 of 100 slots leased");
+    await page.goto("/board/kind/crosstest-vectors/");
+    await expect(page.locator("[data-board-count]")).toHaveText(/^1 task · [01] of 1 slot leased$/);
     await page.goto("/leaderboards/");
     expect(await page.locator("main").innerText()).not.toMatch(/\b1 (tasks|events|people|slots|entries|leases)\b/);
   });
