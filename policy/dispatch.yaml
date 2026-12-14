@@ -1,5 +1,5 @@
 # Next-task ordering (REQ-543). Applied in order; ties broken at random among the top candidates (REQ-592).
-version: dispatch-5
+version: dispatch-6
 # Automatic next-task calls default to all subjects when no track preference
 # is present. Draw randomly across the least-loaded tasks in the best class.
 # Explicit constraints and required tools still apply. Other modes use top-k.
@@ -7,6 +7,9 @@ spread_automatic: true
 # Capacity for every bounded task. Overrides the defaults in record files,
 # rates and review synthesis. Never changes the number of votes needed.
 task_slots: 100
+# Apply backpressure to new research while keeping reviews and existing
+# work available. This counts observed open PRs, not in-flight claims.
+open_pr_pause_threshold: 200
 order:
   - high-critical-review-slots
   - directed-questions

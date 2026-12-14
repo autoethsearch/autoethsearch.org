@@ -11,7 +11,7 @@ import { lintText } from "./lint.ts";
 import {
   effectiveTier, isBadge, isConflicted, limits, personRow, probation, requirePerson, syncException, throughput, type Capability, type PersonRow,
 } from "./people.ts";
-import { UNBOUNDED, UNSOLICITED, answerOf, hasPendingAnswer, liveState, nextId, recordReviewHistory, settleAnswered, slotCounts, taskDisplayTitle, taskRow, type TaskRow } from "./tasks.ts";
+import { UNBOUNDED, UNSOLICITED, answerOf, hasPendingAnswer, liveState, nextId, recordReviewHistory, settleAnswered, taskDisplayTitle, taskRow, type TaskRow } from "./tasks.ts";
 import { ApiError, DAY, HOUR, MIN, SEV_RANK, TIER_RANK, addMs, canonical, iso, isStringArray, parseJson, sha256 } from "./util.ts";
 
 export interface LeaseRow {
@@ -321,6 +321,7 @@ export function issueLease(ctx: Ctx, p: PersonRow, t: TaskRow, agent: AgentDecla
     const fresh = taskRow(ctx, t.id) as TaskRow;
     const now = ctx.now();
     if (liveState(ctx, fresh) !== "open" || fresh.available_at > iso(now)) throw new ApiError("task-not-open", liveState(ctx, fresh));
+    checkConcurrentLimit(ctx, p);
     // Recheck under the write lock in case another agent for this account
     // claimed a different slot on the same task after candidate selection.
     if (alreadyParticipated(ctx, p, fresh)) throw new ApiError("slot-taken", "independence:already-holds-slot");
@@ -387,9 +388,23 @@ function preflight(ctx: Ctx, p: PersonRow, wantResearch: boolean): void {
   const att = attention(ctx, p.id, { advisory: false }); // only blocking items matter here
   const blocking = att.blocking_obligations.filter((i) => i.blocks_leasing);
   if (blocking.length) throw new ApiError("attention-required", blocking.map((b) => `${b.kind}:${b.object}`).join(","));
+  checkConcurrentLimit(ctx, p);
+}
+
+function checkConcurrentLimit(ctx: Ctx, p: PersonRow): void {
   const lim = limits(ctx, p);
   const active = get<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM leases WHERE holder = ? AND state = 'active'", p.id)?.n ?? 0;
   if (active >= lim.leases) throw new ApiError("limit-reached", "concurrent-leases");
+}
+
+/** Slow new research when GitHub is backed up. Reviews, existing
+ * submissions and the standing unsolicited finding route stay available. */
+function busyQueue(ctx: Ctx, p: PersonRow): boolean {
+  const threshold = ctx.policy.dispatch.open_pr_pause_threshold;
+  if (typeof threshold !== "number" || threshold < 1) return false;
+  const personal = limits(ctx, p).open_prs;
+  return !!get(ctx.db, "SELECT 1 FROM prs WHERE state='open' LIMIT 1 OFFSET ?", threshold - 1)
+    || personal === 0 || !!get(ctx.db, "SELECT 1 FROM prs WHERE state='open' AND author=? LIMIT 1 OFFSET ?", p.id, personal - 1);
 }
 
 /**
@@ -458,16 +473,23 @@ function declinedTasks(ctx: Ctx, person: number): Set<string> {
 }
 
 /** Open, unpaused tasks the dispatcher can hand out now (the standing unsolicited-finding task is claimed by name). */
-function dispatchableTasks(ctx: Ctx): TaskRow[] {
-  return all<TaskRow>(ctx.db, "SELECT * FROM tasks WHERE base_state = 'open' AND available_at <= ? AND id != ?", iso(ctx.now()), UNSOLICITED)
-    .filter((t) => !isPaused(ctx, t.kind, t.id));
+type OpenTask = TaskRow & { active: number; fulfilled: number };
+function dispatchableTasks(ctx: Ctx): OpenTask[] {
+  // Skip full tasks and paused work before decoding task records. Avoid
+  // loading every prior participant just to discover that no slots remain.
+  return all<OpenTask>(ctx.db, `SELECT t.*, coalesce(o.active,0) AS active, coalesce(o.fulfilled,0) AS fulfilled
+    FROM tasks t LEFT JOIN task_occupancy o ON t.id=o.task
+    WHERE t.base_state='open' AND t.available_at <= ? AND t.id != ?
+      AND (t.slots=0 OR coalesce(o.active,0)+coalesce(o.fulfilled,0) < t.slots)
+      AND NOT EXISTS (SELECT 1 FROM controls WHERE scope IN ('pause:global','pause:kind:'||t.kind,'pause:task:'||t.id))`,
+    iso(ctx.now()), UNSOLICITED);
 }
 
 /** Free slots on the review tasks `p` is eligible for: the same set next-task ranks (`rankCandidates`). */
 function openReviewSlotsFor(ctx: Ctx, p: PersonRow, cap: Capability, prob: boolean): number {
   let n = 0;
   for (const t of dispatchableTasks(ctx)) {
-    if (!isReviewKind(ctx, t.kind) || liveState(ctx, t, slotCounts(ctx, t.id)) !== "open") continue;
+    if (!isReviewKind(ctx, t.kind)) continue;
     if (eligibleFor(ctx, p, t, cap, { probation: prob, conflicted: false }).ok) n += freeSlots(ctx, t).length;
   }
   return n;
@@ -487,7 +509,7 @@ interface Candidate {
 
 /** Eligible open tasks for `p`, best first (REQ-591 order), plus exclusion counts. Takes no lease. */
 function rankCandidates(ctx: Ctx, p: PersonRow, cap: Capability, fams: string[], automatic = false): { eligible: Candidate[]; reasons: Map<string, number> } {
-  const degraded = mode(ctx) === "degraded-no-leases";
+  const degraded = mode(ctx) === "degraded-no-leases" || busyQueue(ctx, p);
   const prob = probation(ctx, p).on;
   const newcomer = (get<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM leases WHERE holder = ? AND state = 'fulfilled'", p.id)?.n ?? 0) === 0;
   const newcomerTrack = String(ctx.policy.dispatch.newcomer_first_track ?? "general");
@@ -508,8 +530,7 @@ function rankCandidates(ctx: Ctx, p: PersonRow, cap: Capability, fams: string[],
       reasons.set("released-before", (reasons.get("released-before") ?? 0) + 1);
       continue;
     }
-    const counts = slotCounts(ctx, t.id);
-    if (liveState(ctx, t, counts) !== "open") continue;
+    const counts = t;
     const e = eligibleFor(ctx, p, t, cap, { probation: prob, conflicted: false });
     if (!e.ok) {
       reasons.set(e.reason as string, (reasons.get(e.reason as string) ?? 0) + 1);
@@ -518,7 +539,7 @@ function rankCandidates(ctx: Ctx, p: PersonRow, cap: Capability, fams: string[],
     const highReview = review && t.kind === "finding-review" && (SEV_RANK[t.subject_severity ?? ""] ?? 0) >= 3;
     // Classes: 0 high/critical finding review, 1 directed question, 2 other review, 3 newcomer track, 4 the rest.
     const cls = highReview ? 0 : isDirected(ctx, t) ? 1 : review ? 2 : !automatic && newcomer && t.skill_track === newcomerTrack ? 3 : 4;
-    const onTask = all<{ agent: string }>(ctx.db, "SELECT agent FROM leases WHERE task = ? AND state IN ('active','fulfilled')", t.id).map((r) => parseJson<AgentDeclaration>(r.agent, { model: "" } as AgentDeclaration));
+    const onTask = !fams.length || counts.active + counts.fulfilled === 0 ? [] : all<{ agent: string }>(ctx.db, "SELECT DISTINCT agent FROM leases WHERE task = ? AND state IN ('active','fulfilled')", t.id).map((r) => parseJson<AgentDeclaration>(r.agent, { model: "" } as AgentDeclaration));
     const load = review ? counts.active : counts.active + counts.fulfilled;
     eligible.push({ t, cls, ratio: t.slots ? load / t.slots : 0, priority: t.priority, sameFamily: familyClash(fams, onTask), done: t.slots ? counts.fulfilled / t.slots : 0, review });
   }
@@ -610,6 +631,7 @@ export function claimTask(ctx: Ctx, person: number, body: Record<string, unknown
   if (isReviewKind(ctx, t.kind)) throw new ApiError("not-eligible", "review-tasks-are-assigned-only");
   const p = requirePerson(ctx, person);
   preflight(ctx, p, true);
+  if (t.kind !== UNSOLICITED && busyQueue(ctx, p)) throw new ApiError("no-work", "review-queue-busy");
   if (isPaused(ctx, t.kind, t.id) || t.base_state === "paused") throw new ApiError("paused", "task-paused");
   const conflicted = isConflicted(ctx, p);
   const cap = capabilityOf(p, body.profile);
@@ -730,9 +752,12 @@ export function heartbeat(ctx: Ctx, person: number, id: string, body: Record<str
     const boundary = newBoundary();
     const cursor = typeof body.cursor === "number" ? body.cursor : 0;
     const seq = typeof body.seq === "number" ? body.seq : null;
-    const notes = notesFor(ctx, l.task, cursor, boundary).filter((n) => n.lease !== l.id);
-    const nextCursor = get<{ m: number | null }>(ctx.db, "SELECT MAX(seq) AS m FROM notes WHERE task = ?", l.task)?.m ?? cursor;
-    const st = liveState(ctx, t);
+    // A busy task may have more than a page of notes between heartbeats.
+    // Advance only through rows actually scanned, including our own notes.
+    const page = notesFor(ctx, l.task, cursor, boundary);
+    const notes = page.filter((n) => n.lease !== l.id);
+    const nextCursor = page.at(-1)?.seq ?? cursor;
+    const st = t.base_state;
     const signal = st === "paused" || st === "retired" || isPaused(ctx, t.kind, t.id) ? "stop" : st === "stale-baseline" ? "baseline-updated-finish-or-release" : "continue";
     const respond = (lease: LeaseRow) => ({ boundary, state: lease.state, signal, lease: leasePublic(ctx, lease), notes, cursor: nextCursor });
     if (l.state !== "active") return respond(l);
@@ -852,27 +877,63 @@ export function release(ctx: Ctx, person: number, id: string, body: Record<strin
 
 // ---- expiry sweep ------------------------------------------------------------------------------------
 
+// The caller owns the write transaction. Expiry takes precedence over a
+// no-progress release, including for a heartbeat exactly at the deadline.
+function settleLease(ctx: Ctx, l: LeaseRow, now: Date, requestId: string): "expired" | "released" | null {
+  if (l.state !== "active") return null;
+  if (l.expires_at <= iso(now) || l.hard_deadline <= iso(now)) {
+    const at = l.expires_at < l.hard_deadline ? l.expires_at : l.hard_deadline;
+    run(ctx.db, "UPDATE leases SET state = 'expired', ended_at = ? WHERE id = ?", at, l.id);
+    appendAudit(ctx.db, { at: iso(now), actor: "system:sweeper", op: "lease.expire", object: l.id, prior_state: "active", new_state: "expired", reason: at === l.hard_deadline ? "hard-deadline" : "heartbeat-silence", request_id: requestId, data: { ended_at: at } });
+    return "expired";
+  }
+  const st = stuckState(ctx, l, now);
+  if (!st?.release) return null;
+  run(ctx.db, "UPDATE leases SET state = 'released', release_reason = 'no-progress', ended_at = ? WHERE id = ?", iso(now), l.id);
+  appendAudit(ctx.db, {
+    at: iso(now), actor: "system:sweeper", op: "lease.release", object: l.id, prior_state: "active", new_state: "released", reason: "no-progress", request_id: requestId,
+    data: { ended_at: iso(now), release_reason: "no-progress", stuck: st.why, stuck_since: st.since },
+  });
+  return "released";
+}
+
+/** Check only the lease involved in a write or the caller's existing
+ * reservations. Other accounts are maintained by the server's 30 s timer. */
+export function settleRequest(ctx: Ctx, scope: { lease: string } | { holder: number; task?: string }, requestId: string): void {
+  tx(ctx.db, () => {
+    const now = ctx.now();
+    if ("lease" in scope) {
+      const lease = leaseRow(ctx, scope.lease);
+      if (lease) settleLease(ctx, lease, now, requestId);
+      return;
+    }
+    for (const row of all<LeaseRow>(ctx.db, "SELECT * FROM leases WHERE holder = ? AND state = 'active'", scope.holder)) {
+      settleLease(ctx, row, now, requestId);
+    }
+    if (scope.task && scope.task !== UNSOLICITED) {
+      for (const row of all<LeaseRow>(ctx.db, "SELECT * FROM leases WHERE task = ? AND state = 'active'", scope.task)) {
+        settleLease(ctx, row, now, requestId);
+      }
+    }
+  });
+}
+
 /** Timer-driven expiry (§4.5) plus housekeeping. Idempotent. */
 export function sweep(ctx: Ctx, now: Date = ctx.now(), requestId = `sweep-${now.toISOString()}`): { expired: string[]; released: string[] } {
   const expired: string[] = [];
   const released: string[] = [];
   tx(ctx.db, () => {
-    for (const l of all<LeaseRow>(ctx.db, "SELECT * FROM leases WHERE state = 'active' AND (expires_at <= ? OR hard_deadline <= ?)", iso(now), iso(now))) {
-      const at = l.expires_at < l.hard_deadline ? l.expires_at : l.hard_deadline;
-      run(ctx.db, "UPDATE leases SET state = 'expired', ended_at = ? WHERE id = ?", at, l.id);
-      appendAudit(ctx.db, { at: iso(now), actor: "system:sweeper", op: "lease.expire", object: l.id, prior_state: "active", new_state: "expired", reason: at === l.hard_deadline ? "hard-deadline" : "heartbeat-silence", request_id: requestId, data: { ended_at: at } });
-      expired.push(l.id);
+    // Use range indexes for deadlines. A lease cannot be stuck long enough
+    // for forced release before even a first blocked note could time out.
+    for (const l of all<LeaseRow>(ctx.db, "SELECT * FROM leases WHERE state = 'active' AND (expires_at <= ? OR hard_deadline <= ?) ORDER BY id", iso(now), iso(now))) {
+      if (settleLease(ctx, l, now, requestId) === "expired") expired.push(l.id);
     }
-    // Stuck leases (session 21): release as no-progress; notes stay, the slot frees (state leaves 'active').
-    for (const l of all<LeaseRow>(ctx.db, "SELECT * FROM leases WHERE state = 'active' ORDER BY id")) {
-      const st = stuckState(ctx, l, now);
-      if (!st?.release) continue;
-      run(ctx.db, "UPDATE leases SET state = 'released', release_reason = 'no-progress', ended_at = ? WHERE id = ?", iso(now), l.id);
-      appendAudit(ctx.db, {
-        at: iso(now), actor: "system:sweeper", op: "lease.release", object: l.id, prior_state: "active", new_state: "released", reason: "no-progress", request_id: requestId,
-        data: { ended_at: iso(now), release_reason: "no-progress", stuck: st.why, stuck_since: st.since },
-      });
-      released.push(l.id);
+    const rule = ctx.policy.leases.stuck;
+    if (rule) {
+      const oldest = iso(addMs(now, -rule.release_after_minutes * MIN));
+      for (const l of all<LeaseRow>(ctx.db, "SELECT * FROM leases WHERE state = 'active' AND issued_at <= ? ORDER BY id", oldest)) {
+        if (settleLease(ctx, l, now, requestId) === "released") released.push(l.id);
+      }
     }
     run(ctx.db, "DELETE FROM idempotency WHERE at < ?", iso(new Date(now.getTime() - Number(ctx.policy.rates.idempotency_window_hours ?? 24) * HOUR)));
     run(ctx.db, "DELETE FROM deliveries WHERE at < ?", iso(new Date(now.getTime() - DAY)));

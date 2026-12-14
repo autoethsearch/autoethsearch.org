@@ -84,7 +84,7 @@ export function statusObject(ctx: Ctx): ApiSnapshot["status"] {
     mode: m,
     pauses: pauses(ctx),
     protocol: { version: proto?.version ?? ctx.config.protocolVersion, sha256: proto?.sha256 ?? "", minisign_pubkey: ctx.config.minisignPubkey, url: proto?.url ?? "", minisign_signed: !!proto?.minisign_signature, minisign_key_id: proto?.minisign_key_id ?? null, last_signed_version: lastSignedProtocolVersion(ctx) },
-    limits: { tiers: ctx.policy.tiers.tiers, rates: ctx.policy.rates, leases: { ttl_hours: ctx.policy.leases.ttl_hours, max_extensions: ctx.policy.leases.max_extensions, grace_minutes: ctx.policy.leases.grace_minutes, hoarding: ctx.policy.leases.hoarding } },
+    limits: { tiers: ctx.policy.tiers.tiers, rates: { ...ctx.policy.rates, signin_start_global_per_hour: ctx.policy.rates.device_start_sustained_per_hour ?? ctx.policy.rates.signin_start_global_per_hour }, leases: { ttl_hours: ctx.policy.leases.ttl_hours, max_extensions: ctx.policy.leases.max_extensions, grace_minutes: ctx.policy.leases.grace_minutes, hoarding: ctx.policy.leases.hoarding } },
     budget: { github_api: {}, ...orchestratorBudget(now, report), job_hours_today: 0, job_hours_cap: 40 },
     repo: { size_mb: null, commits_per_day: null, open_prs: all<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM prs WHERE state = 'open'")[0]?.n ?? 0 },
     incidents: [],
