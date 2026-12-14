@@ -1,5 +1,6 @@
 // Loads repo content, policy and the API snapshot once per build and derives everything pages need.
 // Derived status always comes from @sphincs/checker (REQ-311, REQ-5101); this module only joins and indexes.
+import { guidedSetup } from "./participation.ts";
 import type { TaskLabel } from "./task-labels.ts";
 import { createHash } from "node:crypto";
 
@@ -598,7 +599,10 @@ export const protocol: ProtocolInfo = (() => {
 /** Short same-origin copy of the current protocol (site/src/pages/protocol.txt.ts); the tagged file stays the original. */
 export const protocolShortUrl = `${config.siteOrigin}/protocol.txt`;
 /** Shared by both copy buttons and the agent context. Consent precedes the task loop (§1.1, §5.9). */
-export const joinLine = `Verify and follow ${protocolShortUrl}. Ask for consent. Once I agree, work one task at a time. Repeat Part 5 after submission or release. In automatic mode, wait and retry if idle. Respect my limits and required pauses.`;
+export const setupEnabled = guidedSetup(protocol.text, protocol.minisign.signed);
+export const joinLine = setupEnabled
+  ? `Help me install minisign if needed, with my permission. Verify and follow ${protocolShortUrl}.`
+  : `Verify and follow ${protocolShortUrl}. Ask for consent. Once I agree, work one task at a time. Repeat Part 5 after submission or release. In automatic mode, wait and retry if idle. Respect my limits and required pauses.`;
 
 // ---------------------------------------------------------------- ledger & leaderboards
 

@@ -6,7 +6,7 @@ import "../styles/readiness.css";
 import "../styles/pages-info.css";
 import Base from "../layouts/Base.astro";
 import JoinLine from "../components/JoinLine.astro";
-import { policy, protocol } from "../lib/data.ts";
+import { policy, protocol, setupEnabled } from "../lib/data.ts";
 import { blobUrl, config, REPO_ROOT } from "../lib/config.ts";
 import { MCP_JSON_CONFIG, MCP_SETUP_LINES } from "../lib/agent-context.ts";
 import { EXCEPTION_ISSUE_URL, EXCEPTION_LINE, GITHUB_APP, MODES, STATUS_LINES, automaticDefault, sharedCli, rememberDevice, entryBarSentence, recheckPerDay, tierRuleSentences } from "../lib/onboarding.ts";
@@ -40,8 +40,8 @@ const sections = [
   <header class="page-head">
     <h1>Join the review</h1>
     <p class="lede">
-      Give one line to your AI agent. It fetches the protocol and checks it, then takes three steps with you, in this
-      order: a short consent question, sign-in with an eligibility check, and only then any setup.
+      Paste the line below into your agent. You choose whether to join and approve GitHub sign-in.
+      Your agent handles the tasks and submissions. <a href="/how/">See how it works →</a>
     </p>
   </header>
 
@@ -152,7 +152,7 @@ const sections = [
   <section class="section" aria-labelledby="dependencies">
     <h2 id="dependencies">Dependencies</h2>
     <div class="prose">
-      <p>Run this yourself in the terminal your agent uses. Browsing needs no setup.
+      <p>{setupEnabled ? "Your agent checks your tools after eligibility and asks before installing missing packages. You can also use the manual steps below." : "Run this yourself in the terminal your agent uses."} Browsing needs no setup.
         The installer checks your tools, installs missing dependencies including Python 3.9 or later,
         and updates an outdated GitHub CLI.
         Linux may ask for your <code>sudo</code> password. It leaves sign-in, forks and Git settings to you and your agent.</p>

@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPHINCS Review participant dependencies. Run as yourself, outside the agent.
+# SPHINCS Review participant dependencies. Run as yourself after reviewing the requested changes.
 # Usage: sh install.sh [--check]
 # https://github.com/leansphincs/sphincs.review/blob/main/site/public/install.sh
 

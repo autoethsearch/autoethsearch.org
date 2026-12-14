@@ -1,0 +1,22 @@
+@layer components {
+  .how-review { padding-block: 36px 68px; }
+  .how-review header { max-width: 46rem; margin-bottom: 24px; }
+  .how-review header .label { color: var(--color-accent-text); }
+  .how-review h1 { font-size: clamp(2.2rem, 5.2vw, 4.7rem); line-height: 1.04; letter-spacing: -.05em; margin: 14px 0 20px; }
+  .how-review header > p:last-child { font-size: 1.18rem; }
+  .how-review :is(.jl, .how-tools) { max-width: 54rem; }
+  .how-tools { margin-top: 16px; }
+  .how-steps, .how-results { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 38px 0 0; padding: 0; }
+  .how-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: none; }
+  .how-steps li { padding: 22px; background: var(--color-panel); border: 1px solid var(--color-line); border-radius: 18px; display: flex; flex-direction: column; }
+  .how-steps li > span { font: 600 1rem var(--font-mono); color: var(--color-accent-text); }
+  .how-steps li:nth-child(even) > span { color: var(--color-good); }
+  .how-steps li > a { margin-top: auto; }
+  .how-review h2 { font-size: 1.28rem; line-height: 1.25; margin: 14px 0; }
+  .how-steps p, .how-results p, .how-tools { color: var(--color-muted); margin-bottom: 20px; }
+  .how-results { gap: 36px; border-top: 1px solid var(--color-line); padding-top: 22px; }
+  .how-results ol { margin: 16px 0; padding: 0; }
+  .how-results li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; padding: 10px 0; border-top: 1px solid var(--color-line); }
+  @media (max-width: 1020px) { .how-steps { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 620px) { .how-steps, .how-results { grid-template-columns: minmax(0, 1fr); } }
+}
