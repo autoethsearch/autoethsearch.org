@@ -8,6 +8,8 @@
   .session-heading { justify-content:space-between; }
   .session-heading h2 { margin:0; }
   [data-session-status]:empty { display:none; }
+  [data-session-pages]:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; margin-block:1rem; }
+  [data-session-pages] button:disabled { cursor:default; }
   [data-sessions] .review-row { gap:.8rem; }
   [data-sessions] .review-row small { font-variant-numeric:tabular-nums; }
   [data-sessions] .session-confirm { flex-basis:100%; }

@@ -67,7 +67,22 @@ import "../styles/settings.css";
             <button type="button" class="btn" data-refresh-sessions>Refresh</button>
           </div>
           <p>Each sign-in has its own access to SPHINCS. A device may be idle. Match the start time and last six characters of the session ID before disconnecting.</p>
+          <div data-session-filter hidden>
+            <label for="session-search">Search sign-ins</label>
+            <div class="lookup-row">
+              <input id="session-search" type="search" autocomplete="off" autocapitalize="off" spellcheck="false"
+                placeholder="Device, time or ID ending" maxlength="40" />
+              <button class="btn" type="button" data-session-clear>Clear</button>
+            </div>
+          </div>
           <p role="status" data-session-status></p>
+          <div data-session-pages hidden>
+            <span data-session-count role="status"></span>
+            <div class="session-actions">
+              <button class="btn" type="button" data-session-prev>Previous</button>
+              <button class="btn" type="button" data-session-next>Next</button>
+            </div>
+          </div>
           <div data-sessions></div>
           <template data-session-row>
             <div class="review-row">
