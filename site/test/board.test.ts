@@ -96,8 +96,14 @@ describe("facet pages", () => {
 
 describe("totals and slot text", () => {
   it("adds up tasks, slots, active leases and fulfilled slots", () => {
-    expect(boardTotals([row(1, { slots: 3, active: 1 }), row(2), row(3, { slots: 2, active: 1, fulfilled: 1 })])).toEqual({ tasks: 3, slots: 6, unlimited: 0, unlimitedLeases: 0, leased: 2, fulfilled: 1 });
-    expect(boardTotals([])).toEqual({ tasks: 0, slots: 0, unlimited: 0, unlimitedLeases: 0, leased: 0, fulfilled: 0 });
+    expect(boardTotals([row(1, { slots: 3, active: 1 }), row(2), row(3, { slots: 2, active: 1, fulfilled: 1 })])).toEqual({ tasks: 3, slots: 6, catalog: 0, unlimited: 0, unlimitedLeases: 0, leased: 2, fulfilled: 1 });
+    expect(boardTotals([])).toEqual({ tasks: 0, slots: 0, catalog: 0, unlimited: 0, unlimitedLeases: 0, leased: 0, fulfilled: 0 });
+  });
+  it("counts catalog tasks without treating defaults as reported slots", () => {
+    const local = { ...row(1, {slots:100}), live:false };
+    expect(slotText(local)).toBe("Slots unknown");
+    expect(boardSummary(boardTotals([local]))).toBe("1 task · No board data");
+    expect(boardSummary(boardTotals([local, row(2, {slots:3, active:1})]))).toBe("2 tasks · 1 of 3 slots leased · 1 task without board data");
   });
   it("writes the slots of a task with the right plural", () => {
     expect(slotText({ slots: 3, active: 1, fulfilled: 0 })).toBe("1 of 3 slots leased");

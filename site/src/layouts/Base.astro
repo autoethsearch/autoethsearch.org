@@ -4,6 +4,7 @@ import "@fontsource/ibm-plex-mono/latin-500.css";
 import "@fontsource/ibm-plex-mono/latin-600.css";
 import "../styles/global.css";
 import "../styles/identity.css";
+import FleetRetry from "../components/FleetRetry.astro";
 import { discord } from "../lib/config.ts";
 import italic from "../assets/instrument-serif-italic.woff2?url";
 import sans from "../assets/dm-sans.woff2?url";
@@ -68,6 +69,7 @@ const ogImageAlt = "sphincs.review: Open security review of SPHINCS";
     {feed && <link rel="alternate" type="application/atom+xml" title={feed.title} href={feed.href} />}
     <script is:inline src="/js/theme.js"></script>
     <script is:inline src="/js/account.js" defer></script>
+    {scripts.some(s => ["/js/fleet.js", "/js/board-freshness.js", "/js/live-task.js", "/js/preflight.js"].includes(s)) && <FleetRetry />}
     {scripts.map((s) => <script is:inline src={s} defer></script>)}
   </head>
   <body class="min-h-screen flex flex-col">
@@ -99,6 +101,8 @@ const ogImageAlt = "sphincs.review: Open security review of SPHINCS";
             <summary aria-label="Account menu"><span data-initials></span></summary>
             <div class="account-pop">
               <strong data-login></strong>
+              <a data-menu-progress hidden>Live progress</a>
+              <a data-menu-rank hidden>Published rank</a>
               <a data-profile href="/settings/#profile">Your profile</a>
               <a href="/settings/">Settings</a>
               <button type="button" data-sign-out>Sign out</button>

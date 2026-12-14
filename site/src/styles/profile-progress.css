@@ -11,8 +11,13 @@
 .profile-stream { padding:clamp(12px,2vw,24px); border-top:1px solid var(--color-line); }
 .profile-watch h2, .profile-stream .field-notes h2 { margin:0; font-size:clamp(19px,2vw,24px); letter-spacing:-.03em; }
 .profile-watch p { margin:6px 0 0; font-size:14px; color:var(--color-muted); font-variant-numeric:tabular-nums; }
-.profile-watch button, .profile-stream .progress-bookmark { min-height:44px; cursor:pointer; }
-.profile-stream .progress-bookmark { display:inline-flex; align-items:center; }
+.profile-watch button, .progress-bookmark button { min-height:44px; cursor:pointer; }
+.progress-bookmark { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:8px 20px; margin-top:20px; padding-top:18px; border-top:1px solid var(--color-line); }
+.progress-bookmark > div { min-width:0; }
+.progress-bookmark p { margin:4px 0 0; color:var(--color-muted); font-size:14px; }
+.progress-bookmark a { display:inline-flex; align-items:center; min-height:44px; max-width:100%;
+  font:14px/1.5 var(--font-mono); user-select:all; }
 .profile-stream .field-notes { margin:22px 0 8px; }
 .profile-stream .field-desk { background:var(--color-paper); }
 [data-watch-list] { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr)); gap:10px; }
@@ -27,3 +32,9 @@
   [data-profile-progress] > summary span + span { margin:0; grid-row:2; }
   [data-profile-progress] > summary::after { grid-area:1/2/3/3; }
 }
+[data-watch-recent] { margin:16px 0; padding:14px 16px; border-left:3px solid var(--color-accent); background:var(--color-paper); border-radius:0 12px 12px 0; }
+[data-watch-recent] h3 { font-size:1rem; margin:0; }
+[data-watch-recent] p { font-variant-numeric:tabular-nums; margin:4px 0; }
+[data-watch-recent] > div { display:flex; flex-wrap:wrap; gap:0 16px; }
+[data-watch-recent] a:not([hidden]) { display:inline-flex; align-items:center; min-height:44px; }
+[data-watch-recent] small { display:block; font-size:.9rem; color:var(--color-muted); }

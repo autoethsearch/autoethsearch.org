@@ -1,22 +1,25 @@
 ---
 import "../styles/task-activity.css";
-import { recentStarts as week, loginOf, personHref, snapshotTime } from "../lib/data.ts";
+import { recentStarts as week, hrefFor, loginOf, personHref, snapshotTime } from "../lib/data.ts";
 import { utc } from "../lib/format.ts";
 
 // Keep the seven daily counts and at most four recent public accounts per task.
 // Use the same deduplicated start times and UTC cutoff as the week explorer.
-type History = { days:number[]; people:Map<number,string[]> };
+type History = { days:number[]; people:Set<number> };
 const history = new Map<string,History>();
 if (week) for (const block of [...week.blocks].reverse()) {
   const day = week.dates.indexOf(block.at.slice(0,10));
   for (const l of block.starts) {
-    const row = history.get(l.task) ?? {days:Array<number>(7).fill(0), people:new Map<number,string[]>()};
+    const row = history.get(l.task) ?? {days:Array<number>(7).fill(0), people:new Set<number>()};
     row.days[day] = row.days[day]! + 1;
-    if (row.people.size < 4) row.people.set(l.holder,[loginOf(l.holder),personHref(l.holder)]);
+    row.people.add(l.holder);
     history.set(l.task,row);
   }
 }
-const rows = [...history].map(([id,row]) => [id, row.days, [...row.people.values()]]);
+const rows = [...history].map(([id,row]) => [
+  id, row.days, [...row.people].slice(0,4).map(person => [loginOf(person),personHref(person)]),
+  row.people.size, hrefFor(id),
+]);
 ---
 <div id="activity-map">
 <noscript><p>Enable JavaScript for the task activity map or <a href="#week">browse starts by date</a>.</p></noscript>
@@ -44,6 +47,7 @@ const rows = [...history].map(([id,row]) => [id, row.days, [...row.people.values
         <small data-id></small>
         <h4 data-title></h4>
         <strong data-count></strong>
+        <div data-task-people></div>
       </div>
       <div data-names></div>
       <ol data-bars aria-label="Daily starts in the published snapshot" hidden></ol>

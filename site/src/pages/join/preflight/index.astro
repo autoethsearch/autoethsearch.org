@@ -1,16 +1,24 @@
 ---
 import "../../../styles/readiness.css";
+import { records } from "../../../lib/preflight-records.ts";
+import ReviewScope from "../../../components/ReviewScope.astro";
+import { activeBaselinePins, repo } from "../../../lib/data.ts";
 import Base from "../../../layouts/Base.astro";
+const pins = activeBaselinePins().map(({data:p}) => ({
+  id:p.id, repo:p.repo, commit:p.commit, lane:p.lane ?? "spec", object_format:p.object_format,
+}));
 ---
 <Base title="Check a draft" scripts={["/js/preflight.js"]} description="Check a review draft for duplicates, relevant evidence and record validation errors before opening a PR.">
   <header class="page-head">
     <h1>Check a draft</h1>
     <p class="lede">Compare prior work, find relevant evidence and validate a Markdown record before opening a pull request.</p>
+    <p><ReviewScope />. Check citations against the <a href="/baseline/">pinned sources</a> before submitting.</p>
   </header>
   <div class="review-form">
-    <p>Run checks sends these fields to the review’s read-only MCP tools. Nothing is published or saved as a draft. Use only material suitable for public review. Never paste secrets or private platform reports.</p>
+    <p>Run checks first sends the task ID or path and reads the current baseline. The title, record path and draft go to the review’s read-only MCP tools only if the target, baseline and all {pins.length} pinned revisions match this page. Nothing is published or saved as a draft. Use only material suitable for public review. Never paste secrets or private platform reports.</p>
     <noscript>Ask your agent to run the context_pack, duplicate_check and validate_draft tools on the review MCP server. See <a href="/join/#mcp">MCP setup</a>.</noscript>
-    <form hidden data-preflight autocomplete="off">
+    <form hidden data-preflight data-baseline={repo.baselineCurrent} data-pins={JSON.stringify(pins)}
+      data-records={JSON.stringify(records.inline)} data-ranges={JSON.stringify(records.ranges)} autocomplete="off">
       <label for="subject">Task ID or pinned path</label>
       <input id="subject" required maxlength="300" placeholder="TASK-000109" spellcheck="false" />
       <label for="title">Draft title</label>

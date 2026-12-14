@@ -153,3 +153,68 @@ test("roster layout changes do not discard an in-flight batch or poll while out 
   await panel.getByRole("button",{name:"Show 1 new note"}).click();
   await expect(panel.locator("blockquote").first()).toHaveText("first batch");
 });
+
+test("missing published notes stay unknown until a live reading arrives", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await setup(page,true);
+  await page.route("**/fleet/", async route => {
+    const response = await route.fetch();
+    const body = (await response.text())
+      .replace(/(<section id="reports"[^>]*data-published=)"[^"]*"/,'$1""')
+      .replace(/<article class="field-entry"[\s\S]*?<\/article>/g,"")
+      .replace(/<p class="note" data-note-empty[^>]*>/,'<p class="note" data-note-empty>');
+    await route.fulfill({response,body});
+  });
+  let available = false;
+  await page.route("**/api/v1/field-notes",route => available ? route.fulfill({json:{
+    schema:"sphincs-field-notes/1", generated_at:at(60000),
+    notes:[{type:"progress",login:"alice-fixture",task:"TASK-000001",text:"Recovered note",at:at()}],
+  }}) : route.fulfill({status:503}));
+  await page.goto("/fleet/#reports");
+  const panel = page.locator("#reports");
+  await panel.evaluate(el => el.scrollIntoView());
+  await expect(panel.locator("[data-note-check]")).toHaveText("Notes unavailable");
+  await expect(panel.locator("[data-note-count]")).toBeEmpty();
+  await expect(panel.locator("[data-note-empty]")).not.toContainText("No public notes yet");
+  available = true;
+  await page.clock.fastForward(60000);
+  await panel.evaluate(el => el.scrollIntoView());
+  const offer = panel.getByRole("button",{name:"Show 1 new note"});
+  await expect(offer).toBeVisible();
+  await expect(panel.locator("[data-note-count]")).toBeEmpty();
+  await expect(panel.locator("[data-note-empty]")).toBeHidden();
+  await offer.click();
+  await expect(panel.locator("blockquote")).toHaveText("Recovered note");
+  await expect(panel.locator("[data-note-count]")).toHaveText("1 of 1 note");
+});
+
+test("notes follow the latest visibility in a batch of intersection changes", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await setup(page,true);
+  await page.addInitScript(() => {
+    window.IntersectionObserver = class extends IntersectionObserver {
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        super((entries, observer) => {
+          const last = entries[entries.length-1]!;
+          if (last.target.id !== "reports") return callback(entries,observer);
+          const earlier = {target:last.target, isIntersecting:!last.isIntersecting} as IntersectionObserverEntry;
+          callback([earlier,last],observer);
+          last.target.setAttribute("data-observed",String(last.isIntersecting));
+        },options);
+      }
+    };
+  });
+  let reads = 0;
+  await page.route("**/api/v1/field-notes",route => {
+    reads++;
+    return route.fulfill({json:{schema:"sphincs-field-notes/1",generated_at:at(),notes:[]}});
+  });
+  await page.goto("/fleet/");
+  const panel = page.locator("#reports");
+  await expect(panel).toHaveAttribute("data-observed","false");
+  await expect(page.locator("[data-fleet-time]")).toContainText("Board checked");
+  expect(reads).toBe(0);
+  await panel.evaluate(el => el.scrollIntoView());
+  await expect(panel).toHaveAttribute("data-observed","true");
+  await expect.poll(() => reads).toBe(1);
+});

@@ -1,0 +1,20 @@
+---
+import type { FindingRow } from "../lib/data.ts";
+import { standardSupport } from "../lib/review-basis.ts";
+
+interface Props { finding: FindingRow; explain?: boolean }
+const { finding, explain } = Astro.props;
+const comparison = standardSupport(finding);
+---
+{comparison && <div class="comparison" data-standard-support>
+  <span>{comparison.label}</span>
+  <meter aria-hidden="true" min="0" max={comparison.required} value={Math.min(comparison.count,comparison.required)}></meter>
+  {comparison.expert && <span>{comparison.expert}</span>}
+  {explain && <p>Only counted votes supporting the {finding.state === "accepted" ? "verified" : "claimed"} severity or higher contribute to this bar.
+    The bar stops at the standard quorum. It cannot determine the outcome by itself. Objections, escalations and other decision rules still apply.</p>}
+</div>}
+<style>
+  .comparison {margin-block:.75rem; font-size:.91rem; font-variant-numeric:tabular-nums; max-width:42rem; overflow-wrap:anywhere;}
+  meter {display:block; width:100%; margin:.45rem 0;}
+  p {color:var(--color-muted); margin:.5rem 0;}
+</style>

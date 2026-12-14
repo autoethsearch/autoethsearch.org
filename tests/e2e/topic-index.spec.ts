@@ -45,3 +45,26 @@ test("topic jumps fit small screens and a shared link opens the right preview", 
   await page.locator("#topics [data-preview][href='#TASK-000113']").click();
   await expect(page.locator("#TASK-000113 h3")).toBeInViewport();
 });
+
+test("map review progress reaches each topic and follows map selection", async ({page,javaScriptEnabled}) => {
+  await page.goto("/fleet/#map");
+  const map = page.locator("[data-atlas]");
+  const links = map.getByRole("navigation",{name:"Published review progress"}).getByRole("link");
+  await expect(links).toHaveCount(15);
+  for (let i=0;i<15;i++) await expect(links.nth(i)).toHaveAttribute("href","/assessment/#TASK-000"+(101+i));
+  await links.last().focus();
+  await page.keyboard.press("Enter");
+  if (!javaScriptEnabled) {
+    await expect(page).toHaveURL(/assessment\/#TASK-000115$/);
+    return;
+  }
+  await expect(map.locator(".atlas-space")).toBeFocused();
+  await expect(map.locator("[data-scale]")).toHaveText("240%");
+  await expect(links.last()).toHaveAttribute("aria-current","true");
+  await expect(map.locator("[data-detail]:visible [data-assessment]")).toHaveAttribute("href","/assessment/#TASK-000115");
+  await map.locator("#map-picker").selectOption({index:0});
+  await expect(links.first()).toHaveAttribute("aria-current","true");
+  await expect(links.last()).not.toHaveAttribute("aria-current","true");
+  await map.locator(".atlas-reader input[type=search]").fill("no matching topic xyz");
+  await expect(map.locator("[data-review-topic][aria-current]")).toHaveCount(0);
+});

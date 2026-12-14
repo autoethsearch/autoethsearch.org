@@ -1,4 +1,5 @@
 ---
+import StartSearch from "../../../components/StartSearch.astro";
 import type { GetStaticPaths } from "astro";
 import "../../../styles/week-explorer.css";
 import Base from "../../../layouts/Base.astro";
@@ -28,8 +29,9 @@ const offset = (page - 1) * pageSize;
     <h2>{label}</h2>
     <p>{plural(starts.length,"start")} · {plural(people.size,"account")} · Snapshot <Time iso={snapshotTime} /></p>
     <p class="note">Newest first. This history includes released and expired work. It covers the last seven UTC dates. <a href="/fleet/#work">See who’s active now →</a></p>
+    <StartSearch period={at} />
     <div class="week-detail">
-      <StartList starts={starts.slice(offset,offset+pageSize)} />
+      <StartList anchors starts={starts.slice(offset,offset+pageSize)} />
     </div>
     {pages>1 && <nav aria-label="Task starts" class="week-pages">
       {page>1 && <a class="btn" href={periodUrl(at,page-1)}>← Newer</a>}

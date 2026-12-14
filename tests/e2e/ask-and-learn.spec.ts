@@ -50,12 +50,54 @@ test("primer demonstrates real hashes, a Merkle path and the byte total", async 
   } else await expect(next).toBeHidden();
   await expect(page.locator(".fg-node--auth")).toHaveCount(3);
   const sizes = await page.locator("meter").evaluateAll(els => els.map(el => el.value));
-  expect(sizes).toEqual([18, 3168, 742, 742, 976]);
-  expect(sizes.reduce((a, b) => a + b)).toBe(5646);
+  expect(sizes).toEqual([20, 3740, 904, 904, 1204]);
+  expect(sizes.reduce((a, b) => a + b)).toBe(6772);
   const article = page.locator("article");
   expect((await article.innerText()).split(/\s+/).length).toBeLessThan(800);
   for (const fold of await article.locator("summary").all()) await fold.click();
   await expect(article).toContainText("strong unforgeability");
   await expect(article).toContainText("Keccak-256");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test("the upstream guide links its revision and separates R1 from the Lean signing limits", async ({page}) => {
+  await page.setViewportSize({width:320,height:680});
+  await page.goto("/sphincs/");
+  const revision = "b8baf1bfaf5037632236cad4cb3479dfc36985fb";
+  const urls = await page.locator("[data-source-list] a").evaluateAll(links => links.map(a => a.getAttribute("href")));
+  expect(urls.length).toBeGreaterThan(6);
+  expect(urls.every(url => url?.includes("/blob/" + revision + "/"))).toBe(true);
+  await page.locator('[data-primer-status] a[href="/sphincs/changes/"]').click();
+  await expect(page.locator("main h1")).toContainText("20-byte hashes");
+  await expect(page.locator(".size-row b").first()).toHaveText("5,646 B");
+  await expect(page.locator(".size-row").last()).toContainText("6,772 B");
+  await expect(page.locator("main table")).toContainText("130,687");
+  await expect(page.locator("main table .change")).toHaveText([
+    "+19.9% from R1", "-61.6% from R1", "+4.2% from R1",
+    "+19.1% from R1", "+10.8% from R1", "+10.1% from R1",
+  ]);
+  const limits = page.locator('section[aria-labelledby="limits"]');
+  await expect(limits.locator("strong")).toHaveText(["130,687", "33,981,680"]);
+  await expect(limits.getByRole("link", { name: "Lean specification" })).toHaveAttribute(
+    "href", `https://github.com/ethereum/lean-sphincs/blob/${revision}/formal/Scheme/Spec.lean`
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test("the pinned review is clear before copying the prompt and on filtered pages", async ({ page }) => {
+  for (const url of ["/", "/join/", "/how/", "/settings/"]) {
+    await page.goto(url);
+    const scope = page.locator("[data-review-scope]");
+    await expect(scope.locator("a")).toHaveAttribute("href", "/sphincs/changes/");
+    // The local fixture pins the same specification under R0.
+    await expect(scope).toContainText("Tasks cover R0 (18-byte hashes). Compare the 20-byte update");
+    expect(await scope.evaluate(el => Boolean(el.compareDocumentPosition(document.querySelector("[data-join-box]")!) &
+      Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+  }
+  for (const url of ["/board/track/engineering/", "/findings/state/accepted/", "/news/finding/", "/board/queue/#evidence"]) {
+    await page.goto(url);
+    const note = page.locator("[data-revision-note]");
+    await expect(note).toContainText("R0 at a6d1db60");
+    await expect(note.locator("a")).toHaveAttribute("href", "/sphincs/changes/");
+  }
 });

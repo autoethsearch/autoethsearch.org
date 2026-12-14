@@ -1,0 +1,10 @@
+---
+import { repo } from "../lib/data.ts";
+import { r1, upstream } from "../lib/revisions.ts";
+import { sourcePin } from "../lib/scheme.ts";
+
+const pin = sourcePin("formal/Scheme/Spec.lean");
+---
+{pin?.commit === r1.commit
+  ? <span data-review-scope>Tasks cover {repo.baselineCurrent} ({r1.hash}-byte hashes). <a href="/sphincs/changes/">Compare the {upstream.hash}-byte update</a></span>
+  : <span data-review-scope>Tasks cover <a href="/baseline/">baseline {repo.baselineCurrent}</a></span>}

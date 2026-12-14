@@ -1,4 +1,5 @@
 ---
+import RevisionNote from "../../components/RevisionNote.astro";
 // The one page of the Findings section (owner amendment 6): the findings list with its filters, then "Open
 // questions", "Leads" and "Graveyard" as sections of the same page, each with its newest rows and one link to its
 // full list. No tabs and no sub-navigation; the full lists are drill-downs with the layout's back link.
@@ -56,6 +57,7 @@ const shown = (rows: number, total: number, noun: string, many?: string) => (tot
       See <a href="/board/queue/#evidence">review progress and accepted findings</a>, <a href="#questions">open questions</a>, <a href="#leads">leads</a> and the <a href="#graveyard">graveyard</a>.
     </p>
   </header>
+  <RevisionNote />
 
   <section aria-label="Findings list" data-section="findings">
     {findings.length ? <FindingsList rows={findings} /> : <div class="empty-state">

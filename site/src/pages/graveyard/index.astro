@@ -9,7 +9,7 @@ import Ref from "../../components/Ref.astro";
 import Time from "../../components/Time.astro";
 import SnapshotNote from "../../components/SnapshotNote.astro";
 import WrapId from "../../components/WrapId.astro";
-import { findings, graveyard, repo, snapshot } from "../../lib/data.ts";
+import { findings, graveyard, leasesReported, repo, snapshot } from "../../lib/data.ts";
 import { plural } from "../../lib/format.ts";
 import { facetCounts, newest } from "../../lib/work.ts";
 
@@ -71,11 +71,12 @@ const hasGrvPage = (id: string) => repo.graveyard.some((g) => g.data.id === id);
       <p>{plural(perTarget.size, "target")}</p>
     </div>
     <p class="note">Releases counts leases released for a reason other than a submission, or expired, on tasks about the target. Refutations counts findings about the target whose derived state is refuted.</p>
-    {perTarget.size === 0 ? <p class="empty">Nothing recorded per target yet.</p> : (
+    {!leasesReported && <p class="note">Release counts are unavailable for this publication. Only targets with refutations are listed.</p>}
+    {perTarget.size === 0 ? <p class="empty">{leasesReported ? "Nothing recorded per target yet." : "No refutations recorded."}</p> : (
       <div class="table-scroll table-narrow" tabindex="0" role="region" aria-label="Releases and refutations per target">
         <table>
           <thead><tr><th scope="col">Target</th><th scope="col" class="num">Releases</th><th scope="col" class="num">Refutations</th></tr></thead>
-          <tbody>{[...perTarget.entries()].sort().map(([t, v]) => <tr><td><Ref id={t} withTitle /></td><td class="num">{v.releases}</td><td class="num">{v.refutations}</td></tr>)}</tbody>
+          <tbody>{[...perTarget.entries()].sort().map(([t, v]) => <tr><td><Ref id={t} withTitle /></td><td class="num">{leasesReported ? v.releases : "Unavailable"}</td><td class="num">{v.refutations}</td></tr>)}</tbody>
         </table>
       </div>
     )}

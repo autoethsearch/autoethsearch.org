@@ -1,0 +1,40 @@
+---
+import { buildNow, policy, type FindingRow, type SiteDesignation } from "../lib/data.ts";
+import { reviewTimeline } from "../lib/review-events.ts";
+import Person from "./Person.astro";
+import Time from "./Time.astro";
+
+interface Props { finding:FindingRow; model?:SiteDesignation }
+const {finding,model} = Astro.props;
+const groups = reviewTimeline(finding,model,policy.quorum.appeal_window_days ?? 14,buildNow);
+const count = groups.reduce((n,[,items]) => n+items.length,0);
+---
+{count > 1 && <details class="timeline" data-review-timeline>
+  <summary>Review history · {count} events <span>Latest date · <Time iso={groups[0]![0]} /></span></summary>
+  <p>Newest dates first, in UTC. Events on the same day have no implied order. Vote labels reflect the current round.</p>
+  {groups.map(([day,items]) => <div class="day">
+    <strong><Time iso={day} /></strong>
+    <ul role="list">
+      {items.map(item => <li>
+        <a href={"#"+item.anchor}>{item.label}{/^(REV|DEC)-/.test(item.anchor) && <span class="mono"> · {item.anchor}</span>}</a>
+        <div>{item.note}{item.authors.map((id,i) => <>{i ? ", " : " · "}<Person id={id} /></>)}</div>
+      </li>)}
+    </ul>
+  </div>)}
+</details>}
+<style>
+  .timeline {max-width:52rem; background:var(--wash); border:1px solid var(--color-line); border-radius:12px; padding:0 16px; margin:16px 0; container-type:inline-size;}
+  summary {cursor:pointer; font-weight:650; padding:12px 0; min-height:44px;}
+  summary span {display:inline-block; font-weight:400; margin-inline-start:.6rem;}
+  p, summary span, li div {color:var(--color-muted); font-size:.9rem;}
+  p {margin:0 0 12px;}
+  .day {display:grid; grid-template-columns:8rem minmax(0,1fr); border-top:1px solid var(--color-line); padding:10px 0;}
+  strong {font-variant-numeric:tabular-nums;}
+  ul,li {margin:0; padding:0; list-style:none; overflow-wrap:anywhere;}
+  li + li {margin-top:10px;}
+  li > a {display:inline-block; min-height:26px; font-weight:600;}
+  @container (max-width:34rem) {
+    .day {grid-template-columns:1fr; gap:6px;}
+    summary span {display:block; margin-inline-start:0;}
+  }
+</style>

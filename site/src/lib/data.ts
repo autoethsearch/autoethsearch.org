@@ -1,6 +1,13 @@
 // Loads repo content, policy and the API snapshot once per build and derives everything pages need.
 // Derived status always comes from @sphincs/checker (REQ-311, REQ-5101); this module only joins and indexes.
-import { proofFlags } from "./review-basis.ts";
+import { indexReviewAssignments, reviewLinkMatters } from "./review-assignments.ts";
+import { reviewIndex, reviewRecord, reviewerWindow, type MatchResult } from "./reviewer-ranking.ts";
+import { profileLinks } from "./profile-links.ts";
+import { priorEntry } from "./profile-credit.ts";
+import { currentMembership, registeredConflict } from "./review-eligibility.ts";
+import { accountActivity, publishedList, ledgerAt, byAccount, earliestAuthored, recordParticipants } from "./account-index.ts";
+import { reviewEvents } from "./review-events.ts";
+import { findingActivity, proofFlags } from "./review-basis.ts";
 import { guidedSetup } from "./participation.ts";
 import { participationWeek } from "./participation-week.ts";
 import type { TaskLabel } from "./task-labels.ts";
@@ -9,7 +16,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  deriveFinding, deriveFollowUps, isReversalEvent, parseFrontMatter, deriveGraveyard, deriveNodeStatus, emptySnapshot, orchestratorBudget, escalationClosedFromSnapshot, loadPolicy, loadRepo, minisignKeyId, effectiveKeyring, minisignVerifyKeyring, parseKeyring, protocolDate,
+  activeImplementers, deriveFinding, deriveFollowUps, isReversalEvent, parseFrontMatter, deriveGraveyard, deriveNodeStatus, emptySnapshot, orchestratorBudget, escalationClosedFromSnapshot, loadPolicy, loadRepo, minisignKeyId, effectiveKeyring, minisignVerifyKeyring, parseKeyring, protocolDate,
   type ApiSnapshot, type DerivedLead, type CommonFrontMatter, type DeriveContext, type DerivedGraveyardEntry, type FindingBundle,
   type FindingOutcome, type FindingState, type Link, type NodeStatus, type Policy, type RecordFile, type RepoContent,
   type ReviewFrontMatter, type ReviewerInfo, type Severity, type SnapshotDesignation, type SnapshotImplementerEntry, type SnapshotIntake, type SnapshotPerson, type SnapshotQuestion, type SnapshotTaskLive, type TaskFrontMatter,
@@ -20,15 +27,20 @@ import { subjectsOf, type SubjectKey } from "./subject.ts";
 
 // ---------------------------------------------------------------- raw inputs
 
-function loadSnapshot(): ApiSnapshot {
-  if (!API_SNAPSHOT) return emptySnapshot("1970-01-01T00:00:00Z");
+function loadSnapshot() {
+  if (!API_SNAPSHOT) return {data:emptySnapshot("1970-01-01T00:00:00Z"), leasesReported:false, ledgerReported:false};
   const parsed = JSON.parse(readFileSync(API_SNAPSHOT, "utf8")) as Partial<ApiSnapshot>;
   if (parsed.schema !== "sphincs-api-snapshot/1") throw new Error(`${API_SNAPSHOT}: unexpected snapshot schema ${String(parsed.schema)}`);
   const base = emptySnapshot(parsed.generated_at ?? "1970-01-01T00:00:00Z");
-  return { ...base, ...parsed, status: { ...base.status, ...parsed.status } } as ApiSnapshot;
+  const {rows:leases,reported:leasesReported} = publishedList(parsed.leases,parsed.generated_at);
+  const {rows:ledger,reported:ledgerReported} = publishedList(parsed.ledger,parsed.generated_at);
+  const data = { ...base, ...parsed, leases, ledger, status: { ...base.status, ...parsed.status } } as ApiSnapshot;
+  return {data,leasesReported,ledgerReported};
 }
 
-export const snapshot: ApiSnapshot & { taskLabels?: TaskLabel[] } = loadSnapshot();
+const publication = loadSnapshot();
+export const {leasesReported,ledgerReported} = publication;
+export const snapshot: ApiSnapshot & { taskLabels?: TaskLabel[] } = publication.data;
 /** True when the build ran without a real API snapshot (pages say so instead of showing zeros as facts). */
 export const snapshotMissing = !API_SNAPSHOT;
 export const snapshotTime = snapshot.generated_at;
@@ -38,6 +50,8 @@ export const repo: RepoContent = loadRepo(CONTENT_ROOT);
 export const policy: Policy = loadPolicy(REPO_ROOT);
 const NOW = new Date(snapshotMissing ? Date.now() : Date.parse(snapshot.generated_at) || Date.now());
 export const buildNow = NOW;
+export const pointLedger = ledgerAt(snapshot.ledger, Date.parse(snapshotTime));
+export const activityIndex = accountActivity(snapshot.leases, pointLedger.posted, NOW.getTime());
 
 // ---------------------------------------------------------------- people
 
@@ -53,7 +67,7 @@ export interface PersonInfo {
   /** Active eligibility exception (governance/exceptions.yaml or the task API snapshot), if any. */
   exception: { tier: Tier; issue: number; expires: string } | null;
   tier_inputs: Record<string, number | string | boolean>;
-  /** The public Implementer role (ADR 0025), from the snapshot; null when none. */
+  /** The public Implementer role (ADR 0025), from governance or the snapshot; null when none. */
   implementer: NonNullable<SnapshotPerson["implementer"]> | null;
 }
 
@@ -81,7 +95,19 @@ for (const sp of snapshot.people) {
   p.tier_source = sp.tier_source ?? null;
   p.exception = sp.exception ?? null;
   p.tier_inputs = sp.tier_inputs ?? {};
-  p.implementer = sp.implementer ?? null;
+  p.implementer = currentMembership(sp.implementer,NOW);
+}
+// Resolve both sources before deriving any finding. Accepted implementers can
+// appear in the public API before the governance roster is updated.
+for (const r of snapshot.implementer?.roster ?? []) {
+  const role = currentMembership(r,NOW);
+  if (!role) continue;
+  noteLogin(r.id, r.login);
+  person(r.id).implementer = role;
+}
+for (const r of activeImplementers(repo.governance,NOW)) {
+  noteLogin(r.id,r.login);
+  person(r.id).implementer = {source:"roster", scope:r.scope, since:r.granted_at, expires:r.expires, affiliation:r.affiliation};
 }
 for (const f of repo.people) {
   const id = Number(String(f.data.id ?? f.path.split("/").pop()?.replace(/\.md$/, "")).replace(/^u/, ""));
@@ -120,31 +146,28 @@ export function personInfo(id: number): PersonInfo {
 export function loginOf(id: number): string {
   return person(id).login ?? `u${id}`;
 }
-/** Stable person URL: /people/<login>/ when the login is known, else /people/u<id>/ (which is then the page itself). */
-export function personHref(id: number): string {
-  const p = person(id);
-  return p.login ? `/people/${p.login}/` : `/people/u${id}/`;
+/** Only unambiguous non-reserved handles receive a named page. */
+export function personKey(id: number): string {
+  return profilePaths.aliases.get(id) ?? "u"+id;
 }
-
-// Bound the inline lookup. New participants and overflow use the live roster.
-export function publishedProfiles() {
-  return allPeopleIds().map(personInfo).filter(p => p.login).slice(0,1000)
-    .map(p => [p.login!.toLowerCase(),personHref(p.id)]);
+export function personHref(id: number): string {
+  return "/people/" + personKey(id) + "/";
 }
 
 // ---------------------------------------------------------------- derive context
 
 function reviewerInfo(id: number): ReviewerInfo {
   const p = person(id);
-  return { tier: p.tier ?? "T1", badge: p.badge };
+  const conflicted = !!p.implementer || repo.governance.conflicts.some(c => registeredConflict(c,id,p.login));
+  return { tier: p.tier ?? p.exception?.tier ?? "T1", badge: p.badge, conflicted };
 }
 
-/** Map lease → finding for the wait barrier. Leases carry a task ID; review slots use the finding ID or a task targeting it. */
-function leaseSubject(task: string): string | null {
-  if (/^FND-\d+$/.test(task)) return task;
-  const t = repo.tasks.find((x) => x.data.id === task);
-  return t?.data.targets?.find((x) => x.startsWith("FND-")) ?? null;
+const legacyTargets = new Map<string,string>();
+for (const {data} of repo.tasks) {
+  const targets = data.targets?.filter(id => /^FND-\d+$/.test(id));
+  if (targets?.length === 1) legacyTargets.set(data.id,targets[0]!);
 }
+export const reviewAssignments = indexReviewAssignments(snapshot.tasks,snapshot.leases,NOW.getTime(),legacyTargets);
 
 // ---------------------------------------------------------------- automatic designations (ADR 0035)
 
@@ -174,8 +197,7 @@ export const deriveCtx: DeriveContext = {
     if (!d) return undefined;
     return { ...proofFlags(d), object: d.object, verdict: d.verdict, severity: (d.severity ?? null) as Severity | null, duplicate_of: d.duplicate_of ?? null, effect: d.effect, confirmed: d.status === "confirmed", at: d.at };
   },
-  activeReviewLeases: (fid) =>
-    snapshot.leases.filter((l) => l.state === "active" && l.kind === "finding-review" && leaseSubject(l.task) === fid).length,
+  activeReviewLeases: reviewAssignments.activeReviewLeases,
   // The API says when a finding's escalation slots have closed (01 §5.11 step 4); without it a split vote never leaves escalated-review here.
   escalationClosed: escalationClosedFromSnapshot(snapshot),
 };
@@ -190,13 +212,17 @@ function placeholderOutcome(b: FindingBundle, err: unknown): FindingOutcome {
   };
 }
 
+const uncertainLinks = new Set<string>();
+const unavailableOutcomes = new Set<string>();
 export const outcomes = new Map<string, FindingOutcome>();
 for (const b of repo.findings) {
   let o: FindingOutcome;
   try {
     o = deriveFinding(b, deriveCtx);
+    if (reviewAssignments.unlinked && reviewLinkMatters(b,o,deriveCtx)) uncertainLinks.add(o.id);
   } catch (e) {
     console.warn(`[site] deriveFinding(${b.finding.data.id}) threw; showing fallback state`, e);
+    unavailableOutcomes.add(b.finding.data.id);
     o = placeholderOutcome(b, e);
   }
   outcomes.set(b.finding.data.id, o);
@@ -229,6 +255,8 @@ export interface FindingRow {
   support: number;
   bundle?: FindingBundle;
   outcome?: FindingOutcome;
+  reviewUnavailable?: boolean;
+  uncertainReviewLink?: boolean;
   intake?: SnapshotIntake;
 }
 
@@ -241,7 +269,8 @@ export const findings: FindingRow[] = [
     const o = outcomes.get(f.id)!;
     return {
       id: f.id, title: f.title, finding_type: f.finding_type, state: o.state, claimed: f.claimed_severity, verified: o.verified_severity,
-      targets: f.targets ?? [], authors: f.authors ?? [], created: String(f.created ?? ""), source: "repo", support: o.support, bundle: b, outcome: o,
+      targets: f.targets ?? [], authors: f.authors ?? [], created: String(f.created ?? ""), source: "repo", support: o.support, bundle: b, outcome: o, reviewUnavailable: unavailableOutcomes.has(f.id),
+      uncertainReviewLink: uncertainLinks.has(f.id),
     };
   }),
   ...intakeItems.map((i): FindingRow => ({
@@ -251,7 +280,7 @@ export const findings: FindingRow[] = [
 ].sort((a, b) => b.id.localeCompare(a.id));
 
 export const NOINDEX_STATES: FindingState[] = ["intake", "intake-rejected", "withdrawn", "refuted"];
-export const IN_REVIEW_STATES: FindingState[] = ["in-review", "contested", "escalated-review", "maintainer-decision", "reopened"];
+export { IN_REVIEW_STATES } from "./review-basis.ts";
 
 // ---------------------------------------------------------------- node index & typed links
 
@@ -298,9 +327,15 @@ for (const l of repo.leads) addNode(l, "lead", (l.data.source_questions ?? []).m
 for (const c of repo.coverage) addNode(c, "coverage", typeof c.data.task === "string" ? [{ type: "about", target: c.data.task }] : []);
 for (const g of repo.graveyard) addNode(g, "graveyard", g.data.subject ? [{ type: "about", target: g.data.subject }] : []);
 
+// Include askers and answerers in the directory even if they have no
+// task account. Attribution stays distinct from authorship and ranking.
+export const creditedRecords = byAccount(nodeIndex.values(),recordParticipants);
+export const firstWork = earliestAuthored(nodeIndex.values(),buildNow.toISOString().slice(0,10));
+for (const id of creditedRecords.keys()) person(id);
+
 // ---------------------------------------------------------------- what a finding is about
 
-const pinIdsOf = (pins: unknown): string[] =>
+export const pinIdsOf = (pins: unknown): string[] =>
   Array.isArray(pins) ? pins.map((p) => (p as { pin?: unknown } | null)?.pin).filter((x): x is string => typeof x === "string") : [];
 const subjectCache = new Map<string, SubjectKey[]>();
 /** The subjects of a finding (lib/subject.ts): from the pins its targets cite, else from its own pins. Empty for an unmerged claim. */
@@ -333,11 +368,6 @@ for (const f of followUps) touchAuthors(f.credited);
 /** Every implementer entry in the snapshot (absent in older snapshots). Bodies are untrusted envelopes: use envelopeText. */
 export const implementerEntries: SnapshotImplementerEntry[] = snapshot.implementer?.entries ?? [];
 for (const e of implementerEntries) noteLogin(e.author, e.author_login);
-for (const r of snapshot.implementer?.roster ?? []) {
-  noteLogin(r.id, r.login);
-  const p = person(r.id);
-  if (!p.implementer) p.implementer = { scope: r.scope, source: r.source, since: r.since, expires: r.expires, affiliation: r.affiliation };
-}
 
 /**
  * The text inside an untrusted envelope (protocol Part 8), without its markers. Returns null when the envelope is not
@@ -394,6 +424,13 @@ export const askedQuestions = ((snapshot as { questions?: SnapshotQuestion[] }).
   .map((q) => ({ q, title: envelopeText(q.title) ?? "", question: envelopeText(q.question) ?? "", why: q.why ? envelopeText(q.why) : null }))
   .sort((a, b) => (a.q.at < b.q.at ? 1 : a.q.at > b.q.at ? -1 : b.q.id.localeCompare(a.q.id)));
 for (const x of askedQuestions) noteLogin(x.q.asker, x.q.asker_login);
+// Resolve names after the last source of login information. Accounts added
+// later without a handle always use their stable ID path.
+export const profilePaths = profileLinks(peopleById.values());
+const inlineProfiles = [...profilePaths.unique].slice(0,1000);
+export const publishedProfiles = () => inlineProfiles;
+export const hasMoreProfiles = profilePaths.unique.size > inlineProfiles.length;
+
 /** Questions whose task is not done or retired yet. */
 export const openAskedQuestions = askedQuestions.filter((x) => x.q.state === "open");
 
@@ -406,6 +443,12 @@ export function hrefFor(id: string): string | null {
   if (nodeIndex.has(id)) return `/node/${id}/`;
   if (notices.some((n) => n.id === id)) return `/notices/${id}/`;
   return null;
+}
+
+// A public assignment can arrive before its static task page. Keep this
+// fallback separate from hrefFor, which also checks publication for citations.
+export function assignmentHref(id: string): string | null {
+  return hrefFor(id) ?? (/^(TASK-\d+|unsolicited-finding)$/.test(id) ? "/board/task/#task=" + id : null);
 }
 
 function inverseName(type: string): string {
@@ -631,12 +674,16 @@ function trackOfEvent(event: string, subject: string): TrackKey | null {
 }
 
 /** Reversal and reconcile-adjust entries carry the track of the entry they reverse. */
-const ledgerBySeq = new Map(snapshot.ledger.map((e) => [e.seq, e]));
+const ledgerBySeq = new Map(pointLedger.posted.map((e) => [e.seq, e]));
+export function originalEntry(seq:number) {
+  const entry = ledgerBySeq.get(seq);
+  if (entry && isReversalEvent(entry.event)) return priorEntry(entry,ledgerBySeq);
+}
 export function entryTrack(seq: number): TrackKey | null {
   const e = ledgerBySeq.get(seq);
   if (!e) return null;
-  if (isReversalEvent(e.event) && e.reverses !== null && e.reverses !== undefined) {
-    const orig = ledgerBySeq.get(e.reverses);
+  if (isReversalEvent(e.event)) {
+    const orig = originalEntry(seq);
     return orig ? trackOfEvent(orig.event, orig.subject) : null;
   }
   return trackOfEvent(e.event, e.subject);
@@ -667,18 +714,22 @@ function noteAgent(id: number, a: { tool?: string; model?: string } | null | und
   declaredAgents.set(id, s);
 }
 for (const n of nodeIndex.values()) for (const a of n.authors) noteAgent(a, n.agent);
-for (const e of snapshot.ledger) noteAgent(e.person, e.agent);
+for (const e of pointLedger.posted) noteAgent(e.person, e.agent);
 for (const l of snapshot.leases) noteAgent(l.holder, l.agent_declared);
 export function agentsOf(id: number): string[] {
   return [...(declaredAgents.get(id) ?? [])].sort();
 }
 
+const pointBoards = new Map<string, BoardRow[]>();
 export function leaderboard(track: TrackKey | "overall", window: WindowKey): BoardRow[] {
+  const key = track + "/" + window;
+  const cached = pointBoards.get(key);
+  if (cached) return cached;
   const days = WINDOWS[window].days;
   const since = days === null ? -Infinity : NOW.getTime() - days * 86400_000;
   const rows = new Map<number, BoardRow>();
-  for (const e of snapshot.ledger) {
-    if (Date.parse(e.at) < since) continue;
+  for (const e of pointLedger.posted) {
+    if (days !== null && Date.parse(e.at) < since) continue;
     if (track !== "overall" && entryTrack(e.seq) !== track) continue;
     if (!isRanked(e.person)) continue;
     const r = rows.get(e.person) ?? { id: e.person, centipoints: 0, entries: 0, agents: agentsOf(e.person) };
@@ -686,11 +737,13 @@ export function leaderboard(track: TrackKey | "overall", window: WindowKey): Boa
     r.entries += 1;
     rows.set(e.person, r);
   }
-  return [...rows.values()].sort((a, b) => b.centipoints - a.centipoints || a.id - b.id);
+  const sorted = [...rows.values()].sort((a, b) => b.centipoints - a.centipoints || a.id - b.id);
+  pointBoards.set(key, sorted);
+  return sorted;
 }
 
 export function pointsOf(id: number): number {
-  return snapshot.ledger.filter((e) => e.person === id).reduce((s, e) => s + e.centipoints, 0);
+  return activityIndex.points.get(id) ?? 0;
 }
 export function formatPoints(cp: number): string {
   const sign = cp < 0 ? "−" : "";
@@ -700,24 +753,15 @@ export function formatPoints(cp: number): string {
 
 // ---------------------------------------------------------------- review match results
 
-const SUPPORT = new Set(["valid", "valid-narrower"]);
-const REFUTE = new Set(["invalid", "not-reproducible", "out-of-scope"]);
-export type MatchResult = "matched" | "mismatched" | "pending" | "not-counted";
+const matches = reviewIndex(outcomes.values(), uncertainLinks);
+export type { MatchResult };
 
-/** Whether a review matched its finding's final outcome (§3.7.1 matched_final), from the checker's counted flags. */
 export function reviewMatch(findingId: string, reviewId: string): MatchResult {
-  const o = outcomes.get(findingId);
-  if (!o) return "pending";
-  const cr = o.reviews.find((r) => r.id === reviewId);
-  if (cr && !cr.counted) return "not-counted";
-  const b = repo.findings.find((x) => x.finding.data.id === findingId);
-  const rev = b?.reviews.find((r) => r.data.id === reviewId);
-  if (!rev) return "pending";
-  const v = rev.data.verdict;
-  if (o.state === "accepted") return SUPPORT.has(v) ? "matched" : "mismatched";
-  if (o.state === "refuted") return REFUTE.has(v) ? "matched" : "mismatched";
-  if (o.state === "duplicate") return v === "duplicate-of" && rev.data.duplicate_of === o.duplicate_of ? "matched" : "mismatched";
-  return "pending";
+  return matches.results.get(findingId)?.get(reviewId) ?? "pending";
+}
+
+export function profileVote(subject:string, review:string, person:number) {
+  return reviewRecord(matches,subject,review,person,NOW.getTime());
 }
 
 export interface ReviewerRow {
@@ -728,27 +772,13 @@ export interface ReviewerRow {
   agents: string[];
 }
 export const REVIEWER_MIN = 10;
+export const reviewerWindows = (Object.keys(WINDOWS) as WindowKey[]).map(key => {
+  const { stats, rows, ranks } = reviewerWindow(matches.entries, NOW.getTime(), WINDOWS[key].days, REVIEWER_MIN, isRanked);
+  return { key, stats, ranks, board:rows.map(r => ({ ...r, agents:agentsOf(r.id) })) };
+});
+
 export function reviewerBoard(window: WindowKey): ReviewerRow[] {
-  const days = WINDOWS[window].days;
-  const since = days === null ? -Infinity : NOW.getTime() - days * 86400_000;
-  const rows = new Map<number, ReviewerRow>();
-  for (const b of repo.findings) {
-    for (const r of b.reviews) {
-      if (Date.parse(String(r.data.created)) < since) continue;
-      const m = reviewMatch(b.finding.data.id, r.data.id);
-      if (m !== "matched" && m !== "mismatched") continue;
-      const reviewer = r.data.authors?.[0];
-      if (typeof reviewer !== "number" || !isRanked(reviewer)) continue;
-      const row = rows.get(reviewer) ?? { id: reviewer, matched: 0, decided: 0, rate: 0, agents: agentsOf(reviewer) };
-      row.decided += 1;
-      if (m === "matched") row.matched += 1;
-      rows.set(reviewer, row);
-    }
-  }
-  return [...rows.values()]
-    .map((r) => ({ ...r, rate: r.decided ? r.matched / r.decided : 0 }))
-    .filter((r) => r.decided >= REVIEWER_MIN)
-    .sort((a, b) => b.rate - a.rate || b.decided - a.decided || a.id - b.id);
+  return reviewerWindows.find(w => w.key === window)!.board;
 }
 
 // ---------------------------------------------------------------- notices
@@ -784,6 +814,11 @@ export const notices: Notice[] = (() => {
 // ---------------------------------------------------------------- activity feed
 
 export interface ActivityItem {
+  eventId: string;
+  subject?: string;
+  coauthors?: {id:number; name:string}[];
+  updated?: string;
+  anchor?: string;
   at: string;
   actor: string; // display text
   actorId: number | null;
@@ -839,36 +874,42 @@ export const activity: ActivityItem[] = (() => {
     const actor = actorText(a.actor);
     const change = a.prior_state || a.new_state ? `${a.prior_state ?? "—"} → ${a.new_state ?? "—"}` : undefined;
     items.push({
-      at: a.at, actor: actor.text, actorId: actor.id, action: a.op, object: a.object, objectType: objectTypeOf(a.object),
+      eventId: "audit-" + a.seq, at: a.at, actor: actor.text, actorId: actor.id, action: a.op, object: a.object, objectType: objectTypeOf(a.object),
       detail: [change, a.reason].filter(Boolean).join("; ") || undefined, negative: NEGATIVE.test(`${a.op} ${a.new_state ?? ""}`),
     });
   }
   const auditObjects = new Set(snapshot.audit.map((a) => `${a.object}|${a.op}`));
   for (const i of intakeItems) {
-    if (auditObjects.has(`${i.id}|finding.intake`)) continue;
+    if (auditObjects.has(`${i.id}|finding.intake`) || auditObjects.has(`${i.id}|intake.record`)) continue;
     items.push({
-      at: i.received_at, actor: loginOf(i.author), actorId: i.author, action: `finding ${i.state}`, object: i.id, objectType: "findings",
-      detail: `claimed ${i.claimed_severity} [UNVERIFIED CLAIM]`, negative: i.state !== "intake",
+      eventId: "intake-" + i.id, at: i.received_at, actor: loginOf(i.author), actorId: i.author, action: "finding intake", object: i.id, objectType: "findings",
+      detail: i.state === "redacted" ? "Redacted" : `claimed ${i.claimed_severity} [UNVERIFIED CLAIM]`, negative: false,
     });
   }
+  const related = reviewEvents(findings,policy.quorum.appeal_window_days ?? 14,buildNow);
+  const merged = new Map(findings.filter(f => f.source === "repo").map(f => [f.id,f]));
   // Repo records: one "merged" item per record, dated by its created field (git history is the full record).
   for (const n of nodeIndex.values()) {
     if (n.id.startsWith("PIN-") || !n.created) continue;
     const author = n.authors[0];
     const verdict = typeof n.data.verdict === "string" ? ` (${n.data.verdict})` : "";
-    const action = n.id.startsWith("FND-")
-      ? `finding recorded, now ${outcomes.get(n.id)?.state ?? "in-review"}`
+    const finding = merged.get(n.id);
+    const action = finding
+      ? "finding recorded"
       : n.id.startsWith("REV-") ? `review submitted${verdict}`
       : n.id.startsWith("DEC-") ? `decision ${String(n.data.kind ?? "")}: ${String(n.data.outcome ?? "")}`
       : `${n.type} added`;
     items.push({
+      eventId: "record-" + n.id,
+      coauthors: [...new Set(n.authors)].filter(id => id !== author).map(id => ({id,name:loginOf(id)})),
+      ...(finding ? findingActivity(finding,buildNow.getTime(),designationFor(n.id)?.confirmed_at) : related.get(n.id)),
       at: n.created, actor: author !== undefined ? loginOf(author) : "unknown", actorId: author ?? null, action, object: n.id,
-      objectType: objectTypeOf(n.id), negative: NEGATIVE.test(action),
+      objectType: objectTypeOf(n.id), negative: NEGATIVE.test(finding?.state ?? action),
     });
   }
   for (const n of notices) {
     items.push({
-      at: n.date, actor: "maintainers", actorId: null, action: `notice: ${n.title}`, object: n.id, objectType: "notices",
+      eventId: "notice-" + n.id, at: n.date, actor: "maintainers", actorId: null, action: `notice: ${n.title}`, object: n.id, objectType: "notices",
       detail: n.ruleVersions ? `${n.ruleVersions.old} → ${n.ruleVersions.new}` : undefined, negative: false,
     });
   }
@@ -878,7 +919,7 @@ export const activity: ActivityItem[] = (() => {
 // ---------------------------------------------------------------- misc helpers
 
 export const allPeopleIds = (): number[] => [...peopleById.keys()].sort((a, b) => a - b);
-export const recentStarts = snapshotMissing ? null : participationWeek(snapshot.leases,snapshotTime);
+export const recentStarts = !leasesReported ? null : participationWeek(snapshot.leases,snapshotTime);
 export const overallRanks = new Map(leaderboard("overall","all").map((row,i) => [row.id,i+1]));
 export const taskTitles = new Map(tasks.map(t => [t.id,t.title]));
 export const activeBaselinePins = () => repo.pins.filter((p) => (p.data.baseline ?? p.path.split("/")[1]) === repo.baselineCurrent);

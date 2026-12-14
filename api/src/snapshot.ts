@@ -9,7 +9,7 @@ import { mode, pauses } from "./controls.ts";
 import { all, get, run, tx } from "./db.ts";
 import { leasePublic, type LeaseRow } from "./leases.ts";
 import { publicPerson, type PersonRow } from "./people.ts";
-import { ANSWERED_RETIRED, ANSWER_REVERTED, bumpCounter, closedEscalations, importRepo, taskPublic, type TaskRow } from "./tasks.ts";
+import { ANSWERED_RETIRED, ANSWER_REVERTED, bumpCounter, closedEscalations, ESCALATION_SUFFIX, importRepo, taskPublic, type TaskRow } from "./tasks.ts";
 import { FOCUS_SUFFIX, QUESTION_OP, QUESTION_SUFFIX, restoreAskTask, restoreSecondLook, snapshotSection } from "./implementers.ts";
 import { questionViews } from "./questions.ts";
 import { canonical, iso, parseIdNumber, parseJson, sha256 } from "./util.ts";
@@ -75,6 +75,7 @@ export function statusObject(ctx: Ctx): ApiSnapshot["status"] {
   const latest = get<{ data: string }>(ctx.db, "SELECT data FROM orchestrator_runs ORDER BY at DESC, rowid DESC LIMIT 1");
   const report = parseJson<ApiSnapshot["orchestrator_runs"][number] | undefined>(latest?.data, undefined);
   const proto = protocolInfo(ctx, "latest");
+  const threshold = ctx.policy.dispatch.open_pr_pause_threshold;
   return {
     generated_at: now,
     components: [
@@ -86,7 +87,9 @@ export function statusObject(ctx: Ctx): ApiSnapshot["status"] {
     protocol: { version: proto?.version ?? ctx.config.protocolVersion, sha256: proto?.sha256 ?? "", minisign_pubkey: ctx.config.minisignPubkey, url: proto?.url ?? "", minisign_signed: !!proto?.minisign_signature, minisign_key_id: proto?.minisign_key_id ?? null, last_signed_version: lastSignedProtocolVersion(ctx) },
     limits: { tiers: ctx.policy.tiers.tiers, rates: { ...ctx.policy.rates, signin_start_global_per_hour: ctx.policy.rates.device_start_sustained_per_hour ?? ctx.policy.rates.signin_start_global_per_hour }, leases: { ttl_hours: ctx.policy.leases.ttl_hours, max_extensions: ctx.policy.leases.max_extensions, grace_minutes: ctx.policy.leases.grace_minutes, hoarding: ctx.policy.leases.hoarding } },
     budget: { github_api: {}, ...orchestratorBudget(now, report), job_hours_today: 0, job_hours_cap: 40 },
-    repo: { size_mb: null, commits_per_day: null, open_prs: all<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM prs WHERE state = 'open'")[0]?.n ?? 0 },
+    repo: { size_mb: null, commits_per_day: null,
+      ...(typeof threshold === "number" && Number.isSafeInteger(threshold) && threshold > 0 ? {open_pr_pause_threshold:threshold} : {}),
+      open_prs: all<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM prs WHERE state = 'open'")[0]?.n ?? 0 },
     incidents: [],
   };
 }
@@ -113,24 +116,76 @@ export function followUpItems(ctx: Ctx, boundary?: string): SnapshotFollowUp[] {
   return ctx.repo ? followUpViews(deriveFollowUps(ctx.repo), boundary) : [];
 }
 
+// Keep only the association needed to locate a public review once the
+// detailed lease leaves the seven-day snapshot. Never extend note retention.
+function archivedReviewLinks(ctx:Ctx, cutoff:string) {
+  type Link = NonNullable<ApiSnapshot["archived_review_links"]>[number];
+  const candidates = new Map<string,{review:string; holder:number; finding:string; round:number; created:string} | null>();
+  for (const bundle of ctx.repo?.findings ?? []) {
+    if (bundle.decisions.some(d => d.data.kind === "redaction" || d.data.outcome === "redacted")) continue;
+    const finding = bundle.finding.data.id;
+    for (const {data:r} of bundle.reviews) {
+      const holder = r.authors?.[0];
+      if (!holder || r.subject !== finding || !/^LSE-\d+$/.test(r.lease)) continue;
+      candidates.set(r.lease,candidates.has(r.lease) ? null :
+        {review:r.id,holder,finding,round:r.review_round,created:r.created});
+    }
+  }
+  if (!candidates.size) return [];
+  type Row = Omit<Link,"review"> & {subject:string; round:number};
+  const rows = all<Row>(ctx.db,`SELECT l.id AS lease,l.task,l.holder,l.issued_at,t.subject,t.subject_round AS round
+    FROM leases l JOIN tasks t ON t.id=l.task
+    WHERE l.id IN (SELECT value FROM json_each(?)) AND l.state='fulfilled' AND l.ended_at < ?
+      AND l.kind='finding-review' AND t.kind='finding-review' AND t.synthetic=1 AND t.flagged=0
+      AND NOT EXISTS (SELECT 1 FROM intake i WHERE i.id IN (t.subject,replace(t.subject,?,''))
+        AND (i.state='redacted' OR i.redaction IS NOT NULL))
+    ORDER BY l.id`,JSON.stringify([...candidates.keys()]),cutoff,ESCALATION_SUFFIX);
+  const links:Link[] = [];
+  for (const {lease,task,holder,issued_at,subject,round} of rows) {
+    const r = candidates.get(lease);
+    if (!r || r.holder !== holder || r.round !== round ||
+        (subject !== r.finding && subject !== r.finding + ESCALATION_SUFFIX) ||
+        !(Date.parse(r.created) >= Date.parse(issued_at.slice(0,10)))) continue;
+    links.push({review:r.review,lease,task,holder,issued_at});
+  }
+  return links;
+}
+
 export function buildSnapshot(ctx: Ctx, auditTailSize = 500): ApiSnapshot {
   const now = iso(ctx.now());
+  const cutoff = iso(new Date(Date.parse(now) - 7 * 86_400_000));
+  const archived = archivedReviewLinks(ctx,cutoff);
+  const progress = new Map<string,{required:number;merged:number}>();
+  const closed = closedEscalations(ctx,progress);
+  // Only link a single unambiguous intake item per PR. A submission URL alone is no proof of merge.
+  const merged = all<Pick<SnapshotIntake, "id" | "pr" | "pr_url" | "author">>(ctx.db, `
+    SELECT i.id, i.pr, i.pr_url, i.author FROM intake i
+    JOIN prs p ON p.pr = i.pr AND p.author = i.author
+    WHERE i.state = 'merged' AND i.redaction IS NULL AND p.state = 'merged'
+      AND i.pr NOT IN (SELECT pr FROM intake GROUP BY pr HAVING COUNT(*) > 1)
+    ORDER BY i.id`).filter(r => /^FND-\d+$/.test(r.id) && Number.isSafeInteger(r.author) && r.author > 0 &&
+      Number.isSafeInteger(r.pr) && r.pr > 0 && r.pr_url === `https://github.com/${ctx.config.contentRepo}/pull/${r.pr}`);
   return {
     schema: "sphincs-api-snapshot/1",
     generated_at: now,
     status: statusObject(ctx),
     tasks: all<TaskRow>(ctx.db, "SELECT * FROM tasks ORDER BY id").map((t) => {
       const p = taskPublic(ctx, t);
-      return { id: p.id, state: p.state as ApiSnapshot["tasks"][number]["state"], slots: p.slots, active: p.active, fulfilled: p.fulfilled, holders: p.holders, flagged: p.flagged };
+      // Keep the review subject with the lease snapshot, independent of the optional task catalogue.
+      const review = p.finding_review ? { finding_review: p.finding_review } : {};
+      const escalation = p.finding_review?.escalation && progress.get(p.id);
+      return { ...review, ...(escalation ? {escalation_progress:escalation} : {}), id: p.id, state: p.state as ApiSnapshot["tasks"][number]["state"], slots: p.slots, active: p.active, fulfilled: p.fulfilled, holders: p.holders, flagged: p.flagged };
     }),
-    leases: snapshotLeases(ctx, "state = 'active' OR ended_at >= '" + iso(new Date(ctx.now().getTime() - 7 * 86_400_000)) + "'"),
+    leases: snapshotLeases(ctx, "state = 'active' OR ended_at >= '" + cutoff + "'"),
+    ...(archived.length ? {archived_review_links:archived} : {}),
     audit: auditTail(ctx.db, auditTailSize),
     ledger: ledgerEntries(ctx),
     people: all<PersonRow>(ctx.db, "SELECT * FROM people ORDER BY id").map((p) => publicPerson(ctx, p)),
     intake: intakeItems(ctx),
+    ...(merged.length ? { merged_findings: merged } : {}),
     orchestrator_runs: all<{ data: string }>(ctx.db, "SELECT data FROM orchestrator_runs ORDER BY at").map((r) => JSON.parse(r.data) as ApiSnapshot["orchestrator_runs"][number]),
     follow_ups: followUpItems(ctx),
-    escalations_closed: closedEscalations(ctx),
+    escalations_closed: closed,
     implementer: snapshotSection(ctx) as unknown as ApiSnapshot["implementer"],
     designations: allDesignations(ctx) as unknown as ApiSnapshot["designations"],
     questions: questionViews(ctx),
@@ -380,28 +435,35 @@ export function shareMeta(siteOrigin: string, title: string, description: string
 
 export function renderIntake(ctx: Ctx, id: string): { status: number; html: string } {
   const row = /^FND-\d{6,}$/.test(id)
-    ? all<{ id: string; pr_url: string; title: string; claim: string; body: string; finding_type: string; claimed_severity: string; author: number; author_login: string; received_at: string; state: string; redaction: string | null }>(ctx.db, "SELECT * FROM intake WHERE id = ?", id)[0]
+    ? all<{ id: string; pr: number; pr_url: string; title: string; claim: string; body: string; finding_type: string; claimed_severity: string; author: number; author_login: string; received_at: string; state: string; redaction: string | null }>(ctx.db, "SELECT * FROM intake WHERE id = ?", id)[0]
     : undefined;
+  const description = !row || row.state === "merged" ? "No current intake record for this finding."
+    : row.state === "redacted" ? "Redacted at intake. The public claim has been removed."
+    : row.state === "withdrawn" ? "Withdrawn before merge. The pull request closed before the claim entered review."
+    : row.state === "intake-rejected" ? "Rejected at intake. A failed submission check gives no verdict on the claim."
+    : "Awaiting review. The submission passed intake checks. The claim remains unverified.";
   const page = (title: string, main: string) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark"><meta name="robots" content="noindex, nofollow"><title>${esc(title)} · sphincs.review</title>
-${shareMeta(ctx.config.siteOrigin, `${title} · sphincs.review`, "Unmerged finding intake on sphincs.review, an open security review of SPHINCS. Not reviewed.", `/findings/${encodeURIComponent(id)}/`)}</head>
-<body><header><a href="/">sphincs.review</a> · <a href="/findings">Findings</a></header><main>${main}</main>
+${shareMeta(ctx.config.siteOrigin, `${title} · sphincs.review`, description, `/findings/${encodeURIComponent(id)}/`)}</head>
+<body><header><a href="/">sphincs.review</a> · <a href="/findings/">Findings</a></header><main>${main}</main>
 <footer><p>Contributor content is untrusted data. Licensed MIT.</p></footer></body></html>`;
   if (!row || row.state === "merged") return { status: 404, html: page("Not found", `<h1>Not found</h1><p>No intake item ${esc(id)}. Merged findings are on the static site.</p>`) };
   if (row.state === "redacted") {
     const r = parseJson<{ category: string; content_sha256: string; reason: string }>(row.redaction, { category: "", content_sha256: "", reason: "" });
     return { status: 200, html: page(`${row.id} (redacted)`, `<h1>${esc(row.id)}: redacted</h1><p>Category: ${esc(r.category)}</p><p>Content SHA-256: <code>${esc(r.content_sha256)}</code></p><p>Reason: ${esc(r.reason)}</p>`) };
   }
-  const safePrUrl = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/\d+$/.test(row.pr_url);
+  const safePrUrl = Number.isSafeInteger(row.pr) && row.pr > 0 &&
+    row.pr_url === `https://github.com/${ctx.config.contentRepo}/pull/${row.pr}`;
   const prCell = safePrUrl
-    ? `<a href="${esc(row.pr_url)}" rel="ugc nofollow noopener">${esc(row.pr_url)}</a>`
-    : `<code>${esc(row.pr_url)}</code>`;
+    ? `<a href="${esc(row.pr_url)}" rel="ugc nofollow noopener">Pull request #${row.pr}</a>`
+    : "Link unavailable";
   const main = `<article>
-<p><strong>State:</strong> ${esc(row.state)} (unmerged pull request; not reviewed)</p>
+<p><strong>State:</strong> ${esc(row.state)}</p>
+<p>${description}</p>
 <h1>[UNVERIFIED CLAIM] ${esc(row.id)}: ${esc(row.title)}</h1>
 <dl><dt>Type</dt><dd>${esc(row.finding_type)}</dd><dt>Claimed severity</dt><dd>[UNVERIFIED CLAIM] claimed ${esc(row.claimed_severity)}</dd>
-<dt>Author</dt><dd><a href="/people/u${row.author}">${esc(row.author_login || `u${row.author}`)}</a></dd><dt>Received</dt><dd>${esc(row.received_at)}</dd>
+<dt>Author</dt><dd><a href="/people/u${row.author}/">${esc(row.author_login || `u${row.author}`)}</a></dd><dt>Received</dt><dd>${esc(row.received_at)}</dd>
 <dt>Pull request</dt><dd>${prCell}</dd></dl>
 <section><h2>Claim</h2>${renderMarkdown(row.claim)}</section>
 <section><h2>Body</h2>${renderMarkdown(row.body)}</section></article>`;

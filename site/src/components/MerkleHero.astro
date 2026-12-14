@@ -1,6 +1,6 @@
 ---
 import Figure from "./Figure.astro";
-import { source } from "../lib/scheme.ts";
+import { upstreamSource } from "../lib/revisions.ts";
 const selected = 3;
 const pos = (level: number, index: number) => ({
   x: 16 + (index + 0.5) * 368 / (8 >> level),
@@ -30,7 +30,7 @@ const nodes = [0,1,2,3].flatMap(level => Array.from({length: 8 >> level}, (_, i)
   </Fragment>
   <Fragment slot="caption">
     The verifier combines a leaf with its sibling, then repeats one level up. This example uses a height of three.
-    The <a href={source("formal/Scheme/Spec.lean")}>leanSPHINCS hypertree</a> uses heights of 5, 5 and 18.
+    The <a href={upstreamSource("formal/Scheme/Spec.lean")}>upstream leanSPHINCS hypertree</a> has heights of 5, 5 and 20 from the bottom up.
   </Fragment>
 </Figure>
 <style>

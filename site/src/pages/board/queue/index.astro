@@ -1,80 +1,203 @@
 ---
+import { publishedAssignments } from "../../../lib/task-index.ts";
+import { pendingLabels, pendingStage, type PendingStage } from "../../../lib/review-assignments.ts";
+import { reviewTasks } from "../../../lib/review-task-index.ts";
+import EscalationProgress from "../../../components/EscalationProgress.astro";
+import InitialReviewWait from "../../../components/InitialReviewWait.astro";
+import ReviewDeadlines from "../../../components/ReviewDeadlines.astro";
+import QueueSearch from "../../../components/QueueSearch.astro";
+import RevisionNote from "../../../components/RevisionNote.astro";
 import "../../../styles/readiness.css";
 import Base from "../../../layouts/Base.astro";
+import Time from "../../../components/Time.astro";
+import StandardSupport from "../../../components/StandardSupport.astro";
 import SnapshotNote from "../../../components/SnapshotNote.astro";
-import { readFileSync } from "node:fs";
-import { automaticState, reviewBasis, reviewerCount } from "../../../lib/review-basis.ts";
-import { IN_REVIEW_STATES, designationFor, findings, hrefFor, snapshot, buildNow } from "../../../lib/data.ts";
+import { pulls, claimsByPull, mergedByFinding } from "../../../lib/public-queue.ts";
+import { plural } from "../../../lib/format.ts";
+import { openModelReviews, pendingReviews, acceptanceChecks, automaticState, automaticWindow, reviewBasis, reviewGap, reviewGroups, standardSupport, voteLabels, voteSummary } from "../../../lib/review-basis.ts";
+import { deadline } from "../../../lib/fleet.ts";
+import { loginOf, leasesReported, reviewAssignments, policy, IN_REVIEW_STATES, designationFor, findings, hrefFor, activityIndex, snapshot, snapshotMissing, buildNow } from "../../../lib/data.ts";
 import { repoUrl } from "../../../lib/config.ts";
-import { queueItems } from "../../../lib/readiness.ts";
-
-function load() {
-  try {
-    const file = process.env.PUBLIC_QUEUE_FILE;
-    return file ? queueItems(JSON.parse(readFileSync(file, "utf8")), buildNow.getTime()) : null;
-  } catch { return null; }
-}
-const pulls = load();
 const intake = findings.filter(f => f.source === "intake" && f.state === "intake");
-const accepted = findings.filter(f => f.source === "repo" && f.state === "accepted");
-const awaiting = findings.filter(f => f.source === "repo" && IN_REVIEW_STATES.includes(f.state));
+const { incomplete, assessed } = reviewGroups(findings);
+const accepted = assessed.filter(f => f.state === "accepted");
+const checks = new Map(accepted.map(f => [f.id,acceptanceChecks(f)] as const).filter(([,reasons]) => reasons.length));
+const shortfall = accepted.filter(f => standardSupport(f)?.short);
+const awaiting = assessed.filter(f => IN_REVIEW_STATES.includes(f.state));
+const pending = pendingReviews(awaiting);
+const stageById = new Map(pending.ordered.map(f => {
+  const round = f.outcome?.review_round;
+  const stages = reviewAssignments.stages(f.id,round);
+  const stage = pendingStage(f.state,round,stages,!leasesReported || reviewAssignments.unlinked > 0);
+  return [f.id,{stage,stages}] as const;
+}));
+const breakdown = (Object.keys(pendingLabels) as PendingStage[]).map(stage => {
+  const claims = pending.ordered.filter(f => stageById.get(f.id)?.stage === stage);
+  return {stage,label:pendingLabels[stage],count:claims.length,first:claims[0]?.id};
+});
+const waiting = awaiting.filter(f => reviewAssignments.initialWait(f.outcome));
+const days = policy.quorum.appeal_window_days ?? 14;
+const windows = openModelReviews(assessed,days,buildNow);
+const otherModels = windows.ordered.filter(f => f.state !== "accepted");
 const sections = [
-  { title:"Awaiting a decision", items:awaiting, empty:"No merged claims awaiting review." },
-  { title:"Accepted findings", items:accepted, empty:"No accepted findings yet." },
+  { id:"awaiting", title:"Awaiting a decision", items:pending.ordered, empty:incomplete.length ? "No pending decisions with complete review data." : "No merged claims awaiting review." },
+  ...(otherModels.length ? [{id:"model", title:"Refuted or duplicate · Open model review window", items:otherModels, empty:""}] : []),
+  { id:"accepted", title:"Accepted findings", items:accepted, empty:incomplete.length ? "No accepted findings with complete review data." : "No accepted findings yet." },
 ];
-const decisions = findings.filter(f => ["maintainer-decision", "contested", "escalated-review"].includes(f.state));
-const leases = snapshot.leases.filter(l => l.state === "active" && l.kind.endsWith("-review"))
-  .sort((a,b) => a.expires_at.localeCompare(b.expires_at));
-const remaining = (date: string) => Math.ceil((Date.parse(date) - buildNow.getTime()) / 60000);
+const decisions = awaiting.filter(f => ["maintainer-decision", "contested", "escalated-review"].includes(f.state));
+const disputed = new Set(decisions.map(f => f.id));
+const authorNames = (authors:number[]) => authors.map(id => "@"+loginOf(id)).join(" ");
+const leases = activityIndex.active.filter(l => l.kind.endsWith("-review"))
+  .sort((a,b) => deadline(a) - deadline(b));
+const remaining = (date: number) => Math.ceil((date - buildNow.getTime()) / 60000);
 ---
-<Base title="Maintainer queue" description="Checks, outstanding decisions and active review deadlines.">
+<Base scripts={["/js/queue-search.js"]} title="Maintainer queue" description="Checks, outstanding decisions and active review deadlines.">
   <header class="page-head">
     <h1>Maintainer queue</h1>
     <p>Public, read-only view. Check the current GitHub rules and the gate result before queuing a change. Signed maintainer platform changes can qualify for development mode.</p>
     <SnapshotNote />
     <div class="review-links"><a href={repoUrl() + "/queue/main"}>Live merge queue</a><a href={repoUrl() + "/pulls"}>All pull requests</a><a href="/assessment/">Audit progress</a><a href="#evidence">Finding reviews</a></div>
   </header>
-  <div class="review-grid">
-    <div class="review-box"><small>Failed or delayed checks</small><strong>{pulls ? pulls.filter(p => p.rank === 0).length : "Unavailable"}</strong></div>
-    <div class="review-box"><small>Disputed or escalated</small><strong>{decisions.length}</strong></div>
-    <div class="review-box"><small>Reviews due within an hour</small><strong>{leases.filter(l => remaining(l.expires_at) <= 60).length}</strong></div>
-  </div>
-  <h2>Pull requests</h2>
-  <p class="note">Up to 100 recent open requests. Pending checks are flagged after 30 minutes without a PR update.</p>
+  <nav class="review-grid queue-totals" aria-label="Queue totals">
+    <a class="review-box" href="#pulls"><small>Failed or delayed checks</small><strong>{pulls ? pulls.filter(p => p.rank === 0).length : "Unavailable"}</strong></a>
+    <a class="review-box" href="#decisions"><small>Disputed or escalated</small><strong>{decisions.length}</strong></a>
+    <a class="review-box" href="#review-slots"><small>Reviews due within an hour</small><strong>{!leasesReported ? "Unavailable" : leases.filter(l => remaining(deadline(l)) <= 60).length}</strong></a>
+  </nav>
+  <QueueSearch breakdown={breakdown} windows={snapshotMissing || !Array.isArray(snapshot.designations) ? null : windows.deadlines.size} zero={pending.zero} checks={checks.size} waiting={waiting.length} />
+  <h2 id="pulls" tabindex="-1">Pull requests</h2>
+  <p class="note">Up to 100 recent open requests. Pending checks are flagged after 30 minutes without a PR update.
+    {pulls?.length === 100 && <strong>The list reached its limit. Older requests may be missing. </strong>}
+    <a href="/settings/#profile">Check your own open requests in Settings →</a></p>
   {pulls === null ? <p>Check data unavailable. <a href={repoUrl() + "/pulls"}>Check GitHub directly</a>.</p> :
     !pulls.length ? <p>No open pull requests at publication.</p> : pulls.map(p =>
-    <div class="review-row"><a href={repoUrl() + "/pull/" + p.number}>#{p.number} · {p.owner}</a>
+    <div class="review-row" id={`pr-${p.number}`} tabindex="-1" data-queue-kind="pull"
+      data-attention={p.rank === 0 || undefined} data-queue-label={`#${p.number} · @${p.owner} · ${p.action}`}><a href={repoUrl() + "/pull/" + p.number}>#{p.number} · {p.owner}</a>
       <div>{p.action}<small>Updated {p.minutes < 60 ? p.minutes + " min" : Math.floor(p.minutes / 60) + " h"} before this snapshot</small></div>
-      <a href={repoUrl() + "/pull/" + p.number + "/checks"}>Checks</a>
+      {claimsByPull.get(p.number)?.map(id => <a href={`/findings/${id}/#intake-note`}>Follow {id} →</a>)}
+      <a aria-label={`Checks for PR #${p.number}`} href={repoUrl() + "/pull/" + p.number + "/checks"}>Checks</a>
     </div>)}
   <section id="evidence" aria-labelledby="evidence-title">
     <h2 id="evidence-title">Finding reviews</h2>
+    <RevisionNote />
+    {reviewAssignments.unlinked > 0 && <p class="note" data-missing-reviews>
+      The snapshot omits the finding link for {reviewAssignments.unlinked} outstanding review {reviewAssignments.unlinked === 1 ? "assignment" : "assignments"}.
+      Some outcomes may differ from the Task API while those reviews are pending.</p>}
+    {incomplete.length > 0 && <section id="incomplete" tabindex="-1" class="review-box" aria-labelledby="incomplete-h">
+      <h3 id="incomplete-h">Incomplete review data · {incomplete.length}</h3>
+      <p>The homepage and queue exclude these findings from decision counts. The findings index still shows each recorded state with a warning.</p>
+      {incomplete.map(f => <div class="review-row" data-review-gap={f.id} id={"claim-"+f.id} tabindex="-1"
+        data-queue-kind="incomplete" data-attention data-queue-label={f.id+" · "+reviewGap(f)} data-queue-authors={authorNames(f.authors)}>
+        <a href={`/findings/${f.id}/#quorum-h`}>{f.id} · Check reviews</a>
+        <div><span class="verbatim">{f.title}</span>
+          <strong>{reviewGap(f)}</strong>
+          <small>{f.reviewUnavailable ? "Read the merged reviews while the tally is unavailable." :
+            "The recorded state or decision source could change when the missing assignments are linked."}</small>
+        </div>
+      </div>)}
+    </section>}
     <p>Follow claims from an open pull request to a decision. A model can set an outcome without a vote from a participant. Open each record to see the evidence and who reviewed it.</p>
+    <div class="review-links">
+      <a href="/findings/state/accepted/">All accepted findings</a>
+      <a href="/findings/state/refuted/">Refuted claims</a>
+      <a href="/findings/state/duplicate/">Duplicates</a>
+      <a href="/findings/state/intake-rejected/">Rejected at intake</a>
+      <a href="/findings/state/withdrawn/">Withdrawn claims</a>
+      <a href="/findings/votes/shortfall/" data-shortfall-count>{voteLabels.shortfall} · {shortfall.length}</a>
+      <a href="/findings/votes/opposed/">Accepted with refuting votes</a>
+      <a href="/findings/votes/below/">Accepted without support at the verified severity</a>
+      <a href="/findings/votes/mixed/">{voteLabels.mixed}</a>
+      <a href="/findings/votes/split/">Both support and refutation</a>
+      <a href="/findings/votes/none/">No counted votes</a>
+    </div>
+    <p class="note">The bars compare counted support with the standard quorum at the stated severity. Expert support is shown separately. Escalations, model reviews and maintainer decisions follow different rules.</p>
+    {windows.ordered.length > 0 && <details class="fold" data-open-windows>
+      <summary>Model review windows open at publication · {windows.ordered.length}</summary>
+      <p>Counted reviews dated through the cutoff day in UTC can change an automatic decision.
+        These are recorded outcomes. A review window does not guarantee an available assignment.</p>
+      <ol>
+        {windows.ordered.map(f => <li><a href={"#claim-"+f.id}>
+          {windows.deadlines.get(f.id)} UTC · {f.id} · {f.state} · {voteSummary(f)?.label}
+        </a></li>)}
+      </ol>
+    </details>}
     <div class="review-grid">
       <section class="review-box">
-        <h3>New claims · {intake.length}</h3>
-        {!intake.length && <p>No claims at intake.</p>}
-        {intake.map(f => <div class="review-row" data-review-intake={f.id}>
+        <h3>New claims · {snapshotMissing ? "Unavailable" : intake.length}</h3>
+        {snapshotMissing ? <p>Intake data unavailable.</p> : !intake.length && <p>No claims at intake.</p>}
+        {intake.map(f => <div class="review-row" data-review-intake={f.id} id={"claim-"+f.id} tabindex="-1"
+          data-queue-kind="intake" data-queue-label={f.id+" · Intake · #"+f.intake?.pr} data-queue-authors={authorNames(f.authors)}>
           <a href={"/findings/" + f.id + "/#intake-note"}>{f.id} · PR #{f.intake?.pr}</a>
           <div><span class="verbatim">{f.title}</span><small>Unreviewed · claimed {f.claimed}</small></div>
         </div>)}
       </section>
-      {sections.map(group => <section class="review-box">
-        <h3>{group.title} · {group.items.length}</h3>
+      {sections.map(group => <section class="review-box" id={group.id} tabindex="-1" aria-labelledby={group.id+"-h"}>
+        <h3 id={group.id+"-h"}>{group.title} · {group.items.length}</h3>
         {!group.items.length && <p>{group.empty}</p>}
+        {group.id === "awaiting" && awaiting.length > 0 && <p class="note" data-pending-count>
+          No counted votes in the current round · {pending.zero} of {awaiting.length}.
+          Fewest votes first, then oldest report. An assignment can be underway before a vote counts.
+        </p>}
+        {group.id === "awaiting" && awaiting.length > 0 && <div class="pending-stages" data-pending-stages>
+          <strong>Next stage at publication</strong>
+          <ul>{breakdown.map(({stage,label,count,first}) => first && <li>
+            <a href={"#claim-"+first} data-stage={stage}>
+              <span>{label}</span><b>{count}</b><span class="sr-only"> · Go to first claim</span>
+            </a>
+          </li>)}</ul>
+          <small>Each claim appears once. Active reviews must match the current round and stage and be within deadline.
+            A missing assignment does not imply an open slot. The service assigns reviewers automatically.</small>
+        </div>}
+        {group.id === "accepted" && checks.size > 0 && <p class="note" data-check-count>
+          Check the evidence for {checks.size} of {accepted.length} accepted findings. These prompts flag votes, scope or support for closer reading. The recorded decisions still stand.
+        </p>}
         {group.items.map(f => {
-          const outcome = f.outcome!;
-          const counted = reviewerCount(f);
+          const reasons = checks.get(f.id);
+          const wait = reviewAssignments.initialWait(f.outcome);
+          const votes = voteSummary(f);
+          const status = stageById.get(f.id);
+          const stages = status?.stages ?? reviewAssignments.stages(f.id,f.outcome?.review_round);
+          const count = pending.counts.get(f.id);
+          const pendingLabel = count != null && f.outcome ? [
+            "Round " + f.outcome.review_round, plural(count,"counted vote"),
+            f.created && "Reported " + f.created.slice(0,10),
+            stages.currentCount && plural(stages.currentCount,"active assignment")+" this round",
+            stages.otherCount && plural(stages.otherCount,"active assignment")+" in other rounds",
+            stages.unknownCount && plural(stages.unknownCount,"active assignment")+" with unknown round",
+          ].filter(Boolean).join(" · ") : undefined;
           const basis = reviewBasis(f);
           const model = designationFor(f.id);
+          const window = automaticWindow(f,days,buildNow);
           const label = basis?.label ?? (model ? "Model assessment · " + automaticState(model) : "Awaiting review outcome");
-          return <div class="review-row" data-review-item={f.id}>
+          const pr = mergedByFinding.get(f.id);
+          return <div class="review-row" data-review-item={f.id} id={"claim-"+f.id} tabindex="-1"
+            data-queue-stage={status?.stage} data-queue-kind={group.id} data-queue-cutoff={windows.deadlines.get(f.id)} data-queue-votes={count ?? undefined} data-queue-wait={wait && (wait.overdue ? "Initial review past deadline" : "Waiting on initial reviews")}
+            data-attention={disputed.has(f.id) || !!reasons || !!wait?.overdue || undefined} data-queue-check={reasons?.join(" · ")}
+            data-queue-label={f.id+" · "+f.state.replaceAll("-"," ")+(pr ? " · Merged #"+pr : "")+(pendingLabel ? " · "+pendingLabel : "")+(status ? " · "+pendingLabels[status.stage] : "")}
+            data-queue-authors={authorNames(f.authors)}>
             <a href={"/findings/" + f.id + "/#" + (basis?.anchor ?? (model ? "auto-h-" + f.id : "quorum-h"))}>{f.id} · {f.state.replaceAll("-"," ")}</a>
             <div><span class="verbatim">{f.title}</span>
               <small>{f.verified ? "Verified severity · " + f.verified : "Unverified claim"}</small>
+              {status && <strong data-stage-label>{pendingLabels[status.stage]}</strong>}
+              {pendingLabel && <small data-pending-review>{pendingLabel}</small>}
               <strong data-review-basis>{label}</strong>
-              <small>{counted} counted {counted === 1 ? "reviewer" : "reviewers"} · {outcome.support} supporting · {outcome.refute} refuting</small>
-              {!basis && outcome.badge_needed && !outcome.badge_met && <small>Expert review outstanding</small>}
+              <small data-vote-summary>{votes ? votes.label : "Review tally unavailable"}</small>
+              <EscalationProgress finding={f} compact />
+              {wait && <InitialReviewWait wait={wait} finding={f.id} />}
+              {reviewTasks.has(f.id) && <small><a href={"/findings/"+f.id+"/#review-tasks"}>Review tasks by round →</a></small>}
+              <ReviewDeadlines stages={stages} current={f.outcome?.review_round} compact />
+              {votes?.filters.includes("mixed") && <a href={`/findings/${f.id}/#quorum-h`} data-mixed-votes>Reviewers disagree · Compare votes →</a>}
+              {reasons && <div class="acceptance-check">
+                <a href={"/findings/"+f.id+"/#quorum-h"}>Check evidence · {reasons.join(" · ")}</a>
+                {votes && votes.count > 0 && <details>
+                  <summary>Read counted reviews · {votes.count}</summary>
+                  {f.outcome!.reviews.filter(r => r.counted).map(r =>
+                    <a href={"/findings/"+f.id+"/#"+r.id}>{r.id} · {r.verdict} · {loginOf(r.reviewer)}</a>)}
+                </details>}
+              </div>}
+              <StandardSupport finding={f} />
+              {window && <small data-model-window>{window.label}</small>}
+              {window && !window.past && <a href={"/findings/"+f.id+"/#quorum-h"}>Check counted reviews →</a>}
+              {window?.timing && <small>{window.timing}.</small>}
             </div>
           </div>;
         })}
@@ -86,11 +209,31 @@ const remaining = (date: string) => Math.ceil((Date.parse(date) - buildNow.getTi
       <p>External disclosure is a human decision. Check the <a href="https://github.com/ethereum/lean-sphincs/security">upstream security policy</a> first. This queue never contacts upstream or opens issues.</p>
     </details>
   </section>
-  <h2>Decisions</h2>
-  {!decisions.length && <p>No disputed or escalated findings.</p>}
-  {decisions.map(f => <div class="review-row"><a href={hrefFor(f.id)}>{f.id}</a><span>{f.state.replaceAll("-", " ")}</span><span>{f.outcome?.reviews.filter(v => v.counted).length ?? 0} counted reviews</span></div>)}
-  <h2>Active review slots</h2>
-  {!leases.length && <p>No active review leases in this snapshot.</p>}
-  {leases.map(l => <div class="review-row"><a href={hrefFor(l.task) ?? "/api/v1/tasks/" + encodeURIComponent(l.task)}>{l.task}</a>
-    <span>{l.holder_login}</span><span>{remaining(l.expires_at) <= 0 ? "Check expiry" : "Due in " + remaining(l.expires_at) + " min"}<small>{l.expires_at}</small></span></div>)}
+  <h2 id="decisions" tabindex="-1">Decisions</h2>
+  {!decisions.length && <p>{incomplete.length ? "No disputed or escalated findings with complete review data." : "No disputed or escalated findings."}</p>}
+  {decisions.map(f => <div class="review-row"><a href={hrefFor(f.id)}>{f.id}</a><span>{f.state.replaceAll("-", " ")}</span><span>{f.reviewUnavailable ? "Review tally unavailable" : (f.outcome?.reviews.filter(v => v.counted).length ?? 0) + " counted reviews"}</span></div>)}
+  <h2 id="review-slots" tabindex="-1">Active review slots</h2>
+  <p class="note">Includes area, object and finding reviews. Times show the earlier of lease expiry and the hard deadline at publication.</p>
+  {!leasesReported ? <p>Review assignment data is unavailable.</p> : !leases.length && <p>No active review leases in this snapshot.</p>}
+  {leases.map(l => {
+    const link = reviewAssignments.byLease.get(l.id);
+    const finding = link && hrefFor(link.finding);
+    const minutes = remaining(deadline(l));
+    const kind = l.kind.replaceAll("-"," ");
+    const taskUrl = hrefFor(l.task);
+    const subject = link && l.task !== link.finding ? l.task+" · "+link.finding : l.task;
+    return <div class="review-row" id={"review-" + l.id} tabindex="-1" data-queue-kind="lease"
+      data-attention={minutes <= 60 || undefined}
+      data-queue-label={subject+" · "+kind+" · "+(l.holder_login ? "@"+l.holder_login : "No public name")+" · "+minutes+" min at publication"}>
+      {taskUrl ? <a href={taskUrl}>{l.task}</a> : <span>
+        <a href={"/board/task/#task=" + encodeURIComponent(l.task)}>{l.task}</a>
+        <small><a href={"/api/v1/tasks/" + encodeURIComponent(l.task)}>Task JSON</a></small>
+      </span>}
+      <span>{kind}<small>{publishedAssignments.has(l.id) ?
+        <a href={publishedAssignments.get(l.id)} title="View this assignment on the published task">{l.id}</a> : l.id}</small></span>
+      {link && <span>{link.escalation ? "Escalation" : "Initial review"}{link.round && " · Round " + link.round}
+        {finding && l.task !== link.finding && <> · <a href={finding + "#quorum-h"}>{link.finding}</a></>}</span>}
+      <span>{l.holder_login || "No public name"}</span><span>{minutes} min at publication<small><Time iso={deadline(l)} /></small></span>
+    </div>;
+  })}
 </Base>

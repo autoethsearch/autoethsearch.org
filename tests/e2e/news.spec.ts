@@ -25,7 +25,7 @@ test("the home page links to news and counts active accounts once, including a p
   const now=page.locator("[data-home-now]");
   await expect(now).toHaveAttribute("href","/fleet/");
   if (javaScriptEnabled) {
-    await expect(now).toContainText("1 active account");
+    await expect(now).toContainText("1 working on it now");
     await page.locator("[data-pause-fleet]").click();
     await expect(now).toContainText("Updates paused");
   }
@@ -61,7 +61,7 @@ test("arrivals compare fresh rosters, omit initial and hidden names and expire",
   await expect(box).toBeHidden();
   await page.clock.fastForward(60000);
   await expect(box).toBeVisible();
-  await expect(box.locator("span")).toHaveText("@Carla · @Bob");
+  await expect(box.locator("span")).toHaveText("@Bob · @Carla");
   await page.clock.fastForward(60000);
   await expect(box.locator("span")).toHaveText("@Bob");
   for(let i=3;i<=11;i++) {
@@ -89,4 +89,18 @@ test("accepted news links to the deciding record and the source filter works wit
   const rows = page.locator("#findings-table tbody tr");
   await expect(page.locator("#findings-table")).toContainText("FND-000005");
   for (const row of await rows.all()) await expect(row).toHaveAttribute("data-decision","maintainer");
+});
+
+test("accepted stories show objections and link to the counted votes", async ({page}) => {
+  await page.goto("/news/finding/");
+  const story = page.locator('[data-news="FND-000005"]');
+  await expect(story.locator("[data-vote-summary]")).toHaveText("1 supporting · 1 refuting");
+  await story.getByRole("link",{name:/Review votes/}).click();
+  await expect(page).toHaveURL(/FND-000005\/#quorum-h$/);
+  await expect(page.locator("[data-severity-support]")).toContainText("1 supporting at informational or above");
+  await expect(page.locator("[data-model-window]")).toHaveCount(0);
+  await page.goto("/board/queue/#evidence");
+  await page.getByRole("link",{name:"Accepted with refuting votes"}).click();
+  await expect(page.locator("#findings-table tbody tr")).toHaveCount(1);
+  await expect(page.locator("#findings-table")).toContainText("FND-000005");
 });

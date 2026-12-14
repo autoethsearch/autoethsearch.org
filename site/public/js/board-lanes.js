@@ -22,11 +22,12 @@
   const utc = iso => iso.slice(0, 16).replace("T", " ") + " UTC";
   const free = row => Math.max(0, row.slots - row.active - row.fulfilled);
   const available = row => row.listed && row.state === "open" && (!row.slots || free(row) > 0);
-  const stages = [available, row => row.active > 0, row => row.fulfilled > 0 || row.records.length > 0];
+  const stages = [available, row => row.active > 0, row => row.fulfilled > 0 || row.records.length > 0 || row.submissions.length > 0];
   const captions = [
     row => row.slots ? free(row) + " / " + row.slots + " free" : "Unlimited",
     row => plural(row.active, "lease"),
-    row => row.fulfilled ? row.fulfilled + " submitted" : plural(row.records.length, "record"),
+    row => row.fulfilled ? row.fulfilled + " submitted" : row.records.length ?
+      plural(row.records.length, "record") : plural(row.submissions.length, "open submission"),
   ];
   const empty = ["No available tasks", "No active leases", "No submitted work"];
   function element(tag, text) {
@@ -40,30 +41,72 @@
     return a;
   }
 
+  function matchesRecord(record, matches) {
+    return matches(record.id) || record.authors.some(a => matches("@" + a.name));
+  }
+  // Search all names but only mount one preview per card. Prefer an exact
+  // handle even when many names share a prefix.
+  function holderPreview(holders,term) {
+    const shown = [];
+    let total = 0;
+    if (term) {
+      const exact = term.replace(/^@/,"");
+      for (const login of holders) {
+        const name = login.toLowerCase();
+        if (!("@" + name).includes(term)) continue;
+        total++;
+        if (name === exact) {
+          shown.unshift(login);
+          if (shown.length > pageSize) shown.pop();
+        } else if (shown.length < pageSize) shown.push(login);
+      }
+    }
+    return total ? {shown,total,filtered:true} :
+      {shown:holders.slice(0,pageSize),total:holders.length,filtered:false};
+  }
   function card(row, stage) {
     const details = document.createElement("details");
     const summary = document.createElement("summary");
     const key = element("small", row.id);
     key.append(element("span", captions[stage](row)));
-    const who = stage === 1 ? row.holders : stage === 2 ? row.records[0]?.authors.map(a => a.name) : [];
+    const term = search.value.toLowerCase().trim();
+    const {shown,total,filtered} = holderPreview(row.holders,term);
+    const who = stage === 1 ? shown : stage === 2 ? row.records[0]?.authors.map(a => a.name) : [];
+    const others = (stage === 1 ? total : who?.length ?? 0) - 1;
     summary.append(key, element("strong", row.title), element("span",
-      who?.length ? "@" + who[0] + (who.length > 1 ? " +" + (who.length - 1) : "") : row.track + " · " + row.tier));
+      who?.length ? "@" + who[0] + (others > 0 ? " +" + others : "") : row.track + " · " + row.tier));
     const body = document.createElement("div");
     body.append(element("p", [row.kind, row.track, row.tier, row.state].join(" · ")));
     if (row.url) body.append(link("Task details →", row.url));
+    else if (/^(TASK-\d+|unsolicited-finding)$/.test(row.id)) body.append(link("Live task details →", "/board/task/#task=" + row.id));
     if (row.map) body.append(link("Locate on map →", row.map));
     if (row.active) {
       body.append(element("p", plural(row.active, "active lease")));
-      for (const login of row.holders) body.append(link("@" + login, "/fleet/#participant=" + encodeURIComponent(login)));
+      if (shown.length < row.holders.length) {
+        body.append(element("p", "Showing " + shown.length + " of " + plural(total,filtered ? "matching name" : "listed name") + "."));
+      }
+      for (const login of shown) body.append(link("@" + login, "/fleet/#participant=" + encodeURIComponent(login)));
       if (row.active > row.holders.length) body.append(element("p", "Some contributors are unlisted."));
-      if (/^TASK-\d+$/.test(row.id)) body.append(link("View active roster →", "/fleet/#task=" + row.id));
+      if (/^(TASK-\d+|unsolicited-finding)$/.test(row.id)) body.append(link("View active roster →", "/fleet/#task=" + row.id));
     }
     if (row.fulfilled) body.append(element("p", plural(row.fulfilled, "submission")));
+    for (const pull of row.submissions) {
+      body.append(link("Open submission #" + pull.number + " · @" + pull.owner + " · " + pull.action, "/board/queue/#pr-" + pull.number));
+    }
+    if (row.records.length && row.url) body.append(link(plural(row.records.length, "published record") + " →", row.url + "#work"));
     if (!row.records.length) body.append(element("p", "No published results linked yet."));
-    for (const record of row.records) {
+    // Bound the preview on busy tasks. Keep the searched record or author
+    // visible even when the match predates the five newest publications.
+    const matching = term ? row.records.filter(r => matchesRecord(r, text => text.toLowerCase().includes(term))) : [];
+    const preview = matching.length ? matching : row.records;
+    if (preview.length > pageSize || matching.length && matching.length < row.records.length) {
+      body.append(element("p", "Showing " + Math.min(pageSize,preview.length) + " of " + preview.length +
+        (matching.length ? " matching" : "") + (preview.length === 1 ? " record." : " records.")));
+    }
+    for (const record of preview.slice(0,pageSize)) {
       const item = document.createElement("div");
       if (record.started) item.append(element("small", "Started " + utc(record.started)));
-      item.append(link(record.label + " · " + record.date, record.url));
+      item.append(link(record.id + " · " + record.label + " · " + record.date, record.url));
       for (const author of record.authors) item.append(link("@" + author.name, author.url));
       body.append(item);
     }
@@ -86,7 +129,8 @@
     const matches = text => text.toLowerCase().includes(term);
     const filtered = rows.filter(r =>
       matches([r.id, r.title, r.track, r.kind, r.tier].join(" ")) ||
-      r.holders.some(h => matches("@" + h)) || r.records.some(s => s.authors.some(a => matches("@" + a.name))));
+      r.holders.some(h => matches("@" + h)) || r.submissions.some(p => matches("#" + p.number) || matches("@" + p.owner)) ||
+      r.records.some(s => matchesRecord(s, matches)));
     const counted = new Set();
     columns.forEach((column, i) => {
       const list = filtered.filter(stages[i]);

@@ -9,7 +9,10 @@ export default defineConfig({
   timeout: 30000,
   retries: 0,
   reporter: [["list"]],
-  use: { baseURL: `http://127.0.0.1:${PORT}`, javaScriptEnabled: true },
+  use: { baseURL: `http://127.0.0.1:${PORT}`, javaScriptEnabled: true,
+    // Synthetic profiles must never trigger real GitHub lookups.
+    launchOptions: { args: ["--host-resolver-rules=MAP avatars.githubusercontent.com ~NOTFOUND"] },
+  },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
     { name: "chromium-nojs", use: { ...devices["Desktop Chrome"], javaScriptEnabled: false }, testIgnore: /a11y\.spec\.ts/ }, // axe needs page scripts

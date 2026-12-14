@@ -46,6 +46,8 @@ test("mobile lanes share one refresh and hold the last good reading while paused
   const progress = panel.locator('[data-lane="1"]');
   const submitted = panel.locator('[data-lane="2"]');
   await expect(progress).toContainText("100 leases");
+  await expect(progress.locator('a[href^="/fleet/#participant="]')).toHaveCount(5);
+  await expect(progress.locator('a[href="/fleet/#task=TASK-000001"]')).toHaveCount(1);
   await expect(available).not.toContainText(busy.id);
   await panel.locator("input").fill("@HELPER-99");
   await expect(panel.locator("[data-lane-total]")).toContainText("1 distinct task");
@@ -101,4 +103,31 @@ test("keyboard users can return from a stacked lane without losing their search"
   await expect(other).toBeFocused();
   await page.setViewportSize({width:1024, height:768});
   await expect(lane.locator("[data-back-to-lanes]")).toBeHidden();
+});
+
+test("filter published work and find a pending claim without counting it as accepted", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await page.goto("/board/");
+  const finder = page.locator(".task-finder");
+  const work = finder.getByLabel("Published work");
+  const shown = finder.locator("[data-open-task]:visible");
+  await work.selectOption("records");
+  await expect(shown).toHaveCount(1);
+  await expect(shown).toContainText("4 published records");
+  await work.selectOption("empty");
+  await expect(shown).toHaveAttribute("data-open-task","TASK-000002");
+  await finder.getByRole("searchbox").fill("TASK-000001");
+  await expect(shown).toHaveCount(0);
+  await work.selectOption("");
+  await expect(shown).toHaveCount(1);
+  await page.locator('#lanes a[href="#lanes"]').click();
+  const panel = page.locator("[data-lane-view]");
+  await panel.getByRole("searchbox").fill("FND-000004");
+  const submitted = panel.locator('[data-lane="2"]');
+  await submitted.locator("summary").click();
+  await expect(submitted.locator('a[href="/findings/FND-000004/"]')).toContainText("Finding · in review");
+  await expect(submitted.locator('a[href="/node/TASK-000001/#work"]')).toContainText("4 published records");
+  await expect(submitted.locator('a[href="/findings/FND-000001/"]')).toHaveCount(0);
+  await submitted.locator('a[href="/node/TASK-000001/#work"]').click();
+  await expect(page.locator("[data-task-record]")).toHaveCount(4);
 });

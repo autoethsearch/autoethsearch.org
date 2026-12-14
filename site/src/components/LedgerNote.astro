@@ -1,0 +1,9 @@
+---
+import { pointLedger } from "../lib/data.ts";
+interface Props { account?: number }
+const { account } = Astro.props;
+const n = account === undefined ? pointLedger.totalOmitted : pointLedger.omitted.get(account) ?? 0;
+---
+{n > 0 && <p class="note" data-ledger-gap>
+  Published points exclude {n} ledger {n === 1 ? "entry" : "entries"} with a date after the snapshot or no usable date.
+</p>}

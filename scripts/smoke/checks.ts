@@ -1,8 +1,8 @@
 // HTTP smoke checks against a deployed site + Task API (CloudFront in front of S3 and the API host), and the
 // HTTP-observable parts of the 03 §5 phase 1 / phase 2 exit criteria. Pure over an injectable `fetch`.
 
-/** 03 §2.3 A, exact. */
-export const EXPECTED_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+/** Site CSP permits GitHub profile images but keeps scripts and data requests same-origin. */
+export const EXPECTED_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 /** 01 §6.3 error categories. */
 export const ERROR_CATEGORIES = ["unauthenticated", "not-eligible", "no-work", "slot-taken", "task-not-open", "limit-reached", "attention-required", "paused", "invalid-input", "idempotency-conflict", "rate-limited", "unavailable"];
 export const KEY_PAGES = ["/join", "/findings", "/board", "/status", "/protocol.txt", "/swarm/protocol.txt", "/llms.txt"];

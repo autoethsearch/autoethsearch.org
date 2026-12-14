@@ -370,7 +370,7 @@ test.describe("status", () => {
     await page.goto("/status/");
     const line = page.locator("[data-service-mode]");
     await expect(line).toContainText("2 of 3 components ok");
-    await expect(line).toContainText("1 pause in effect");
+    await expect(line).toContainText("1 pause at publication");
     await expect(page.locator("[data-baseline]")).toContainText("4 pinned versions");
     const text = await mainText(page);
     expect(text).not.toMatch(/\b1 (pauses|components|incidents|pins|entries|files|runs|notices|pull requests|pinned versions)\b/);

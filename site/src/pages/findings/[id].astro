@@ -4,6 +4,7 @@
 // write-up in the reading column, then the evidence, the review outcome and the history.
 import type { GetStaticPaths } from "astro";
 import "../../styles/pages-b.css";
+import RevisionNote from "../../components/RevisionNote.astro";
 import Base from "../../layouts/Base.astro";
 import Severity from "../../components/Severity.astro";
 import StateLabel from "../../components/StateLabel.astro";
@@ -18,12 +19,23 @@ import ImplementerSection from "../../components/ImplementerSection.astro";
 import PinTable, { type PinRow } from "../../components/PinTable.astro";
 import AutoReviewSection from "../../components/AutoReviewSection.astro";
 import FindingTerms from "../../components/FindingTerms.astro";
+import StandardSupport from "../../components/StandardSupport.astro";
+import ReviewTimeline from "../../components/ReviewTimeline.astro";
+import { taskEvidence } from "../../lib/review-task-index.ts";
+import EscalationProgress from "../../components/EscalationProgress.astro";
+import InitialReviewWait from "../../components/InitialReviewWait.astro";
+import ReviewTasks from "../../components/ReviewTasks.astro";
+import ReviewVotes from "../../components/ReviewVotes.astro";
 import ReadingNote from "../../components/ReadingNote.astro";
-import { reviewBasis, reviewerCount } from "../../lib/review-basis.ts";
+import { reviewFeeds } from "../../lib/review-feeds.ts";
+import { automaticWindow, reviewGap, reviewBasis, reviewerCount, severitySupport } from "../../lib/review-basis.ts";
 import { readingNotes } from "../../lib/reading-notes.ts";
-import { NOINDEX_STATES, designationFor, findings, graveyard, implementerEntriesFor, nodeIndex, personInfo, policy, reviewMatch, subjectsOfFinding, type FindingRow } from "../../lib/data.ts";
+import { focusesFor, mapUrl } from "../../lib/map-records.ts";
+import ReviewDeadlines from "../../components/ReviewDeadlines.astro";
+import { reviewAssignments, buildNow, NOINDEX_STATES, designationFor, findings, graveyard, implementerEntriesFor, nodeIndex, personInfo, policy, reviewMatch, subjectsOfFinding, type FindingRow } from "../../lib/data.ts";
 import { SUBJECTS, aboutSentence, isCore } from "../../lib/subject.ts";
-import { blobUrl, discussionSearchUrl, historyUrl } from "../../lib/config.ts";
+import { mergedByFinding, pullByClaim } from "../../lib/public-queue.ts";
+import { repoUrl, blobUrl, discussionSearchUrl, historyUrl } from "../../lib/config.ts";
 import { fitHeadings } from "../../lib/work.ts";
 // The finding schema accepts `assumptions` as a list of strings or a single string (checker/src/schema.ts).
 const assumptionList = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : typeof v === "string" && v.trim() !== "" ? [v] : []);
@@ -31,12 +43,25 @@ const assumptionList = (v: unknown): string[] => (Array.isArray(v) ? v.map(Strin
 export const getStaticPaths = (() => findings.map((f) => ({ params: { id: f.id }, props: { f } }))) satisfies GetStaticPaths;
 
 const { f } = Astro.props as { f: FindingRow };
+const feed = reviewFeeds.get(f.id);
+const mergedPull = mergedByFinding.get(f.id);
+const currentRound = reviewGap(f) ? undefined : f.outcome?.review_round;
+const wait = !f.reviewUnavailable && !f.uncertainReviewLink && reviewAssignments.initialWait(f.outcome);
+const intakeStatus = f.intake && {
+  "intake": ["Awaiting review", "The claim passed the submission gate. Pull request checks do not establish whether the claim is correct."],
+  "intake-rejected": ["Rejected at intake", "The submission failed the intake gate. This is separate from a reviewer refuting the claim."],
+  "withdrawn": ["Withdrawn before merge", "The pull request closed before the claim entered review."],
+  "redacted": ["Redacted at intake", "The public claim has been removed."],
+}[f.intake.state];
+const pull = pullByClaim.get(f.id);
 const noindex = NOINDEX_STATES.includes(f.state);
 const b = f.bundle;
 const fm = b?.finding.data;
 const o = f.outcome;
 const basis = reviewBasis(f);
 const reviewers = reviewerCount(f);
+const support = severitySupport(f);
+const appeal = automaticWindow(f,policy.quorum.appeal_window_days ?? 14,buildNow);
 const counted = new Map((o?.reviews ?? []).map((r) => [r.id, r]));
 const grave = graveyard.filter((g) => g.subject === f.id);
 const pins = (fm?.pins ?? []) as PinRow[];
@@ -61,14 +86,22 @@ const body = b?.finding.body ?? "";
 const designation = designationFor(f.id);
 // What the finding is about (lib/subject.ts), so a reader can tell a finding about SPHINCS from one about its surroundings.
 const subjects = subjectsOfFinding(f);
+const focuses = focusesFor(f.id);
 const note = readingNotes.get(f.id);
 ---
-<Base title={`${f.verified ? "" : "[UNVERIFIED CLAIM] "}${f.id}: ${f.title}`} noindex={noindex}>
+<Base title={`${f.verified ? "" : "[UNVERIFIED CLAIM] "}${f.id}: ${f.title}`} noindex={noindex} feed={feed}>
   <div class="record" data-record={f.id}>
     <header class="page-head record-head">
       <p class="record-kicker"><span class="mono" data-finding-id>{f.id}</span> · <span data-finding-kicker>{KICKER[f.state] ?? "Finding record"}</span></p>
       <h1><span class="verbatim">{f.title}</span></h1>
     </header>
+    {fm?.baseline === "R1" && <RevisionNote />}
+
+    {f.uncertainReviewLink && <p class="scope-note" data-uncertain-review>
+      <strong>Incomplete review links.</strong> The result below uses the available snapshot.
+      If an unlinked assignment belongs to this finding, the decision or its source could change.
+      <a href="/board/queue/#evidence">Check review coverage →</a>
+    </p>}
 
     <dl class="record-fields" data-finding-labels>
       <div data-field="state"><dt>State</dt><dd><StateLabel state={f.state} /></dd></div>
@@ -76,16 +109,25 @@ const note = readingNotes.get(f.id);
       <div data-field="type"><dt>Type</dt><dd><a href={`/findings/type/${encodeURIComponent(f.finding_type)}/`}>{f.finding_type}</a></dd></div>
       {subjects.length > 0 && <div data-field="about"><dt>About</dt><dd>{subjects.map((k, i) => <>{i > 0 && ", "}<a href={`/findings/about/${k}/`}>{SUBJECTS[k].label}</a></>)}</dd></div>}
       {targets.length > 0 && <div data-field="targets" class:list={[targets.length > 1 && "field-wide"]}><dt>{targets.length === 1 ? "Target" : "Targets"}</dt><dd>{targets.map((t, i) => <>{i > 0 && ", "}<Ref id={t} /></>)}</dd></div>}
+      {focuses.length > 0 && <div class="field-wide"><dt>Research map</dt>
+        <dd>{focuses.map((key,i) => <>{i > 0 && " · "}<a href={mapUrl(key,f.id)}>{key}</a></>)}</dd>
+      </div>}
       <div data-field="finder"><dt>Found by</dt><dd>{f.authors.length === 0 ? <span class="muted">not recorded</span> : f.authors.map((a, i) => <>{i > 0 && (i === f.authors.length - 1 ? " and " : ", ")}<Person id={a} /></>)}</dd></div>
+      {mergedPull && <div data-field="submission"><dt>Original submission</dt>
+        <dd><a href={`${repoUrl()}/pull/${mergedPull}`} data-merged-pull>Merged PR #{mergedPull}</a></dd>
+      </div>}
       <div data-field="date"><dt>{f.source === "intake" ? "Received" : "Reported"}</dt><dd>{f.created ? <Time iso={f.created} /> : <span class="muted">not recorded</span>}</dd></div>
     </dl>
 
     {basis && (
       <p class="scope-note" data-review-basis={basis.source}>
         Decision source · <a href={"#" + basis.anchor}>{basis.label}</a> · <a href="#quorum-h">{reviewers} counted {reviewers === 1 ? "reviewer" : "reviewers"}</a>.
-        {basis.source === "automatic" && " The model adds no votes. Counted reviews can overturn its decision during the appeal window."}
+        {support && <span data-severity-support> {support.label}.</span>}
+        {basis.source === "automatic" && " The model adds no votes."}
       </p>
     )}
+
+    <ReviewTimeline finding={f} model={designation} />
 
     {subjects.length > 0 && (
       <p class="scope-note" data-scope-note data-core={isCore(subjects) ? "yes" : "no"}>
@@ -99,10 +141,13 @@ const note = readingNotes.get(f.id);
 
     {f.source === "intake" && f.intake && (
       <section class="callout" aria-labelledby="intake-note" data-intake>
-        <h2 id="intake-note">Open pull request, not yet reviewed</h2>
-        <p>This claim passed the submission gate and is public at once, but nobody has reviewed it. Received
-          <Time iso={f.intake.received_at} /> in <a href={f.intake.pr_url} rel="ugc nofollow noopener">pull request #{f.intake.pr}</a>.
-          This page is updated when the pull request is merged.</p>
+        <h2 id="intake-note">{intakeStatus?.[0]}</h2>
+        <p>{intakeStatus?.[1]}</p>
+        <p>Received <Time iso={f.intake.received_at} />{f.state !== "redacted" && f.intake.pr_url === repoUrl() + "/pull/" + f.intake.pr &&
+          <> in <a href={f.intake.pr_url} rel="ugc nofollow noopener">pull request #{f.intake.pr}</a></>}.</p>
+        {pull && <p>Pull request at publication · {pull.action}.
+          <a href={`/board/queue/#pr-${pull.number}`}>See checks in the queue →</a></p>}
+        {f.state === "intake" && <p>Bookmark this page to follow the claim after merge.</p>}
         <SnapshotNote />
       </section>
     )}
@@ -180,16 +225,27 @@ const note = readingNotes.get(f.id);
     {o && (
       <section aria-labelledby="quorum-h" data-quorum>
         <h2 id="quorum-h">Quorum progress</h2>
+        <ReviewDeadlines stages={reviewAssignments.stages(f.id,currentRound)} current={currentRound} />
+        <EscalationProgress finding={f} />
+        {wait && <InitialReviewWait wait={wait} />}
+        <ReviewTasks finding={f.id} current={currentRound} />
+        {f.reviewUnavailable ? <p>Review tally unavailable. Read the merged reviews below.</p> : <>
+        {appeal && <div class="scope-note" data-model-window>
+          <strong>{appeal.label}</strong>
+          <p>Counted reviews dated through <time datetime={appeal.cutoff}>{appeal.cutoff}</time> can override the automatic decision if they reach a decision under the review rules. The cutoff includes that whole UTC day.</p>
+          {appeal.later.length > 0 && <p>Later reviews appear in the round totals below but fall outside this window.
+            {appeal.later.map(id => <> <a href={"#" + id}>{id}</a></>)}</p>}
+        </div>}
+        <ReviewVotes finding={f} />
+        <StandardSupport finding={f} explain />
         <dl class="kv">
           <div><dt>Review round</dt><dd>{o.review_round}</dd></div>
-          <div><dt>Supporting</dt><dd>{o.support} of {o.quorum_needed} needed <meter min="0" max={o.quorum_needed} value={Math.min(o.support, o.quorum_needed)} aria-label="Supporting reviews toward quorum"></meter></dd></div>
-          <div><dt>Refuting</dt><dd>{o.refute}</dd></div>
           <div><dt>Duplicate votes</dt><dd>{duplicates.length ? duplicates.map(([id, n], i) => <>{i > 0 && ", "}{n} for <Ref id={id} /></>) : "0"}</dd></div>
-          <div><dt>Expert badge holder</dt><dd>{o.badge_needed ? (o.badge_met ? "required, met" : "required, not yet met") : "not required at this severity"}</dd></div>
           <div><dt>Rule</dt><dd><code>{o.rule_version}</code> (<a href="/about/#governance">how outcomes are decided</a>)</dd></div>
           <div><dt>Why this state</dt><dd>{o.explanation}</dd></div>
           {o.rescope_proposed && <div><dt>Rescope</dt><dd>At least half the support is for a narrower claim; a rescope is proposed.</dd></div>}
         </dl>
+        </>}
       </section>
     )}
 
@@ -200,6 +256,7 @@ const note = readingNotes.get(f.id);
     {b && (
       <section aria-labelledby="reviews-h">
         <h2 id="reviews-h">Reviews <span class="muted">({b.reviews.length})</span></h2>
+        {feed && <p class="note"><a data-review-feed href={feed.href}>Follow review updates via Atom</a> · Includes merged reviews, maintainer decisions and the latest automatic assessment when available. Model assessments add no votes.</p>}
         {b.reviews.length === 0 ? <p class="muted">No reviews merged yet. Reviewers are assigned automatically; they cannot choose findings.</p> : (
           <ol class="review-list">
             {b.reviews.map((r) => {
@@ -207,20 +264,23 @@ const note = readingNotes.get(f.id);
               const c = counted.get(rv.id);
               const reviewer = rv.authors?.[0];
               const m = reviewMatch(f.id, rv.id);
+              const assignment = taskEvidence.byReview.get(rv.id);
               const logs = rv.reproduction_logs ?? [];
               return (
                 <li class="review" id={rv.id} data-review={rv.id}>
                   <h3><a href={`/node/${rv.id}/`} class="mono">{rv.id}</a>: verdict <strong>{rv.verdict}</strong>{rv.duplicate_of && <> of <Ref id={rv.duplicate_of} /></>}</h3>
                   <p>
                     By {reviewer !== undefined ? <Person id={reviewer} /> : "unknown"}, using <Agent agent={rv.agent} />{rv.lease && <>, lease <span class="mono">{rv.lease}</span></>}.
+                    {assignment && <> <a href={"#assignment-"+assignment}>Review task {assignment} ↑</a></>}
                     {reviewer !== undefined && personInfo(reviewer).badge && " Expert badge holder."}
                   </p>
                   <dl class="kv">
                     <div><dt>Severity assessment</dt><dd>{rv.severity_assessment ? <>{rv.severity_assessment.level} (relies on the “{rv.severity_assessment.definition}” definition)</> : "none given"}</dd></div>
                     <div><dt>Reproduction</dt><dd>{rv.reproduction}{logs.length > 0 && <>; logs: {logs.map((u, i) => <>{i > 0 && ", "}{isHttps(u) ? <a href={u} rel="ugc nofollow noopener">log {i + 1}</a> : <span class="mono">{u}</span>}</>)}</>}</dd></div>
                     <div><dt>Reviewer confidence</dt><dd>{rv.reviewer_confidence}</dd></div>
+                    <div><dt>Review date</dt><dd><Time iso={rv.created} />{appeal?.later.includes(rv.id) && " · After the model review cutoff"}</dd></div>
                     <div><dt>Round</dt><dd>{rv.review_round}{o && rv.review_round !== o.review_round && " (earlier round, not counted now)"}</dd></div>
-                    <div><dt>Independence</dt><dd data-independence>{c ? (c.counted ? "counted toward quorum" : `not counted (${c.reason ?? "rule"})`) : "not evaluated"}{c?.human_badge && "; counts as the human expert review"}{rv.human_confirmed && "; confirmed in the browser by the reviewer"}</dd></div>
+                    <div><dt>Independence</dt><dd data-independence>{c ? (c.counted ? "counted toward quorum" : `not counted (${c.reason ?? "rule"})`) : "not evaluated"}{c?.counted && c.human_badge && "; counts as the human expert review"}{rv.human_confirmed && "; confirmed in the browser by the reviewer"}</dd></div>
                     <div><dt>Matches final outcome</dt><dd>{m}</dd></div>
                   </dl>
                   {rv.narrower_claim && <><h4>Narrower claim</h4><Md text={rv.narrower_claim} /></>}

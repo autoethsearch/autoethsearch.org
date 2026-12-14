@@ -1,4 +1,5 @@
 ---
+import RevisionNote from "../../components/RevisionNote.astro";
 import "../../styles/news.css";
 import Base from "../../layouts/Base.astro";
 import Person from "../../components/Person.astro";
@@ -31,6 +32,7 @@ const formatDate = new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",
       </div>
       <p>This feed tracks published work. The site writes each headline from the review topic. Open the linked record for the contributor’s claims and evidence.</p>
     </header>
+    <RevisionNote />
     <nav aria-label="News categories" class="journal-tabs">
       {editions.map(e => <a href={newsPath(e.section)} aria-current={e.section===section?"page":undefined}>{e.title} <span>{e.items.length}</span></a>)}
     </nav>
@@ -45,13 +47,20 @@ const formatDate = new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",
             <time datetime={date}>{formatDate.format(new Date(date))}</time>
           </div>
           <h2><a href={url}>{title}</a></h2>
-          {evidence ? <p><strong>{evidence.count}</strong> · <a href={evidence.href}>Read the decision →</a></p> : <p>{summary}</p>}
+          {evidence ? <p>
+            <strong>{evidence.count}</strong> · <span data-vote-summary>{evidence.votes}</span>
+            {evidence.support && <><br /><span data-severity-support>{evidence.support}</span></>}
+            {evidence.cutoff && <><br />Model review cutoff · {evidence.cutoff} UTC</>}
+            {evidence.timing && <><br />{evidence.timing}.</>}
+            <br /><a href={evidence.href}>Read the decision →</a>
+            {" · "}<a href={url + "#quorum-h"}>Review votes →</a>
+          </p> : <p>{summary}</p>}
           <div class="journal-line">
             <div class="journal-authors">
               <span>{id}</span>
               {authors.map(author => <Person id={author}/>)}
             </div>
-            {focus && <a class="journal-map" href={mapUrl(focus)}>View on map ↗</a>}
+            {focus && <a class="journal-map" href={mapUrl(focus,id)}>View on map ↗</a>}
           </div>
         </div>
         {lead && <JournalArt />}

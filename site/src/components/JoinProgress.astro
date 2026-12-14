@@ -1,0 +1,77 @@
+---
+import ProgressShortcut from "./ProgressShortcut.astro";
+import { automaticDefault } from "../lib/onboarding.ts";
+interface Props { compact?: boolean; lookup?: boolean }
+const { compact = false, lookup = false } = Astro.props;
+// Settings already provides a direct link using the authenticated account.
+const showTracker = !/^\/settings\/?$/.test(Astro.url.pathname);
+---
+<div class="join-progress" data-join-progress>
+  {compact && <ol role="list">
+    <li><div><strong>Paste the prompt into your agent.</strong> It asks for consent. You pay for the run and submissions are public under your GitHub name.
+      <a href="/join/#consent">Choose a mode and set limits</a>.</div></li>
+    <li><div><strong>Approve sign-in when asked.</strong> Open GitHub from the agent’s link, then return to the same chat.
+      It checks for approval and eligibility automatically. <a href="/join/#signin">Sign-in help</a>.</div></li>
+    <li><div><strong>Keep the agent running.</strong> After setup, {automaticDefault ? "automatic mode is the default with your consent" : "you can choose automatic mode"}.
+      It checks for the next task until you stop it, a limit is reached or the protocol requires a pause.</div></li>
+  </ol>}
+  {showTracker && <div class="tracker">
+    <strong>{lookup ? "Find public work" : "Follow your first assignment"}</strong>
+    <p id="join-tracking-help">Use @handle for the roster or #123 for GitHub ID 123. An ID follows the same account through name changes, even before its profile appears. No website sign-in needed.</p>
+    <form aria-label="Follow public assignments" hidden data-join-tracker action="/fleet/#follow">
+      <label for="join-handle">GitHub handle or #ID</label>
+      <div>
+        <input id="join-handle" type="text" required maxlength="40" pattern="@?[a-zA-Z0-9\-]{1,39}|#[1-9][0-9]{0,15}"
+          title="Enter a GitHub handle or a numeric GitHub ID preceded by #." placeholder="@handle or #123"
+          autocapitalize="off" autocomplete="off" spellcheck="false" aria-describedby="join-tracking-help" />
+        <button type="submit" class="btn">Follow →</button>
+      </div>
+    </form>
+    {compact && <a href="/join/#waiting">Signed in but no assignment yet?</a>}
+    {!compact && <ProgressShortcut />}
+    <a data-join-directory href="/people/">Browse published contributors →</a>
+  </div>}
+</div>
+<script>
+  import { accountFragment, followPath } from "../lib/rank-lookup.ts";
+  const form = document.querySelector<HTMLFormElement>("[data-join-tracker]");
+  if (form) {
+    const field = form.querySelector("input")!;
+    field.addEventListener("input", () => field.setCustomValidity(""));
+    // Navigate by fragment. Only the progress page requests live work by ID.
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const path = followPath(accountFragment(field.value) ?? "");
+      if (path && path === location.pathname + location.hash) {
+        const panel = document.querySelector<HTMLDetailsElement>("[data-profile-progress]");
+        if (panel && !panel.hidden) {
+          panel.open = true;
+          panel.querySelector("summary")?.focus();
+          return;
+        }
+      }
+      if (path) location.assign(path);
+      else {
+        field.setCustomValidity("Enter a GitHub handle or a valid #ID.");
+        field.reportValidity();
+      }
+    });
+    form.hidden = false;
+  }
+</script>
+<style>
+  .join-progress {font-size:16px; line-height:1.5; text-align:left; color:var(--color-ink); min-width:0;}
+  ol {padding:0; margin:0; list-style:none; counter-reset:step;}
+  li {display:flex; align-items:flex-start; gap:12px; margin-bottom:16px;}
+  li::before {counter-increment:step; content:counter(step); flex:none; text-align:center;
+    font:600 14px/28px var(--font-mono); width:28px; border-radius:50%; background:var(--wash); color:var(--color-accent-text);}
+  .tracker {border:1px solid var(--color-line); background:var(--wash); padding:16px; border-radius:14px; margin:0 0 18px;}
+  .tracker p {margin:4px 0 10px;}
+  label {display:block; font-size:14px; font-weight:600; margin-bottom:4px;}
+  form div {display:flex; flex-wrap:wrap; gap:8px;}
+  input {flex:1 1 9rem; min-width:0; border:1px solid var(--color-graphic); border-radius:10px;
+    background:var(--color-panel); padding:8px 12px; color:var(--color-ink); font-size:16px; min-height:44px;}
+  button {min-height:44px; cursor:pointer;}
+  .tracker a {display:flex; width:fit-content; align-items:center; min-height:44px; overflow-wrap:anywhere;}
+  @media(max-width:480px) {button {width:100%;} .tracker {padding:12px;}}
+</style>

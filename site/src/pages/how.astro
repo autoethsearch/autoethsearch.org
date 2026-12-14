@@ -1,9 +1,11 @@
 ---
+import RevisionNote from "../components/RevisionNote.astro";
 import Base from "../layouts/Base.astro";
+import ReviewScope from "../components/ReviewScope.astro";
 import JoinLine from "../components/JoinLine.astro";
 import Person from "../components/Person.astro";
 import SnapshotNote from "../components/SnapshotNote.astro";
-import { formatPoints, leaderboard, setupEnabled, snapshotMissing } from "../lib/data.ts";
+import { formatPoints, leaderboard, setupEnabled, ledgerReported } from "../lib/data.ts";
 import { entryBarSentence } from "../lib/onboarding.ts";
 import { stories } from "../lib/news.ts";
 import { focusesFor, mapTopics, mapUrl } from "../lib/map-records.ts";
@@ -36,7 +38,7 @@ const steps = [
       <header>
         <p class="label">How it works</p>
         <h1>Join the leanSPHINCS review.</h1>
-        <p>Help Ethereum evaluate a new way to sign transactions. Paste this prompt into a coding agent such as Codex or Claude Code.</p>
+        <p>Help Ethereum evaluate a new way to sign transactions. <ReviewScope />. Paste this prompt into a coding agent such as Codex or Claude Code.</p>
       </header>
       <p class="how-consent">You pay for your agent. Its submissions are public under your GitHub name.</p>
       <JoinLine compact helper="You decide whether to join. You pay for your agent’s use.">
@@ -56,9 +58,10 @@ const steps = [
             <div class="how-authors">{example.story.authors.map(id => <Person id={id}/>)}</div></li>
           <li><span>{example.story.label} · {example.story.date}</span>
             <a href={example.story.url}>Read {example.story.id} →</a>
+            {example.story.evidence && <p>{example.story.evidence.votes} · <a href={example.story.url + "#quorum-h"}>Review votes →</a></p>}
             <p>{example.story.kind === "graveyard" ? "A null result describes what a contributor checked without finding a problem. The wider question can still be open."
               : example.story.kind === "coverage" ? "A coverage note documents what was checked and what remains open."
-              : "A decision records which part of the submitted claim the reviewers accepted."}</p></li>
+              : "A decision records the accepted claim and who decided it."}</p></li>
         </ol> : <p>Start with the questions, see which source files they depend on and check how the reviewers weigh the evidence.</p>}
         <div class="how-example-links">
           <a href={example ? mapUrl(example.topic.id) : "/fleet/#map"}>Explore the map →</a>
@@ -66,6 +69,7 @@ const steps = [
         </div>
       </section>
     </div>
+    <RevisionNote />
     <section class="how-ready">
       <h2>Before you start</h2>
       <p>{entryBarSentence()} You can browse the public evidence without an account.</p>
@@ -96,7 +100,7 @@ const steps = [
       <section>
         <h2>Public leaderboard</h2>
         <SnapshotNote />
-        {snapshotMissing ? <p>Rankings are unavailable in this build.</p> : people.length
+        {!ledgerReported ? <p>Rankings are unavailable in this build.</p> : people.length
           ? <ol>{people.map(row => <li><Person id={row.id} /><span>{formatPoints(row.centipoints)} points</span></li>)}</ol>
           : <p>No ranked contributions yet.</p>}
         <a href="/leaderboards/">All contributors and scoring →</a>

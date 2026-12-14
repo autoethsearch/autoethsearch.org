@@ -32,6 +32,7 @@
   .ta-card { background:var(--wash); border:1px solid var(--color-line); border-radius:18px; padding:clamp(14px,2vw,24px); overflow-wrap:anywhere; }
   .ta-card small { font:500 .85rem var(--font-mono); color:var(--color-accent-text); }
   .ta-card h4 { font-size:1.25rem; line-height:1.3; letter-spacing:-.025em; margin:10px 0 18px; }
+  .ta-card [data-task-people]:not(:empty) { font-size:.92rem; color:var(--color-muted); margin-top:4px; }
   .ta-card strong { font-size:1.15rem; }
   .ta-card [data-names]:not(:empty) { margin-top:12px; font-size:.92rem; }
   .ta-card [data-names] a { display:block; font-weight:600; margin-top:8px; }

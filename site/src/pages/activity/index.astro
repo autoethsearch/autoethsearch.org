@@ -1,8 +1,7 @@
 ---
 import Base from "../../layouts/Base.astro";
 import ActivityPage from "../../components/board/ActivityPage.astro";
-import { activity } from "../../lib/data.ts";
 ---
 <Base scripts={["/js/activity.js"]} title="Activity" description="Follow recent assignments and publications, then search the review log.">
-  <ActivityPage items={activity} />
+  <ActivityPage />
 </Base>

@@ -1,0 +1,35 @@
+---
+import { hrefFor } from "../lib/data.ts";
+interface Props { topics: {id:string; short:string; title:string; task?:unknown}[] }
+const { topics } = Astro.props;
+---
+<details class="quiet" data-quiet-topics hidden>
+  <summary>Open topics without active assignments <span data-quiet-total></span></summary>
+  <p><span data-quiet-scope></span> A submission can still be under review.
+    <a href="/status/#live-status">Service restrictions</a> and account limits can affect assignments.</p>
+  <div class="topics">
+    {topics.map((q,i) => <div data-quiet-topic={i} hidden>
+      <button type="button" aria-label={"Zoom to "+q.short+" · "+q.title}>
+        <strong>{q.short}</strong><span>{q.title}</span><span aria-hidden="true">↗</span>
+      </button>
+      <span data-quiet-count></span>
+      {q.task ? <a href={hrefFor(q.id) ?? "/board/"}>{q.id}</a> : <span>{q.id} · Awaiting publication</span>}
+    </div>)}
+  </div>
+  <a href="/board/">Browse all tasks →</a>
+</details>
+<style>
+  .quiet {flex:1 0 100%; min-width:0; border-top:1px solid var(--color-line); container-type:inline-size;}
+  summary {cursor:pointer; font-weight:650; padding:12px 0; min-height:44px;}
+  summary span {display:inline-block; margin-left:8px; color:var(--color-muted); font-weight:500; font-variant-numeric:tabular-nums;}
+  p {margin:0 0 10px; max-width:76ch;}
+  .topics {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr)); gap:10px;}
+  .topics > div:not([hidden]) {display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0 8px; padding:8px 12px; background:var(--wash); border-radius:12px;}
+  button {display:flex; align-items:center; gap:10px; flex-basis:100%; min-height:44px; text-align:left; font-weight:600; overflow-wrap:anywhere; cursor:pointer;}
+  button span:last-child {margin-left:auto;}
+  button:hover span {text-decoration:underline;}
+  strong, button span:last-child {color:var(--color-accent-text);}
+  .topics > div > span {color:var(--color-muted); font-size:.875rem; font-variant-numeric:tabular-nums;}
+  .topics a, .quiet > a {display:inline-flex; align-items:center; min-height:44px;}
+  .topics a {font:500 .84rem var(--font-mono);}
+</style>

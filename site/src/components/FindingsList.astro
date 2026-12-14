@@ -2,16 +2,18 @@
 // The findings table with its filters. The filters are plain links to the pre-built facet pages, so they work
 // without JavaScript; /js/filter.js adds a form that combines them on the page. No tabs, no chips.
 import "../styles/pages-b.css";
+import { mergedByFinding } from "../lib/public-queue.ts";
+import { repoUrl } from "../lib/config.ts";
 import Severity from "./Severity.astro";
-import { reviewBasis } from "../lib/review-basis.ts";
+import { reviewCoverage, reviewBasis, severitySupport, standardSupport, voteSummary } from "../lib/review-basis.ts";
 import StateLabel from "./StateLabel.astro";
 import Time from "./Time.astro";
-import { FACETS, facetValueLabel, type FacetKey } from "../lib/facets.ts";
+import { indexedFacets, FACETS, finderNames, findingCounts, facetValueLabel, type FacetKey } from "../lib/facets.ts";
 import { SUBJECTS } from "../lib/subject.ts";
 import { readingNotes } from "../lib/reading-notes.ts";
 import { plural } from "../lib/format.ts";
-import { dateOnly, facetCounts } from "../lib/work.ts";
-import { findings, loginOf, subjectsOfFinding, type FindingRow } from "../lib/data.ts";
+import { dateOnly } from "../lib/work.ts";
+import { findings, subjectsOfFinding, type FindingRow } from "../lib/data.ts";
 
 interface Props { rows: FindingRow[]; active?: { facet: FacetKey; value: string } }
 const { rows, active } = Astro.props;
@@ -21,7 +23,9 @@ const facetKeys = Object.keys(FACETS) as FacetKey[];
 const FIRST: FacetKey[] = ["about", "state", "decision", "claimed"];
 const MORE = facetKeys.filter((k) => !FIRST.includes(k));
 const MONO: FacetKey[] = ["target"];
-const counts = (k: FacetKey) => facetCounts(FACETS[k].values(), findings, FACETS[k].match, active?.facet === k ? active.value : undefined);
+const scoped = {finder:indexedFacets.finder.scoped(rows),target:indexedFacets.target.scoped(rows)};
+const counts = (k: FacetKey) => k === "finder" || k === "target" ? scoped[k] : findingCounts(k, active?.facet === k ? active.value : undefined);
+const choices = (k:FacetKey) => k === "finder" || k === "target" ? scoped[k].map(c=>c.value) : FACETS[k].values();
 const isActive = (k: FacetKey, v: string) => active?.facet === k && active.value === v;
 ---
 <div class="filters" role="group" aria-label="Filter findings" data-filters>
@@ -42,12 +46,16 @@ const isActive = (k: FacetKey, v: string) => active?.facet === k && active.value
     ))}
   </dl>
   <details class="fold filter-more" open={!!active && MORE.includes(active.facet)} data-more-filters>
-    <summary>More filters</summary>
+    <summary>More filters<span data-filter-summary></span></summary>
     <dl class="filter-rows">
       {MORE.map((k) => (
         <div data-facet={k}>
-          <dt>{FACETS[k].label}</dt>
+          <dt id={"filter-"+k}>{FACETS[k].label}</dt>
           <dd>
+            {(k === "finder" || k === "target") && scoped[k].length < indexedFacets[k].values.length &&
+              <p class="note">Showing {k === "finder" ? "finders" : "targets"} in this list with site-wide counts.
+                <a href={"/findings/#filter-"+k}> All {indexedFacets[k].values.length} {k === "finder" ? "finders" : "targets"} →</a>
+              </p>}
             {counts(k).length === 0 ? <span class="muted">none yet</span> : (
               <ul class="filter-row">
                 {counts(k).map((c) => (
@@ -59,47 +67,88 @@ const isActive = (k: FacetKey, v: string) => active?.facet === k && active.value
         </div>
       ))}
     </dl>
+    <p class="note">Finder counts include coauthors. Counted reviews cover the current round. Mixed votes include support, refutation or duplicate votes in combination, or duplicate votes naming different findings. This can happen even after a decision. Model assessments and maintainer decisions add no votes. Review coverage excludes incomplete records. Support for a claim can be at a lower severity than claimed.</p>
     <form id="findings-filter" class="filter-form" data-filter-for="findings-table" hidden>
-      <p class="filter-form-note">Or combine filters on this page:</p>
+      <p class="filter-form-note">Combine filters within this list. Copy the page URL to share your selection. Combined filters require JavaScript.</p>
       {facetKeys.map((k) => (
         <label>
           <span>{FACETS[k].label}</span>
           <select name={k}>
             <option value="">any</option>
-            {FACETS[k].values().map((v) => <option value={v}>{facetValueLabel(k, v)}</option>)}
+            {choices(k).map((v) => <option value={v}>{facetValueLabel(k, v)}</option>)}
           </select>
         </label>
       ))}
+      <label>
+        <span>Original PR number</span>
+        <input type="search" name="pr" inputmode="numeric" placeholder="#123" autocomplete="off" />
+      </label>
+      <button type="button" class="btn" data-clear-filters>Clear combined filters</button>
       <output name="count" aria-live="polite"></output>
+      <p class="filter-form-note" data-pr-note hidden>Only published submission links can match. A missing result says nothing about the PR’s status.</p>
     </form>
   </details>
 </div>
 
+<noscript><p class="note">This list uses only the page’s filter links. Enable JavaScript to apply combined filters from a shared URL.</p></noscript>
 <p class="list-count" data-findings-count>
   {active
     ? <><strong>{rows.length}</strong> of {plural(findings.length, "finding")} listed here, newest first. <a href="/findings/" data-show-all>Show all {plural(findings.length, "finding")}</a></>
-    : <><strong>{plural(rows.length, "finding")}</strong>, newest first: every merged finding, and every open finding pull request that passed the submission gate.</>}
+    : <><strong>{plural(rows.length, "finding")}</strong>, newest first. Includes merged records, claims at intake and rejected or withdrawn submissions.</>}
 </p>
 {rows.length === 0 ? <p class="empty">No findings match this filter.</p> : (
+  <div class="finding-search" data-finding-search hidden>
+    <label>Search findings <input type="search" placeholder="Finding ID or text in the table" maxlength="160" autocomplete="off" spellcheck="false" /></label>
+    <button class="btn" type="button" data-reset-search>Clear search</button>
+    <p class="note">Search within this list. The page link includes your search and filters.</p>
+    <p role="status" aria-atomic="true"></p>
+  </div>
+  <form class="finding-pages" data-finding-pages hidden>
+    <button class="btn" type="button" data-prev>Previous</button>
+    <button class="btn" type="button" data-next>Next</button>
+    <label>Page <input type="number" inputmode="numeric" min="1" required autocomplete="off" /></label>
+    <span data-total-pages></span>
+    <button type="submit" class="btn">Go</button>
+    <button type="button" class="btn" data-toggle-all>Show all</button>
+  </form>
   <div class="table-scroll findings-scroll" tabindex="0" role="region" aria-label="Findings">
     {/* Explicit roles: on a phone the rows are laid out as stacked blocks (pages-b.css), and the roles keep the table a table. */}
     <table id="findings-table" class="findings-table" role="table">
       <caption class="sr-only">Findings</caption>
       <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">ID</th><th scope="col" role="columnheader">Title</th><th scope="col" role="columnheader">State</th><th scope="col" role="columnheader" class="col-sev">Severity</th><th scope="col" role="columnheader">Reported</th></tr></thead>
       <tbody role="rowgroup">
-        {rows.map((f) => (
-          <tr role="row" data-row data-type={f.finding_type} data-state={f.state} data-decision={reviewBasis(f)?.source} data-claimed={f.claimed} data-verified={f.verified ?? "unverified"}
-              data-about={subjectsOfFinding(f).join(" ")} data-target={f.targets.join(" ")} data-finder={f.authors[0] !== undefined ? loginOf(f.authors[0]) : ""} data-source={f.source}>
-            <td role="cell"><a href={`/findings/${f.id}/`} class="mono">{f.id}</a></td>
-            <td role="cell" class="col-title">{f.title}{f.source === "intake" && <span class="muted"> (open pull request)</span>}
-              {readingNotes.has(f.id) && <span class="row-plain" data-row-plain>In plain words: {readingNotes.get(f.id)!.plainTitle}</span>}
-              {subjectsOfFinding(f).length > 0 && <span class="row-about" data-row-about>About: {subjectsOfFinding(f).map((k) => SUBJECTS[k].label).join(", ")}</span>}</td>
-            <td role="cell"><StateLabel state={f.state} /><span class="row-about" data-review-basis>{reviewBasis(f)?.label}</span></td>
-            <td role="cell"><Severity claimed={f.claimed} verified={f.verified} compact /></td>
-            <td role="cell" class="col-date">{f.created ? <Time iso={dateOnly(f.created)} /> : "not recorded"}</td>
-          </tr>
-        ))}
+        {rows.map((f) => {
+          const receipt = f.intake;
+          const pr = f.state === "redacted" ? undefined : receipt ?
+            (Number.isSafeInteger(receipt.pr) && receipt.pr > 0 && receipt.pr_url === repoUrl()+"/pull/"+receipt.pr ? receipt.pr : undefined)
+            : mergedByFinding.get(f.id);
+          const votes = voteSummary(f);
+          const basis = reviewBasis(f);
+          const support = severitySupport(f);
+          const comparison = f.state === "accepted" ? standardSupport(f) : null;
+          return (
+            <tr role="row" data-row data-finding-id={f.id} data-pr={pr} data-type={f.finding_type} data-state={f.state} data-decision={basis?.source} data-coverage={reviewCoverage(f).join(" ")} data-votes={votes?.filters.join(" ")} data-claimed={f.claimed} data-verified={f.verified ?? "unverified"}
+                data-about={subjectsOfFinding(f).join(" ")} data-target={f.targets.join(" ")} data-finder={finderNames(f).join(" ")} data-source={f.source}>
+              <td role="cell"><a href={`/findings/${f.id}/`} class="mono">{f.id}</a></td>
+              <td role="cell" class="col-title">{f.title}{pr && <span class="muted"> (PR #{pr})</span>}
+                {votes && <span class="row-about" data-vote-summary>{votes.label}</span>}
+                {votes?.filters.includes("mixed") && <a class="row-about" data-mixed-votes href={`/findings/${f.id}/#quorum-h`}>Compare differing votes →</a>}
+                {comparison?.short ? <span class="row-about" data-severity-support>{comparison.label}{comparison.expert && " · " + comparison.expert}</span> :
+                  support && !support.count && <span class="row-about" data-severity-support>{support.label}</span>}
+                {f.reviewUnavailable && <span class="row-about">Review tally unavailable</span>}
+                {readingNotes.has(f.id) && <span class="row-plain" data-row-plain>In plain words: {readingNotes.get(f.id)!.plainTitle}</span>}
+                {subjectsOfFinding(f).length > 0 && <span class="row-about" data-row-about>About: {subjectsOfFinding(f).map((k) => SUBJECTS[k].label).join(", ")}</span>}</td>
+              <td role="cell"><StateLabel state={f.state} /><span class="row-about" data-review-basis>{basis?.label}</span>{f.uncertainReviewLink && <strong class="row-about">Incomplete review links</strong>}
+                {pr && f.source === "intake" && receipt && <a class="row-about" href={`/findings/${f.id}/#intake-note`}>Submission status →</a>}
+                {pr && f.outcome && !votes?.filters.includes("mixed") && <a class="row-about" href={`/findings/${f.id}/#quorum-h`}>Review tally →</a>}
+              </td>
+              <td role="cell"><Severity claimed={f.claimed} verified={f.verified} compact /></td>
+              <td role="cell" class="col-date">{f.created ? <Time iso={dateOnly(f.created)} /> : "not recorded"}</td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   </div>
 )}
+<button type="button" class="btn" data-more-findings hidden>Next page →</button>

@@ -1,5 +1,5 @@
 ---
-import { buildNow, hrefFor, snapshot, snapshotMissing, taskTitles } from "../../lib/data.ts";
+import { buildNow, assignmentHref, snapshot, leasesReported, taskTitles } from "../../lib/data.ts";
 import { stories } from "../../lib/news.ts";
 import Person from "../Person.astro";
 import Time from "../Time.astro";
@@ -9,7 +9,7 @@ const states = {
   fulfilled: "Fulfilled", revoked: "Revoked",
 };
 const cutoff = Math.min(buildNow.getTime(), Date.parse(snapshot.generated_at));
-const recent = snapshotMissing ? [] : snapshot.leases
+const recent = !leasesReported ? [] : snapshot.leases
   .filter(l => Date.parse(l.issued_at) <= cutoff)
   .sort((a,b) => Date.parse(b.issued_at) - Date.parse(a.issued_at) || a.id.localeCompare(b.id))
   .slice(0, 5);
@@ -24,7 +24,7 @@ const published = stories.slice(0, 3);
     <p>Sorted by start time. A fulfilled lease records a submission. Reviewers assess the evidence separately.</p>
     {recent.length ? <ol>
       {recent.map(l => {
-        const url = hrefFor(l.task);
+        const url = assignmentHref(l.task);
         const title = taskTitles.get(l.task) || l.task;
         const expired = l.state === "active" && Math.min(Date.parse(l.expires_at), Date.parse(l.hard_deadline ?? l.expires_at)) <= cutoff;
         return <li>
@@ -38,7 +38,7 @@ const published = stories.slice(0, 3);
           </div>
         </li>;
       })}
-    </ol> : <p>{snapshotMissing ? "Assignment data is unavailable." : "No assignments in this snapshot."}</p>}
+    </ol> : <p>{!leasesReported ? "Assignment data is unavailable." : "No assignments in this snapshot."}</p>}
   </section>
   <section class="ac-published" aria-labelledby="latest-records">
     <div class="ac-head">

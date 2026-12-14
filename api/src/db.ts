@@ -208,6 +208,9 @@ const MIGRATIONS: string[] = [
      INSERT INTO task_occupancy VALUES(NEW.task, NEW.state='active', NEW.state='fulfilled')
      ON CONFLICT(task) DO UPDATE SET active=active+excluded.active, fulfilled=fulfilled+excluded.fulfilled;
    END;`,
+  // Handles can change owners. Keep collisions representable for attribution checks.
+  `CREATE INDEX people_login_nocase ON people(login COLLATE NOCASE);`,
+  `CREATE INDEX notes_author_seq ON notes(author, seq);`,
 ];
 
 export function openDb(path = ":memory:"): Db {

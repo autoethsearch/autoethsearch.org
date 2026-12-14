@@ -1,24 +1,19 @@
 ---
-import { topicFor } from "../lib/news.ts";
-import { loginOf, personHref, hrefFor } from "../lib/data.ts";
-import { authorRecords, focusesFor, mappedRecords, mapFiles, mapTopics, authorMapUrl } from "../lib/map-records.ts";
-
-const authors = [...authorRecords.keys()].sort((a,b) => loginOf(a).localeCompare(loginOf(b)) || a-b);
-const keys = [...mapTopics.map(t => t.id),...mapFiles];
-// Store each publication once, including work with multiple authors.
-const records = mappedRecords.map(n => ({
-  id:n.id, href:hrefFor(n.id), date:n.created, title:topicFor(n),
-  nodes:focusesFor(n.id).map(key => keys.indexOf(key)),
-}));
+import { contributors, records, external, publicationHash } from "../lib/map-publications.ts";
 ---
-<template data-map-authors data-publications={JSON.stringify(records)}>
+{external && <div class="atlas-authors" data-index-prompt hidden>
+  <button type="button" data-load-index>Explore {records.length} records by {contributors.length} contributors</button>
+  <span role="status" data-index-status></span>
+</div>}
+<template data-map-authors data-publications={external ? undefined : JSON.stringify(records)}
+  data-index-url={external ? "/fleet/publications/"+publicationHash+".json" : undefined}>
   <div class="atlas-authors">
     <div class="authors-row">
       <label for="map-author">Published work by contributor</label>
       <select id="map-author">
         <option value="">Choose a contributor</option>
-        {authors.map(id => <option value={"u"+id} data-profile={personHref(id)} data-link={authorMapUrl(id)}
-          data-indices={authorRecords.get(id)!.join(",")}>{loginOf(id)}</option>)}
+        {!external && contributors.map(c => <option value={c.key} data-profile={c.profile} data-link={c.link}
+          data-indices={c.indices.join(",")}>{c.name}</option>)}
       </select>
       <select data-publication hidden aria-label="Highlight a published record"></select>
       <div class="author-links">
@@ -27,9 +22,19 @@ const records = mappedRecords.map(n => ({
         <button type="button" data-author-clear hidden>Clear</button>
       </div>
     </div>
+    {["contributors","records"].map(kind => <div data-map-choices={kind} hidden>
+      <label>{kind === "contributors" ? "Find a contributor" : "Find a record"}
+        <input type="text" maxlength="100" autocomplete="off" spellcheck="false"
+          placeholder={kind === "contributors" ? "@handle or #account ID" : "Record ID, title or date"} />
+      </label>
+      <button type="button" aria-label={"Previous "+kind}>←</button>
+      <span role="status" aria-atomic="true"></span>
+      <button type="button" aria-label={"Next "+kind}>→</button>
+    </div>)}
     <p role="status" data-author-message hidden></p>
     <div class="authors-row" data-author-view hidden>
       <div role="status" class="authors-summary"></div>
+      <button type="button" data-author-fit>Fit and browse highlights</button>
       <select data-author-jump aria-label="Zoom to a highlighted question or file"></select>
     </div>
   </div>

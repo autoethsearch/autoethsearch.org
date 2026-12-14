@@ -9,13 +9,13 @@ import { joinPrompt } from "./join-prompt.ts";
 // Assertions never depend on the outcome rule's exact results (that rule lives in the checker).
 
 const ROUTES = [
-  "/", "/assessment/", "/join/", "/join/preflight/", "/board/queue/", "/findings/", "/findings/FND-000001/", "/findings/FND-000090/", "/findings/state/intake/", "/findings/type/sec/",
+  "/", "/fleet/", "/fleet/progress/", "/assessment/", "/join/", "/join/preflight/", "/board/queue/", "/findings/", "/findings/FND-000001/", "/findings/FND-000090/", "/findings/state/intake/", "/findings/type/sec/",
   "/findings/claimed/high/", "/findings/verified/unverified/", "/findings/finder/erin-fixture/", "/questions/", "/questions/QST-000001/",
   "/leads/", "/leads/LEAD-000001/", "/node/SPC-profiles/", "/node/CON-merkle-tree/", "/node/TASK-000001/", "/node/REV-000001/",
   "/node/PIN-R0-spec/", "/board/", "/board/kind/area-review/", "/board/track/engineering/", "/activity/", "/activity/findings/",
   "/leaderboards/", "/leaderboards/reviews/30d/", "/leaderboards/reviewers/all/", "/people/", "/people/alice-fixture/", "/graveyard/",
   "/baseline/", "/status/", "/audit/", "/orchestrator/", "/about/", "/about/independence/", "/about/governance/", "/about/licenses/",
-  "/data/", "/learn/", "/sphincs/", "/notices/", "/notices/NTC-2026-12-08-fixture/", "/audit/op/lease.issue/", "/board/state/open/",
+  "/data/", "/learn/", "/sphincs/", "/sphincs/changes/", "/notices/", "/notices/NTC-2026-12-08-fixture/", "/audit/op/lease.issue/", "/board/state/open/",
   // The two fixture records that carry an automatic review (ADR 0035): a finding and a graph node.
   "/findings/FND-000002/", "/node/CON-one-time-signature/",
 ];
@@ -221,6 +221,7 @@ test(`a failed copy shows a visible state without moving the layout (${path} at 
       + icon + parseFloat(cs.columnGap || "0") + idle;
   });
   expect(Math.abs(before!.width - content)).toBeLessThan(2);
+  if (path === "/") await btn.hover();
   const lineBefore = await page.locator("[data-join-line]").boundingBox();
   await btn.click();
   await expect(btn).toHaveAttribute("data-copy-state", "failed");
@@ -246,6 +247,7 @@ test(`homepage fold holds the join line and the What is SPHINCS link (${width}x$
   await page.setViewportSize({ width, height });
   await page.goto("/");
   const bottom = async (sel: string) => { const b = await page.locator(sel).first().boundingBox(); expect(b, sel).not.toBeNull(); return b!.y + b!.height; };
+  if (javaScriptEnabled) await page.locator("[data-effort-trigger]").hover();
   for (const sel of ["#hero-title", "a[data-what-is]", "[data-join-line]"]) expect(await bottom(sel), sel).toBeLessThanOrEqual(height);
   if (javaScriptEnabled) expect(await bottom("button[data-copy-target='join-line']")).toBeLessThanOrEqual(height);
   await expect(page.locator("#hero-title")).toHaveText("leanSPHINCS for Ethereum");
@@ -380,9 +382,13 @@ test("data manifest entries resolve and hashes match", async ({ request }) => {
   }
 });
 
-test("pages load no external resources and have no inline scripts or styles", async ({ page }) => {
+test("only GitHub profile images can load externally and there are no inline scripts or styles", async ({ page }) => {
+  const avatar = /^https:\/\/avatars\.githubusercontent\.com\/(?:u\/[1-9]\d*|[\w-]{1,39})\?s=(?:96|160)$/;
   const external: string[] = [];
-  page.on("request", (r) => { if (!r.url().startsWith(`http://127.0.0.1:${process.env.E2E_PORT ?? 4329}/`)) external.push(r.url()); });
+  page.on("request", (r) => {
+    if (r.resourceType() === "image" && avatar.test(r.url()) && !r.headers().referer) return;
+    if (!r.url().startsWith(`http://127.0.0.1:${process.env.E2E_PORT ?? 4329}/`)) external.push(r.url());
+  });
   for (const route of ["/", "/findings/FND-000001/", "/board/", "/baseline/", "/join/"]) {
     await page.goto(route);
     const html = await page.content();
@@ -391,7 +397,7 @@ test("pages load no external resources and have no inline scripts or styles", as
     expect(html).not.toMatch(/\sstyle="/);
     for (const attr of await page.locator("script[src], link[href], img[src], iframe, source[src]").evaluateAll((els) =>
       els.map((e) => e.getAttribute("src") ?? (e.tagName === "LINK" && e.getAttribute("rel") !== "canonical" ? e.getAttribute("href") : null) ?? ""))) {
-      expect(attr === "" || attr.startsWith("/")).toBeTruthy();
+      expect(attr === "" || attr.startsWith("/") || avatar.test(attr)).toBeTruthy();
     }
   }
   expect(external).toEqual([]);
@@ -681,7 +687,38 @@ test("/sphincs/ primer: h1, operator status line, error-report line, and a sourc
     expect(pinned || internal, href).toBe(true);
   }
   await expect(main.locator("meter")).toHaveCount(5);
-  await expect(main).toContainText("5,646-byte signature");
+  await expect(main).toContainText("6,772-byte signature");
   await page.goto("/learn/");
   await expect(page.locator("main#main a[href='/sphincs/']:not([data-back-link])")).toHaveCount(1); // besides the layout's back link
+});
+
+test("a late clipboard denial cannot overwrite the next copy on the join page", async ({ page, javaScriptEnabled }) => {
+  test.skip(!javaScriptEnabled);
+  await page.addInitScript(() => {
+    let calls = 0;
+    Object.defineProperty(navigator, "clipboard", {value:{
+      writeText: (text:string) => {
+        if (++calls === 1) return new Promise<void>((_,reject) => {
+          document.addEventListener("deny-first-copy", () => reject(new Error("denied")), {once:true});
+        });
+        document.body.dataset.clip = text;
+        return Promise.resolve();
+      },
+    }});
+    document.execCommand = () => {
+      document.body.dataset.clip = window.getSelection()?.toString();
+      return true;
+    };
+  });
+  await page.goto("/join/");
+  const setup = page.locator('[data-copy-target="install-command"]');
+  const prompt = page.locator('[data-copy-target="join-line"]');
+  await setup.click();
+  await expect(setup).toHaveAttribute("aria-busy","true");
+  await prompt.click();
+  await page.evaluate(() => document.dispatchEvent(new Event("deny-first-copy")));
+  await expect(page.locator("body")).toHaveAttribute("data-clip",joinPrompt);
+  await expect(setup).not.toHaveAttribute("aria-busy","true");
+  await expect(setup).not.toHaveAttribute("data-copy-state","copied");
+  await expect(page.locator("#install-copy-status")).toBeEmpty();
 });

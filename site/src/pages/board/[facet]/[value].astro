@@ -1,4 +1,5 @@
 ---
+import RevisionNote from "../../../components/RevisionNote.astro";
 // A facet of the board: every task of one kind, track or state, as one compact table (KICKOFF19 section 5).
 // The state pages are where a capped board column sends "Show all N".
 import "../../../styles/pages-board.css";
@@ -28,6 +29,7 @@ const phrase = { kind: "Tasks of kind", track: "Tasks on track", state: "Tasks i
     <p class="list-count" data-board-count>{boardSummary(totals)}</p>
     <BoardFreshness tasks />
   </div>
+  <RevisionNote />
   {rows.length === 0
     ? <p class="empty" data-board-empty>No {phrase.toLowerCase()} {value}.</p>
     : <BoardView rows={rows} facet={facet} label={`${phrase} ${value}`} />}

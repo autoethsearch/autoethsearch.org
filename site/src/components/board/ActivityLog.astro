@@ -1,0 +1,31 @@
+---
+import "../../styles/pages-board.css";
+import "../../styles/activity-feed.css";
+import ActivityList from "../ActivityList.astro";
+import { type archives, pageSize, activityPath } from "../../lib/activity-archive.ts";
+import { plural } from "../../lib/format.ts";
+
+interface Props { archive:(typeof archives)[number]; page:number; typeLabel:string | null }
+const {archive:{items,pages,hash,scope},page,typeLabel} = Astro.props;
+const start = (page-1)*pageSize;
+const rows = items.slice(start,start+pageSize);
+---
+<p class="list-count" data-activity-count>{plural(items.length, "event")}{pages > 1 && ` · Showing ${start+1}–${start+rows.length}`}</p>
+{pages > 1 && <p class="note">Browse all events in this snapshot by page. With JavaScript, search covers every page in the selected category.</p>}
+{items.length > 0 && <div role="search" aria-label="Activity log" data-log-search hidden
+  data-index={hash ? "/activity/search/"+hash+".json" : undefined} data-size={pageSize}
+  data-total={items.length} data-page={page} data-scope={scope}>
+  <label for="event-search">Search these events</label>
+  <input id="event-search" type="search" maxlength="120" placeholder="Name, action, ID or detail" autocomplete="off" />
+  <button type="button" class="btn">Clear</button>
+  <output for="event-search" aria-live="polite"></output>
+  {pages > 1 && <div class="ac-pages" data-log-matches hidden>
+    <a hidden>← Newer matches</a><a hidden>Older matches →</a>
+  </div>}
+</div>}
+<ActivityList items={rows} label={typeLabel ? `Activity: ${typeLabel}` : "Activity"} empty={typeLabel ? `No ${typeLabel.toLowerCase()} activity yet.` : "No activity yet."} />
+{pages > 1 && <nav class="ac-pages" aria-label="Activity pages">
+  {page > 1 && <a href={activityPath(scope,page-1)+"#events"}>← Newer events</a>}
+  <span>Page {page} of {pages}</span>
+  {page < pages && <a href={activityPath(scope,page+1)+"#events"}>Older events →</a>}
+</nav>}

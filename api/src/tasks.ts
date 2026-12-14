@@ -40,6 +40,12 @@ export interface TaskRow {
 }
 
 export const UNSOLICITED = "unsolicited-finding";
+// Shared by the dispatcher and the public pre-eligibility count.
+// Bind the UTC check time and the standing task ID, in that order.
+export const DISPATCHABLE_TASKS_SQL = `FROM tasks t LEFT JOIN task_occupancy o ON t.id=o.task
+    WHERE t.base_state='open' AND t.available_at <= ? AND t.id != ?
+      AND (t.slots=0 OR coalesce(o.active,0)+coalesce(o.fulfilled,0) < t.slots)
+      AND NOT EXISTS (SELECT 1 FROM controls WHERE scope IN ('pause:global','pause:kind:'||t.kind,'pause:task:'||t.id))`;
 /** Slots value meaning "unbounded" (unsolicited-finding). */
 export const UNBOUNDED = 0;
 
@@ -176,26 +182,44 @@ export const ESCALATION_SUFFIX = "#escalation";
  * The required number of escalation reviews must be on main, not merely linked.
  * Extra participation capacity is never a requirement for additional votes.
  */
+function escalationProgress(ctx: Ctx, task: { id:string; slots:number }, round:number,
+  bundle:RepoContent["findings"][number] | undefined) {
+  const required = Math.min(task.slots,ctx.policy.quorum.escalation.extra_slots);
+  const onMain = new Set((bundle?.reviews ?? []).filter(r => (r.data.review_round ?? 1) === round).map(r => r.data.lease));
+  const fulfilled = all<{id:string}>(ctx.db,"SELECT id FROM leases WHERE task = ? AND state = 'fulfilled'",task.id);
+  return {required,merged:fulfilled.filter(l => onMain.has(l.id)).length};
+}
+
 export function escalationClosedLookup(ctx: Ctx, repo: RepoContent | null = ctx.repo): (findingId: string, round: number) => boolean {
   return (fid, round) => {
     const t = get<{ id: string; slots: number }>(ctx.db, "SELECT id, slots FROM tasks WHERE synthetic = 1 AND kind = 'finding-review' AND subject = ? AND subject_round = ?", `${fid}${ESCALATION_SUFFIX}`, round);
     if (!t || t.slots <= 0) return false;
-    const fulfilled = all<{ id: string }>(ctx.db, "SELECT id FROM leases WHERE task = ? AND state = 'fulfilled'", t.id);
-    const required = Math.min(t.slots, ctx.policy.quorum.escalation.extra_slots);
-    if (fulfilled.length < required) return false;
-    const reviews = repo?.findings.find((b) => b.finding.data.id === fid)?.reviews ?? [];
-    const onMain = new Set(reviews.filter((r) => (r.data.review_round ?? 1) === round).map((r) => r.data.lease));
-    return fulfilled.filter((l) => onMain.has(l.id)).length >= required;
+    const {merged,required} = escalationProgress(ctx,t,round,repo?.findings.find(b => b.finding.data.id === fid));
+    return merged >= required;
   };
 }
 
-/** The (finding, round) pairs whose escalation slots have closed, for the public snapshot (the site derives states from it). */
-export function closedEscalations(ctx: Ctx): { finding: string; round: number }[] {
-  const closed = escalationClosedLookup(ctx);
-  return all<{ subject: string; subject_round: number }>(ctx.db,
-    "SELECT subject, subject_round FROM tasks WHERE synthetic = 1 AND kind = 'finding-review' AND subject LIKE ? ORDER BY subject, subject_round", `%${ESCALATION_SUFFIX}`)
-    .map((t) => ({ finding: t.subject.slice(0, -ESCALATION_SUFFIX.length), round: t.subject_round }))
-    .filter((e) => closed(e.finding, e.round));
+export function redactedReview(bundle:RepoContent["findings"][number] | undefined) {
+  return bundle?.decisions.some(d => d.data.kind === "redaction" || d.data.outcome === "redacted");
+}
+
+/** Derive both snapshot views in one pass so they use the same merged lease matches. */
+export function closedEscalations(ctx: Ctx, progress?:Map<string,{required:number;merged:number}>): { finding: string; round: number }[] {
+  const bundles = new Map((ctx.repo?.findings ?? []).map(b => [b.finding.data.id,b]));
+  const hidden = new Set(all<{id:string}>(ctx.db,"SELECT id FROM intake WHERE state='redacted' OR redaction IS NOT NULL").map(r => r.id));
+  const closed = [];
+  for (const t of all<Pick<TaskRow,"id"|"subject"|"subject_round"|"slots"|"flagged">>(ctx.db,
+    "SELECT id, subject, subject_round, slots, flagged FROM tasks WHERE synthetic = 1 AND kind = 'finding-review' AND subject LIKE ? ORDER BY subject, subject_round", `%${ESCALATION_SUFFIX}`)) {
+    if (!t.subject?.endsWith(ESCALATION_SUFFIX) || t.slots <= 0 || !t.subject_round) continue;
+    const finding = t.subject.slice(0,-ESCALATION_SUFFIX.length), round = t.subject_round;
+    const bundle = bundles.get(finding);
+    const counts = escalationProgress(ctx,t,round,bundle);
+    if (counts.merged >= counts.required) closed.push({finding,round});
+    if (bundle && !t.flagged && !hidden.has(finding) && !redactedReview(bundle)) {
+      progress?.set(t.id,counts);
+    }
+  }
+  return closed;
 }
 
 export function deriveCtx(ctx: Ctx): DeriveContext {
@@ -803,7 +827,15 @@ export function taskPublic(ctx: Ctx, t: TaskRow) {
   const counts = slotCounts(ctx, t.id);
   const holders = all<{ holder: number; id: string; login: string | null }>(ctx.db,
     "SELECT l.holder, l.id, p.login FROM leases l LEFT JOIN people p ON p.id = l.holder WHERE l.task = ? AND l.state = 'active' ORDER BY l.slot", t.id);
+  // Keep the live task and snapshot on the same review round. Other kinds
+  // of generated follow-up can have a finding subject without being a vote.
+  const escalation = t.subject?.endsWith(ESCALATION_SUFFIX) ?? false;
+  const finding = escalation ? t.subject!.slice(0, -ESCALATION_SUFFIX.length) : t.subject;
+  const round = t.subject_round;
+  const review = t.synthetic === 1 && t.kind === "finding-review" && finding && /^FND-\d+$/.test(finding) &&
+    round && Number.isSafeInteger(round) && round > 0 ? { finding_review: { finding, round, escalation } } : {};
   return {
+    ...review,
     id: t.id,
     kind: t.kind,
     title: taskDisplayTitle(t),
@@ -825,4 +857,20 @@ export function taskPublic(ctx: Ctx, t: TaskRow) {
     available_at: t.available_at,
     path: t.path,
   };
+}
+
+// The single-task endpoint can check one round without loading the complete
+// snapshot or adding a separate merge query to every task on the board.
+export function taskDetail(ctx: Ctx, t: TaskRow) {
+  const task = taskPublic(ctx,t);
+  const review = task.finding_review;
+  if (!review || task.flagged) return task;
+  const {finding,round,escalation} = review;
+  const bundle = ctx.repo?.findings.find(b => b.finding.data.id === finding);
+  if (redactedReview(bundle) || get(ctx.db,
+    "SELECT 1 FROM intake WHERE id=? AND (state='redacted' OR redaction IS NOT NULL)",finding)) {
+    return {...task,review_withheld:true};
+  }
+  if (!bundle || !escalation || task.slots <= 0) return task;
+  return {...task,escalation_progress:escalationProgress(ctx,t,round,bundle)};
 }

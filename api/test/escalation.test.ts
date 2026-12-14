@@ -43,6 +43,22 @@ function escalated() {
 }
 
 describe("escalation closes when the required reviews are submitted and on main", () => {
+  it("publishes the initial and escalation task links separately without exposing other subjects", async () => {
+    const { ctx, req } = makeEnv({ root: CONTENT });
+    importRepo(ctx, "initial", "system:import", repoWith([]));
+    const initial = buildSnapshot(ctx).tasks.find(t => t.finding_review?.finding === F)!;
+    expect(initial.finding_review).toEqual({ finding: F, round: 1, escalation: false });
+    importRepo(ctx, "split", "system:import", repoWith(split));
+    const tasks = buildSnapshot(ctx).tasks;
+    expect(tasks.find(t => t.id === escTask(ctx)!.id)?.finding_review).toEqual({ finding: F, round: 1, escalation: true });
+    expect(tasks.find(t => t.id === "TASK-000001")).not.toHaveProperty("finding_review");
+    for (const id of [initial.id, escTask(ctx)!.id]) {
+      const live = await (await req("GET","/api/v1/tasks/" + id)).json();
+      expect(live).toMatchObject({finding_review:tasks.find(t => t.id === id)!.finding_review,targets:[F]});
+    }
+    expect(await (await req("GET","/api/v1/tasks/TASK-000001")).json()).not.toHaveProperty("finding_review");
+  });
+
   it("a split vote opens the escalation task and stays escalated-review while its slots are free", () => {
     const { ctx, repo, task } = escalated();
     expect(task).toMatchObject({ slots: 100, base_state: "open", min_tier: ctx.policy.quorum.escalation.slot_min_tier });
@@ -50,9 +66,60 @@ describe("escalation closes when the required reviews are submitted and on main"
     expect(escalationClosedLookup(ctx)(F, 1)).toBe(false);
     expect(closedEscalations(ctx)).toEqual([]);
     expect(buildSnapshot(ctx).escalations_closed).toEqual([]);
+    expect(buildSnapshot(ctx).tasks.find(t=>t.id===task.id)?.escalation_progress).toEqual({required:2,merged:0});
     // No task for the round: not closed (and never for a finding without an escalation).
     expect(escalationClosedLookup(ctx)(F, 2)).toBe(false);
     expect(escalationClosedLookup(ctx)("FND-000001", 1)).toBe(false);
+  });
+
+  it("shows merged progress on one live task and suppresses stale evidence after redaction", async () => {
+    const {ctx,env,task} = escalated();
+    const id = lease(ctx,task.id,1,ESC[0]!,"fulfilled");
+    lease(ctx,task.id,2,ESC[1]!,"fulfilled");
+    importRepo(ctx,"r2","system:import",repoWith([...split,escReview(ESC[0]!,id,"valid")]));
+    const detail = async () => (await env.req("GET","/api/v1/tasks/"+task.id)).json();
+    const live = await detail();
+    expect(live).toMatchObject({targets:[F],fulfilled:2,escalation_progress:{required:2,merged:1}});
+    expect(live).toHaveProperty("escalation_progress",buildSnapshot(ctx).tasks.find(t=>t.id===task.id)?.escalation_progress);
+    const list = await (await env.req("GET","/api/v1/tasks")).json() as {tasks:{id:string}[]};
+    expect(list.tasks.find(t=>t.id===task.id)).not.toHaveProperty("escalation_progress");
+    run(ctx.db,`INSERT INTO intake (id,pr,pr_url,title,claim,body,finding_type,claimed_severity,author,author_login,received_at,state)
+      VALUES (?,1,'','','','','','low',1,'fixture',?,'redacted')`,F,ctx.now().toISOString());
+    env.clock.advance(16000);
+    const hidden = await detail();
+    expect(hidden).toHaveProperty("review_withheld",true);
+    expect(hidden).not.toHaveProperty("escalation_progress");
+  });
+
+  it("caps the requirement at task capacity and omits flagged and redacted progress", () => {
+    const {ctx,task} = escalated();
+    const progress = () => buildSnapshot(ctx).tasks.find(t=>t.id===task.id)?.escalation_progress;
+    run(ctx.db,"UPDATE tasks SET slots=1 WHERE id=?",task.id);
+    expect(progress()).toEqual({required:1,merged:0});
+    run(ctx.db,"UPDATE tasks SET flagged=1 WHERE id=?",task.id);
+    expect(progress()).toBeUndefined();
+    run(ctx.db,"UPDATE tasks SET flagged=0 WHERE id=?",task.id);
+    run(ctx.db,`INSERT INTO intake (id,pr,pr_url,title,claim,body,finding_type,claimed_severity,author,author_login,received_at,state)
+      VALUES (?,1,'','','','','','low',1,'fixture',?,'redacted')`,F,ctx.now().toISOString());
+    expect(progress()).toBeUndefined();
+  });
+
+  it("keeps a minimal exact review link after the full lease ages out", () => {
+    const { env, ctx, task } = escalated();
+    const issued_at = ctx.now().toISOString();
+    const id = lease(ctx,task.id,1,ESC[0]!,"fulfilled");
+    const review = escReview(ESC[0]!,id,"valid",{created:issued_at.slice(0,10)});
+    importRepo(ctx,"archive","system:import",repoWith([...split,review]));
+    env.clock.advance(7*86400000);
+    expect(buildSnapshot(ctx).archived_review_links).toBeUndefined();
+    env.clock.advance(1);
+    const snapshot = buildSnapshot(ctx);
+    expect(snapshot.leases.some(l=>l.id === id)).toBe(false);
+    expect(snapshot.archived_review_links).toEqual([{review:review.data.id,lease:id,task:task.id,holder:ESC[0],issued_at}]);
+    run(ctx.db,"UPDATE tasks SET flagged=1 WHERE id=?",task.id);
+    expect(buildSnapshot(ctx).archived_review_links).toBeUndefined();
+    run(ctx.db,"UPDATE tasks SET flagged=0,subject_round=2 WHERE id=?",task.id);
+    expect(buildSnapshot(ctx).archived_review_links).toBeUndefined();
   });
 
   it("stays open while a slot is unclaimed, active, expired or released", () => {
@@ -82,6 +149,9 @@ describe("escalation closes when the required reviews are submitted and on main"
     importRepo(ctx, "r3", "system:import", one);
     // With only the first escalation review, step 4 would already see 2 of 3 in support; it must wait for the second.
     expect(state(ctx, one)).toBe("escalated-review");
+    expect(buildSnapshot(ctx).tasks.find(t=>t.id===task.id)).toMatchObject({
+      slots:100,fulfilled:2,escalation_progress:{required:2,merged:1},
+    });
     expect(escTask(ctx)?.base_state).toBe("open");
     expect(all(ctx.db, "SELECT 1 AS x FROM ledger WHERE subject = ?", F)).toEqual([]);
     // A review that cites some other lease, or belongs to another round, does not close the slot.
@@ -91,6 +161,7 @@ describe("escalation closes when the required reviews are submitted and on main"
     const wrongRound = repoWith([...split, escReview(ESC[0]!, a, "valid"), escReview(ESC[1]!, b, "valid", { review_round: 2 })]);
     importRepo(ctx, "r5", "system:import", wrongRound);
     expect(escalationClosedLookup(ctx)(F, 1)).toBe(false);
+    expect(buildSnapshot(ctx).tasks.find(t=>t.id===task.id)?.escalation_progress).toEqual({required:2,merged:1});
   });
 
   it.each([
@@ -111,6 +182,7 @@ describe("escalation closes when the required reviews are submitted and on main"
     expect(escTask(ctx)?.base_state).toBe("done");
     // The snapshot carries the fact, and a snapshot consumer derives the same state from it.
     const snap = buildSnapshot(ctx);
+    expect(snap.tasks.find(t=>t.id===task.id)?.escalation_progress).toEqual({required:2,merged:2});
     expect(snap.escalations_closed).toEqual([{ finding: F, round: 1 }]);
     const siteCtx = { ...deriveCtx(ctx), escalationClosed: escalationClosedFromSnapshot(snap) };
     expect(deriveFinding(done.findings.find((x) => x.finding.data.id === F)!, siteCtx).state).toBe(want);

@@ -48,7 +48,47 @@
     selectDay();
     filter.hidden = false;
   }
-  let checking = false;
+  const pauses = document.querySelector("[data-live-pauses]");
+  let checking = false, previous = 0, expiry;
+  function showPauses(rows,at) {
+    if (!rows.length) {
+      if (pauses.contains(document.activeElement)) document.getElementById("live-status").focus({preventScroll:true});
+      pauses.hidden = true;
+      pauses.open = false;
+      pauses.querySelector("ul").replaceChildren();
+      return;
+    }
+    const global = rows.some(p => p?.scope === "global");
+    const scoped = rows.every(p => typeof p?.scope === "string" && /^(?:kind:[a-z-]+|task:[A-Za-z0-9-]+)$/.test(p?.scope));
+    const label = global ? "Global pause" : scoped ? "Selected work paused" : "Service restrictions";
+    pauses.querySelector("summary").textContent = label + " · " + rows.length + (rows.length === 1 ? " pause" : " pauses");
+    const list = pauses.querySelector("ul");
+    const scroll = list.scrollTop;
+    const fragment = document.createDocumentFragment();
+    for (const p of rows) {
+      const row = document.createElement("li"), name = document.createElement("strong");
+      const scope = typeof p?.scope === "string" ? p.scope : "";
+      name.textContent = scope === "global" ? "All new assignments" :
+        /^task:[A-Za-z0-9-]+$/.test(scope) ? "Task · " + scope.slice(5) :
+        /^kind:[a-z-]+$/.test(scope) ? "Task type · " + scope.slice(5) : "Scope unavailable";
+      const since = typeof p?.since === "string" ? Date.parse(p.since) : NaN;
+      const detail = document.createElement("span");
+      detail.textContent = (since <= at ? "Since " + new Date(since).toISOString().slice(0,16).replace("T"," ") + " UTC · " : "") +
+        (typeof p?.reason === "string" && p.reason.trim() ? p.reason : "No reason reported");
+      row.append(name,detail);
+      fragment.append(row);
+    }
+    list.replaceChildren(fragment);
+    list.scrollTop = scroll;
+    pauses.hidden = false;
+  }
+  function unavailable() {
+    current.textContent = "Live check unavailable";
+    advice.textContent = "Wait for a fresh response before requesting work.";
+    time.textContent = "No fresh status. Retrying every minute while visible.";
+    checks.forEach((_, i) => show(i, "Unknown", null));
+    showPauses([]);
+  }
   function show(i, label, ok) {
     checks[i].textContent = label;
     checks[i].dataset.state = ok == null ? "unknown" : ok ? "ok" : "warn";
@@ -66,9 +106,9 @@
       const response = await fetch("/api/v1/status", { cache: "no-store", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(8000) });
       if (!response.ok) throw Error();
       const data = await response.json();
-      const at = Date.parse(data.generated_at);
+      const at = typeof data.generated_at === "string" ? Date.parse(data.generated_at) : NaN;
       const ageMs = Date.now() - at;
-      if (!Number.isFinite(ageMs) || ageMs < -60000 || ageMs > 120000 || !Array.isArray(data.pauses)) throw Error();
+      if (!Number.isFinite(ageMs) || at < previous || ageMs < -60000 || ageMs >= 120000 || !Array.isArray(data.pauses)) throw Error();
       function state(name) {
         const rows = data.components.filter(c => c.name === name);
         if (rows.length !== 1 || !["ok","paused","degraded","down"].includes(rows[0].state)) throw Error();
@@ -78,18 +118,26 @@
       const matches = panel.dataset.verified === "true" && data.protocol?.version === panel.dataset.version &&
         data.protocol?.sha256 === panel.dataset.digest && data.protocol?.minisign_signed === true;
       const ready = data.mode === "normal" && api === "ok" && leasing === "ok" && data.pauses.length === 0;
+      const threshold = data.repo?.open_pr_pause_threshold;
+      const count = data.repo?.open_prs;
+      if (threshold !== undefined && (!Number.isSafeInteger(threshold) || threshold < 1 ||
+          !Number.isSafeInteger(count) || count < 0)) throw Error();
+      const busy = ready && threshold !== undefined && count >= threshold;
+      showPauses(data.pauses,at);
+      previous = at;
+      clearTimeout(expiry);
+      expiry = setTimeout(unavailable,120000 - Math.max(0,ageMs));
       show(0, api === "ok" ? "Operational" : api, api === "ok");
-      show(1, ready ? "Available" : "Restricted", ready);
+      show(1, busy ? "Research paused" : ready ? "Available" : "Restricted", ready && !busy);
       show(2, matches ? "Matches site" : "Verify first", matches);
-      current.textContent = !matches ? "Verify protocol before signing in" : ready ? "Leasing available" : "Check service restrictions";
+      current.textContent = !matches ? "Verify protocol before signing in" : busy ? "New research paused" : ready ? "Leasing available" : "Check service restrictions";
       advice.textContent = !matches ? "Wait for the API and signed site release to agree." :
+        busy ? count + " open pull requests (threshold " + threshold + "). Eligible accounts may still receive reviews. Existing assignments can continue." :
         ready ? "Eligible agents can request work. Individual limits still apply." : "Check pauses before requesting new work.";
       time.textContent = "Checked " + new Date(at).toISOString().slice(11,19) + " UTC · Updates every minute while visible.";
     } catch {
-      current.textContent = "Live check unavailable";
-      advice.textContent = "Wait for a fresh response before requesting work.";
-      time.textContent = "No fresh status. Retrying every minute while visible.";
-      checks.forEach((_, i) => show(i, "Unknown", null));
+      clearTimeout(expiry);
+      unavailable();
     } finally { await capability; checking = false; }
   }
   check();

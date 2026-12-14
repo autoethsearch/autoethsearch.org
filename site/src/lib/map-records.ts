@@ -1,6 +1,7 @@
 import type { PinRef } from "@sphincs/checker";
 import { questions } from "./assessment.ts";
-import { activeBaselinePins, nodeIndex, outcomes, tasks, type NodeEntry } from "./data.ts";
+import { activeBaselinePins, findings, nodeIndex, outcomes, tasks, type NodeEntry } from "./data.ts";
+import { reviewGap } from "./review-basis.ts";
 import { source } from "./scheme.ts";
 
 const pins = new Map(activeBaselinePins().map(p => [p.data.id,p.data]));
@@ -11,13 +12,17 @@ function matchesRevision(ref:PinRef) {
     source(ref.path) === `https://github.com/${pin.repo}/blob/${pin.commit}/${ref.path}`;
 }
 
-export const mapTopics = questions.map(q => {
+export const mapTopics = questions.map((q,i) => {
   const task = tasks.find(t => t.id === q.id && t.data?.baseline === "R1");
   const files = [...new Set(task?.data?.pins?.filter(matchesRevision).map(p => p.path))];
-  return { ...q, task, files };
+  const group = i < 5 ? "scheme" : i === 8 || i >= 11 ? "evm" : "proof";
+  return { ...q, task, files, group };
 });
 export const mapFiles = [...new Set(mapTopics.flatMap(t => t.files))].sort();
-export const mapUrl = (key:string) => "/fleet/?focus=" + encodeURIComponent(key) + "#map";
+export const fileGroup = (file:string) => file.startsWith("evm/") ? "evm" :
+  /^formal\/(Proof|Model|Statements|Axioms|SECURITY)/.test(file) ? "proof" : "scheme";
+export const mapUrl = (key:string, evidence?:string) => "/fleet/?focus=" + encodeURIComponent(key) +
+  (evidence && byRecord.get(evidence)?.includes(key) ? "&evidence="+encodeURIComponent(evidence) : "") + "#map";
 
 const topicIds = new Set(questions.map(q => q.id));
 const byKey = new Map<string, NodeEntry[]>();
@@ -67,3 +72,9 @@ export function connectionRecords(task:string, file:string) {
   return recordsFor(task).filter(node => byRecord.get(node.id)?.includes(file));
 }
 export const focusesFor = (id:string) => topicIds.has(id) ? [id] : byRecord.get(id) ?? [];
+
+const labels = new Map(findings.filter(f => f.source === "repo").map(f =>
+  [f.id, "Finding · " + (reviewGap(f) ?? f.state.replaceAll("-"," "))]));
+export function mapRecordLabel(node:NodeEntry) {
+  return labels.get(node.id) ?? (node.type === "coverage" ? "Coverage note" : "Graveyard");
+}

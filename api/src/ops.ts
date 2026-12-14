@@ -7,7 +7,7 @@ import type { Ctx } from "./context.ts";
 import { deleteControl, getControl, setControl } from "./controls.ts";
 import { all, get, run, tx } from "./db.ts";
 import { releaseOnClose } from "./internal.ts";
-import { inGrace, leasePublic, leaseRow, linkSubmission, type LeaseRow } from "./leases.ts";
+import { latestEndedAssignment, inGrace, leasePublic, leaseRow, linkSubmission, type LeaseRow } from "./leases.ts";
 import { standing } from "./onboarding.ts";
 import { effectiveTier, isBadge, isMaintainer, limits, personRow, publicImplementer, refreshTier, requirePerson, syncException, throughput, tierException } from "./people.ts";
 import { closedAsDecided, importRepo, recordReviewHistory, retiredAsAnswered, settleAnswered, taskRow } from "./tasks.ts";
@@ -68,17 +68,55 @@ export function updateProfile(ctx: Ctx, person: number, body: Record<string, unk
   });
 }
 
-export function me(ctx: Ctx, person: number, requestId = "system"): Record<string, unknown> {
+// Settings can show the account's own deadlines without downloading the
+// public lease history. Preserve the active counter used for quota checks
+// even while a lease past its deadline is waiting for the next sweep.
+function accountAssignments(ctx: Ctx, holder: number, now: Date) {
+  type Current = Pick<LeaseRow,"id"|"task"|"issued_at"|"last_heartbeat_at"|"expires_at"|"hard_deadline">;
+  const items = all<Current>(ctx.db,
+    `SELECT id, task, issued_at, last_heartbeat_at, expires_at, hard_deadline
+     FROM leases WHERE holder = ? AND state = 'active'
+     ORDER BY min(expires_at, hard_deadline), id LIMIT 100`, holder);
+  const latest = items.length ? undefined : latestEndedAssignment(ctx,holder,now);
+  return { checked_at: iso(now), items, latest_ended: latest ?? null };
+}
+
+// The public checks queue only contains the latest 100 repository-wide PRs.
+// Select by authenticated numeric author, independent of recent lease history.
+function accountPulls(ctx:Ctx, author:number, now:Date) {
+  type Row = {pr:number; updated_at:string; failing_since:string|null; total:number};
+  const rows = all<Row>(ctx.db,
+    `SELECT pr, updated_at, failing_since, COUNT(*) OVER () AS total
+     FROM prs WHERE state = 'open' AND author = ?
+     ORDER BY failing_since IS NULL, failing_since, updated_at DESC, pr DESC LIMIT 100`, author);
+  return {checked_at:iso(now),total:rows[0]?.total ?? 0,
+    items:rows.map(({pr,updated_at,failing_since}) => ({pr,updated_at,failing_since}))};
+}
+
+export function me(ctx: Ctx, person: number, requestId = "system", assignments = false): Record<string, unknown> {
   const p = syncException(ctx, requirePerson(ctx, person), requestId);
   const now = ctx.now();
   const since = iso(new Date(now.getTime() - 24 * HOUR));
+  const access = standing(ctx, p, { explainPreview: true });
+  const inputs = parseJson<Record<string,unknown>>(p.tier_inputs, {});
+  // The tier check may predate this visit. Age advances even while the stored
+  // eligibility decision and contribution counts remain unchanged.
+  const ageRule = access.missing_requirements.find(r => r.requirement === "account_age_days");
+  const created = Date.parse(p.created_at);
+  const days = Math.floor((now.getTime()-created)/DAY);
+  const target = new Date(created + Math.ceil(ageRule?.required ?? 0)*DAY);
+  const age = assignments && ageRule && typeof inputs.account_age_days === "number" &&
+    days >= 0 && days >= ageRule.current && Number.isFinite(target.getTime())
+    ? {days,required:Math.ceil(ageRule.required),reaches_at:iso(target)} : undefined;
   const count = (sql: string, ...a: (string | number)[]) => get<{ n: number }>(ctx.db, sql, ...a)?.n ?? 0;
   return {
     id: p.id,
     login: p.login,
-    ...standing(ctx, p),
+    ...access,
+    ...(age ? {account_age:age} : {}),
+    ...(assignments ? { assignments: accountAssignments(ctx, p.id, now), open_pulls: accountPulls(ctx,p.id,now) } : {}),
     effective_tier: effectiveTier(ctx, p),
-    tier_inputs: parseJson(p.tier_inputs, {}),
+    tier_inputs: inputs,
     probation: p.probation_started !== null,
     limits: limits(ctx, p),
     counters: {
