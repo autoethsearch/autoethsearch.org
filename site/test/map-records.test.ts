@@ -1,13 +1,14 @@
 import { expect, it, vi } from "vitest";
-import { connectionRecords, focusesFor, mapTopics, mapUrl, recordsFor } from "../src/lib/map-records.ts";
+import { authorMapUrl, authorRecords, mappedRecords, connectionRecords, focusesFor, mapTopics, mapUrl, recordsFor } from "../src/lib/map-records.ts";
 
 vi.mock("../src/lib/data.ts", () => {
   const pin = { pin:"PIN-R1-test", path:"formal/Test.lean", blob:"abcd" };
-  const entry = (id:string, type:string, data:object) => ({ id, type, created:"2026-01-01", data:{baseline:"R1",...data} });
+  const entry = (id:string, type:string, data:object, authors = [9]) => ({ id, type, authors, created:"2026-01-01", data:{baseline:"R1",...data} });
   const rows = [
-    entry("c1","coverage",{task:"TASK-000001",pins:[pin,pin]}),
-    entry("c2","coverage",{task:"TASK-000101",pins:[{...pin,blob:"changed"}]}),
-    entry("g1","graveyard",{subject:"TASK-000101",pins:[pin]}),
+    entry("c1","coverage",{task:"TASK-000001",pins:[pin,pin]},[1,1,2]),
+    entry("c2","coverage",{task:"TASK-000101",pins:[{...pin,blob:"changed"}]},[1]),
+    entry("g1","graveyard",{subject:"TASK-000101",pins:[pin]},[2]),
+    entry("other","coverage",{task:"TASK-000007",pins:[]}),
     entry("f1","finding",{task:"TASK-000101",pins:[pin]}),
     entry("c3","coverage",{task:"TASK-000101",baseline:"R0",pins:[pin]}),
   ];
@@ -20,6 +21,14 @@ vi.mock("../src/lib/data.ts", () => {
     outcomes:new Map([["f1",{state:"withdrawn"}]]),
     nodeIndex:new Map(rows.map(n=>[n.id,n])),
   };
+});
+
+it("credits each coauthor once and omits unrelated, withdrawn and old baseline records", () => {
+  const ids = (id:number) => authorRecords.get(id)?.map(i => mappedRecords[i]!.id);
+  expect(ids(1)).toEqual(["c1","c2"]);
+  expect(ids(2)).toEqual(["c1","g1"]);
+  expect(ids(9)).toBeUndefined();
+  expect(authorMapUrl(1)).toBe("/fleet/?author=u1#map");
 });
 
 it("distinguishes an explicit task from a citation of the same file", () => {

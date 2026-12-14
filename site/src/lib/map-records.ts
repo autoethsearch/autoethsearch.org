@@ -45,6 +45,20 @@ for (const node of nodeIndex.values()) {
   }
 }
 for (const rows of byKey.values()) rows.sort((a,b) => b.created.localeCompare(a.created) || a.id.localeCompare(b.id));
+// Include only records already eligible for this map. A person's citation
+// never gives them credit for the other questions that use the same file.
+export const mappedRecords = [...byRecord.keys()].filter(id => byRecord.get(id)!.length)
+  .map(id => nodeIndex.get(id)!)
+  .sort((a,b) => b.created.localeCompare(a.created) || a.id.localeCompare(b.id));
+export const authorRecords = new Map<number, number[]>();
+mappedRecords.forEach((node,index) => {
+  for (const id of new Set(node.authors)) {
+    const indices = authorRecords.get(id) ?? [];
+    indices.push(index);
+    authorRecords.set(id,indices);
+  }
+});
+export const authorMapUrl = (id:number) => "/fleet/?author=u" + id + "#map";
 export const recordsFor = (key:string) => byKey.get(key) ?? [];
 // A file can be in several tasks. A link counts only records explicitly credited
 // to this task that also cite the pinned version of this particular file.
