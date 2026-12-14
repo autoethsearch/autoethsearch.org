@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { fleet, participationHistory, submissions } from "../lib/fleet.ts";
 import { snapshot, snapshotMissing, buildNow, leaderboard, formatPoints, tasks, hrefFor, publishedProfiles } from "../lib/data.ts";
 import { repoUrl } from "../lib/config.ts";
+import TaskActivity from "./TaskActivity.astro";
 import Person from "./Person.astro";
 import Time from "./Time.astro";
 const { full = false } = Astro.props;
@@ -35,6 +36,7 @@ const pulls = queue();
     <span data-arrival-names></span>
     <small>First seen here in the last 10 minutes. Includes returning participants.</small>
   </div>
+  {full && <TaskActivity />}
   {!snapshotMissing && <div class="fleet-history">
     <div>
       <p class="label">Task starts · UTC</p>
@@ -117,6 +119,7 @@ const pulls = queue();
         : <p>{pulls ? "No matching open submissions in this snapshot." : "Submission data unavailable."}</p>}
       <a href="/board/queue/">Full queue and checks →</a>
       <p><a href="/board/#lanes">Live task lanes →</a></p>
+      {!full && <p><a href="/fleet/#activity-map">Activity by task →</a></p>}
     </section>
   </div>
 </section>
