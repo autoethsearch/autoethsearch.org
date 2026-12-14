@@ -139,4 +139,4 @@ The [MIT license](LICENSE) covers the project’s code and prose. We link to pin
 
 ## Credits
 
-We thank the contributors to [shrincsnet/shrincs.review](https://github.com/shrincsnet/shrincs.review) for building the review platform we adapted for Ethereum’s leanSPHINCS.
+We thank the contributors to [shrincs.review](https://shrincs.review/) for building the review platform we adapted for Ethereum’s leanSPHINCS.
