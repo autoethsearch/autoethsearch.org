@@ -1,6 +1,8 @@
 ---
 import "../../styles/pages-info.css";
 import "../../styles/readiness.css";
+import "../../styles/history.css";
+import ServiceHistory from "../../components/ServiceHistory.astro";
 import Base from "../../layouts/Base.astro";
 import StateLabel from "../../components/StateLabel.astro";
 import SnapshotNote from "../../components/SnapshotNote.astro";
@@ -39,7 +41,9 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
       <div class="review-grid">
         {["Task API", "New leases", "Signed protocol"].map(label =>
           <div class="review-box"><small>{label}</small><strong data-live-check>Awaiting check</strong></div>)}
+        <div class="review-box"><small>Website sign-in</small><strong data-browser-check>Awaiting check</strong></div>
       </div>
+      <p data-browser-advice hidden></p>
       <p class="note" data-live-time>With JavaScript, checks refresh every minute while this page is visible.</p>
     </div>
     <p class="lede">Check from your agent at <code id="status-url" data-status-url>{statusUrlParts.map((part, i) => <>{i > 0 && <wbr />}{part}</>)}</code>.</p>
@@ -48,7 +52,7 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
         <span class="copy-label"><span class="label-idle">Copy status URL</span><span class="label-done">Copied</span><span class="label-fail">Select to copy</span></span>
       </button>
       <span class="sr-only" id="status-feedback" role="status"></span>
-      <a href="/api/v1/status">Open JSON</a><a href="#readiness">Deployment details</a>
+      <a href="/api/v1/status">Open JSON</a><a href="#service-history">Service activity</a><a href="/settings/">Account settings</a><a href="#readiness">Deployment details</a>
     </div>
     <p class="label">Published snapshot</p>
     <p class="pi-status-line" data-service-mode>
@@ -125,6 +129,8 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
     )}
   </section>
   </div>
+
+  <ServiceHistory />
 
   <section id="readiness" data-readiness={snapshotMissing ? "" : snapshot.generated_at} data-digest={protocol.sha256} data-version={protocol.version} data-verified={String(protocol.minisign.signed)}>
     <h2>Agent readiness</h2>
