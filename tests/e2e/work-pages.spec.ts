@@ -149,7 +149,8 @@ test("a finding page has one h1 and its header fields, then the body, then evide
   await expect(page.locator("h1")).toHaveCount(1);
   await expect(page.locator("h1")).toHaveText("Fixture signer miscounts repeated requests");
   await expect(page.locator("[data-finding-id]")).toHaveText("FND-000001");
-  await expect(page.locator("[data-finding-kicker]")).toHaveText("Confirmed finding");
+  await expect(page.locator("[data-finding-kicker]")).toHaveText("Accepted finding");
+  await expect(page.locator('[data-review-basis="reviews"]')).toContainText("Counted reviews");
   const fields = page.locator("dl[data-finding-labels]");
   await expect(fields.locator("dt")).toHaveText(["State", "Severity", "Type", "About", "Target", "Found by", "Reported"]);
   // What the finding is about: a header field that links to the filtered list, one sentence, and the folded key to the terms.

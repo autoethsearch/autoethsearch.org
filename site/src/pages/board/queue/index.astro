@@ -3,7 +3,8 @@ import "../../../styles/readiness.css";
 import Base from "../../../layouts/Base.astro";
 import SnapshotNote from "../../../components/SnapshotNote.astro";
 import { readFileSync } from "node:fs";
-import { IN_REVIEW_STATES, findings, hrefFor, snapshot, buildNow } from "../../../lib/data.ts";
+import { automaticState, reviewBasis, reviewerCount } from "../../../lib/review-basis.ts";
+import { IN_REVIEW_STATES, designationFor, findings, hrefFor, snapshot, buildNow } from "../../../lib/data.ts";
 import { repoUrl } from "../../../lib/config.ts";
 import { queueItems } from "../../../lib/readiness.ts";
 
@@ -14,6 +15,7 @@ function load() {
   } catch { return null; }
 }
 const pulls = load();
+const intake = findings.filter(f => f.source === "intake" && f.state === "intake");
 const accepted = findings.filter(f => f.source === "repo" && f.state === "accepted");
 const awaiting = findings.filter(f => f.source === "repo" && IN_REVIEW_STATES.includes(f.state));
 const sections = [
@@ -47,21 +49,32 @@ const remaining = (date: string) => Math.ceil((Date.parse(date) - buildNow.getTi
     </div>)}
   <section id="evidence" aria-labelledby="evidence-title">
     <h2 id="evidence-title">Finding reviews</h2>
-    <p>Start with the evidence on the finding page. A supporting review or a model recommendation alone does not establish an independent consensus.</p>
+    <p>Follow claims from an open pull request to a decision. A model can set an outcome without a vote from a participant. Open each record to see the evidence and who reviewed it.</p>
     <div class="review-grid">
+      <section class="review-box">
+        <h3>New claims · {intake.length}</h3>
+        {!intake.length && <p>No claims at intake.</p>}
+        {intake.map(f => <div class="review-row" data-review-intake={f.id}>
+          <a href={"/findings/" + f.id + "/#intake-note"}>{f.id} · PR #{f.intake?.pr}</a>
+          <div><span class="verbatim">{f.title}</span><small>Unreviewed · claimed {f.claimed}</small></div>
+        </div>)}
+      </section>
       {sections.map(group => <section class="review-box">
         <h3>{group.title} · {group.items.length}</h3>
         {!group.items.length && <p>{group.empty}</p>}
         {group.items.map(f => {
           const outcome = f.outcome!;
-          const counted = new Set(outcome.reviews.filter(r => r.counted).map(r => r.reviewer));
-          const basis = outcome.decided_by ? "Maintainer decision " + outcome.decided_by :
-            outcome.designation?.applied ? "Automated designation applied" : "Published review rules";
+          const counted = reviewerCount(f);
+          const basis = reviewBasis(f);
+          const model = designationFor(f.id);
+          const label = basis?.label ?? (model ? "Model assessment · " + automaticState(model) : "Awaiting review outcome");
           return <div class="review-row" data-review-item={f.id}>
-            <a href={"/findings/" + f.id + "/#quorum-h"}>{f.id} · {f.state.replaceAll("-"," ")}</a>
-            <div>{f.verified ? "Verified severity · " + f.verified : "Unverified claim"}
-              <small>{counted.size} distinct counted reviewers · {outcome.support} supporting · {outcome.refute} refuting</small>
-              <small>{basis}{outcome.badge_needed && !outcome.badge_met ? " · Expert review outstanding" : ""}</small>
+            <a href={"/findings/" + f.id + "/#" + (basis?.anchor ?? (model ? "auto-h-" + f.id : "quorum-h"))}>{f.id} · {f.state.replaceAll("-"," ")}</a>
+            <div><span class="verbatim">{f.title}</span>
+              <small>{f.verified ? "Verified severity · " + f.verified : "Unverified claim"}</small>
+              <strong data-review-basis>{label}</strong>
+              <small>{counted} counted {counted === 1 ? "reviewer" : "reviewers"} · {outcome.support} supporting · {outcome.refute} refuting</small>
+              {!basis && outcome.badge_needed && !outcome.badge_met && <small>Expert review outstanding</small>}
             </div>
           </div>;
         })}

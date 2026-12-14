@@ -3,6 +3,7 @@
 // without JavaScript; /js/filter.js adds a form that combines them on the page. No tabs, no chips.
 import "../styles/pages-b.css";
 import Severity from "./Severity.astro";
+import { reviewBasis } from "../lib/review-basis.ts";
 import StateLabel from "./StateLabel.astro";
 import Time from "./Time.astro";
 import { FACETS, facetValueLabel, type FacetKey } from "../lib/facets.ts";
@@ -93,7 +94,7 @@ const isActive = (k: FacetKey, v: string) => active?.facet === k && active.value
             <td role="cell" class="col-title">{f.title}{f.source === "intake" && <span class="muted"> (open pull request)</span>}
               {readingNotes.has(f.id) && <span class="row-plain" data-row-plain>In plain words: {readingNotes.get(f.id)!.plainTitle}</span>}
               {subjectsOfFinding(f).length > 0 && <span class="row-about" data-row-about>About: {subjectsOfFinding(f).map((k) => SUBJECTS[k].label).join(", ")}</span>}</td>
-            <td role="cell"><StateLabel state={f.state} /></td>
+            <td role="cell"><StateLabel state={f.state} /><span class="row-about" data-review-basis>{reviewBasis(f)?.label}</span></td>
             <td role="cell"><Severity claimed={f.claimed} verified={f.verified} compact /></td>
             <td role="cell" class="col-date">{f.created ? <Time iso={dateOnly(f.created)} /> : "not recorded"}</td>
           </tr>
