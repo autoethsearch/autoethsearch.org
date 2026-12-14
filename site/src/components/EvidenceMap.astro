@@ -48,6 +48,13 @@ const creditByPair = new Map(credited.map(c => [
     </div>
     <a href="/assessment/">Read the assessment →</a>
   </div>
+  <div class="atlas-live" data-map-activity hidden>
+    <div><strong data-map-total>Checking assignments…</strong><small data-map-checked></small></div>
+    <div class="atlas-jumps" role="group" aria-label="Jump to active topics">
+      {topics.map((q,i) => <button hidden type="button" data-map-jump={i} title={q.title}>{q.short} <span></span></button>)}
+    </div>
+    <a href="/fleet/#participants">Full roster →</a>
+  </div>
   <div class="atlas-frame" hidden>
     <div class="atlas-space" role="region" aria-label="Map controls. Use the arrow keys to pan, plus and minus to zoom and Escape to reset." tabindex="0">
       <svg viewBox="-270 -270 540 540" aria-hidden="true">

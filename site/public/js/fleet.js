@@ -31,6 +31,9 @@
   const fallback = document.querySelector("[data-fleet-fallback]");
   const retry = fallback?.querySelector("[data-retry-fleet]");
   const selectedLogin = () => /^#participant=([\w-]{1,39})$/.exec(location.hash)?.[1];
+  const selectedTask = () => /^#task=(TASK-\d+)$/.exec(location.hash)?.[1];
+  const rosterTarget = () => selectedLogin() || selectedTask() || location.hash === "#participants";
+  const topics = new Set([...document.querySelectorAll("[data-atlas] [data-topic]")].map(node => node.dataset.topic));
   function showCrew(person, isArrival, at) {
     if (!crew) return;
     if (person) {
@@ -94,14 +97,26 @@
     a.textContent = task.title || task.id;
     return a;
   }
+  function assignment(task) {
+    if (!topics.has(task.id)) return link(task);
+    const group = document.createElement("div");
+    const jump = document.createElement("a");
+    jump.href = "/fleet/?focus=" + encodeURIComponent(task.id) + "#map";
+    jump.textContent = "View on map ↗";
+    jump.setAttribute("aria-label",jump.textContent + " · " + task.id);
+    group.className = "participant-topic";
+    group.append(link(task),jump);
+    return group;
+  }
   function render() {
     if (!viewer) return;
     const selected = selection && selectedLogin();
     const term = query.value.toLowerCase().trim();
-    if (selection) selection.hidden = !selected;
-    if (selected) {
-      selection.querySelector("span").textContent = "Assignments for @" + selected;
-      const profile = profiles.get(selected.toLowerCase());
+    const task = selection && selectedTask();
+    if (selection) selection.hidden = !selected && !task;
+    if (selected || task) {
+      selection.querySelector("span").textContent = task ? "Participants on " + task : "Assignments for @" + selected;
+      const profile = selected && profiles.get(selected.toLowerCase());
       const profileLink = selection.querySelector("a");
       profileLink.hidden = !profile;
       if (profile) profileLink.href = profile;
@@ -110,7 +125,7 @@
     const matches = [];
     for (const {login,tasks} of people) {
       if (selected && login.toLowerCase() !== selected.toLowerCase()) continue;
-      const shown = tasks.filter(t => (!track.value || t.track === track.value) &&
+      const shown = tasks.filter(t => (!task || t.id === task) && (!track.value || t.track === track.value) &&
         [login,t.title,t.id].some(value => value.toLowerCase().includes(term)));
       if (shown.length) matches.push({login,shown});
     }
@@ -128,12 +143,12 @@
       } else title.textContent = "@" + login;
       const label = document.createElement("small");
       label.textContent = shown.length + (shown.length === 1 ? " assignment" : " assignments");
-      card.append(title,label,...shown.slice(0,2).map(link));
+      card.append(title,label,...shown.slice(0,2).map(assignment));
       if (shown.length > 2) {
         const more = document.createElement("details");
         const summary = document.createElement("summary");
         summary.textContent = "Show " + (shown.length-2) + " more";
-        more.append(summary,...shown.slice(2).map(link));
+        more.append(summary,...shown.slice(2).map(assignment));
         card.append(more);
       }
       return card;
@@ -141,9 +156,10 @@
     grid.replaceChildren(...cards);
     viewer.querySelector("[data-fleet-summary]").textContent =
       (matches.length ? (start+1) + "–" + (start+cards.length) + " of " + matches.length + " named participants" :
+        task ? "No public names on this task. The roster may have changed." :
         selected ? "No active assignments shown for this handle. The roster may have changed." :
         people.length ? "No matches for these filters." : "No named participants working right now.") +
-      (unlisted ? " · Unlisted assignments omitted: " + unlisted : "");
+      (!task && unlisted ? " · Unlisted assignments omitted: " + unlisted : "");
     prev.hidden = next.hidden = matches.length <= size;
     prev.disabled = start === 0;
     next.disabled = start + size >= matches.length;
@@ -164,7 +180,7 @@
     fallback.hidden = false;
   }
   function followParticipant() {
-    if (!(selectedLogin() || location.hash === "#participants")) return;
+    if (!rosterTarget()) return;
     if (viewer.hidden) {
       if (fallback && !fallback.hidden) {
         showFallback();
@@ -179,11 +195,30 @@
   }
   if (viewer) {
     function clearSelection() {
-      if (selectedLogin()) history.replaceState(history.state, "", location.pathname + location.search + "#participants");
+      if (selectedLogin() || selectedTask()) history.replaceState(history.state, "", location.pathname + location.search + "#participants");
     }
+    // A same-page link can leave the roster outside a full-screen map.
+    // A repeat visit to the same fragment does not fire hashchange either.
+    document.querySelector("[data-atlas]")?.addEventListener("click", async event => {
+      const link = event.target.closest("[data-current-task] a, [data-map-activity] a");
+      if (!link || event.button || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey ||
+        link.pathname !== location.pathname || link.search !== location.search) return;
+      if (document.fullscreenElement) {
+        event.preventDefault();
+        try { await document.exitFullscreen(); } catch { return; }
+        if (link.hash !== location.hash) {
+          location.hash = link.hash;
+          return;
+        }
+      }
+      if (link.hash === location.hash) {
+        event.preventDefault();
+        followParticipant();
+      }
+    });
     window.addEventListener("hashchange", () => {
       if (fallback && !fallback.hidden) showFallback();
-      if (selection && !viewer.hidden && !selectedLogin() && !selection.hidden) render();
+      if (selection && !viewer.hidden && !rosterTarget() && !selection.hidden) render();
       followParticipant();
     });
     selection?.querySelector("button").addEventListener("click", () => {
@@ -242,7 +277,7 @@
           if (!work || rows.length >= 50) continue;
           const row = document.createElement("div");
           row.className = "fleet-line";
-          row.append(login, link(task));
+          row.append(login, assignment(task));
           rows.push(row);
         }
       }
@@ -263,7 +298,7 @@
         const returning = fallback?.contains(document.activeElement);
         if (fallback) fallback.hidden = true;
         render();
-        if (returning || (initial && document.activeElement === document.body && (selectedLogin() || location.hash === "#participants"))) focusViewer();
+        if (returning || (initial && document.activeElement === document.body && rosterTarget())) focusViewer();
       }
       work?.replaceChildren(...(rows.length ? rows : [active ? "No named assignments." : "No active assignments."]));
       stamp.textContent = "Board checked " + new Date(at).toISOString().slice(11,19) + " UTC · " + snapshot;
@@ -273,7 +308,7 @@
       if (viewer?.hidden && fallback && !paused && !document.hidden) {
         const first = fallback.hidden;
         showFallback();
-        if (first && document.activeElement === document.body && (selectedLogin() || location.hash === "#participants")) focusViewer();
+        if (first && document.activeElement === document.body && rosterTarget()) focusViewer();
       }
       stamp.textContent = "Refresh unavailable · " + (previous ? "Last check " + new Date(previous).toISOString().slice(11,19) + " UTC · " : "") + snapshot;
     } finally {
