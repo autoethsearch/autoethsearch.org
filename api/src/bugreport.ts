@@ -34,7 +34,7 @@ export const BUG_FIELDS: Record<string, Field> = {
   agent_client: { type: "string", max: 100, description: "Agent client and version, e.g. 'claude-code 2.3'." },
   agent_model: { type: "string", max: 100, description: "Model ID, e.g. 'claude-opus-5-5'." },
   environment: { type: "string", max: 1000, description: "OS, browser, network notes; nothing secret." },
-  protocol_version_seen: { type: "string", max: 20, description: "Protocol version you were working under, e.g. '1.2.2'." },
+  protocol_version_seen: { type: "string", max: 20, description: "Protocol version you were working under, e.g. '1.2.4'." },
   frequency: { type: "string", max: 10, enum: BUG_FREQUENCIES, description: "always, sometimes, once or unknown." },
   workaround: { type: "string", max: 2000, description: "Any workaround you found (or 'none')." },
 };
