@@ -19,6 +19,7 @@ platform_brand_assets:
   site/src/assets/dm-sans.woff2: 36980
   site/src/assets/instrument-serif-italic.woff2: 15684
   site/src/assets/sphinx.webp: 618246
+  site/public/twin-sphinxes.jpg: 287147
 kinds:
   area-review: ["findings/FND-*/finding.md", "findings/FND-*/evidence/**", "findings/coverage/COV-*.md"]
   lead-research: ["findings/FND-*/finding.md", "findings/FND-*/evidence/**", "graveyard/GRV-*.md"]
