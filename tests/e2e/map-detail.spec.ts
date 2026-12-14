@@ -84,6 +84,16 @@ test("a connection needs both endpoints and a real edge, and Back restores the k
   await panel.locator("[data-return]").click();
   const view = await map.locator("svg").getAttribute("viewBox");
   const trace = map.locator("[data-trace]");
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 390, 960, 1440]) {
+    await page.setViewportSize({width,height:900});
+    expect(await trace.evaluate(button => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      return range.getClientRects().length === 1 && button.scrollWidth <= button.clientWidth &&
+        button.parentElement!.scrollWidth <= button.parentElement!.clientWidth;
+    })).toBe(true);
+  }
   await trace.focus();
   await page.keyboard.press("Enter");
   await expect(panel.locator("h3")).toBeFocused();

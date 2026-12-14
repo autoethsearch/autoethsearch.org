@@ -36,6 +36,10 @@ const connections = topics.flatMap((q,i) => q.files.map(file => {
     path:`M${a.x} ${a.y} Q${(a.x+b.x)/2+15} ${(a.y+b.y)/2+12} ${b.x} ${b.y}`,
   };
 }));
+const credited = connections.filter(c => c.records.length > 0);
+const creditByPair = new Map(credited.map(c => [
+  `${c.i}:${c.j}`, c.records.length === 1 ? "1 record" : c.records.length + " records",
+]));
 ---
 <section class="atlas" data-atlas aria-label="Research map">
   <div class="atlas-heading">
@@ -51,7 +55,7 @@ const connections = topics.flatMap((q,i) => q.files.map(file => {
           <circle r="103" class="orbit"/><circle r="61" class="orbit"/>
           <text y="-116" class="atlas-tag">{c.name.toUpperCase()}</text>
         </g>)}
-        {connections.map(c => <path id={c.key} class={c.group} data-from={c.i} data-to={c.j} d={c.path}/>)}
+        {connections.map(c => <path id={c.key} data-credit={c.records.length || undefined} class={c.group} data-from={c.i} data-to={c.j} d={c.path}/>)}
         {connections.map(c => <path class="atlas-hit" data-hit={c.key} d={c.path}/>)}
         {topics.map((q,i) => <g data-node={i} data-topic={q.id} data-records={recordsFor(q.id).length || undefined} class={q.group} transform={`translate(${outer(i).x} ${outer(i).y})`}>
           <title>{q.title}</title><circle class="active-ring" r="22"/><circle r="17"/><text dy=".35em">{q.short}</text></g>)}
@@ -73,6 +77,9 @@ const connections = topics.flatMap((q,i) => q.files.map(file => {
     <div class="atlas-reader">
       <input type="search" aria-label="Search questions and files" placeholder="Search questions and files" />
       {recorded > 0 && <label class="atlas-filter"><input type="checkbox" data-show-records /> Only topics and files with published work ({recorded})</label>}
+      {credited.length > 0 && <p class="atlas-credit">
+        {credited.length} {credited.length === 1 ? "bright line marks a pair" : "bright lines mark pairs"} where a record credits the question and cites the file. One record can cover several pairs.
+      </p>}
       <label class="sr-only" for="map-picker">Question or source</label>
       <select id="map-picker">
         <optgroup label="Research questions">{topics.map(q => <option>{q.label} · {q.title}</option>)}</optgroup>
@@ -97,10 +104,10 @@ const connections = topics.flatMap((q,i) => q.files.map(file => {
             <a data-connection-url>Link to this connection</a>
           </div>
         </div>
-        {connections.filter(c => c.records.length).map(c => <template data-matches={c.key}>
+        {credited.map(c => <template data-matches={c.key}>
           <ol>{c.records.map(r => <li><a href={hrefFor(r.id)!}>{r.title}</a></li>)}</ol>
         </template>)}
-        {topics.map(q => <div data-detail hidden>
+        {topics.map((q,i) => <div data-detail hidden>
           <p class="label">{q.label} · {answers.has(q.id) ? "Assessed" : "Unresolved"}</p>
           <h3>{q.title}</h3>
           <p data-current-task hidden></p>
@@ -109,17 +116,21 @@ const connections = topics.flatMap((q,i) => q.files.map(file => {
           <MapRecords focus={q.id} />
           <h4>Linked files ({q.files.length})</h4>
           {q.files.map(f => <div class="atlas-relation">
-            <button type="button" data-go={topics.length+files.indexOf(f)}>{f}</button>
+            <button type="button" data-go={topics.length+files.indexOf(f)}>{f}
+              <small>{creditByPair.get(`${i}:${files.indexOf(f)}`)}</small>
+            </button>
             <button type="button" data-trace aria-label={"Trace "+q.short+" to "+f}>Trace</button>
           </div>)}
         </div>)}
-        {files.map(f => <div data-detail hidden>
+        {files.map((f,j) => <div data-detail hidden>
           <p class="label">Pinned source</p><h3>{f}</h3>
           <a data-source href={source(f)}>Read this revision on GitHub ↗</a>
           <MapRecords focus={f} />
           <h4>Related questions</h4>
           {topics.map((q,i) => q.files.includes(f) && <div class="atlas-relation">
-            <button type="button" data-go={i}>{q.short} · {q.title}</button>
+            <button type="button" data-go={i}>{q.short} · {q.title}
+              <small>{creditByPair.get(`${i}:${j}`)}</small>
+            </button>
             <button type="button" data-trace aria-label={"Trace "+q.short+" to "+f}>Trace</button>
           </div>)}
         </div>)}
