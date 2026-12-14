@@ -77,7 +77,7 @@ const tp = tpLive
     </body>
   </html>
 ) : (
-<Base title={`${login} (person)`}>
+<Base title={`${login} (person)`} scripts={p.login ? ["/js/fleet.js"] : []}>
   <div class="person-hero">
     <div>
       <div class="person-heading">
@@ -91,7 +91,7 @@ const tp = tpLive
         <a href={rank ? "/leaderboards/#rank-u" + id : "/leaderboards/"}>{rank ? "Rank #" + rank : week ? "Unranked" : "Leaderboard"}</a>
         {week && <a href="#l-h">{formatPoints(pointsOf(id))} points</a>}
         {coverage.length > 0 && <a href="#coverage-h">Coverage ({coverage.length})</a>}
-        {p.login && <a href={"/fleet/#participant=" + encodeURIComponent(p.login)}>Check current work ↗</a>}
+        {p.login && <a href="#leases-h" data-person-work={p.login}>Published assignments ↓</a>}
         <a href="#profile-h">Profile details</a>
       </div>
     </div>

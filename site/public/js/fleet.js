@@ -1,4 +1,12 @@
 (() => {
+  const participant = login => "/fleet/#participant=" + encodeURIComponent(login);
+  const shortcut = document.querySelector("[data-person-work]");
+  if (shortcut) {
+    // The static link targets the published assignments on this very profile.
+    shortcut.href = participant(shortcut.dataset.personWork);
+    shortcut.textContent = "Check current work ↗";
+    return;
+  }
   const count = document.querySelector("[data-fleet-count]");
   const headline = document.querySelector("[data-home-now]");
   const stamp = document.querySelector("[data-fleet-time]");
@@ -20,7 +28,8 @@
   const live = crew?.querySelector("[data-live-crew]");
   const recent = crew?.querySelector("[data-recent-crew]");
   const selection = viewer?.querySelector("[data-fleet-selection]");
-  const participant = login => "/fleet/#participant=" + encodeURIComponent(login);
+  const fallback = document.querySelector("[data-fleet-fallback]");
+  const retry = fallback?.querySelector("[data-retry-fleet]");
   const selectedLogin = () => /^#participant=([\w-]{1,39})$/.exec(location.hash)?.[1];
   function showCrew(person, isArrival, at) {
     if (!crew) return;
@@ -142,11 +151,27 @@
     viewer.hidden = false;
   }
   function focusViewer() {
-    viewer.focus({preventScroll:true});
-    viewer.scrollIntoView({block:"start"});
+    const target = viewer.hidden ? fallback : viewer;
+    target?.focus({preventScroll:true});
+    target?.scrollIntoView({block:"start"});
+  }
+  function showFallback() {
+    if (!fallback) return;
+    const profile = profiles.get(selectedLogin()?.toLowerCase());
+    const published = fallback.querySelector("[data-published-work]");
+    published.href = profile ? profile + "#leases-h" : "#work";
+    published.textContent = profile ? "See published assignments on profile ↗" : "Published assignments ↓";
+    fallback.hidden = false;
   }
   function followParticipant() {
-    if (viewer.hidden || !(selectedLogin() || location.hash === "#participants")) return;
+    if (!(selectedLogin() || location.hash === "#participants")) return;
+    if (viewer.hidden) {
+      if (fallback && !fallback.hidden) {
+        showFallback();
+        focusViewer();
+      }
+      return;
+    }
     query.value = track.value = "";
     start = 0;
     render();
@@ -157,6 +182,7 @@
       if (selectedLogin()) history.replaceState(history.state, "", location.pathname + location.search + "#participants");
     }
     window.addEventListener("hashchange", () => {
+      if (fallback && !fallback.hidden) showFallback();
       if (selection && !viewer.hidden && !selectedLogin() && !selection.hidden) render();
       followParticipant();
     });
@@ -191,6 +217,7 @@
       return;
     }
     checking = true;
+    if (retry) retry.disabled = true;
     try {
       const response = await fetch("/api/v1/board", { credentials:"omit", redirect:"error", signal:AbortSignal.timeout(8000) });
       if (!response.ok) throw Error();
@@ -233,19 +260,31 @@
       if (viewer) {
         people = [...users.values()].sort((a,b) => a.login.localeCompare(b.login));
         const initial = viewer.hidden;
+        const returning = fallback?.contains(document.activeElement);
+        if (fallback) fallback.hidden = true;
         render();
-        if (initial && (selectedLogin() || location.hash === "#participants")) focusViewer();
+        if (returning || (initial && document.activeElement === document.body && (selectedLogin() || location.hash === "#participants"))) focusViewer();
       }
       work?.replaceChildren(...(rows.length ? rows : [active ? "No named assignments." : "No active assignments."]));
       stamp.textContent = "Board checked " + new Date(at).toISOString().slice(11,19) + " UTC · " + snapshot;
     } catch {
       resetRoster();
+      if (viewer?.hidden && fallback && !paused && !document.hidden) {
+        const first = fallback.hidden;
+        showFallback();
+        if (first && document.activeElement === document.body && (selectedLogin() || location.hash === "#participants")) focusViewer();
+      }
       stamp.textContent = "Refresh unavailable · " + (previous ? "Last check " + new Date(previous).toISOString().slice(11,19) + " UTC · " : "") + snapshot;
-    } finally { checking = false; }
+    } finally {
+      checking = false;
+      if (retry) retry.disabled = paused;
+    }
   }
+  retry?.addEventListener("click", check);
   pause.hidden = false;
   pause.addEventListener("click", () => {
     paused = !paused;
+    if (retry) retry.disabled = paused || checking;
     pause.textContent = paused ? "Resume updates" : "Pause updates";
     resetRoster();
     if (!paused) check();

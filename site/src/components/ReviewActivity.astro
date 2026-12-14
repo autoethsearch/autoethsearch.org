@@ -2,7 +2,7 @@
 import "../styles/fleet.css";
 import { readFileSync } from "node:fs";
 import { fleet, participationHistory, submissions } from "../lib/fleet.ts";
-import { snapshot, snapshotMissing, buildNow, leaderboard, formatPoints, tasks, hrefFor, personHref } from "../lib/data.ts";
+import { snapshot, snapshotMissing, buildNow, leaderboard, formatPoints, tasks, hrefFor, personHref, personInfo, allPeopleIds } from "../lib/data.ts";
 import { repoUrl } from "../lib/config.ts";
 import Person from "./Person.astro";
 import Time from "./Time.astro";
@@ -13,6 +13,9 @@ const { hours, total, latest } = participationHistory(snapshot.leases, now);
 const peak = Math.max(1,...hours.map(h=>h.starts));
 const started = hours.reduce((sum,h)=>sum+h.starts,0);
 const catalogue = full ? tasks.map(t => [t.id,t.title,t.track,hrefFor(t.id)]) : [];
+// Include named authors and maintainers without a task session. Bound the inline lookup.
+const profiles = full ? allPeopleIds().map(personInfo).filter(p => p.login).slice(0,1000)
+  .map(p => [p.login!.toLowerCase(),personHref(p.id)]) : [];
 const top = leaderboard("overall", "all").slice(0, full ? 10 : 3);
 function queue() {
   const file = process.env.PUBLIC_QUEUE_FILE;
@@ -55,8 +58,14 @@ const pulls = queue();
       <a href="/people/">All contributors →</a>
     </div>
   </div>}
+  {full && <div class="fleet-fallback" data-fleet-fallback hidden tabindex="-1">
+    <strong>Live roster unavailable</strong>
+    <p>We couldn’t refresh the board. The published assignments may be out of date.</p>
+    <div><a href="#work" data-published-work>Published assignments ↓</a>
+      <button class="btn" type="button" data-retry-fleet>Try again</button></div>
+  </div>}
   {full && <div id="participants" tabindex="-1" data-fleet-view data-tasks={JSON.stringify(catalogue)}
-    data-profiles={JSON.stringify(snapshot.people.slice(0,1000).map(p => [p.login.toLowerCase(),personHref(p.id)]))} hidden>
+    data-profiles={JSON.stringify(profiles)} hidden>
     <div class="fleet-view-controls">
       <h3>Active participants</h3>
       <input type="search" aria-label="Filter active participants" placeholder="Find a person or task" />
