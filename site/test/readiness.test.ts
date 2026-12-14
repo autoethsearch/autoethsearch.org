@@ -8,7 +8,7 @@ it("requires a reviewed conclusion even when there is evidence", () => {
     reviews: [{counted: true, reviewer: 2}, {counted: true, reviewer: 2}, {counted: false, reviewer: 1}],
   }} as unknown as FindingRow;
   expect(progress([item], records, false)).toEqual({reviewers: 1, pending: 1, next: "Resolve open findings"});
-  expect(progress([], records, false).next).toBe("Request independent synthesis");
+  expect(progress([], records, false).next).toBe("Request an independent assessment");
   expect(progress([], records, true).next).toBe("Read reviewed conclusion");
   expect(progress([], new Map(), false).next).toBe("Collect evidence");
 });
