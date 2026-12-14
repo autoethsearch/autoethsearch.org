@@ -47,8 +47,8 @@ const inner = (j: number) => point(j,domains,43);
           const a = outer(i), b = inner(j);
           return <path class={q.group} data-from={i} data-to={j} d={`M${a.x} ${a.y} Q${(a.x+b.x)/2+15} ${(a.y+b.y)/2+12} ${b.x} ${b.y}`}/>;
         }))}
-        {topics.map((q,i) => <g data-node={i} data-topic class={q.group} transform={`translate(${outer(i).x} ${outer(i).y})`}>
-          <title>{q.title}</title><circle r="17"/><text dy=".35em">{q.short}</text></g>)}
+        {topics.map((q,i) => <g data-node={i} data-topic={q.id} class={q.group} transform={`translate(${outer(i).x} ${outer(i).y})`}>
+          <title>{q.title}</title><circle class="active-ring" r="22"/><circle r="17"/><text dy=".35em">{q.short}</text></g>)}
         {files.map((file,j) => <g class={domains[j]} data-node={topics.length+j} transform={`translate(${inner(j).x} ${inner(j).y})`}>
           <title>{file}</title><circle r="10" fill="transparent"/><circle class="pin" r="5"/>
           <text class="file-label" y="-8">{file.split("/").pop()}</text></g>)}
@@ -58,8 +58,10 @@ const inner = (j: number) => point(j,domains,43);
         <button type="button" aria-label="Reset map to fit" data-zoom="0">Fit</button>
         <button type="button" aria-label="Zoom in" data-zoom="1">+</button>
         <span data-scale>100%</span>
+        <button type="button" data-expand hidden>Expand</button>
       </div>
       <div class="atlas-key">{clusters.map(c => <button aria-label={c.name} class={c.group} data-center={c.x+","+c.y} type="button">{c.name}</button>)}</div>
+      <div class="atlas-readout" aria-hidden="true"></div>
       <span class="atlas-hint" hidden></span>
     </div>
     <div class="atlas-reader">
@@ -73,6 +75,7 @@ const inner = (j: number) => point(j,domains,43);
         {topics.map(q => <div data-detail hidden>
           <p class="label">{q.label} · {answers.has(q.id) ? "Assessed" : "Unresolved"}</p>
           <h3>{q.title}</h3>
+          <p data-current-task hidden></p>
           <a href={"/assessment/#"+q.id}>View evidence</a>
           {q.task && <> · <a href={hrefFor(q.id) ?? "/board/"}>{q.id}</a></>}
           <h4>Linked files ({q.files.length})</h4>
@@ -87,5 +90,5 @@ const inner = (j: number) => point(j,domains,43);
       </div>
     </div>
   </div>
-  <p class="note" hidden>Select a topic or a dot to trace its links. Choose a group to zoom in. Drag to move or use the arrow keys, + and −. A shared file doesn’t establish a conclusion.</p>
+  <p class="note" hidden>Select a topic or a dot to trace its links. A dashed ring marks a topic with active assignments at the last board check. Choose a group to zoom in. Drag to move or use the arrow keys, + and −. A shared file doesn’t establish a conclusion.</p>
 </section>

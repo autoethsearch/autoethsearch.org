@@ -91,7 +91,7 @@
       const users = new Map(), tasks = new Set(), rows = [];
       let active = 0, hidden = 0;
       for (const t of board.tasks) {
-        if (typeof t.id !== "string" || !/^TASK-\d+$/.test(t.id) || tasks.has(t.id) || !Number.isSafeInteger(t.active) ||
+        if (typeof t.id !== "string" || !/^(?:TASK-\d+|unsolicited-finding)$/.test(t.id) || tasks.has(t.id) || !Number.isSafeInteger(t.active) ||
           t.active < 0 || !Array.isArray(t.holders) || t.holders.length > t.active) throw Error();
         tasks.add(t.id);
         active += t.active;
@@ -115,6 +115,7 @@
         " · " + active + " lease" + (active === 1 ? "" : "s");
       previous = at;
       unlisted = hidden;
+      document.dispatchEvent(new CustomEvent("fleet-board", {detail:{tasks:board.tasks,at}}));
       if (viewer) {
         people = [...users.values()].sort((a,b) => a.login.localeCompare(b.login));
         render();
