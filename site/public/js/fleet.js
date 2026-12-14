@@ -390,8 +390,8 @@
     }
     // A same-page link can leave the roster outside a full-screen map.
     // A repeat visit to the same fragment does not fire hashchange either.
-    document.querySelector("[data-atlas]")?.addEventListener("click", async event => {
-      const link = event.target.closest("[data-current-task] a, [data-map-activity] a");
+    document.addEventListener("click", async event => {
+      const link = event.target.closest("[data-current-task] a, [data-map-activity] a, #activity-map [data-names] a, #activity-map [data-roster]");
       if (!link || event.button || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey ||
         link.pathname !== location.pathname || link.search !== location.search) return;
       if (document.fullscreenElement) {
