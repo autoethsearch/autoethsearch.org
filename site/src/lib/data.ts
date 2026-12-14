@@ -1,5 +1,6 @@
 // Loads repo content, policy and the API snapshot once per build and derives everything pages need.
 // Derived status always comes from @sphincs/checker (REQ-311, REQ-5101); this module only joins and indexes.
+import { proofFlags } from "./review-basis.ts";
 import { guidedSetup } from "./participation.ts";
 import { participationWeek } from "./participation-week.ts";
 import type { TaskLabel } from "./task-labels.ts";
@@ -165,9 +166,7 @@ export const deriveCtx: DeriveContext = {
   designation: (id) => {
     const d = designations.get(id);
     if (!d) return undefined;
-    // Prover rule (owner decision 2026-12-11): pass the advisory flags through for a checker that reads them.
-    const prover = { advisory: d.advisory === true || d.proof_related === true, proof_related: d.proof_related === true, prover_verified: !!d.prover_verification };
-    return { ...prover, object: d.object, verdict: d.verdict, severity: (d.severity ?? null) as Severity | null, duplicate_of: d.duplicate_of ?? null, effect: d.effect, confirmed: d.status === "confirmed", at: d.at };
+    return { ...proofFlags(d), object: d.object, verdict: d.verdict, severity: (d.severity ?? null) as Severity | null, duplicate_of: d.duplicate_of ?? null, effect: d.effect, confirmed: d.status === "confirmed", at: d.at };
   },
   activeReviewLeases: (fid) =>
     snapshot.leases.filter((l) => l.state === "active" && l.kind === "finding-review" && leaseSubject(l.task) === fid).length,

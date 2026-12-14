@@ -19,6 +19,7 @@ import PinTable, { type PinRow } from "../../components/PinTable.astro";
 import AutoReviewSection from "../../components/AutoReviewSection.astro";
 import FindingTerms from "../../components/FindingTerms.astro";
 import ReadingNote from "../../components/ReadingNote.astro";
+import { reviewBasis, reviewerCount } from "../../lib/review-basis.ts";
 import { readingNotes } from "../../lib/reading-notes.ts";
 import { NOINDEX_STATES, designationFor, findings, graveyard, implementerEntriesFor, nodeIndex, personInfo, policy, reviewMatch, subjectsOfFinding, type FindingRow } from "../../lib/data.ts";
 import { SUBJECTS, aboutSentence, isCore } from "../../lib/subject.ts";
@@ -34,6 +35,8 @@ const noindex = NOINDEX_STATES.includes(f.state);
 const b = f.bundle;
 const fm = b?.finding.data;
 const o = f.outcome;
+const basis = reviewBasis(f);
+const reviewers = reviewerCount(f);
 const counted = new Map((o?.reviews ?? []).map((r) => [r.id, r]));
 const grave = graveyard.filter((g) => g.subject === f.id);
 const pins = (fm?.pins ?? []) as PinRow[];
@@ -49,7 +52,7 @@ const implReviewEntries = (b?.reviews ?? []).flatMap((r) => implementerEntriesFo
 const KICKER: Record<FindingRow["state"], string> = {
   intake: "Unreviewed claim", "intake-rejected": "Claim rejected at intake", "in-review": "Claim under review",
   contested: "Contested claim", "escalated-review": "Claim under escalated review", "maintainer-decision": "Claim awaiting maintainer decision",
-  accepted: "Confirmed finding", refuted: "Refuted claim", duplicate: "Duplicate claim", withdrawn: "Withdrawn claim",
+  accepted: "Accepted finding", refuted: "Refuted claim", duplicate: "Duplicate claim", withdrawn: "Withdrawn claim",
   reopened: "Reopened claim", rescoped: "Rescoped claim", redacted: "Redacted record",
 };
 const targets = fm?.targets ?? [];
@@ -76,6 +79,13 @@ const note = readingNotes.get(f.id);
       <div data-field="finder"><dt>Found by</dt><dd>{f.authors.length === 0 ? <span class="muted">not recorded</span> : f.authors.map((a, i) => <>{i > 0 && (i === f.authors.length - 1 ? " and " : ", ")}<Person id={a} /></>)}</dd></div>
       <div data-field="date"><dt>{f.source === "intake" ? "Received" : "Reported"}</dt><dd>{f.created ? <Time iso={f.created} /> : <span class="muted">not recorded</span>}</dd></div>
     </dl>
+
+    {basis && (
+      <p class="scope-note" data-review-basis={basis.source}>
+        Decision source · <a href={"#" + basis.anchor}>{basis.label}</a> · <a href="#quorum-h">{reviewers} counted {reviewers === 1 ? "reviewer" : "reviewers"}</a>.
+        {basis.source === "automatic" && " The model adds no votes. Counted reviews can overturn its decision during the appeal window."}
+      </p>
+    )}
 
     {subjects.length > 0 && (
       <p class="scope-note" data-scope-note data-core={isCore(subjects) ? "yes" : "no"}>
@@ -183,7 +193,7 @@ const note = readingNotes.get(f.id);
       </section>
     )}
 
-    {designation && <AutoReviewSection id={f.id} d={designation} overturned={o?.designation?.overturned === true} />}
+    {designation && <AutoReviewSection id={f.id} d={designation} overturned={o?.designation?.overturned === true} applied={basis?.source === "automatic"} />}
 
     {implEntries.length + implReviewEntries.length > 0 && <ImplementerSection finding={f.id} entries={implEntries} reviewEntries={implReviewEntries} />}
 
