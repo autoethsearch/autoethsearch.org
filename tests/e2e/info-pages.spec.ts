@@ -2,16 +2,14 @@ import { overclaim } from "../security-copy.ts";
 import { expect, test, type Page } from "@playwright/test";
 import { joinPrompt } from "./join-prompt.ts";
 
-// The Join and About sections and the pages behind them: /join/, /about/ (one page; the three old About URLs keep
-// answering), /status/, /notices/, /audit/, /orchestrator/, /data/, /baseline/ and /learn/.
-// Owner amendment 6 of 2026-12-11 (one page per entry, no tabs), UX audit and KICKOFF19 items for these pages.
+// The Join and About overviews, their detailed guides and the operational pages.
 
 const NOTICE = "NTC-2026-12-08-fixture"; // tests/fixtures/content/notices/
 
 const mainText = (page: Page) => page.locator("main").innerText();
 const HEX64 = /^[0-9a-f]{64}$/;
 
-test.describe("about: one page", () => {
+test.describe("about: overview and detail pages", () => {
   const SECTIONS: [id: string, heading: string][] = [
     ["project", "The project"], ["independence", "Independence and conflicts"], ["governance", "Governance"], ["licenses", "Licences"],
     ["credits", "Credits"],
@@ -26,13 +24,13 @@ test.describe("about: one page", () => {
     await expect(page.locator("main h1")).toHaveText("About sphincs.review");
     await expect(page.locator("main h2[id]")).toHaveText([...SECTIONS.map(([, heading]) => heading), "Operations"]);
     expect(await page.locator("main h2[id]").evaluateAll((hs) => hs.map((h) => h.id))).toEqual([...SECTIONS.map(([id]) => id), "operations"]);
-    // Each merged section brings its content, not just a heading.
     await expect(page.locator("[data-about='project'] #clean-room")).toBeVisible();
-    await expect(page.locator("[data-sponsorship]")).toBeVisible();
-    await expect(page.locator("[data-conflicts]")).toBeVisible();
-    await expect(page.locator("[data-quorum-table]")).toBeVisible();
-    await expect(page.locator("[data-decisions]")).toBeVisible();
-    await expect(page.locator("[data-license-matrix]")).toBeVisible();
+    await expect(page.locator("main table")).toHaveCount(0);
+    expect((await mainText(page)).split(/\s+/).length).toBeLessThan(330);
+    const inspiration = page.locator("[data-about='credits']").getByRole("link", { name: "OpenGoat", exact: true });
+    await expect(inspiration).toBeVisible();
+    await expect(inspiration).toHaveAttribute("href", "https://opengoat.com/about");
+    await expect(page.locator("[data-about='credits']")).toContainText("live views and interaction design");
     const credit = page.locator("[data-about='credits']").getByRole("link", { name: "shrincs.review", exact: true });
     await expect(credit).toBeVisible();
     await expect(credit).toHaveAttribute("href", "https://shrincs.review/");
@@ -50,46 +48,44 @@ test.describe("about: one page", () => {
     for (const [, href] of OPERATIONS) expect((await page.request.get(href)).status()).toBe(200);
   });
 
-  test("the 'On this page' list is a plain list of in-page links, not tabs: at the side on desktop, folded on a phone", async ({ page }) => {
+  test("jump links stay visible on desktop and phone, with no menus or tabs to open", async ({ page }) => {
     await page.goto("/about/");
-    await expect(page.locator("[role='tablist'], [role='tab'], .tabs, .tab-row, .tab-bar, .subnav, .sub-nav")).toHaveCount(0);
-    const side = page.locator("nav[data-on-this-page='side']");
-    const fold = page.locator("details[data-on-this-page='fold']");
-    for (const list of [side, fold]) {
-      expect(await list.locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual([...SECTIONS.map(([id]) => `#${id}`), "#operations"]);
-      await expect(list.locator("[aria-current]")).toHaveCount(0);
+    await expect(page.locator("main [role='tablist'], main [role='tab']")).toHaveCount(0);
+    const links = page.locator("nav[data-on-this-page] a");
+    expect(await links.evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual([...SECTIONS.map(([id]) => `#${id}`), "#operations"]);
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const link of await links.all()) {
+        await expect(link).toBeVisible();
+        expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
     }
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await expect(side).toBeVisible();
-    await expect(fold).toBeHidden();
-    // Quiet: the side list is no wider than a fifth of the page and sits beside the text, not above it.
-    const sideBox = (await side.boundingBox())!;
-    const h1Box = (await page.locator("main h1").boundingBox())!;
-    expect(sideBox.width).toBeLessThan(1440 / 5);
-    expect(sideBox.x).toBeGreaterThan(h1Box.x + 600);
+  });
 
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(side).toBeHidden();
-    await expect(fold).toBeVisible();
-    expect(await fold.evaluate((d) => (d as HTMLDetailsElement).open)).toBe(false);
-    await expect(fold.locator("a").first()).toBeHidden();
+  test("a bookmarked governance topic leads to its full section", async ({page}) => {
+    await page.goto("/about/#maintainers");
+    const link = page.locator("a#maintainers");
+    await expect(link).toBeInViewport();
+    await link.click();
+    await expect(page).toHaveURL(/\/about\/governance\/#maintainers$/);
+    await expect(page.locator("h2#maintainers")).toBeInViewport();
   });
 
   test("an in-page link lands on its section", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/about/");
-    await page.locator("nav[data-on-this-page='side'] a[href='#governance']").click();
+    await page.locator("nav[data-on-this-page] a[href='#governance']").click();
     await expect(page).toHaveURL(/\/about\/#governance$/);
     await expect(page.locator("#governance")).toBeInViewport();
   });
 
-  const OLD: [route: string, id: string, title: string, probe: string][] = [
+  const TOPICS: [route: string, id: string, title: string, probe: string][] = [
     ["/about/independence/", "independence", "Independence and conflicts", "[data-sponsorship]"],
     ["/about/governance/", "governance", "Governance", "[data-quorum-table]"],
     ["/about/licenses/", "licenses", "Licences", "[data-license-matrix]"],
   ];
-  for (const [route, id, title, probe] of OLD) {
-    test(`${route} still answers: one h1, the same section content, a back link, canonical to /about/#${id}`, async ({ page }) => {
+  for (const [route, id, title, probe] of TOPICS) {
+    test(`${route} has its own canonical URL, full content and a link back to its summary`, async ({ page }) => {
       const res = await page.goto(route);
       expect(res!.status()).toBe(200);
       await expect(page.locator("h1")).toHaveCount(1);
@@ -97,30 +93,34 @@ test.describe("about: one page", () => {
       const canonical = page.locator("head link[rel='canonical']");
       await expect(canonical).toHaveCount(1);
       const href = new URL((await canonical.getAttribute("href"))!);
-      expect(href.pathname + href.hash).toBe(`/about/#${id}`);
+      expect(href.pathname + href.hash).toBe(route);
       await expect(page.locator("[data-back-link]")).toHaveText("← About");
       await expect(page.locator("[data-back-link]")).toHaveAttribute("href", "/about/");
       await expect(page.locator(`[data-about-more] a[href='/about/#${id}']`)).toHaveCount(1);
-      // Same content as the section on the one page: the component is shared, so the texts are equal.
-      const alone = await page.locator(probe).innerText();
-      expect(alone.length).toBeGreaterThan(40);
-      const headings = await page.locator("main :is(h2, h3)").allInnerTexts();
+      expect((await page.locator(probe).innerText()).length).toBeGreaterThan(40);
+      const headings = await page.locator("main :is(h2,h3)[id]").evaluateAll(hs => hs.map(h => h.id));
+      expect(headings.length).toBeGreaterThan(1);
       await page.goto("/about/");
-      expect(await page.locator(probe).innerText()).toBe(alone);
-      const merged = await page.locator(`[data-about='${id}'] :is(h3, h4)`).allInnerTexts();
-      expect(merged).toEqual(headings);
+      const topic = page.locator(`[data-about='${id}']`);
+      await expect(topic.locator("h2 a")).toHaveAttribute("href", route);
+      await expect(page.locator(probe)).toHaveCount(0);
+      await topic.locator("summary").click();
+      const jumps = topic.locator("details a");
+      expect(await jumps.evaluateAll(links => links.map(link => link.id))).toEqual(headings);
+      for (const key of headings) await expect(topic.locator(`a#${key}`)).toHaveAttribute("href", route + "#" + key);
     });
   }
 
-  test("governance matches the published badge criteria on both URLs", async ({ page }) => {
-    for (const route of ["/about/governance/", "/about/"]) {
-      await page.goto(route);
-      const paths = page.locator("[data-badge-paths]");
-      await expect(paths).toContainText("hash-based or post-quantum signatures");
-      const section = route === "/about/" ? page.locator("[data-about='governance']") : page.locator("main");
-      expect(await section.innerText()).not.toMatch(overclaim);
-      expect(await page.content()).not.toMatch(overclaim);
-    }
+  test("the detailed registers and published badge criteria are available from the overview", async ({ page }) => {
+    await page.goto("/about/");
+    expect(await page.content()).not.toMatch(overclaim);
+    await page.locator("#independence a").click();
+    await expect(page.locator("[data-conflicts]")).toBeVisible();
+    await page.goto("/about/");
+    await page.locator("#governance a").click();
+    await expect(page.locator("[data-badge-paths]")).toContainText("hash-based or post-quantum signatures");
+    await expect(page.locator("[data-decisions]")).toBeVisible();
+    expect(await page.content()).not.toMatch(overclaim);
   });
 });
 

@@ -221,14 +221,17 @@
     });
   });
   document.addEventListener("keydown", event => {
-    if (event.defaultPrevented || event.isComposing ||
-        (event.target !== document.body && !panel.contains(event.target) && !nav.contains(event.target))) return;
-    if (panel.hidden || event.key !== "/" || event.ctrlKey || event.altKey || event.metaKey ||
+    const active = panel.hidden ? finder : panel;
+    if (!active || active.hidden || event.defaultPrevented || event.isComposing ||
+        (event.target !== document.body && !active.contains(event.target) && !nav.contains(event.target))) return;
+    if (event.key !== "/" || event.ctrlKey || event.altKey || event.metaKey ||
         event.target.closest("input,textarea,select,[contenteditable]")) return;
     event.preventDefault();
-    search.focus();
+    active.querySelector('input[type="search"]').focus();
   });
   function view() {
+    // Following an in-page link must not replace the board above its target.
+    if (!panel.hidden && location.hash && !["#lanes", "#finder", "#automatic"].includes(location.hash)) return;
     const show = location.hash === "#lanes" || !finder;
     if (finder) finder.hidden = show;
     panel.hidden = !show;

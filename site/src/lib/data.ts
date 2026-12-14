@@ -540,7 +540,8 @@ function localTaskState(t: TaskFrontMatter): TaskState {
 export const tasks: TaskRow[] = repo.tasks
   .map((r): TaskRow => {
     const t = r.data;
-    const live = liveById.get(t.id);
+    // A snapshot taken before a re-pin must never reopen a historical task.
+    const live = t.baseline && t.baseline !== repo.baselineCurrent ? undefined : liveById.get(t.id);
     return {
       id: t.id, title: t.title, kind: t.kind, track: t.skill_track, min_tier: t.min_tier, slots: live?.slots ?? (typeof policy.dispatch.task_slots === "number" ? policy.dispatch.task_slots : t.slots ?? 1),
       active: live?.active ?? 0, fulfilled: live?.fulfilled ?? 0, state: live?.state ?? localTaskState(t), holders: live?.holders ?? [],

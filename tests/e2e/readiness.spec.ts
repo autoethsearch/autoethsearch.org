@@ -49,7 +49,7 @@ test("draft content stays local when the service cannot confirm review scope", a
     const {id,params} = route.request().postDataJSON();
     calls.push(params.name);
     const revisions = structuredClone(pins);
-    if (sample === 3) revisions[0].commit = "b8baf1bfaf5037632236cad4cb3479dfc36985fb";
+    if (sample === 3) revisions[0].commit = "27c690a43fef4df2077002ab50bbbd0fd5c79f49";
     if (sample === 4) revisions[1] = revisions[0];
     const data = id === 4 ? {current:"R0",baseline:"R0",pins:revisions} :
       {current_baseline:sample === 1 ? "R1" : "R0",

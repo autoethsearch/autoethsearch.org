@@ -1,25 +1,20 @@
-#lanes:not([hidden]) { display:flex; gap:4px; background:var(--color-panel); width:fit-content;
-  border:1px solid var(--color-line); border-radius:14px; padding:4px; margin:24px 0 16px; }
-#lanes a { display:flex; min-height:44px; align-items:center; padding:0 clamp(10px,2vw,20px); border-radius:10px;
+.board-toolbar { display:flex; align-items:center; gap:8px; padding:12px 0 0; border-bottom:1px solid var(--color-line); }
+#lanes:not([hidden]) { display:flex; gap:clamp(12px,2.4vw,32px); }
+#lanes a,.board-states { display:inline-flex; align-items:center; gap:7px; min-height:50px; border-bottom:3px solid transparent;
   color:var(--color-muted); font-weight:600; font-size:15px; text-decoration:none; }
-#lanes a[aria-current], #lanes a:hover { color:var(--color-accent-text); background:color-mix(in srgb,var(--color-accent) 15%,transparent); }
-[data-lane-view] { margin:20px 0 48px; overflow-wrap:anywhere; }
-[data-lane-view] header, .lane-controls, [data-lane] h3, .lane-cards summary small {
+#lanes .glyph { width:18px; height:18px; }
+#lanes a[aria-current] { border-color:currentColor; color:var(--color-accent-text); }
+#lanes a:hover,.board-states:hover { color:var(--color-accent-text); }
+.board-states { margin-left:auto; font-size:14px; }
+[data-lane-view] { margin:18px 0 40px; overflow-wrap:anywhere; }
+.lane-controls, [data-lane] h3, .lane-cards summary small {
   display:flex; justify-content:space-between; align-items:center; gap:10px; }
-[data-lane-view] header { flex-wrap:wrap; padding:22px; border-radius:18px 18px 0 0;
-  background:linear-gradient(115deg,#231849,#211d42 55%,#12363d); color:#fff; }
-[data-lane-view] header h2 { font-size:23px; color:#fff; margin:0; }
-[data-lane-view] header p { color:#d5cef2; font:500 13px/1.5 var(--font-mono); margin:4px 0 0; }
-[data-lane-view] header button { background:#312957; border:1px solid #968ec4; color:#fff; }
 [data-lane-view] button { cursor:pointer; min-height:44px; }
-.lane-controls { flex-wrap:wrap; padding:14px 20px; background:var(--color-panel); border:1px solid var(--color-line);
-  border-radius:0 0 18px 18px; color:var(--color-muted); font-size:14px; }
-.lane-controls label { display:flex; flex:1 1 270px; align-items:center; max-width:540px; min-width:0;
-  border:1px solid var(--color-line-strong); border-radius:10px; }
-.lane-controls input { border:0; flex:1; min-height:44px; font-size:16px; padding:0 12px; min-width:0; background:transparent; color:var(--color-ink); }
-.lane-controls input::placeholder { color:var(--color-muted); }
-.lane-controls kbd { border:1px solid var(--color-line); margin-right:12px; padding:1px 8px; border-radius:6px; }
-.lane-controls button { color:var(--color-accent-text); }
+.lane-controls { flex-wrap:wrap; gap:8px 16px; color:var(--color-muted); font-size:14px; }
+.lane-controls label { flex:1 1 270px; max-width:580px; }
+[data-lane-time] { margin-left:auto; font:500 13px/1.5 var(--font-mono); }
+.lane-controls [data-clear-lanes] { color:var(--color-accent-text); }
+[data-lane-view] .lane-guide { margin:14px 0; max-width:none; }
 .lane-grid { display:grid; gap:16px; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; margin:20px 0; }
 [data-lane] { --stage:var(--color-good); padding:14px; border:1px solid var(--color-line); border-radius:18px;
   background:linear-gradient(color-mix(in srgb,var(--stage) 8%,transparent),transparent 380px); }
@@ -54,7 +49,22 @@
   .lane-jumps button { font-size:13px; font-weight:550; border:1px solid var(--color-line); background:var(--color-panel); border-radius:10px; padding:6px 0; }
   .lane-jumps span { display:block; font:600 16px/1.5 var(--font-mono); color:var(--color-accent-text); }
   .lane-grid { grid-template-columns:minmax(0,1fr); }
-  [data-lane-view] header, .lane-controls { padding:14px; }
+  .lane-controls { gap:5px 12px; }
+  [data-lane-time] { margin-left:0; }
+  .lane-controls label { flex-basis:100%; max-width:none; }
+  [data-lane-total] { margin-right:auto; }
+  .lane-controls .btn { padding-inline:12px; font-size:14px; }
   .lane-controls kbd { display:none; }
   .lane-cards a { min-height:44px; padding-block:10px; }
+}
+@media(max-width:500px) {
+  #lanes a,.board-states { font-size:14px; gap:5px; }
+  .board-toolbar { padding-top:4px; }
+  [data-lane-view] { margin-top:12px; }
+  [data-lane-time] { flex:1 1 145px; font-size:13px; }
+  [data-lane-total] { order:1; flex-basis:100%; }
+}
+@media(max-width:370px) {
+  #lanes .glyph { display:none; }
+  #lanes a,.board-states { font-size:13px; }
 }

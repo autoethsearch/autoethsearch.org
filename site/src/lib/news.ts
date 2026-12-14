@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isValidId, lintContent } from "@sphincs/checker";
 import { CONTENT_ROOT } from "./config.ts";
-import { questions } from "./assessment.ts";
+import { questionsFor, seedTask } from "./assessment.ts";
 import { buildNow, designationFor, findings, hrefFor, nodeIndex, policy, repo, type NodeEntry } from "./data.ts";
 import { plural } from "./format.ts";
 import { automaticWindow, reviewBasis, severitySupport, voteSummary } from "./review-basis.ts";
@@ -34,22 +34,31 @@ export function canPromote(id: string, raw: string, holds = newsHolds): boolean 
 
 // Use site-owned subject labels. Never derive a headline from an author's
 // title, abstract, tool name, finding claim or a task's free-form fields.
-const r1 = new Map([
+const subjects = [
   "Do the published sizes and limits match the Lean specification?", "Byte encodings", "FORS reconstruction", "WOTS+C chains",
   "Hypertree layers", "Signature size", "How do retries and failed signing requests count toward the limit?", "The permutation model",
   "Scope of the security statement", "The correctness statement", "Proof inventory", "Lean vector tests",
   "Python signing and the Lean model", "Python test coverage", "Solidity and Lean verification",
   "Foundry test coverage", "Which gas costs come from execution and which from transaction data?", "EVM verifier generation",
   "Generator parameters", "Which generated files do the consistency checks cover?",
-].map((title,i) => ["TASK-" + String(i+1).padStart(6,"0"), title] as const));
-for (const q of questions) r1.set(q.id,q.title);
-r1.set("TASK-000101","Can leanSPHINCS sign Ethereum transactions?");
+];
+const topics = new Map<string, Map<string,string>>();
+function topicsFor(baseline: string) {
+  const cached = topics.get(baseline);
+  if (cached) return cached;
+  const names = new Map(subjects.map((title,i) => [seedTask(baseline,i+1),title]));
+  for (const q of questionsFor(baseline)) names.set(q.id,q.title);
+  names.set(seedTask(baseline,101),"Can leanSPHINCS sign Ethereum transactions?");
+  topics.set(baseline,names);
+  return names;
+}
 
 export function topicFor(node: Pick<NodeEntry,"type" | "data">): string {
   const task = node.type === "graveyard" ? node.data.subject : node.data.task;
   if (typeof task === "string" && isValidId(task,"task")) {
-    if (node.data.baseline === "R1" && r1.has(task)) return r1.get(task)!;
-    return "Review of " + task;
+    const baseline = node.data.baseline;
+    const title = typeof baseline === "string" && /^R[1-9]\d*$/.test(baseline) ? topicsFor(baseline).get(task) : undefined;
+    return title ?? "Review of " + task;
   }
   return "leanSPHINCS review";
 }

@@ -8,12 +8,29 @@ test("the news archive filters by evidence type and links directly to the record
   const article = page.locator('[data-news="GRV-000001"]');
   await expect(article.locator("h2 a")).toHaveAttribute("href","/node/GRV-000001/");
   await expect(article.locator("[data-person]")).toHaveAttribute("data-person","9000003");
+  await expect(article.locator(".journal-authors img")).toHaveAttribute("src","https://avatars.githubusercontent.com/u/9000003?s=160");
   await expect(article.locator(".journal-byline")).toContainText("Null result");
   await expect(article.locator("h2")).toHaveText("leanSPHINCS review");
   await expect(article).not.toContainText(/no restore path|Fixture null result|fixture-agent-cli/);
   await expect(article).toContainText("A contributor reported no finding");
   await expect(page.locator('link[rel=alternate][href="/news.xml"]')).toHaveCount(1);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("empty news categories identify the current baseline and link back to published updates", async ({page}) => {
+  await page.setViewportSize({width:320,height:780});
+  await page.goto("/news/coverage/");
+  await expect(page.getByRole("navigation",{name:"News categories"}).locator("[aria-current]")).toHaveText(/Coverage notes\s*0/);
+  await expect(page.locator("[data-news]")).toHaveCount(0);
+  const empty = page.locator(".journal-empty");
+  await expect(empty).toContainText("Baseline R0");
+  await expect(empty).toContainText("No coverage notes published here yet");
+  await expect(empty.locator('a[href="/activity/"]')).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await empty.getByRole("link",{name:/All updates/}).click();
+  await expect(page.locator(".journal-feature[data-news]")).toHaveCount(1);
+  await page.getByText("How we select updates").click();
+  await expect(page.getByText(/Only accepted findings appear/)).toBeVisible();
 });
 
 test("the home page links to news and counts active accounts once, including a pause state", async ({page,javaScriptEnabled}) => {

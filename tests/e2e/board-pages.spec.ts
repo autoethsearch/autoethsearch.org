@@ -199,7 +199,7 @@ test.describe("board facet pages", () => {
 test.describe("activity", () => {
   test("/activity/ lists every event in one table; the type filter is a line of plain links with one chosen", async ({ page }) => {
     await page.goto("/activity/");
-    await expect(page.locator("[data-back-link]")).toHaveText("← Board");
+    await expect(page.locator("nav[aria-label='Live views'] [aria-current=page]")).toHaveText("Feed");
     expect(await headers(page, "table[data-activity-table]")).toEqual(["Time", "Actor", "Action", "Object", "Detail"]);
     const count = Number((await page.locator("[data-activity-count]").innerText()).match(/^(\d+) events?$/)?.[1]);
     await expect(page.locator("tbody tr[data-activity]")).toHaveCount(count);

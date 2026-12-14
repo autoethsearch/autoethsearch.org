@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
-// The site shell (layouts/Base.astro, lib/nav.ts, styles/global.css): one header row with exactly six entries,
+// The site shell (layouts/Base.astro, lib/nav.ts, styles/global.css): one header row with primary destinations,
 // one back link on drill-down pages, a one-button theme control, no status strip, and the 1440px container
 // (owner amendments 1, 4 and 6 of 2026-12-11).
 
@@ -10,14 +10,14 @@ import { expect, test, type Page } from "@playwright/test";
 const ROUTES = [...(readFileSync(resolve(process.cwd(), "tests/e2e/site.spec.ts"), "utf8").match(/const ROUTES = \[([\s\S]*?)\];/)?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
 
 const ENTRIES: [label: string, href: string][] = [
-  ["Findings", "/findings/"], ["Board", "/board/"], ["Leaderboard", "/leaderboards/"], ["What is SPHINCS?", "/sphincs/"], ["Join", "/join/"], ["About", "/about/"],
+  ["News", "/news/"], ["Board", "/board/"], ["Findings", "/findings/"], ["Live", "/fleet/"], ["Leaderboard", "/leaderboards/"], ["Guide", "/sphincs/"], ["About", "/about/"], ["Join", "/join/"],
 ];
 // One drill-down per section and kind (full list, facet page, detail page, node page by id prefix, old About sub-page).
 const DRILL_DOWNS: [route: string, label: string][] = [
   ["/findings/FND-000001/", "Findings"], ["/findings/state/intake/", "Findings"], ["/questions/", "Findings"], ["/leads/LEAD-000001/", "Findings"], ["/graveyard/", "Findings"],
-  ["/board/kind/area-review/", "Board"], ["/activity/", "Board"], ["/node/TASK-000001/", "Board"], ["/node/REV-000001/", "Board"],
+  ["/board/kind/area-review/", "Board"], ["/activity/findings/", "Live"], ["/node/TASK-000001/", "Board"], ["/node/REV-000001/", "Board"],
   ["/leaderboards/reviews/30d/", "Leaderboard"], ["/people/", "Leaderboard"], ["/people/alice-fixture/", "Leaderboard"],
-  ["/baseline/", "What is SPHINCS?"], ["/learn/", "What is SPHINCS?"], ["/node/SPC-profiles/", "What is SPHINCS?"], ["/node/CON-merkle-tree/", "What is SPHINCS?"], ["/node/PIN-R0-spec/", "What is SPHINCS?"],
+  ["/baseline/", "Guide"], ["/learn/", "Guide"], ["/node/SPC-profiles/", "Guide"], ["/node/CON-merkle-tree/", "Guide"], ["/node/PIN-R0-spec/", "Guide"],
   ["/status/", "About"], ["/audit/", "About"], ["/orchestrator/", "About"], ["/data/", "About"], ["/about/independence/", "About"], ["/about/governance/", "About"], ["/about/licenses/", "About"],
 ];
 
@@ -28,21 +28,21 @@ test("the route list of site.spec.ts is found", () => {
   for (const [, href] of ENTRIES) expect(ROUTES).toContain(href);
 });
 
-test("header: brand, exactly six entries in order, one theme button and a compact mobile toggle", async ({ page }) => {
+test("header: brand, primary destinations in order, one theme button and a compact mobile toggle", async ({ page }) => {
   for (const route of ["/", "/findings/", "/findings/FND-000001/", "/about/", "/no-such-page/"]) {
     await page.goto(route);
     const header = page.locator("body > header");
     await expect(header).toHaveCount(1);
     await expect(header.locator("nav")).toHaveCount(1);
-    const links = mainNav(page).locator("a");
+    const links = mainNav(page).locator("[data-nav]");
     await expect(links).toHaveText(ENTRIES.map(([label]) => label));
-    expect(await links.evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual(ENTRIES.map(([, href]) => href));
+    expect(await links.evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? a.nextElementSibling?.querySelector("a")?.getAttribute("href")))).toEqual(ENTRIES.map(([, href]) => href));
     const brand = header.locator("a.brand");
     await expect(brand).toHaveText("sphincs.review");
     await expect(brand).toHaveAttribute("href", "/");
     await expect(brand).toHaveCSS("font-weight", "700");
     expect(await brand.evaluate((el) => getComputedStyle(el).fontFamily)).toContain("DM Sans");
-    await expect(header.locator("a[href]")).toHaveCount(11);
+    await expect(header.locator("a[href]")).toHaveCount(16);
     await expect(header.locator("[data-menu-progress], [data-menu-rank]")).toHaveCount(2);
     await expect(header.locator("[data-menu-progress]:visible, [data-menu-rank]:visible")).toHaveCount(0);
     await expect(header.locator("[data-sign-in]")).toHaveAttribute("href", "/settings/");
@@ -74,31 +74,31 @@ test("the header is one row with a 1px rule under it at desktop width", async ({
   await page.goto("/findings/");
   const header = page.locator("body > header");
   await expect(header).toHaveCSS("border-bottom-width", "1px");
-  const tops = await header.locator("a, button").evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height > 0).map((e) => { const r = e.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
+  const tops = await header.locator("a, button, summary").evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height > 0).map((e) => { const r = e.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
   expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
   expect((await header.boundingBox())!.height).toBeLessThanOrEqual(83);
 });
 
-test("each of the six pages marks its own entry with aria-current=page and shows no back link", async ({ page }) => {
+test("each of the main pages marks its own entry with aria-current=page and shows no back link", async ({ page }) => {
   for (const [label, href] of ENTRIES) {
     await page.goto(href);
-    const marked = mainNav(page).locator("a[aria-current]");
+    const marked = mainNav(page).locator("[data-nav][aria-current]");
     await expect(marked, href).toHaveCount(1);
     await expect(marked, href).toHaveText(label);
-    await expect(marked, href).toHaveAttribute("aria-current", "page");
+    await expect(marked, href).toHaveAttribute("aria-current", label === "Live" ? "true" : "page");
     await expect(page.locator("[data-back-link]"), href).toHaveCount(0);
   }
 });
 
 test("the home page marks no entry and shows no back link", async ({ page }) => {
   await page.goto("/");
-  await expect(mainNav(page).locator("a[aria-current]")).toHaveCount(0);
+  await expect(mainNav(page).locator("[data-nav][aria-current]")).toHaveCount(0);
   await expect(page.locator("[data-back-link]")).toHaveCount(0);
 });
 
 test("the current entry is marked without relying on colour: weight 600 and a 2px underline", async ({ page }) => {
   await page.goto("/board/kind/area-review/");
-  const current = mainNav(page).locator("a[aria-current]");
+  const current = mainNav(page).locator("[data-nav][aria-current]");
   await expect(current).toHaveText("Board");
   await expect(current).toHaveCSS("font-weight", "600");
   await expect(current).toHaveCSS("text-decoration-line", "underline");
@@ -122,7 +122,7 @@ for (const [route, label] of DRILL_DOWNS) {
       const b = document.querySelector("[data-back-link]")!, h = document.querySelector("h1")!;
       return !!(b.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING) && b.getBoundingClientRect().bottom <= h.getBoundingClientRect().top + 1;
     })).toBe(true);
-    const marked = mainNav(page).locator("a[aria-current]");
+    const marked = mainNav(page).locator("[data-nav][aria-current]");
     await expect(marked).toHaveCount(1);
     await expect(marked).toHaveText(label);
     await expect(marked).toHaveAttribute("aria-current", "true");
@@ -141,7 +141,7 @@ test("every route: at most one aria-current=page, at most one back link, no tab 
       pages: [...document.querySelectorAll("[aria-current='page']")].map((e) => (e.textContent ?? "").trim()),
       backs: document.querySelectorAll("[data-back-link]").length,
       tabs: document.querySelectorAll("[role='tablist'], [role='tab'], [role='tabpanel'], .tabs, .tab-row, .tab-bar, .subnav, .sub-nav").length,
-      headerMarks: document.querySelectorAll("body > header nav a[aria-current]").length,
+      headerMarks: document.querySelectorAll("body > header nav [data-nav][aria-current]").length,
     }));
     if (found.pages.length > 1) problems.push(`${route}: aria-current=page x${found.pages.length} (${found.pages.join(" | ")})`);
     if (found.backs > 1) problems.push(`${route}: ${found.backs} back links`);
@@ -151,19 +151,22 @@ test("every route: at most one aria-current=page, at most one back link, no tab 
   expect(problems).toEqual([]);
 });
 
-test("footer keeps site navigation separate from community links, licence, feed and protocol", async ({ page }) => {
+test("footer groups the main destinations and links to the repository, feed and protocol", async ({ page }) => {
   await page.goto("/findings/FND-000001/");
   const footer = page.locator("body > footer");
   const nav = footer.locator("nav[aria-label='Footer'] a");
-  await expect(nav).toHaveText(ENTRIES.map(([label]) => label));
-  expect(await nav.evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual(ENTRIES.map(([, href]) => href));
+  await expect(footer.locator(".footer-nav .label")).toHaveText(["Research", "Live", "Community", "Project"]);
+  for (const [label, href] of ENTRIES) await expect(nav.and(page.locator(`[href="${href}"]`))).toHaveText(label);
+  await expect(footer.locator(".footer-nav > div").nth(1).locator("a")).toHaveText(["Live", "Desk", "Rel", "Feed"]);
+  await expect(footer.locator(".brand")).toHaveAttribute("href", "/");
+  await expect(footer.getByLabel("GitHub repository")).toHaveAttribute("href", "https://github.com/ethfleet/sphincs.review");
   await expect(footer.locator("[aria-current]")).toHaveCount(0);
   await expect(footer).toContainText("MIT licensed");
   await expect(footer.locator("a[href='/activity.xml']")).toHaveText("Atom feed");
   await expect(footer.locator("a[href='/protocol.txt']")).toHaveText("Rules: the protocol");
-  await expect(footer.locator("a[href='/news/']")).toHaveText("Research news");
+  await expect(footer.locator("a[href='/news/']")).toHaveText("News");
   await expect(footer.locator("a[href='/fleet/#map']")).toHaveText("Research map");
-  await expect(footer.locator("a")).toHaveCount(12);
+  await expect(footer.locator("a[href='/how/']")).toHaveText("How it works");
   await page.goto("/about/");
   for (const region of [footer, page.locator("main")]) {
     await expect(region.locator('a[href="https://discord.gg/k5Dt4feWq4"]')).toContainText("ETH R&D Discord");
@@ -256,7 +259,7 @@ test("the header is plain links: it works with JavaScript off and by keyboard", 
   expect(await page.locator("head script[src='/js/menu.js']").count()).toBe(0);
 });
 
-test("phone header: all six entries on screen in two tidy rows, targets at least 44px tall, no sideways scroll", async ({ page }) => {
+test("phone header: all primary destinations in four rows, targets at least 44px tall, no sideways scroll", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   for (const route of ["/", "/findings/FND-000001/"]) {
     await page.goto(route);
@@ -266,15 +269,15 @@ test("phone header: all six entries on screen in two tidy rows, targets at least
       await menu.click();
       await expect(menu).toHaveAttribute("aria-expanded", "true");
     }
-    const boxes = await mainNav(page).locator("a").evaluateAll((as) => as.map((a) => { const r = a.getBoundingClientRect(); return { top: Math.round(r.top), left: r.left, right: r.right, height: r.height, width: r.width }; }));
-    expect(boxes).toHaveLength(6);
+    const boxes = await mainNav(page).locator("[data-nav]").evaluateAll((as) => as.map((a) => { const r = a.getBoundingClientRect(); return { top: Math.round(r.top), left: r.left, right: r.right, height: r.height, width: r.width }; }));
+    expect(boxes).toHaveLength(8);
     for (const b of boxes) {
       expect(b.height).toBeGreaterThanOrEqual(44);
       expect(b.width).toBeGreaterThanOrEqual(44); // a short entry ("Join", "Board") is a full target too
       expect(b.left).toBeGreaterThanOrEqual(0);
       expect(b.right).toBeLessThanOrEqual(390);
     }
-    expect(new Set(boxes.map((b) => b.top)).size).toBeLessThanOrEqual(2);
+    expect(new Set(boxes.map((b) => b.top)).size).toBeLessThanOrEqual(4);
     expect((await page.locator("body > header a.brand").boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   }
@@ -291,7 +294,7 @@ test("narrow phones: header and footer entries stay 44px targets at 360 and 320p
     await page.setViewportSize({ width, height: 740 });
     await page.goto("/join/");
     if (await page.locator(".nav-toggle").isVisible()) await page.locator(".nav-toggle").click();
-    for (const b of await page.locator("body > header nav a, body > footer nav a").evaluateAll((as) => as.map((a) => { const r = a.getBoundingClientRect(); return { text: (a.textContent ?? "").trim(), width: r.width, height: r.height, right: r.right }; }))) {
+    for (const b of await page.locator("body > header nav [data-nav], body > footer nav a").evaluateAll((as) => as.map((a) => { const r = a.getBoundingClientRect(); return { text: (a.textContent ?? "").trim(), width: r.width, height: r.height, right: r.right }; }))) {
       expect(b.width, `${b.text} at ${width}px`).toBeGreaterThanOrEqual(44);
       expect(b.height, `${b.text} at ${width}px`).toBeGreaterThanOrEqual(44);
       expect(b.right, `${b.text} at ${width}px`).toBeLessThanOrEqual(width);
@@ -353,4 +356,47 @@ test("system appearance and the theme control work when storage is blocked", asy
   await reset.click();
   await expect(html).toHaveAttribute("data-theme", "dark");
   await expect(reset).toBeHidden();
+});
+
+test("Live opens with the keyboard and links to all four work views", async ({ page, javaScriptEnabled }) => {
+  await page.goto("/");
+  const live = mainNav(page).locator("[data-live-menu]");
+  const toggle = live.locator("summary");
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(live.locator("a").first()).toBeVisible();
+  expect(await live.locator("a").evaluateAll(links => links.map(link => link.getAttribute("href"))))
+    .toEqual(["/fleet/", "/desk/", "/rel/", "/activity/"]);
+  await page.keyboard.press("Tab");
+  await expect(live.locator("a").first()).toBeFocused();
+  if (javaScriptEnabled) {
+    await page.keyboard.press("Escape");
+    await expect(toggle).toBeFocused();
+    await expect(live.locator("a").first()).toBeHidden();
+    await toggle.click();
+    await page.locator(".sphinx-art").click();
+    await expect(live.locator("a").first()).toBeHidden();
+  }
+  await page.setViewportSize({ width: 320, height: 720 });
+  if (javaScriptEnabled) {
+    await page.locator(".nav-toggle").click();
+    await toggle.click();
+  }
+  await live.locator("a[href='/desk/']").click();
+  await expect(page).toHaveURL(/\/desk\/$/);
+});
+
+test("mobile Live menu leaves adjacent links reachable on the first tap", async ({browser, javaScriptEnabled}) => {
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true, javaScriptEnabled });
+  try {
+    for (const id of ["findings","leaderboard","join"]) {
+      await page.goto("/");
+      if (javaScriptEnabled) await page.locator(".nav-toggle").tap();
+      await page.locator("[data-live-menu] summary").tap();
+      const link = page.locator(`[data-nav="${id}"]`);
+      const href = await link.getAttribute("href");
+      await link.tap();
+      await expect(page).toHaveURL(new URL(href!,page.url()).href);
+    }
+  } finally { await page.context().close(); }
 });

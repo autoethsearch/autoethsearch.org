@@ -62,7 +62,7 @@ const updated = typeof node.data.updated === "string" ? node.data.updated : "";
     {node.summary && <Md text={node.summary} class="lede" />}
   </header>
 
-  {node.data.baseline === "R1" && <RevisionNote />}
+  {typeof node.data.baseline === "string" && <RevisionNote baseline={node.data.baseline} />}
   <dl class="record-fields" data-record-fields>
     {status && <div><dt>Status</dt><dd><StateLabel state={status} prefix="Status" /></dd></div>}
     {task && <div><dt>Task state</dt><dd><StateLabel state={task.state} prefix="Task state" /></dd></div>}

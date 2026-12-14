@@ -82,7 +82,7 @@
     menu.open = false;
     menu.hidden = true;
     menu.querySelector("summary").setAttribute("aria-label","Account menu");
-    find("[data-initials]").textContent = "";
+    for (const badge of document.querySelectorAll("[data-initials], [data-settings-avatar]")) badge.replaceChildren();
     for (const el of document.querySelectorAll("[data-login]")) el.textContent = "";
     signin.hidden = false;
     if (settings) {
@@ -141,7 +141,29 @@
       fallback.hidden = false;
     }
   }
+  // Keep the actual forms mounted so Back, Forward and navigation between
+  // sections preserve edits. Only known internal anchors select a panel.
+  function showSection(navigating = false) {
+    const preferences = find("[data-preferences]");
+    if (!preferences || preferences.hidden) return;
+    const target = document.getElementById(location.hash.slice(1));
+    const section = target?.closest(".settings-body > section") ?? find("#profile");
+    for (const panel of preferences.querySelectorAll(".settings-body > section")) panel.hidden = panel !== section;
+    for (const link of preferences.querySelectorAll("nav a")) {
+      if (link.hash === "#" + section.id) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+    const detail = target?.matches("#outstanding, #preferences") && target;
+    if (detail) {
+      detail.focus();
+      detail.scrollIntoView({block:"start"});
+    } else if (navigating) {
+      section.querySelector("h2").focus({preventScroll:true});
+      if (preferences.getBoundingClientRect().top < 0) preferences.scrollIntoView({block:"start"});
+    }
+  }
   if (settings) {
+    window.addEventListener("hashchange", () => showSection(true));
     const result = find("[data-sign-in-result]");
     // Only display fixed messages. Outcomes never establish identity or grant access.
     if (result && (location.hash === "#signin-cancelled" || location.hash === "#signin-failed")) {
@@ -592,15 +614,16 @@
       identity = me.id;
       accountLinks(identity);
       const initials = me.login.slice(0,2).toUpperCase();
-      const badge = find("[data-initials]");
-      badge.textContent = initials;
-      const avatar = new Image(36, 36);
-      avatar.className = "contributor-mark";
-      avatar.alt = "";
-      avatar.referrerPolicy = "no-referrer";
-      avatar.onerror = () => avatar.remove();
-      avatar.src = "https://avatars.githubusercontent.com/u/" + identity + "?s=96";
-      badge.append(avatar);
+      for (const badge of document.querySelectorAll("[data-initials], [data-settings-avatar]")) {
+        badge.textContent = initials;
+        const avatar = new Image(96, 96);
+        avatar.className = "contributor-mark";
+        avatar.alt = "";
+        avatar.referrerPolicy = "no-referrer";
+        avatar.onerror = () => avatar.remove();
+        avatar.src = "https://avatars.githubusercontent.com/u/" + identity + "?s=96";
+        badge.append(avatar);
+      }
       menu.querySelector("summary").setAttribute("aria-label","Account menu for @" + me.login);
       signin.hidden = true;
       menu.hidden = false;
@@ -617,6 +640,7 @@
       edit(me.capability ?? {});
       find("[data-welcome]").hidden = true;
       find("[data-preferences]").hidden = false;
+      showSection();
     } catch (error) {
       if (pending !== generation) return;
       if (challenge !== csrf()) {
@@ -738,7 +762,7 @@
       button.disabled = false;
     }
   }));
-  document.addEventListener("click", e => { if (!menu.contains(e.target)) menu.open = false; });
+  document.addEventListener("click", e => { if (!menu.contains(e.target) || e.target.closest("a[href]")) menu.open = false; });
   document.addEventListener("keydown", e => {
     if (menu.open && e.key === "Escape") { menu.open = false; menu.querySelector("summary").focus(); }
   });

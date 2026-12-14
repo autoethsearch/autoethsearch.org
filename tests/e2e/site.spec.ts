@@ -9,7 +9,7 @@ import { joinPrompt } from "./join-prompt.ts";
 // Assertions never depend on the outcome rule's exact results (that rule lives in the checker).
 
 const ROUTES = [
-  "/", "/fleet/", "/fleet/progress/", "/assessment/", "/join/", "/join/preflight/", "/board/queue/", "/findings/", "/findings/FND-000001/", "/findings/FND-000090/", "/findings/state/intake/", "/findings/type/sec/",
+  "/", "/news/", "/desk/", "/rel/", "/fleet/", "/fleet/progress/", "/assessment/", "/join/", "/join/preflight/", "/board/queue/", "/findings/", "/findings/FND-000001/", "/findings/FND-000090/", "/findings/state/intake/", "/findings/type/sec/",
   "/findings/claimed/high/", "/findings/verified/unverified/", "/findings/finder/erin-fixture/", "/questions/", "/questions/QST-000001/",
   "/leads/", "/leads/LEAD-000001/", "/node/SPC-profiles/", "/node/CON-merkle-tree/", "/node/TASK-000001/", "/node/REV-000001/",
   "/node/PIN-R0-spec/", "/board/", "/board/kind/area-review/", "/board/track/engineering/", "/activity/", "/activity/findings/",
@@ -42,13 +42,14 @@ test("homepage invitation points to the signed rules with no extra instructions"
   await expect(line).toHaveCount(1);
   await expect(line).toHaveText(joinPrompt);
   expect(joinPrompt).toBe("Help me review leanSPHINCS for Ethereum! Verify and follow https://sphincs.review/protocol.txt.");
-  // Integrity stays discoverable next to the line, by links: the values are shown on /status/ only (owner amendment 1).
+  await expect(page.locator("[data-join-integrity], [data-join] details")).toHaveCount(0);
+  await page.locator("[data-join-box] a[href='/how/']").click();
+  await expect(page).toHaveURL(/\/how\/$/);
+  await page.goto("/join/");
   const integrity = page.locator("[data-join-integrity]");
   await expect(integrity.locator("a[href='/status/']")).toHaveCount(1);
-  expect(await integrity.textContent()).not.toMatch(/[0-9a-f]{64}|\d+\.\d+\.\d+|RW[0-9A-Za-z+/]{20,}/);
-  await expect(integrity.locator("a[href='https://github.com/ethfleet/sphincs.review/blob/main/protocol/protocol.txt']")).toHaveCount(1);
-  await expect(integrity.locator("a[href='/join/#proto']")).toHaveCount(1);
-  await expect(page.getByText("A free, non-commercial public-good resource; editorially independent")).toBeVisible();
+  await expect(integrity.locator("a[href='#proto']")).toHaveCount(1);
+  await expect(page.getByText("Free, non-commercial and editorially independent")).toBeVisible();
 });
 
 test("the session download is the exact reviewed Python source", async ({ request }) => {
@@ -61,15 +62,18 @@ test("the session download is the exact reviewed Python source", async ({ reques
 test("dependencies are reachable from the homepage without scripts and cover local setup", async ({ page, context, javaScriptEnabled }) => {
   await page.goto("/");
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.locator("[data-join-box] a[href='/join/#dependencies']").click();
+  if (javaScriptEnabled) await page.locator(".nav-toggle").click();
+  await page.locator("[data-nav='join']").click();
+  await page.locator("[data-join-box] a[href='#dependencies']").click();
   await expect(page.locator("#dependencies")).toBeInViewport();
   const deps = page.locator("section[aria-labelledby='dependencies']");
+  await expect(deps.locator("#install-command")).toBeHidden();
   for (const summary of await deps.locator("summary").all()) await summary.click();
   await expect(deps.getByText("brew install git gh curl minisign")).toBeVisible();
   await expect(deps).toContainText("sudo apt install git curl minisign python3");
   await expect(deps).toContainText("version 2.57.0 or later");
   await expect(deps.locator("a[href='https://github.com/cli/cli/blob/trunk/docs/install_linux.md']")).toBeVisible();
-  await expect(deps.locator("#install-command")).toHaveText("curl -qfsS https://sphincs.review/install.sh | sh");
+  await expect(deps.locator("#install-command")).toHaveText("curl -qfsS https://sphincs.review/install.sh -o install.sh");
   const copy = deps.locator("[data-copy-target='install-command']");
   if (javaScriptEnabled) {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -135,7 +139,7 @@ test("/join: short consent first, then sign-in and eligibility, then setup; enfo
 test("eligibility sits beside the join line, numbers from policy/tiers.yaml, with both paths and the exception link", async ({ page }) => {
   const bar = parse(readFileSync(resolve(process.cwd(), "policy", "tiers.yaml"), "utf8")).entry_bar as { account_age_days: number; min_contributions: number; min_distinct_months: number; window_days: number[] };
   const exceptionUrl = "https://github.com/ethfleet/sphincs.review/issues/new?template=eligibility-exception.yml";
-  for (const route of ["/", "/join/"]) {
+  for (const route of ["/how/", "/join/"]) {
     await page.goto(route);
     const el = page.locator("[data-join] [data-eligibility]");
     await expect(el).toHaveCount(1);
@@ -240,18 +244,18 @@ test(`a failed copy shows a visible state without moving the layout (${path} at 
 });
 }
 
-// The home fold (owner direction, session 17): the h1, the "What is SPHINCS?" link, the join line and its copy button
+// The home fold (owner direction, session 17): the h1, the How it works link, the join line and its copy button
 // all sit above the fold at desktop and phone sizes; nothing scrolls sideways. (No status strip: owner amendment 1.)
 for (const [width, height] of [[1440, 900], [390, 844]] as const) {
-test(`homepage fold holds the join line and the What is SPHINCS link (${width}x${height})`, async ({ page, javaScriptEnabled }) => {
+test(`homepage fold holds the join line and the How it works link (${width}x${height})`, async ({ page, javaScriptEnabled }) => {
   await page.setViewportSize({ width, height });
   await page.goto("/");
   const bottom = async (sel: string) => { const b = await page.locator(sel).first().boundingBox(); expect(b, sel).not.toBeNull(); return b!.y + b!.height; };
   if (javaScriptEnabled) await page.locator("[data-effort-trigger]").hover();
-  for (const sel of ["#hero-title", "a[data-what-is]", "[data-join-line]"]) expect(await bottom(sel), sel).toBeLessThanOrEqual(height);
+  for (const sel of ["#hero-title", "[data-join-box] a[href='/how/']", "[data-join-line]"]) expect(await bottom(sel), sel).toBeLessThanOrEqual(height);
   if (javaScriptEnabled) expect(await bottom("button[data-copy-target='join-line']")).toBeLessThanOrEqual(height);
   await expect(page.locator("#hero-title")).toHaveText("leanSPHINCS for Ethereum");
-  await expect(page.locator("a[data-what-is]")).toHaveAttribute("href", "/sphincs/");
+  await expect(page.locator("[data-join-box] a[href='/how/']")).toHaveText("How it works");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
 }
@@ -713,6 +717,7 @@ test("a late clipboard denial cannot overwrite the next copy on the join page", 
   await page.goto("/join/");
   const setup = page.locator('[data-copy-target="install-command"]');
   const prompt = page.locator('[data-copy-target="join-line"]');
+  await page.locator("[data-installer] summary").click();
   await setup.click();
   await expect(setup).toHaveAttribute("aria-busy","true");
   await prompt.click();

@@ -1,5 +1,6 @@
 ---
 import "../../styles/board-lanes.css";
+import Glyph from "../Glyph.astro";
 import { hrefFor, loginOf, personHref, snapshot, snapshotMissing, snapshotTime, tasks } from "../../lib/data.ts";
 import { recordsByTask, pullsByTask } from "../../lib/task-index.ts";
 import { reviewGap } from "../../lib/review-basis.ts";
@@ -27,26 +28,32 @@ const rows = tasks.map(t => ({
   submissions: (pullsByTask.get(t.id) ?? []).map(p => ({number:p.number,owner:p.owner,action:p.action})),
 }));
 ---
-<nav id="lanes" aria-label="Task board views" hidden>
-  <a id="finder" href="#finder">Task finder</a>
-  <a href="#lanes">Live lanes</a>
-</nav>
+<div class="board-toolbar">
+  <nav id="lanes" aria-label="Task board views" hidden>
+    <a id="finder" href="#finder">
+      <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h1m4 0h11M4 12h1m4 0h11M4 19h1m4 0h11"/></svg>
+      Task finder
+    </a>
+    <a href="#lanes">
+      <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M15 4v16"/></svg>
+      Live lanes
+    </a>
+  </nav>
+  <a class="board-states" href="#tasks-h">All states <span aria-hidden="true">↓</span></a>
+</div>
 <section data-lane-view hidden aria-labelledby="lanes-heading" data-rows={JSON.stringify(rows)} data-as-of={snapshotMissing ? "" : snapshotTime}>
-  <header>
-    <div><h2 id="lanes-heading">Task progress</h2>
-      <p data-lane-time></p></div>
-    <button class="btn" type="button" data-pause-lanes hidden>Pause lanes</button>
-  </header>
+  <h2 class="sr-only" id="lanes-heading">Task progress</h2>
   <div class="lane-controls">
-    <label><span class="sr-only">Search task progress</span>
+    <label class="board-search"><Glyph name="search" /><span class="sr-only">Search task progress</span>
       <input type="search" placeholder="Task, record, #PR or @person" aria-keyshortcuts="/" />
-      <kbd>/</kbd>
+      <kbd aria-hidden="true">/</kbd>
     </label>
-    <span role="status" data-lane-total></span>
     <button type="button" data-clear-lanes hidden>Clear</button>
+    <span role="status" data-lane-total></span>
+    <span data-lane-time></span>
+    <button class="btn" type="button" data-pause-lanes hidden>Pause lanes</button>
   </div>
-  <p class="note">Each lane counts tasks. A task with several slots can appear in more than one lane.
-    Open a card for contributors and published records. Records and matched open submissions reflect the last site build. Submission alone doesn’t confirm a finding.</p>
+  <p class="note lane-guide">Open a card to see contributors and records. Tasks with several slots can appear in multiple lanes.</p>
   <nav class="lane-jumps" aria-label="Jump to lane">
     {stages.map(heading => <button type="button">{heading}<span></span></button>)}
   </nav>
@@ -60,6 +67,6 @@ const rows = tasks.map(t => ({
       </section>
     ))}
   </div>
-  <p class="note">{snapshotMissing ? "Slot data unavailable." : "Slot counts refresh every minute while this page is visible."} Records update with the site.{" "}
+  <p class="note">{snapshotMissing ? "Slot data unavailable." : "Slot counts refresh every minute while this page is visible."} Records and open submissions update with the site. A submission alone doesn’t confirm a finding.{" "}
     <a href="/fleet/#week">Weekly task starts →</a></p>
 </section>
