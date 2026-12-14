@@ -208,6 +208,10 @@ main:has(.home) { padding-bottom: 0; }
   .home-now { margin-left:6px; font-size:.84rem; }
 }
 
+@media(max-width:380px) {
+  .home-now { display:flex; width:fit-content; margin:0 auto; }
+}
+
 /* Keep the live roster and published task history in the same footprint. */
 .home-art { width:100%; min-width:0 }
 .home-art .sphinx-art { display:block }

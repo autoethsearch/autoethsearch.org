@@ -201,6 +201,8 @@
   // Match only the 15 topic IDs rendered in this build. The fleet validates and
   // shares one board response across the roster, notes and map.
   const activity = atlas.querySelector("[data-map-activity]");
+  // Reserve the activity strip while the first board request is in flight.
+  if (activity) activity.hidden = false;
   const jumps = atlas.querySelectorAll("[data-map-jump]");
   function zoomToNode(index) {
     clearSearch();

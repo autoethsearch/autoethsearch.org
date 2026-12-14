@@ -158,6 +158,7 @@
     window.addEventListener("hashchange",highlight);
   }
   const snapshot = stamp.textContent;
+  stamp.textContent = "Checking the board · " + snapshot;
   const catalogue = new Map((viewer ? JSON.parse(viewer.dataset.tasks) : []).map(([id,title,track,url]) =>
     [id,{id,title,track,url}]));
   const profiles = new Map(viewer ? JSON.parse(viewer.dataset.profiles) : []);

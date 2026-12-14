@@ -7,26 +7,31 @@ import Time from "../../components/Time.astro";
 import { modelBudget, snapshot } from "../../lib/data.ts";
 import { config } from "../../lib/config.ts";
 import { plural } from "../../lib/format.ts";
+import { actionLabel, pullLink, runMode, runStats } from "../../lib/run-reports.ts";
 import { humanize } from "../../lib/limits.ts";
 
 const runs = [...snapshot.orchestrator_runs].sort((a, b) => b.at.localeCompare(a.at));
 const month = snapshot.generated_at.slice(0, 7);
 const monthSpend = runs.filter((r) => r.at.startsWith(month)).reduce((s, r) => s + r.spend_usd, 0);
 const cap = modelBudget.llm_cap_usd;
-const prs = [...new Set(runs.flatMap((r) => r.prs))];
+const stats = runStats(runs);
+const prs = new Set(runs.flatMap(r => r.prs.map(p => pullLink(r, p, config.contentRepo))).filter(Boolean));
 const prSearch = `https://github.com/${config.contentRepo}/pulls?q=${encodeURIComponent("is:pr label:kind:orchestrator")}`;
-const isHttps = (u: string) => u.startsWith("https://github.com/");
 const usd = (v: number) => `$${v.toFixed(2)}`;
 ---
 <Base title="Orchestrator" description="What the project's own agent did in each run, what the policy check dropped, and what it spent.">
   <header class="page-head">
     <h1>Orchestrator</h1>
-    <p class="lede">The project runs one agent of its own, the meta-orchestrator, on an hourly schedule. This page is its public record:
-      every run, every action, and what it spent.</p>
-    <p>It may reassign slots of leases that have already expired and set <code>triage:</code> labels. Everything else it proposes as pull
-      requests that a human or a second, independent reviewer must approve; it never approves its own work, never reviews and never
-      changes a finding's state. Each proposed action is checked against written policy by non-LLM code before it runs, and each has a
-      recorded inverse.</p>
+    <p class="lede">The orchestrator helps coordinate the review. It can return expired slots, label submissions and propose changes.
+      A separate service <a href="/status/#readiness">assesses findings</a>.</p>
+    <p>Each proposal goes through a policy check. A dry run records the plan without making changes.
+      A live run reports which actions succeeded or failed. Both can incur model costs.</p>
+    <p>Scheduled runs are hourly. Events can also trigger a run. Proposed changes to the repository go through pull requests.
+      The orchestrator cannot approve its own work or decide findings.</p>
+    {runs.length > 0 && <p class="callout" data-run-summary>
+      <strong>{plural(stats.dry, "dry run")} · {plural(stats.live, "live run")}</strong>{stats.unknown > 0 && <> · {stats.unknown} with no mode reported</>}.
+      {" "}<a href="#runs-h">View reports</a>
+    </p>}
     <SnapshotNote />
   </header>
 
@@ -39,27 +44,83 @@ const usd = (v: number) => `$${v.toFixed(2)}`;
 
   <section class="section" aria-labelledby="prs-h">
     <h2 id="prs-h">Pull requests</h2>
-    <p data-pr-count><strong>{plural(prs.length, "pull request")}</strong> opened by the runs in this snapshot, counted as distinct links in the run reports.
-      Open and decided ones, with their approval state, are listed on <a href={prSearch}>GitHub</a>. The approval rate is not part of the snapshot yet.</p>
+    <p data-pr-count><strong>{plural(prs.size, "pull request")}</strong> reported by number in this repository. Plans and repeat references are excluded.
+      Check approval and merge status on <a href={prSearch}>GitHub</a>. The approval rate is not part of the snapshot yet.</p>
   </section>
 
   <section class="section" aria-labelledby="runs-h">
     <h2 id="runs-h">Run reports</h2>
-    <p class="list-count" data-run-count><strong>{plural(runs.length, "run")}</strong>{runs.length > 0 && ", newest first"}.</p>
+    {runs.length > 0 && <div class="run-filter" hidden>
+      <label>Search reports<input type="search" placeholder="Run, task or lease ID" /></label>
+      <label>Show reports<select>
+        <option value="">All runs</option>
+        <option>Live run</option><option>Dry run</option><option>Mode unreported</option>
+        <option value="failed">Failed actions</option><option value="dropped">Policy exclusions</option>
+      </select></label>
+      <button class="btn" type="button">Clear filters</button>
+    </div>}
+    <p class="list-count" role="status" data-run-count><strong>{plural(runs.length, "run")}</strong>{runs.length > 0 && ", newest first"}.</p>
     {runs.length === 0 ? <p class="empty">No orchestrator runs in this snapshot.</p> : (
       <ol class="pi-records" role="list" data-runs>
         {runs.map((r) => (
-          <li class="panel panel-pad" id={r.id} data-run={r.id}>
-            <h3><span class="mono verbatim">{r.id}</span></h3>
+          <li class="panel panel-pad" id={r.id} data-run={r.id} data-mode={runMode(r)}
+            data-failed={r.actions.some(a => actionLabel(r,a) === "Failed") || undefined} data-dropped={r.dropped.length || undefined}>
+            <h3><span class="mono verbatim">{r.id}</span> <span class="tag" data-run-mode>{runMode(r)}</span></h3>
             <p class="pi-record-head"><Time iso={r.at} /> · spent {usd(r.spend_usd)} · inputs: {Object.entries(r.inputs).map(([k, v]) => `${humanize(k).toLowerCase()} ${v}`).join(", ") || "none"}</p>
             <h4>{plural(r.actions.length, "action")}</h4>
-            {r.actions.length > 0 && <ul>{r.actions.map((a) => <li><code>{a.type}</code> on <Ref id={a.object} />; inverse: <code>{a.inverse}</code></li>)}</ul>}
+            {r.actions.length > 0 && <ul>{r.actions.map((a) => <li><strong>{actionLabel(r, a)}</strong> · <code>{a.type}</code> on <Ref id={a.object} /> · Reversal <code>{a.inverse}</code></li>)}</ul>}
             <h4>{plural(r.dropped.length, "action")} dropped by the policy check</h4>
             {r.dropped.length > 0 && <ul>{r.dropped.map((d) => <li><code>{d.type}</code>: {d.reason}</li>)}</ul>}
-            {r.prs.length > 0 && <><h4>{plural(r.prs.length, "pull request")}</h4><ul class="pi-links">{r.prs.map((p) => <li>{isHttps(p) ? <a href={p}>{p.slice("https://github.com/".length)}</a> : <span class="mono">{p}</span>}</li>)}</ul></>}
+            {r.prs.length > 0 && <><h4>Pull request references</h4><ul class="pi-links">{r.prs.map(p => {
+              const href = pullLink(r, p, config.contentRepo);
+              return <li>{href ? <a href={href}>{href.slice("https://github.com/".length)}</a> :
+                <span class="mono">{p.startsWith("planned:") ? "Planned · " + p.slice(8) : p}</span>}</li>;
+            })}</ul></>}
           </li>
         ))}
       </ol>
     )}
   </section>
 </Base>
+
+<style>
+  .run-filter:not([hidden]) { display:flex; flex-wrap:wrap; align-items:flex-end; gap:1rem; margin-block:1rem; }
+  .run-filter label { display:grid; gap:.3rem; min-width:0; }
+  .run-filter :is(input,select) { min-width:0; padding:.5rem .75rem; min-height:44px; border-radius:.5rem; }
+  [data-run]:target { outline:2px solid var(--color-accent); outline-offset:3px; }
+</style>
+<script>
+  import { plural } from "../../lib/format.ts";
+  const controls = document.querySelector<HTMLElement>(".run-filter");
+  if (controls) {
+    const input = controls.querySelector("input")!;
+    const select = controls.querySelector("select")!;
+    const count = document.querySelector("[data-run-count]")!;
+    const reports = Array.from(document.querySelectorAll<HTMLElement>("[data-run]"), row =>
+      ({ row, text: row.textContent!.toLowerCase() }));
+    function filter() {
+      const term = input.value.trim().toLowerCase();
+      const mode = select.value;
+      let shown = 0;
+      for (const {row,text} of reports) {
+        const match = mode === "failed" ? row.hasAttribute("data-failed") :
+          mode === "dropped" ? row.hasAttribute("data-dropped") : !mode || mode === row.dataset.mode;
+        row.hidden = !match || !text.includes(term);
+        if (!row.hidden) shown++;
+      }
+      count.textContent = shown ? plural(shown, "run") + ", newest first." : "No runs match. Try clearing the filters.";
+    }
+    function clear() {
+      input.value = select.value = "";
+      filter();
+    }
+    input.addEventListener("input", filter);
+    select.addEventListener("change", filter);
+    controls.querySelector("button")!.addEventListener("click", clear);
+    window.addEventListener("hashchange", () => {
+      const target = document.querySelector<HTMLElement>("[data-run]:target");
+      if (target?.hidden) { clear(); target.scrollIntoView(); }
+    });
+    controls.hidden = false;
+  }
+</script>

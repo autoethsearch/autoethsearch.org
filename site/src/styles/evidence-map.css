@@ -4,6 +4,14 @@
   .atlas-heading h2 { margin:0; letter-spacing:-.04em; font-size:clamp(1.6rem,3vw,2.1rem); }
   .atlas-heading p { color:var(--color-muted); margin:4px 0 0; }
   .atlas-live:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; margin:0 0 16px; padding:12px 16px; background:var(--color-panel); border:1px solid var(--color-line); border-radius:16px; font-size:.92rem; }
+  .atlas-live > div:first-child { min-height:46px; display:grid; align-content:center; }
+  @media(max-width:480px) {
+    .atlas-live > div:first-child { flex-basis:100%; }
+    .atlas-live > a { min-height:44px; display:flex; align-items:center; }
+  }
+  @media(max-width:360px) {
+    .atlas-live > div:first-child { min-height:72px; }
+  }
   .atlas-live small { display:block; font:500 .78rem/1.5 var(--font-mono); color:var(--color-muted); }
   .atlas-live > a { margin-left:auto; }
   .atlas-jumps { display:flex; flex-wrap:wrap; gap:6px; flex:1 1 200px; }

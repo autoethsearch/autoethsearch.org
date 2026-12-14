@@ -82,3 +82,30 @@ test("paused, failed and expired boards remove map activity without changing the
   await expect(total).toHaveText("Map activity unavailable");
   await expect(page.locator(".atlas-space svg")).toHaveAttribute("viewBox",box!);
 });
+
+test("the first board response keeps the home map and report in place", async ({page, javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  for (const width of [320,390,1440]) {
+    for (const online of [true,false]) {
+      await page.setViewportSize({width,height:900});
+      let release!: () => void;
+      const wait = new Promise<void>(resolve => { release = resolve; });
+      await page.route("**/api/v1/board", async route => {
+        await wait;
+        await route.fulfill(online ? {json:{
+          schema:"sphincs-board/1", generated_at:new Date().toISOString(),
+          tasks:[{id:"TASK-000001",active:0,holders:[]}],
+        }} : {status:503});
+      }, {times:1});
+      await page.goto("/");
+      await page.evaluate(() => document.fonts.ready);
+      const positions = () => page.evaluate(() => ["[data-atlas]", "#counters"].map(selector =>
+        document.querySelector(selector)!.getBoundingClientRect().top + scrollY));
+      const before = await positions();
+      release();
+      await expect(page.locator("[data-map-total]")).toHaveText(online ? "0 active assignments on this map" : "Map activity unavailable");
+      const after = await positions();
+      for (const [i,y] of after.entries()) expect(Math.abs(y-before[i]!), "viewport " + width).toBeLessThanOrEqual(1);
+    }
+  }
+});

@@ -4,6 +4,9 @@
   .fleet-now { background: linear-gradient(110deg,color-mix(in srgb,var(--color-accent) 15%,transparent),transparent); padding: 20px 24px; }
   .fleet-now h2 { font-size: 1.35rem; letter-spacing: -.025em; margin: 0 0 3px; }
   .fleet-now small, .fleet-map small, .fleet-line span, .fleet-panel p { color:var(--color-muted); font-size:.93rem; }
+  @media(max-width:380px) {
+    .fleet-now [data-fleet-time] { display:block; min-height:calc(3lh + 1px); }
+  }
   .fleet-people { justify-content:flex-start; margin:14px 0; }
   .fleet-panel .fleet-people { padding:0 24px; }
   .fleet-pair, .fleet-map { display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap:1px; border-top: 1px solid var(--color-line); background:var(--color-line); }
