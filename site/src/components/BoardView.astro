@@ -7,7 +7,7 @@ import Person from "./Person.astro";
 import Ref from "./Ref.astro";
 import StateLabel from "./StateLabel.astro";
 import Time from "./Time.astro";
-import type { TaskRow } from "../lib/data.ts";
+import { publishedProfiles, type TaskRow } from "../lib/data.ts";
 import { boardColumns, columnCap, slotText, type BoardFacet } from "../lib/board.ts";
 
 interface Props {
@@ -18,6 +18,7 @@ interface Props {
   label?: string;
 }
 const { rows, facet, label = "Tasks" } = Astro.props;
+const profiles = JSON.stringify(publishedProfiles());
 const cap = columnCap();
 const cols = facet ? [] : boardColumns(rows, cap);
 const filled = cols.filter((c) => c.total > 0);
@@ -27,7 +28,7 @@ const heading = (state: string) => (state.charAt(0).toUpperCase() + state.slice(
 ---
 {facet ? (
   <div class="table-scroll" tabindex="0" role="region" aria-label={label}>
-    <table class="bd-table" data-board-table>
+    <table class="bd-table" data-board-table data-board-profiles={profiles}>
       <thead>
         <tr>
           <th scope="col">Task</th>
@@ -60,7 +61,7 @@ const heading = (state: string) => (state.charAt(0).toUpperCase() + state.slice(
   </div>
 ) : (
   <>
-    <div class="bd-board" data-board data-cap={cap}>
+    <div class="bd-board" data-board data-cap={cap} data-board-profiles={profiles}>
       {filled.map((c) => (
         <section class="bd-col" aria-labelledby={`col-${c.state}`} data-column={c.state}>
           <div class="bd-col-head">

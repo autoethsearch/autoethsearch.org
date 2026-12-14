@@ -36,15 +36,12 @@ test("unknown route gives the 404 page", async ({ page }) => {
   await expect(page.locator("h1")).toHaveText("Page not found");
 });
 
-test("homepage invitation points to the signed rules and keeps the idle preference after consent", async ({ page }) => {
+test("homepage invitation points to the signed rules with no extra instructions", async ({ page }) => {
   await page.goto("/");
   const line = page.locator("[data-join-line]");
   await expect(line).toHaveCount(1);
   await expect(line).toHaveText(joinPrompt);
-  expect(joinPrompt).toMatch(/^Help me review leanSPHINCS for Ethereum! Verify and follow /);
-  expect(joinPrompt).toContain("Once I agree, keep going and retry when idle.");
-  expect(joinPrompt.length).toBeLessThanOrEqual(145);
-  expect(joinPrompt).not.toContain("Part 5");
+  expect(joinPrompt).toBe("Help me review leanSPHINCS for Ethereum! Verify and follow https://sphincs.review/protocol.txt.");
   // Integrity stays discoverable next to the line, by links: the values are shown on /status/ only (owner amendment 1).
   const integrity = page.locator("[data-join-integrity]");
   await expect(integrity.locator("a[href='/status/']")).toHaveCount(1);

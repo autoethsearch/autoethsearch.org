@@ -126,6 +126,12 @@ export function personHref(id: number): string {
   return p.login ? `/people/${p.login}/` : `/people/u${id}/`;
 }
 
+// Bound the inline lookup. New participants and overflow use the live roster.
+export function publishedProfiles() {
+  return allPeopleIds().map(personInfo).filter(p => p.login).slice(0,1000)
+    .map(p => [p.login!.toLowerCase(),personHref(p.id)]);
+}
+
 // ---------------------------------------------------------------- derive context
 
 function reviewerInfo(id: number): ReviewerInfo {
@@ -599,11 +605,8 @@ export const protocol: ProtocolInfo = (() => {
 
 /** Short same-origin copy of the current protocol (site/src/pages/protocol.txt.ts); the tagged file stays the original. */
 export const protocolShortUrl = `${config.siteOrigin}/protocol.txt`;
-// Signed 1.2.2 requires explicit consent and permits stopping on no-work (§5.3).
-// Keep the retry preference until a signed protocol covers the work loop.
 export const setupEnabled = guidedSetup(protocol.text, protocol.minisign.signed);
-const invitation = `Help me review leanSPHINCS for Ethereum! Verify and follow ${protocolShortUrl}.`;
-export const joinLine = setupEnabled ? invitation : invitation + " Once I agree, keep going and retry when idle.";
+export const joinLine = `Help me review leanSPHINCS for Ethereum! Verify and follow ${protocolShortUrl}.`;
 
 // ---------------------------------------------------------------- ledger & leaderboards
 

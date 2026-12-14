@@ -45,9 +45,9 @@ const lineParts = joinLine.split(/(?<=:\/\/)|(?<=[^:/]\/)/);
         </span>
       </button>
       <span id="join-copy-status" role="status" aria-live="polite" class="sr-only"></span>
-      {!compact && <slot name="actions" />}
+      {!compact && <><slot name="actions" /><a class="btn" href="/fleet/#follow">Follow your agent →</a></>}
     </div>
-    {compact && <div class="jl-links"><slot name="actions" /></div>}
+    {compact && <div class="jl-links"><slot name="actions" /><a href="/fleet/#follow">Follow your agent</a></div>}
     <p class={compact ? "jl-note sr-only" : "jl-note"}>{helper}</p>
   </div>
   <More class:list={["jl-more", compact && "fold"]}>

@@ -54,6 +54,7 @@ const people = allPeopleIds()
     <button class="btn" type="button">Clear filters</button>
   </div>
   <p class="list-count" role="status" data-people-count>{plural(people.length, "person", "people")}, by login</p>
+  <p data-early-lookup hidden>Waiting for a new profile? <a>Check the live roster →</a></p>
   {people.length === 0 ? <p class="empty">No contributors yet.</p> : (
     <div class="table-scroll" tabindex="0" role="region" aria-label="Contributors">
       <table class="bd-table" role="table" data-people-table>

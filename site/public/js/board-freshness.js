@@ -8,6 +8,7 @@
   const rows = [...document.querySelectorAll("[data-task][data-group]")];
   const openRows = document.querySelectorAll("[data-open-task]");
   const overview = !!document.querySelector("[data-board]");
+  const profiles = new Map(JSON.parse(document.querySelector("[data-board-profiles]")?.dataset.boardProfiles ?? "[]"));
   const minute = 60_000;
   let lastUpdate = published;
   let checking = false;
@@ -43,7 +44,7 @@
     if (active && overview) names.append(" · held by ");
     for (const [i, login] of holders.entries()) {
       const link = document.createElement("a");
-      link.href = `/people/${encodeURIComponent(login)}/`;
+      link.href = profiles.get(login.toLowerCase()) ?? "/fleet/#participant=" + encodeURIComponent(login);
       link.textContent = login;
       names.append(i ? ", " : "", link);
     }
@@ -63,7 +64,7 @@
     for (const task of board.tasks) {
       if (typeof task.id !== "string" || !task.id || tasks.has(task.id) || typeof task.state !== "string" ||
           ![task.active, task.slots, task.fulfilled].every(validCount) || !Array.isArray(task.holders) ||
-          task.holders.length > task.active || !task.holders.every((login) => typeof login === "string" && /^[\w-]+$/.test(login))) {
+          task.holders.length > task.active || !task.holders.every((login) => typeof login === "string" && /^[\w-]{1,39}$/.test(login))) {
         throw Error("Invalid board task");
       }
       tasks.set(task.id, task);

@@ -95,7 +95,7 @@ main:has(.home) { padding-bottom: 0; }
 .home .copy-btn:not([data-copy-state="failed"]) { color: var(--color-ink); background: color-mix(in srgb, var(--color-panel) 65%, transparent); }
 .home .copy-btn:not([data-copy-state="failed"]):hover { background: var(--color-panel); }
 .home .jl-line { text-wrap: balance; font-size: 13px; color: var(--color-muted); margin-top: 4px; }
-.home .jl-links { display: flex; gap: 18px; font-size: 14px; font-weight: 600; }
+.home .jl-links { display: flex; flex-wrap:wrap; gap: 6px 14px; font-size: 14px; font-weight: 600; }
 .home .jl-more { margin: 5px 0 0; }
 .home .jl-more summary { padding-block: 4px; min-height: 0; font-size: 14px; }
 .home .jl-more-body { background: var(--color-panel); text-align: left; }

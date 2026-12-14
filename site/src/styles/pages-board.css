@@ -142,6 +142,7 @@
 }
 
 @layer components {
+  [data-early-lookup] { overflow-wrap:anywhere; }
   .directory-label { display:none; }
   @media(max-width:900px) {
     .table-scroll > table.bd-table[data-people-table] { display:block; min-width:0; }

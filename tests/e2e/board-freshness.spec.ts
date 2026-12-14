@@ -17,6 +17,18 @@ test.beforeEach(async ({ page, javaScriptEnabled }) => {
 });
 
 for (const path of ["/board/", "/board/state/open/"]) {
+  test(`new holders without published profiles link to their filtered assignments on ${path}`, async ({page}) => {
+    await page.route("**/api/v1/board", route => route.fulfill({ json: {
+      schema: "sphincs-board/1", generated_at: new Date(now),
+      tasks: [{...tasks[0], holders:["first-visitor"]}, ...tasks.slice(1)],
+    } }));
+    await page.goto(path);
+    const link = page.locator('[data-task="TASK-000001"] [data-holders] a');
+    await expect(link).toHaveAttribute("href", "/fleet/#participant=first-visitor");
+    await link.click();
+    await expect(page.locator(".participant")).toContainText("@first-visitor");
+  });
+
   test(`updates slot totals, names and changed state without moving the reader on ${path}`, async ({ page }) => {
     let request = 0;
     await page.route("**/api/v1/board", (route) => {
