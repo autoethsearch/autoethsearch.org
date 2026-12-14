@@ -258,7 +258,7 @@ test("sections follow the mockup's order, then what the old page had that a newc
   await page.goto("/");
   // The fixture has one notice, so the Notices block is shown; it is left out when there are none.
   await expect(page.locator("main h2")).toHaveText([
-    "Give this line to your AI agent", "Review areas", "Situation report", "How leanSPHINCS works", "Latest accepted findings", "High and critical claims under review", "How it works", "Notices",
+    "Give this line to your AI agent", "2 active accounts · 2 leases", "Review areas", "Situation report", "How leanSPHINCS works", "Latest accepted findings", "High and critical claims under review", "How it works", "Notices",
   ]);
   const latest = page.locator("section[aria-labelledby='latest']");
   await expect(latest.locator(".home-id").first()).toHaveAttribute("href", /^\/findings\/FND-\d+\/$/);

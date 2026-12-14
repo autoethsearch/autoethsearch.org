@@ -7,6 +7,7 @@ import layerArt from "../assets/layerArt.svg?url";
 import proofArt from "../assets/proofArt.svg?url";
 import evmArt from "../assets/evmArt.svg?url";
 import Base from "../layouts/Base.astro";
+import ReviewActivity from "../components/ReviewActivity.astro";
 import JoinLine from "../components/JoinLine.astro";
 import MerkleHero from "../components/MerkleHero.astro";
 import Severity from "../components/Severity.astro";
@@ -77,6 +78,7 @@ const shownNotices = notices.slice(0, 3);
         </a>
       ))}
     </div>
+    <ReviewActivity />
     <section class="scope">
       <div class="row"><h2>Review areas</h2><a class="textlink" href="/assessment/">View assessment <Glyph name="right" /></a></div>
       <div class="areas">
