@@ -1,0 +1,35 @@
+(() => {
+  const controls = document.querySelector("[data-directory]");
+  const table = document.querySelector("[data-people-table]");
+  if (!controls || !table) return;
+  const search = controls.querySelector("input");
+  const select = controls.querySelector("select");
+  const summary = document.querySelector("[data-people-count]");
+  const original = summary.textContent;
+  const rows = [...table.tBodies[0].rows].map(row => {
+    const link = row.querySelector("[data-person]");
+    return {row, login:link.textContent.toLowerCase(), id:link.dataset.person, kinds:row.dataset.kinds.split(" ")};
+  });
+  function filter() {
+    const query = search.value.toLowerCase().trim().replace(/^@/,"");
+    let matches = 0;
+    for (const {row,login,id,kinds} of rows) {
+      const match = (!query || login.includes(query) || id === query || "u"+id === query) &&
+        (!select.value || kinds.includes(select.value));
+      if (row.hidden === match) row.hidden = !match;
+      if (match) matches++;
+    }
+    summary.textContent = !query && !select.value ? original : matches ?
+      matches + " of " + rows.length + " shown" : "No matching contributors. Try a different handle or clear the filters.";
+    table.parentElement.hidden = matches === 0;
+  }
+  search.addEventListener("input",filter);
+  select.addEventListener("change",filter);
+  controls.querySelector("button").addEventListener("click", () => {
+    search.value = select.value = "";
+    filter();
+    search.focus();
+  });
+  controls.hidden = false;
+  filter();
+})();

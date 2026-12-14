@@ -132,3 +132,30 @@
   .pp-coverage li > a { font-weight:600; }
   .pp-coverage small { color:var(--color-muted); font-family:var(--font-mono); }
 }
+
+@layer components {
+  .directory-controls:not([hidden]) { display:flex; flex-wrap:wrap; gap:16px; align-items:end; margin:24px 0 18px; }
+  .directory-controls label { display:grid; gap:6px; flex:1 1 200px; min-width:0; font-size:.94rem; font-weight:600; }
+  .directory-controls input, .directory-controls select { min-width:0; width:100%; min-height:46px; border:1px solid var(--color-graphic); background:var(--color-panel); border-radius:10px; padding:8px 12px; font-size:1rem; font-weight:400; }
+  .directory-controls button { min-height:46px; cursor:pointer; }
+  [data-people-table] tr[hidden], .directory-controls[hidden] { display:none; }
+}
+
+@layer components {
+  .directory-label { display:none; }
+  @media(max-width:900px) {
+    .table-scroll > table.bd-table[data-people-table] { display:block; min-width:0; }
+    [data-people-table] thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    [data-people-table] tbody { display:block; }
+    [data-people-table] tbody tr { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); padding:12px; }
+    [data-people-table] tbody tr + tr { border-top:1px solid var(--color-line-strong); }
+    [data-people-table] tbody td { border:0; padding:6px; overflow-wrap:anywhere; }
+    [data-people-table] td:first-child { grid-column:span 4; font-weight:600; }
+    [data-people-table] td:nth-child(2) { grid-column:span 2; text-align:right; }
+    [data-people-table] td:nth-child(3) { grid-column:1 / -1; color:var(--color-muted); }
+    [data-people-table] td a[data-person] { white-space:normal; }
+    [data-people-table] td.num { grid-column:span 2; text-align:left; white-space:normal; }
+    [data-people-table] td.num:nth-last-child(-n+2) { grid-column:span 3; }
+    .directory-label { display:block; font:500 .82rem/1.5 var(--font-sans); color:var(--color-muted); }
+  }
+}

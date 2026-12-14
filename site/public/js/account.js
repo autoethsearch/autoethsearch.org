@@ -18,12 +18,44 @@
     return response.json();
   };
 
+  // Static profiles appear on the next site build. GitHub logins can change or be reused.
+  // Check the stable numeric route only when a visitor needs it.
+  let generation = 0;
+  let identity;
+  let requested = false;
+  async function checkProfile() {
+    if (!identity || requested) return;
+    requested = true;
+    const pending = generation;
+    const href = "/people/u" + identity + "/";
+    try {
+      const response = await fetch(href, { method:"HEAD", credentials:"omit", cache:"no-store",
+        redirect:"error", signal:AbortSignal.timeout(6000) });
+      if (!response.ok || !response.headers.get("content-type")?.startsWith("text/html")) throw Error();
+      if (pending !== generation || challenge !== csrf()) return;
+      for (const el of document.querySelectorAll("[data-profile]")) el.href = href;
+      if (settings) {
+        find("[data-preferences] [data-profile]").hidden = false;
+        find("[data-profile-status]").textContent = "";
+      }
+    } catch {
+      if (settings && pending === generation && challenge === csrf())
+        find("[data-profile-status]").textContent = "Public profile unavailable. New profiles appear after the next site update. Your settings work here.";
+    }
+  }
+  menu.addEventListener("toggle", () => { if (menu.open) checkProfile(); });
   function clear() {
+    generation++;
+    identity = undefined;
+    requested = false;
+    menu.querySelector("[data-profile]").href = "/settings/#profile";
     menu.open = false;
     menu.hidden = true;
     signin.hidden = false;
     if (settings) {
       find("[data-preferences]").hidden = true;
+      find("[data-preferences] [data-profile]").hidden = true;
+      find("[data-profile-status]").textContent = "";
       find("[data-welcome]").hidden = false;
       find("[data-preference-form]").reset();
       find("[data-sessions]").replaceChildren();
@@ -81,11 +113,13 @@
       const me = await request("me");
       if (challenge !== csrf() || !/^[a-zA-Z0-9-]{1,39}$/.test(me.login)) throw Error();
       for (const el of document.querySelectorAll("[data-login]")) el.textContent = "@" + me.login;
-      for (const el of document.querySelectorAll("[data-profile]")) el.href = "/people/" + me.login + "/";
+      if (!Number.isSafeInteger(me.id) || me.id < 1) throw Error();
+      identity = me.id;
       find("[data-initials]").textContent = me.login.slice(0,2).toUpperCase();
       signin.hidden = true;
       menu.hidden = false;
       if (!settings) return;
+      void checkProfile();
       find("[data-tier]").textContent = me.tier + (me.eligible ? " · Eligible to claim tasks" : " · Observer");
       find("[data-assignments]").textContent = "Active assignments · " + me.counters.active_leases +
         " · Fulfilled · " + me.counters.fulfilled_leases;
