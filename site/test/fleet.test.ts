@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { fleet, submissions } from "../src/lib/fleet.ts";
+import { fleet, participationHistory, submissions } from "../src/lib/fleet.ts";
 const repo = "https://github.com/leansphincs/sphincs.review";
 const now = Date.parse("2026-12-14T01:00Z");
 const base = { state: "active", holder: 20, holder_login: "Alice", task: "TASK-000001",
@@ -24,4 +24,16 @@ it("matches only open non-draft queue entries with the exact receipt and author"
   expect(submissions([lease], null, now, repo)).toBeNull();
   expect(submissions([lease], [p,{...p,number:2},{...p,draft:true},{...p,owner:"Bob"}], now, repo)).toHaveLength(1);
   expect(submissions([lease], [p], now, repo + "-fork")).toEqual([]);
+});
+
+it("measures first known participation once per account and excludes future or invalid times", () => {
+  const earlier = { ...lease, issued_at:"2026-12-10T01:00Z" };
+  const history = participationHistory([lease,earlier,{...lease,holder:21,issued_at:new Date(now).toISOString()},
+    {...lease,holder:22,issued_at:"invalid"},{...lease,holder:23,issued_at:"2026-12-14T01:01Z"}],now);
+  expect(history.total).toBe(2);
+  expect(history.latest.map(l=>l.holder)).toEqual([21,20]);
+  expect(history.latest[1]).toEqual(earlier);
+  expect(history.hours).toHaveLength(24);
+  expect(history.hours.slice(-2).map(h=>h.starts)).toEqual([1,1]);
+  expect(history.hours.reduce((s,h)=>s+h.starts,0)).toEqual(2);
 });

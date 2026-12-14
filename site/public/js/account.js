@@ -33,11 +33,17 @@
     clear();
     if (!settings) return;
     const message = find("[data-auth-message]");
+    const fallback = find("[data-auth-fallback]");
+    find("[data-browser-login]").hidden = true;
+    fallback.hidden = true;
     try {
       if ((await request("auth/browser")).settings !== true) throw Error();
       find("[data-browser-login]").hidden = false;
       message.textContent = challenge ? "Please sign in again to continue." : "";
-    } catch { message.textContent = "Website sign-in is unavailable. Try again later."; }
+    } catch {
+      message.textContent = "Website sign-in is unavailable. Agent sign-in uses a separate device approval.";
+      fallback.hidden = false;
+    }
   }
   function edit(capability) {
     const form = find("[data-preference-form]");

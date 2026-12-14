@@ -3,7 +3,7 @@ import "../../../styles/readiness.css";
 import Base from "../../../layouts/Base.astro";
 import SnapshotNote from "../../../components/SnapshotNote.astro";
 import { readFileSync } from "node:fs";
-import { findings, hrefFor, snapshot, buildNow } from "../../../lib/data.ts";
+import { IN_REVIEW_STATES, findings, hrefFor, snapshot, buildNow } from "../../../lib/data.ts";
 import { repoUrl } from "../../../lib/config.ts";
 import { queueItems } from "../../../lib/readiness.ts";
 
@@ -14,6 +14,12 @@ function load() {
   } catch { return null; }
 }
 const pulls = load();
+const accepted = findings.filter(f => f.source === "repo" && f.state === "accepted");
+const awaiting = findings.filter(f => f.source === "repo" && IN_REVIEW_STATES.includes(f.state));
+const sections = [
+  { title:"Awaiting a decision", items:awaiting, empty:"No merged claims awaiting review." },
+  { title:"Accepted findings", items:accepted, empty:"No accepted findings yet." },
+];
 const decisions = findings.filter(f => ["maintainer-decision", "contested", "escalated-review"].includes(f.state));
 const leases = snapshot.leases.filter(l => l.state === "active" && l.kind.endsWith("-review"))
   .sort((a,b) => a.expires_at.localeCompare(b.expires_at));
@@ -22,9 +28,9 @@ const remaining = (date: string) => Math.ceil((Date.parse(date) - buildNow.getTi
 <Base title="Maintainer queue" description="Checks, outstanding decisions and active review deadlines.">
   <header class="page-head">
     <h1>Maintainer queue</h1>
-    <p>Public, read-only view. Verify the current checks and independent approval on GitHub before queuing a change.</p>
+    <p>Public, read-only view. Check the current GitHub rules and the gate result before queuing a change. Signed maintainer platform changes can qualify for development mode.</p>
     <SnapshotNote />
-    <div class="review-links"><a href={repoUrl() + "/queue/main"}>Live merge queue</a><a href={repoUrl() + "/pulls"}>All pull requests</a><a href="/assessment/">Audit progress</a></div>
+    <div class="review-links"><a href={repoUrl() + "/queue/main"}>Live merge queue</a><a href={repoUrl() + "/pulls"}>All pull requests</a><a href="/assessment/">Audit progress</a><a href="#evidence">Finding reviews</a></div>
   </header>
   <div class="review-grid">
     <div class="review-box"><small>Failed or delayed checks</small><strong>{pulls ? pulls.filter(p => p.rank === 0).length : "Unavailable"}</strong></div>
@@ -39,6 +45,34 @@ const remaining = (date: string) => Math.ceil((Date.parse(date) - buildNow.getTi
       <div>{p.action}<small>Updated {p.minutes < 60 ? p.minutes + " min" : Math.floor(p.minutes / 60) + " h"} before this snapshot</small></div>
       <a href={repoUrl() + "/pull/" + p.number + "/checks"}>Checks</a>
     </div>)}
+  <section id="evidence" aria-labelledby="evidence-title">
+    <h2 id="evidence-title">Finding reviews</h2>
+    <p>Start with the evidence on the finding page. A supporting review or a model recommendation alone does not establish an independent consensus.</p>
+    <div class="review-grid">
+      {sections.map(group => <section class="review-box">
+        <h3>{group.title} · {group.items.length}</h3>
+        {!group.items.length && <p>{group.empty}</p>}
+        {group.items.map(f => {
+          const outcome = f.outcome!;
+          const counted = new Set(outcome.reviews.filter(r => r.counted).map(r => r.reviewer));
+          const basis = outcome.decided_by ? "Maintainer decision " + outcome.decided_by :
+            outcome.designation?.applied ? "Automated designation applied" : "Published review rules";
+          return <div class="review-row" data-review-item={f.id}>
+            <a href={"/findings/" + f.id + "/#quorum-h"}>{f.id} · {f.state.replaceAll("-"," ")}</a>
+            <div>{f.verified ? "Verified severity · " + f.verified : "Unverified claim"}
+              <small>{counted.size} distinct counted reviewers · {outcome.support} supporting · {outcome.refute} refuting</small>
+              <small>{basis}{outcome.badge_needed && !outcome.badge_met ? " · Expert review outstanding" : ""}</small>
+            </div>
+          </div>;
+        })}
+      </section>)}
+    </div>
+    <details class="fold">
+      <summary>Maintainer checks after acceptance</summary>
+      <p>Check the exact revision, whether the result still applies, the independent reviews and any open objections. Confirm the scope and severity before deciding on disclosure.</p>
+      <p>External disclosure is a human decision. Check the <a href="https://github.com/ethereum/lean-sphincs/security">upstream security policy</a> first. This queue never contacts upstream or opens issues.</p>
+    </details>
+  </section>
   <h2>Decisions</h2>
   {!decisions.length && <p>No disputed or escalated findings.</p>}
   {decisions.map(f => <div class="review-row"><a href={hrefFor(f.id)}>{f.id}</a><span>{f.state.replaceAll("-", " ")}</span><span>{f.outcome?.reviews.filter(v => v.counted).length ?? 0} counted reviews</span></div>)}

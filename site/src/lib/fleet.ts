@@ -27,3 +27,26 @@ export function submissions(leases: Lease[], raw: unknown, now: number, repo: st
       ? [{ ...p, url, task: lease.task }] : [];
   }) ?? null;
 }
+
+// A lease gives evidence of participation, not the date of account creation.
+export function participationHistory(leases: Lease[], now: number) {
+  const hour = 3600000;
+  const start = Math.floor(now / hour) * hour - 23 * hour;
+  const hours = Array.from({length:24}, (_,i) => ({
+    at: new Date(start + i * hour).toISOString(), starts:0,
+  }));
+  const first = new Map<number, Lease>();
+  for (const lease of leases) {
+    const at = Date.parse(lease.issued_at);
+    if (!Number.isFinite(at) || at > now) continue;
+    const previous = first.get(lease.holder);
+    if (!previous || at < Date.parse(previous.issued_at)) first.set(lease.holder,lease);
+    const bucket = hours[Math.floor((at - start)/hour)];
+    if (bucket) bucket.starts++;
+  }
+  return {
+    hours,
+    total: first.size,
+    latest: [...first.values()].sort((a,b) => Date.parse(b.issued_at)-Date.parse(a.issued_at)).slice(0,6),
+  };
+}

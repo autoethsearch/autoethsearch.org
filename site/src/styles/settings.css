@@ -12,3 +12,4 @@
   [data-settings] button:disabled { opacity:.7; cursor:progress; }
   @media(max-width:850px) { [data-preferences]:not([hidden]) { grid-template-columns:minmax(0,1fr); } [data-preferences] nav { position:static; flex-flow:row wrap; } }
 }
+.review-links[data-auth-fallback][hidden] { display:none; }
