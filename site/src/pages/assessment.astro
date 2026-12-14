@@ -1,33 +1,29 @@
 ---
-import { mapUrl } from "../lib/map-records.ts";
+import { mapTopics, mapUrl, recordsFor } from "../lib/map-records.ts";
 import Base from "../layouts/Base.astro";
 import "../styles/readiness.css";
 import { progress } from "../lib/readiness.ts";
-import { repo, tasks, hrefFor, findings } from "../lib/data.ts";
+import Person from "../components/Person.astro";
+import { plural } from "../lib/format.ts";
+import { repo, hrefFor, findings } from "../lib/data.ts";
 import { blobUrl, repoUrl } from "../lib/config.ts";
-import { questions, answers, checkAnswer, checkVerifier, verifier, type Assessment } from "../lib/assessment.ts";
+import { answers, checkAnswer, checkVerifier, verifier, type Assessment } from "../lib/assessment.ts";
 
 const pin = repo.pins.find(p => p.data.id === "PIN-R1-evm")?.data;
 const upstream = pin ? `https://github.com/${pin.repo}/blob/${pin.commit}/` : undefined;
-const evidence = new Map<string, Map<string, string>>();
-function add(task: unknown, id: unknown, path: string) {
-  if (typeof task !== "string" || typeof id !== "string") return;
-  const items = evidence.get(task) ?? new Map<string, string>();
-  items.set(id, hrefFor(id) ?? blobUrl(path));
-  evidence.set(task, items);
-}
-for (const b of repo.findings) if (!b.withdrawal) add(b.finding.data.task, b.finding.data.id, b.finding.path);
-for (const g of repo.graveyard) add(g.data.subject, g.data.id, g.path);
-for (const c of repo.coverage) add(c.data.task, c.data.id, c.path);
-const rows = questions.map(q => {
-  const task = tasks.find(t => t.id === q.id && t.data?.baseline === "R1");
-  const items = evidence.get(q.id) ?? new Map<string, string>();
+// Use the map's public, in-baseline records. File citations alone never answer a topic.
+const rows = mapTopics.map(q => {
+  const { task } = q;
+  const records = recordsFor(q.id);
+  const items = new Map(records.map(node => [node.id, hrefFor(node.id) ?? blobUrl(node.path)]));
   const answer = answers.get(q.id);
   if (answer) {
     if (!task) throw new Error("Missing R1 task for " + q.id);
     checkAnswer(answer, new Set(items.keys()));
   }
-  return { ...q, task, items, answer, ...progress(findings, items, !!answer) };
+  const state = answer ? "reviewed" : records.length ? "evidence" : "waiting";
+  const status = answer ? "Reviewed answer" : records.length ? "Evidence awaiting assessment" : "Awaiting evidence";
+  return { ...q, records, items, answer, state, status, ...progress(findings, items, !!answer) };
 });
 const groups = [
   { title: "Ethereum audit questions", items: rows.slice(0, 9) },
@@ -37,16 +33,44 @@ const groups = [
 if (verifier) checkVerifier(verifier, answers);
 const reviewed = groups[0]!.items.filter(r => r.answer).length;
 const reviewUrl = (a: Assessment) => repoUrl() + "/pull/" + a.review;
-const links = new Map([...evidence.values()].flatMap(m => [...m]));
+const links = new Map(rows.flatMap(r => [...r.items]));
+const first = rows.find(r => r.pending) ?? rows.find(r => r.state === "evidence") ?? rows[0]!;
+const preview = (r: typeof first) => [r.label, r.title, r.status, plural(r.records.length,"record"), r.next];
 ---
-<Base title="Review conclusions" description="Evidence and outstanding questions for the leanSPHINCS audit and Solidity verifier.">
-  <div class="page-head">
+<Base title="Review conclusions" description="Evidence and outstanding questions for the leanSPHINCS audit and Solidity verifier." scripts={["/js/topic-index.js"]}>
+  <header class="page-head">
     <h1>Review conclusions</h1>
     <p class="lede">{reviewed} of 9 audit questions have a reviewed answer for <a href="/baseline/">baseline R1</a>.</p>
-    <p>Each question links to its task and the records submitted for it. A separate, independently reviewed assessment explains what the evidence supports. Closed tasks and reports of no finding leave the conclusion open until then.</p>
-    <p>{upstream && <a href={upstream + "audit/audit-scope.md"}>Ethereum audit scope</a>} · <a href="/board/state/open/">Open tasks</a> · <a href="/findings/">All findings</a></p>
-  </div>
-  <section aria-labelledby="solidity">
+  </header>
+  <nav class="index" aria-label="Coverage by topic" data-topic-index id="topics">
+    <div class="tracks">
+      {groups.map(group => <div class="track">
+        <div class="track-label"><strong>{group.title}</strong><small>{group.items.filter(r => r.answer).length} of {group.items.length} reviewed</small></div>
+        <div class="cells">
+          {group.items.map(r => <a
+            href={"#" + r.id} data-stage={r.state} data-preview={JSON.stringify(preview(r))}
+            aria-label={r.label.replace("Extension ", "Ext ") + " · " + r.title + " · " + r.status}>
+            <span class="marker" aria-hidden="true"></span>{r.label.replace("Extension ", "Ext ")}
+          </a>)}
+        </div>
+      </div>)}
+      <div class="key">
+        <span data-stage="waiting"><i class="marker"></i>Awaiting evidence</span>
+        <span data-stage="evidence"><i class="marker"></i>Evidence filed</span>
+        <span data-stage="reviewed"><i class="marker"></i>Reviewed answer</span>
+      </div>
+    </div>
+    <div class="spotlight">
+      <small class="label">Topic preview · <span data-value>{first.label}</span></small>
+      <strong data-value>{first.title}</strong>
+      <div><span data-value>{first.status}</span> · <span data-value>{plural(first.records.length,"record")}</span></div>
+      <span>Next · <span data-value>{first.next}</span></span>
+      <a data-jump href={"#" + first.id}>Go to topic ↓</a>
+    </div>
+  </nav>
+  <p>Choose a topic to see its evidence and next step. A separate, independently reviewed assessment explains what the evidence supports. A closed task or a report of no finding leaves the question open.</p>
+  <div class="review-links">{upstream && <a href={upstream + "audit/audit-scope.md"}>Ethereum audit scope</a>}<a href="/board/state/open/">Open tasks</a><a href="/findings/">All findings</a><a href="/fleet/#map">Research map</a></div>
+  <section class="verifier" aria-labelledby="solidity">
     <h2 id="solidity">LeanSphincs.sol</h2>
     {upstream && pin && <p>Reviewed source target <a href={upstream + "evm/src/LeanSphincs.sol"}>evm/src/LeanSphincs.sol at {pin.commit.slice(0,12)}</a></p>}
     {verifier ? (
@@ -58,26 +82,15 @@ const links = new Map([...evidence.values()].flatMap(m => [...m]));
     ) : <p><strong>Assessment pending.</strong> The final report must identify the build and address <a href="#TASK-000109">Q9</a>, the <a href="#TASK-000112">four Solidity checks</a>, unresolved findings and integration assumptions.</p>}
     <p>Conclusions apply only to the reviewed revision and build. A deployed contract requires separate verification of its bytecode and calling application.</p>
   </section>
-  <h2>Coverage by topic</h2>
-  <div class="review-grid">
-    {groups.map(group => {
-      const completed = group.items.filter(r => r.answer).length;
-      return <div class="review-box">
-        <small>{group.title}</small><strong>{completed} of {group.items.length} reviewed</strong>
-        <progress aria-label={group.title} max={group.items.length} value={completed}></progress>
-        <a href={"#" + (group.items.find(r => !r.answer) ?? group.items[0])!.id}>{completed === group.items.length ? "Read conclusions" : "First unanswered topic"}</a>
-      </div>;
-    })}
-  </div>
   <p>Reviewer counts include distinct reviewers whose votes count on related findings. Coverage notes alone do not add votes. Any open assumptions stay visible with the conclusion.</p>
   <div class="review-links"><a href="/board/queue/">Maintainer queue</a><a href="/join/preflight/">Check a draft</a></div>
   {groups.map(group => <section>
-    <h2>{group.title}</h2>
+    <div class="group"><h2>{group.title}</h2><a href="#topics">All topics ↑</a></div>
     <ol>
-      {group.items.map(({ id, label, title, task, items, answer, next, pending, reviewers }) => <li id={id}>
+      {group.items.map(({ id, label, title, task, records, items, answer, next, pending, reviewers, state, status }) => <li id={id} tabindex="-1" data-stage={state}>
         <h3>{label} · {title}</h3>
-        <p>{task ? <a href={hrefFor(id) ?? blobUrl("tasks/" + id + ".md")}>{id}</a> : "Task pending"} · {answer ? "Reviewed answer" : items.size ? "Evidence awaiting assessment" : "Awaiting evidence"}</p>
-        <p class="note">{items.size} evidence records · {reviewers} independent reviewers · {pending} unresolved findings</p>
+        <p>{task ? <a href={hrefFor(id) ?? blobUrl("tasks/" + id + ".md")}>{id}</a> : "Task pending"} · <span class="marker"></span> {status}</p>
+        <p class="note">{plural(items.size,"evidence record")} · {plural(reviewers,"independent reviewer")} · {plural(pending,"unresolved finding")}</p>
         <p><a href={mapUrl(id)}>Explore on the map →</a></p>
         <p><strong>{next}</strong>{task && <> · Task {task.state.replaceAll("-", " ")}{task.state === "open" && task.live && <> · {task.slots ? Math.max(0, task.slots - task.active - task.fulfilled) + " free slots" : "No slot limit"}</>}</>}</p>
         {answer && <div>
@@ -85,7 +98,12 @@ const links = new Map([...evidence.values()].flatMap(m => [...m]));
           <p>Remaining questions · {answer.remaining}</p>
           <p>Basis · {answer.evidence.map(key => <a href={items.get(key)}>{key} </a>)} <a href={reviewUrl(answer)}>Review history</a></p>
         </div>}
-        {items.size > 0 && <p>Related records · {Array.from(items, ([key, url]) => <a href={url}>{key} </a>)}</p>}
+        {records.length > 0 && <div class="records">
+          {records.map(record => <div>
+            <a href={items.get(record.id)}>{record.id} · {record.title}</a>
+            <small>{record.created} {record.authors.map(author => <Person id={author} />)}</small>
+          </div>)}
+        </div>}
       </li>)}
     </ol>
   </section>)}
@@ -94,9 +112,48 @@ const links = new Map([...evidence.values()].flatMap(m => [...m]));
   section { margin-block: 2rem; }
   p { max-width: 75ch; margin-block: .6rem; }
   ol { padding: 0; list-style: none; }
-  li { border-top: 1px solid currentColor; padding-block: .85rem; scroll-margin-top: 6rem; }
+  li { border-top: 1px solid var(--color-line-strong); padding-block: .85rem; scroll-margin-top: 6rem; }
   h2 { margin-bottom: 1rem; }
   h3 { font-size: 1.05rem; }
   a { overflow-wrap: anywhere; }
   @media (max-width: 700px) { a { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; } }
+  .index, .verifier { border:1px solid var(--color-line); border-radius:20px; background:var(--color-panel); padding:clamp(14px,2.1vw,30px) }
+  .index { display:grid; grid-template-columns: minmax(0,1.8fr) minmax(0,1fr); gap:clamp(20px,3vw,48px); scroll-margin-top:6rem; margin-bottom:1.2rem }
+  .tracks { display:grid; gap:1rem; grid-template-columns:2fr 3fr; align-content:center }
+  .track:first-child,.key { grid-column:1/-1 }
+  .track-label,.group { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 12px; justify-content:space-between }
+  .track:not(:first-child) .track-label { flex-direction:column }
+  .track-label small,.key,.records small { color:var(--color-muted); font: .78rem/1.6 var(--font-mono) }
+  .cells { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; margin-top:.4rem }
+  .cells a { display:flex; min-height:58px; flex-direction:column; align-items:center; justify-content:center; gap:5px; font:600 .83rem/1.2 var(--font-mono); border-radius:9px; border:1px solid var(--color-line-strong); color:var(--color-ink); background:var(--color-paper); text-decoration:none }
+  .marker { display:inline-block; width:.78em; height:.78em; border:1.5px solid var(--color-muted); border-radius:50% }
+  [data-stage="evidence"] .marker { border-color:var(--color-accent); background:linear-gradient(90deg,var(--color-accent) 50%,transparent 50%) }
+  [data-stage="reviewed"] .marker { background:var(--color-good); border-color:var(--color-good) }
+  .cells a[data-stage="evidence"], .cells a:is(:hover,:focus-visible) { background:color-mix(in srgb,var(--color-accent) 10%,var(--color-panel)); border-color:var(--color-accent) }
+  .cells a[data-stage="reviewed"] { background:color-mix(in srgb,var(--color-good) 10%,var(--color-panel)); border-color:var(--color-good) }
+  .cells a[data-current] { box-shadow:inset 0 0 0 2px var(--color-accent) }
+  .key { display:flex; flex-wrap:wrap; gap:.3rem 1rem }
+  .key span { display:inline-flex; align-items:center; gap:7px }
+  .spotlight { display:flex; flex-direction:column; align-items:start; gap:.65rem; border-radius:15px; padding:clamp(18px,2vw,30px); background:radial-gradient(ellipse at 100% 0,color-mix(in srgb,var(--color-accent) 18%,transparent),transparent 80%),var(--color-paper); border:1px solid var(--color-line) }
+  .spotlight strong { font-size:clamp(1.25rem,2vw,1.65rem); min-height:3.6em; line-height:1.2; letter-spacing:-.03em; text-wrap:balance }
+  .spotlight div { color:var(--color-muted); font-size:.9rem }
+  .spotlight a,.group a,.records a { display:inline-flex; align-items:center; min-height:44px }
+  .spotlight a { margin-top:auto; font-weight:600 }
+  .group { align-items:center; margin-bottom:.8rem }
+  .group h2, .verifier h2 { margin:0 }
+  li:target { padding-inline:1rem; border-left:3px solid var(--color-accent); background:color-mix(in srgb,var(--color-accent) 6%,var(--color-paper)) }
+  .records { margin-top:1rem }
+  .records > div { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0 1rem; padding:.3rem 1rem; border:1px solid var(--color-line); background:var(--color-panel); border-radius:10px; margin-top:6px; overflow-wrap:anywhere }
+  .records small { display:flex; flex-wrap:wrap; gap:0 .7rem; align-items:center }
+  @media(max-width:1100px) {
+    .index { grid-template-columns:1fr }
+    .spotlight { gap:.3rem }
+    .spotlight strong { min-height:0 }
+  }
+  @media(max-width:740px) {
+    .tracks { grid-template-columns:1fr }
+    .track:first-child .cells { grid-auto-flow:row; grid-template-columns:repeat(3,1fr) }
+    .track:first-child .cells a { flex-direction:row; min-height:44px }
+    .cells a { font-size:.78rem }
+  }
 </style>

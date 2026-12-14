@@ -6,7 +6,7 @@ export function progress(rows: FindingRow[], records: Map<string, string>, revie
     .filter(review => review.counted).map(review => review.reviewer)));
   const pending = relevant.filter(r => ["in-review", "contested", "reopened", "escalated-review", "maintainer-decision"].includes(r.state)).length;
   const next = pending ? "Resolve open findings" : reviewed ? "Read reviewed conclusion" :
-    !records.size ? "Collect evidence" : "Request independent synthesis";
+    !records.size ? "Collect evidence" : "Request an independent assessment";
   return { reviewers: reviewers.size, pending, next };
 }
 

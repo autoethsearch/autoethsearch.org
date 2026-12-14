@@ -47,8 +47,8 @@ const shown = (rows: number, total: number, noun: string, many?: string) => (tot
   <header class="page-head">
     <h1>Findings</h1>
     <p class="lede">
-      Findings describe a specific claim about leanSPHINCS. Use the “About” filter to focus on the specification,
-      signer, EVM verifier, security model, proofs or tooling. The published outcome rule
+      Findings describe specific claims about leanSPHINCS. {findings.length > 0 && <>Use the “About” filter to focus on the specification,
+      signer, EVM verifier, security model, proofs or tooling. </>}The published outcome rule
       (<code>{policy.quorum.version}</code>) uses merged reviews and decisions to determine each finding’s state and verified severity.
     </p>
     <p class="note">
@@ -58,7 +58,15 @@ const shown = (rows: number, total: number, noun: string, many?: string) => (tot
   </header>
 
   <section aria-label="Findings list" data-section="findings">
-    <FindingsList rows={findings} />
+    {findings.length ? <FindingsList rows={findings} /> : <div class="empty-state">
+      <h2>No findings published yet</h2>
+      <p>A review can document what was checked or rule out an idea without producing a finding. An empty list doesn’t establish safety.</p>
+      <div>
+        <a href="/assessment/#topics">Explore the audit questions →</a>
+        <a href="/activity/coverage/">Read coverage notes →</a>
+        <a href="#graveyard">See approaches ruled out ↓</a>
+      </div>
+    </div>}
     <SnapshotNote />
   </section>
 
@@ -125,3 +133,10 @@ const shown = (rows: number, total: number, noun: string, many?: string) => (tot
     <p class="more-link"><a href="/graveyard/" data-all="graveyard">{graveyard.length > 0 ? `All ${plural(graveyard.length, "entry", "entries")} →` : "The graveyard page →"}</a></p>
   </section>
 </Base>
+<style>
+  .empty-state { background:linear-gradient(115deg,color-mix(in srgb,var(--color-accent) 9%,var(--color-panel)),var(--color-panel)); padding:clamp(18px,3vw,36px); border:1px solid var(--color-line); border-radius:18px }
+  .empty-state h2 { margin:0 }
+  .empty-state p { margin-block:.6rem; max-width:68ch }
+  .empty-state div { display:flex; flex-wrap:wrap; gap:0 1.5rem }
+  .empty-state a { display:inline-flex; min-height:44px; align-items:center }
+</style>
