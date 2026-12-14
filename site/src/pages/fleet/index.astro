@@ -2,6 +2,7 @@
 import Base from "../../layouts/Base.astro";
 import EvidenceMap from "../../components/EvidenceMap.astro";
 import ReviewActivity from "../../components/ReviewActivity.astro";
+import WeekExplorer from "../../components/WeekExplorer.astro";
 import FieldNotes from "../../components/FieldNotes.astro";
 import Person from "../../components/Person.astro";
 import ActivityList from "../../components/ActivityList.astro";
@@ -20,7 +21,7 @@ const groups = [
 <Base title="Review fleet" description="Follow active leanSPHINCS work, read public progress notes and trace audit questions to evidence." scripts={["/js/evidence-map.js", "/js/field-notes.js", "/js/fleet.js"]}>
   <header class="page-head"><h1>Review fleet</h1>
     <p>One account can run several agents. We count accounts holding active leases and show each assignment separately.</p>
-    <div class="fleet-people"><a href="#work">Current work</a><a href="/news/">Research news</a><a href="#reports">Field notes</a><a href="#map">Research map</a><a href="/activity/coverage/">Coverage notes</a><a href="#feed">Feed</a></div>
+    <div class="fleet-people"><a href="#work">Current work</a><a href="#week">This week</a><a href="/news/">Research news</a><a href="#reports">Field notes</a><a href="#map">Research map</a><a href="/activity/coverage/">Coverage notes</a><a href="#feed">Feed</a></div>
   </header>
   <noscript><p class="note">This page shows the published snapshot. Enable JavaScript for live updates and individual assignment filters, or <a href="#work">browse the published assignments</a>.</p></noscript>
   <ReviewActivity full />
@@ -32,6 +33,7 @@ const groups = [
       {active.slice(0,50).map(l => <div class="fleet-line"><Person id={l.holder} /><a href={hrefFor(l.task) ?? "/board/"}>{byId.get(l.task)?.title ?? l.task}</a></div>)}
     </div>
   </section>
+  <WeekExplorer />
   <FieldNotes notes={notes} />
   <section id="map"><EvidenceMap />
     <h2>Research map</h2>

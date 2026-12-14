@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { range, periodUrl } from "../src/lib/period.ts";
 import { participationWeek } from "../src/lib/participation-week.ts";
 
 const through = "2026-03-01T04:30:00Z";
@@ -20,6 +21,9 @@ it("counts the current partial UTC day and the preceding six dates, once per ass
   expect(week.byPerson.get(20)?.starts.map(l => l.id)).toEqual(["LSE-01","first"]);
   expect(week.latest.map(l => l.id)).toEqual(["LSE-01","other"]);
   expect(week).toMatchObject({ starts:3, tasks:2, fulfilled:1 });
+  expect(week.blocks).toHaveLength(42);
+  expect(week.blocks.flatMap(b=>b.starts.map(l=>l.id))).toEqual(["first","other","LSE-01"]);
+  expect(week.blocks.filter(b=>b.future)).toHaveLength(4);
 });
 
 it("distinguishes missing data, an empty week and a hundred participants on one task", () => {
@@ -31,4 +35,19 @@ it("distinguishes missing data, an empty week and a hundred participants on one 
   expect(week.latest).toHaveLength(100);
   expect(week.tasks).toBe(1);
   expect(week.days[6]).toBe(100);
+  expect(week.blocks[37]!.starts).toHaveLength(100);
+  expect(week.blocks[37]!.people.size).toBe(100);
+});
+
+it("orders each period by instant, counts accounts separately and clips the partial interval", () => {
+  const block = participationWeek([
+    { ...lease,id:"older",issued_at:"2026-03-01T04:00Z" },
+    { ...lease,id:"outside",issued_at:"2026-03-01T03:59:59Z" },
+    lease, { ...lease,id:"second",holder:30,issued_at:"2026-03-01T06:15+02:00" },
+  ],through)!.blocks[37]!;
+  expect(block.starts.map(l=>l.id)).toEqual(["LSE-01","second","older"]);
+  expect(block.people.size).toBe(2);
+  expect(range(block.at,through)).toBe("1 Mar · 04:00–04:30 UTC");
+  expect(range("2026-02-28T20:00:00Z",through)).toBe("28 Feb · 20:00–24:00 UTC");
+  expect(periodUrl(block.at,2)).toBe("/fleet/starts/2026-03-01T04-2/");
 });
