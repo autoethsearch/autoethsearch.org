@@ -3,6 +3,16 @@
   .atlas-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; }
   .atlas-heading h2 { margin:0; letter-spacing:-.04em; font-size:clamp(1.6rem,3vw,2.1rem); }
   .atlas-heading p { color:var(--color-muted); margin:4px 0 0; }
+  .atlas-live:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; margin:0 0 16px; padding:12px 16px; background:var(--color-panel); border:1px solid var(--color-line); border-radius:16px; font-size:.92rem; }
+  .atlas-live small { display:block; font:500 .78rem/1.5 var(--font-mono); color:var(--color-muted); }
+  .atlas-live > a { margin-left:auto; }
+  .atlas-jumps { display:flex; flex-wrap:wrap; gap:6px; flex:1 1 200px; }
+  .atlas-jumps:not(:has(button:not([hidden]))) { display:none; }
+  .atlas-jumps button { cursor:pointer; padding:0 10px; min-height:44px; border-radius:12px; color:var(--color-accent-text); font-weight:600; background:var(--wash); border:1px solid var(--color-line); }
+  .atlas-jumps button:is(:hover,:focus-visible) { border-color:currentColor; }
+  .atlas-jumps span { margin-left:4px; font-family:var(--font-mono); color:var(--color-good); }
+  .atlas-reader [data-current-task] a { display:inline; overflow-wrap:anywhere; }
+  .atlas-reader [data-current-task] { padding:8px 12px; border-left:3px solid var(--color-good); background:var(--wash); font-size:.93rem; }
   .atlas-frame:not([hidden]) { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(310px,1fr); border:1px solid var(--color-line); border-radius:22px; background:var(--color-panel); overflow:hidden; }
   .atlas-space { position:relative; background:radial-gradient(ellipse at 30% 30%,#27204990,transparent 58%),radial-gradient(ellipse at 72% 35%,#17494560,transparent 45%),radial-gradient(ellipse at 50% 80%,#47254666,transparent 45%),radial-gradient(#393454 1px,transparent 1px) 0 0/24px 24px,#0c0c19; color:#d5c9ff; }
   .atlas-space svg { width:100%; height:clamp(400px,44vw,580px); display:block; touch-action:none; cursor:grab; user-select:none; }

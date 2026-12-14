@@ -198,20 +198,82 @@
       expand.textContent = document.fullscreenElement === frame ? "Exit" : "Expand";
     });
   }
+  // Match only the 15 topic IDs rendered in this build. The fleet validates and
+  // shares one board response across the roster, notes and map.
+  const activity = atlas.querySelector("[data-map-activity]");
+  const jumps = atlas.querySelectorAll("[data-map-jump]");
+  for (const jump of jumps) {
+    jump.addEventListener("click", () => {
+      clearSearch();
+      select(Number(jump.dataset.mapJump));
+      move(0,0,2.4/scale);
+      centerSelection();
+      space.focus({preventScroll:true});
+      space.scrollIntoView({block:"center"});
+    });
+  }
+  let expiry;
+  function showActivity(tasks, at, message) {
+    clearTimeout(expiry);
+    const byId = new Map(tasks.map(t => [t.id,t]));
+    const clock = at ? new Date(at).toISOString().slice(11,19) + " UTC" : "";
+    let total = 0;
+    for (const [i,node] of nodes.slice(0,offset).entries()) {
+      const row = byId.get(node.dataset.topic);
+      const info = details[i].querySelector("[data-current-task]");
+      const jump = jumps[i];
+      node.classList.toggle("working", !!row?.active);
+      if (jump) {
+        if (!row?.active && document.activeElement === jump) space.focus({preventScroll:true});
+        jump.hidden = !row?.active;
+        if (row?.active) {
+          jump.querySelector("span").textContent = row.active;
+          jump.setAttribute("aria-label", node.querySelector("text").textContent + " " + assignments(row.active) + " · " + jump.title);
+        }
+      }
+      const focused = info.contains(document.activeElement) ? document.activeElement.href : null;
+      info.hidden = !row?.active;
+      info.replaceChildren();
+      if (row?.active) {
+        total += row.active;
+        info.append(assignments(row.active));
+        for (const [j,login] of row.holders.slice(0,4).entries()) {
+          const link = document.createElement("a");
+          link.href = "/fleet/#participant=" + encodeURIComponent(login);
+          link.textContent = "@" + login;
+          info.append(j ? ", " : " · ",link);
+        }
+        if (row.holders.length > 4) {
+          const all = document.createElement("a");
+          all.href = "/fleet/#task=" + row.id;
+          all.textContent = "All " + row.holders.length + " public names";
+          info.append(" · ",all);
+        }
+        info.append(" · Checked " + clock);
+      }
+      if (focused) {
+        const replacement = [...info.querySelectorAll("a")].find(a => a.href === focused);
+        (replacement || space).focus({preventScroll:true});
+      }
+    }
+    if (activity) {
+      activity.hidden = false;
+      activity.querySelector("[data-map-total]").textContent = message || assignments(total) + " on this map";
+      activity.querySelector("[data-map-checked]").textContent = clock ? "Checked " + clock : "";
+    }
+  }
+  function assignments(count) {
+    return count + (count === 1 ? " active assignment" : " active assignments");
+  }
+  const unavailable = () => showActivity([],null,"Map activity unavailable");
   document.addEventListener("fleet-board", event => {
     const {tasks,at} = event.detail;
-    const byId = new Map(tasks.map(t => [t.id,t]));
-    const clock = new Date(at).toISOString().slice(11,19) + " UTC";
-    for (const node of nodes.slice(0,offset)) {
-      const row = byId.get(node.dataset.topic);
-      const info = details[Number(node.dataset.node)].querySelector("[data-current-task]");
-      node.classList.toggle("working", !!row?.active);
-      info.hidden = !row?.active;
-      info.textContent = row?.active ? row.active + (row.active === 1 ? " active assignment" : " active assignments") +
-        (row.holders.length ? " · " + row.holders.slice(0,4).map(n => "@"+n).join(", ") : "") +
-        (row.holders.length > 4 ? " +" + (row.holders.length-4) : "") + " · Checked " + clock : "";
-    }
+    showActivity(tasks,at);
+    // Reading an open roster can suspend polling. Never keep showing old rings.
+    expiry = setTimeout(unavailable, Math.max(0,at + 120000 - Date.now()));
   });
+  document.addEventListener("fleet-unavailable", unavailable);
+  document.addEventListener("fleet-pause", e => showActivity([],null,e.detail ? "Updates paused" : "Checking assignments…"));
   // Recenter only for an explicit lookup, never for a background board update.
   function centerSelection() {
     const node = nodes[picker.selectedIndex];
