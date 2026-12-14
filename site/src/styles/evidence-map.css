@@ -64,6 +64,11 @@
   .atlas-tools { position:absolute; left:8px; top:8px; gap:4px; }
   .atlas-tools button { background:#221f3d; border:1px solid #6b618f; border-radius:10px; color:white; min-width:44px; height:44px; cursor:pointer; }
   .atlas-tools button:hover { background:#483875; }
+  .atlas-key { position:relative; container-type:inline-size; }
+  .atlas-key [data-overview] { display:none; }
+  @container (min-width:500px) {
+    .atlas-key [data-overview]:not([hidden]) { display:block; position:absolute; right:14px; width:62px; height:62px; border-radius:12px; border:1px solid #625986; background:#17152d; pointer-events:none; }
+  }
   .atlas-key button::before { content:"●"; margin-right:6px; }
   .atlas-reader { padding:clamp(16px,2.4vw,36px); overflow-wrap:anywhere; min-width:0; }
   .atlas a { display:inline-flex; min-height:44px; align-items:center; }

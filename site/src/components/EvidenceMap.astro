@@ -70,7 +70,9 @@ const creditByPair = new Map(credited.map(c => [
         <span data-scale>100%</span>
         <button type="button" data-expand hidden>Expand</button>
       </div>
-      <div class="atlas-key">{clusters.map(c => <button aria-label={c.name} class={c.group} data-center={c.x+","+c.y} type="button">{c.name}</button>)}</div>
+      <div class="atlas-key">
+        <canvas data-overview hidden aria-hidden="true" width="180" height="180"></canvas>
+        {clusters.map(c => <button aria-label={c.name} class={c.group} data-center={c.x+","+c.y} type="button">{c.name}</button>)}</div>
       <div class="atlas-readout" aria-hidden="true"></div>
       <span class="atlas-hint" hidden></span>
     </div>
@@ -137,5 +139,5 @@ const creditByPair = new Map(credited.map(c => [
       </div>
     </div>
   </div>
-  <p class="note" hidden>Select a line or choose Trace beside a linked item to see why it connects. A dashed ring marks active assignments at the last board check. Choose a group to zoom in. Drag to move or use the arrow keys, + and −. A shared file doesn’t establish a conclusion.</p>
+  <p class="note" hidden>Select a line or choose Trace beside a linked item to see why it connects. A dashed ring marks active assignments at the last board check. Choose a group, pinch or double-click to zoom in. Shift and double-click to zoom out. Drag to move or use the arrow keys, + and −. Expand the map to zoom with the scroll wheel. A shared file doesn’t establish a conclusion.</p>
 </section>
