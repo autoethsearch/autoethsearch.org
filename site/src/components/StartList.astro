@@ -1,0 +1,31 @@
+---
+import type { SnapshotLease } from "@sphincs/checker";
+import Person from "./Person.astro";
+import { taskTitles, hrefFor, nodeIndex } from "../lib/data.ts";
+import { mapTopics, mapUrl } from "../lib/map-records.ts";
+import { utc } from "../lib/format.ts";
+interface Props { starts:SnapshotLease[] }
+const { starts } = Astro.props;
+const topics = new Map(mapTopics.map(q => [q.id,q.label]));
+function coverage(l:SnapshotLease) {
+  const note = nodeIndex.get("COV-" + l.id);
+  if (note?.type === "coverage" && note.data.lease === l.id && note.data.task === l.task && note.authors.includes(l.holder))
+    return hrefFor(note.id);
+  return null;
+}
+---
+<ol>
+  {starts.map(l => {
+    const url = hrefFor(l.task);
+    const note = coverage(l);
+    const topic = topics.get(l.task);
+    const title = taskTitles.get(l.task) ?? l.task;
+    return <li>
+      <div><time datetime={l.issued_at}>{utc(l.issued_at).text.slice(11,16)}</time><Person id={l.holder} /></div>
+      <div>{url ? <a href={url}>{title}</a> : <span>{title}</span>}
+        {note && <a href={note}>Coverage note →</a>}
+        {topic && <a href={mapUrl(l.task)}>{topic} on map ↗</a>}
+      </div>
+    </li>;
+  })}
+</ol>

@@ -14,6 +14,19 @@
   const work = document.querySelector("[data-fleet-work]");
   const viewer = document.querySelector("[data-fleet-view]");
   if (!count || !stamp || !pause) return;
+  // Native links and :target navigate the published history even without JS.
+  const periods = Array.from(document.querySelectorAll("[data-period]"));
+  if (periods.length) {
+    function highlight() {
+      const current = periods.find(a => a.hash === location.hash) || periods.at(-1);
+      for (const a of periods) {
+        if (a === current) a.setAttribute("aria-current","time");
+        else a.removeAttribute("aria-current");
+      }
+    }
+    highlight();
+    window.addEventListener("hashchange",highlight);
+  }
   const snapshot = stamp.textContent;
   const catalogue = new Map((viewer ? JSON.parse(viewer.dataset.tasks) : []).map(([id,title,track,url]) =>
     [id,{id,title,track,url}]));

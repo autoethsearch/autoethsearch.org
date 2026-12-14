@@ -1,0 +1,49 @@
+---
+import "../styles/week-explorer.css";
+import StartList from "./StartList.astro";
+import Time from "./Time.astro";
+import { recentStarts as week, snapshotTime } from "../lib/data.ts";
+import { anchor, range, periodUrl } from "../lib/period.ts";
+import { plural } from "../lib/format.ts";
+
+const blocks = week?.blocks ?? [];
+const periods = blocks.filter(b => b.starts.length).reverse();
+const day = new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",timeZone:"UTC"});
+const hours = ["00","04","08","12","16","20"];
+---
+<section id="week" class="week" aria-labelledby="week-heading" tabindex="-1">
+  <div class="week-head">
+    <h2 id="week-heading">This week in the review</h2>
+    {week && <span>Snapshot · <Time iso={snapshotTime} /></span>}
+  </div>
+  {!week ? <p>Task history is unavailable in this build. <a href="/activity/">Browse the event log →</a></p> : <>
+    <p class="week-counts"><strong>{plural(week.starts,"task start")}</strong> · {plural(week.byPerson.size,"account")} · {plural(week.tasks,"distinct task")}</p>
+    <div class="week-body">
+      <div>
+        <p>{periods.length ? 'Select a count to see who started work in that four-hour period.' : 'Each column covers four hours in UTC.'}</p>
+        <div class="week-chart">
+          <div class="week-row" aria-hidden="true"><span>UTC</span>{hours.map(h => <span>{h}</span>)}</div>
+          {week.dates.map((date,i) => <div class="week-row">
+            <time datetime={date}>{day.format(new Date(date))}</time>
+            {blocks.slice(i*6,i*6+6).map(b => b.starts.length ?
+              <a data-period href={"#"+anchor(b.at)} data-strength={b.starts.length >= 10 ? "high" : b.starts.length >= 3 ? "mid" : "low"}
+                aria-label={plural(b.starts.length,"task start") + " · " + range(b.at,snapshotTime)}>{b.starts.length}</a> :
+              <span class:list={["week-empty",{future:b.future}]}><span class="sr-only">{b.future ? "After the snapshot" : "No task starts"} · {b.at.slice(11,16)} UTC</span></span>)}
+          </div>)}
+        </div>
+        <div class="week-key"><span>0</span><span data-strength="low">1–2</span><span data-strength="mid">3–9</span><span data-strength="high">10+</span><span class="future">Later</span></div>
+      </div>
+      <div class="week-results">
+        {!periods.length && <p>No tasks started in these seven days. <a href="/activity/">Explore the event log →</a></p>}
+        {periods.map(b => <section id={anchor(b.at)} class="week-detail" tabindex="-1">
+          <h3>{range(b.at,snapshotTime)}</h3>
+          <p>{plural(b.starts.length,"start")} · {plural(b.people.size,"account")}{b.starts.length>4 && " · Latest four shown"}</p>
+          <StartList starts={b.starts.slice(0,4)} />
+          <a class="week-all" href={periodUrl(b.at)}>View {b.starts.length > 4 ? "all " + b.starts.length + " starts" : "period details"} →</a>
+          <a class="week-back" href="#week">Choose another period ↑</a>
+        </section>)}
+      </div>
+    </div>
+    <p class="week-foot">Task starts include work that later expired or was released. {periods.length ? <a href="/leaderboards/#latest-starters">Recent contributors →</a> : <a href="/people/">All contributors →</a>}</p>
+  </>}
+</section>
