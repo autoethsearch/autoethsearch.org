@@ -158,3 +158,53 @@ test("disconnect requires confirmation and only ends the selected device session
   const expected = "DELETE fixture /api/v1/auth/sessions/" + device;
   expect(attempts).toEqual([expected,expected]);
 });
+
+test("the account menu names its visible initials and sign-ins are searchable without more requests", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await page.setViewportSize({width:320,height:800});
+  await page.addInitScript(() => Object.defineProperty(document,"cookie",{get:()=>"__Host-sphincs_csrf=fixture"}));
+  await page.route("**/api/v1/me", r => r.fulfill({json:{id:888,login:"NewUser",tier:"T1",eligible:true,
+    counters:{active_leases:0,fulfilled_leases:0},capability:{}}}));
+  const sessions = Array.from({length:101},(_,i) => ({
+    channel:i ? "device" : "browser", session_id:"ses_" + String(i).padStart(16,"0"), current:i===0,
+    created_at:new Date(Date.UTC(2026,11,14,0,i)).toISOString(),
+  }));
+  let calls = 0;
+  await page.route("**/api/v1/auth/sessions**", r => {
+    calls++;
+    return r.fulfill({json:{sessions}});
+  });
+  await page.goto("/settings/");
+  const menu = page.locator("[data-user-menu] summary");
+  await expect(menu).toHaveText("NE");
+  await expect(menu).toHaveAccessibleName("NE · Account menu for @NewUser");
+  const rows = page.locator("[data-sessions] .review-row");
+  await expect(rows).toHaveCount(10);
+  await expect(rows.first()).toContainText("This browser");
+  await expect(rows.nth(1)).toContainText("000100");
+  const next = page.locator("[data-session-next]");
+  const prev = page.locator("[data-session-prev]");
+  await expect(prev).toBeDisabled();
+  for (let i=0;i<10;i++) await next.click();
+  await expect(next).toBeDisabled();
+  await expect(prev).toBeFocused();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("000001");
+  await prev.click();
+  await expect(rows).toHaveCount(10);
+  const search = page.getByLabel("Search sign-ins");
+  await search.fill("000073");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("01:13:00 UTC");
+  await rows.locator("[data-disconnect]").click();
+  await search.fill("01:14:00");
+  await expect(rows.first()).toContainText("000074");
+  await expect(rows.locator("[data-confirm]")).toBeHidden();
+  await search.fill("no match");
+  await expect(page.locator("[data-session-count]")).toHaveText("No matching sign-ins.");
+  await page.locator("[data-session-clear]").click();
+  await expect(search).toBeFocused();
+  await expect(rows.first()).toContainText("This browser");
+  expect(calls).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

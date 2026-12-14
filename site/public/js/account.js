@@ -51,6 +51,9 @@
     menu.querySelector("[data-profile]").href = "/settings/#profile";
     menu.open = false;
     menu.hidden = true;
+    menu.querySelector("summary").setAttribute("aria-label","Account menu");
+    find("[data-initials]").textContent = "";
+    for (const el of document.querySelectorAll("[data-login]")) el.textContent = "";
     signin.hidden = false;
     if (settings) {
       find("[data-preferences]").hidden = true;
@@ -58,7 +61,8 @@
       find("[data-profile-status]").textContent = "";
       find("[data-welcome]").hidden = false;
       find("[data-preference-form]").reset();
-      find("[data-sessions]").replaceChildren();
+      resetSessions();
+      find("#session-search").value = "";
       find("[data-session-status]").textContent = "";
     }
   }
@@ -127,7 +131,9 @@
       for (const el of document.querySelectorAll("[data-login]")) el.textContent = "@" + me.login;
       if (!Number.isSafeInteger(me.id) || me.id < 1) throw Error();
       identity = me.id;
-      find("[data-initials]").textContent = me.login.slice(0,2).toUpperCase();
+      const initials = me.login.slice(0,2).toUpperCase();
+      find("[data-initials]").textContent = initials;
+      menu.querySelector("summary").setAttribute("aria-label",initials + " · Account menu for @" + me.login);
       signin.hidden = true;
       menu.hidden = false;
       if (!settings) return;
@@ -142,15 +148,22 @@
     find("[data-refresh-sessions]").onclick = () => sessions();
     await sessions();
   }
+  function resetSessions() {
+    find("[data-sessions]").replaceChildren();
+    find("[data-session-pages]").hidden = true;
+    find("[data-session-count]").textContent = "";
+    find("[data-session-filter]").hidden = true;
+    find("#session-search").oninput = null;
+    for (const selector of ["[data-session-clear]","[data-session-prev]","[data-session-next]"]) find(selector).onclick = null;
+  }
   async function sessions(disconnect) {
-    const list = find("[data-sessions]");
     const refresh = find("[data-refresh-sessions]");
     const status = find("[data-session-status]");
     const pending = generation;
     const active = () => pending === generation && challenge === csrf();
     if (!active()) return;
     refresh.disabled = true;
-    list.replaceChildren();
+    resetSessions();
     status.textContent = disconnect ? "Disconnecting…" : "Checking sign-ins…";
     let confirmed = false;
     try {
@@ -161,17 +174,51 @@
       }
       const data = await request("auth/sessions");
       if (!active()) return;
+      showSessions(data.sessions,active);
+      status.textContent = confirmed ? "Sign-in disconnected." : "Sign-ins updated.";
+    } catch {
+      if (!active()) return;
+      status.textContent = !disconnect ? "Sign-ins unavailable. Try refreshing." : confirmed ?
+        "Sign-in disconnected. Refresh to see the remaining sign-ins." : "Disconnect unconfirmed. Refresh to check.";
+    } finally {
+      refresh.disabled = false;
+      if (disconnect && active()) refresh.focus();
+    }
+  }
+  function showSessions(items,active) {
+    const list = find("[data-sessions]");
+    const search = find("#session-search");
+    const prev = find("[data-session-prev]");
+    const next = find("[data-session-next]");
+    const size = 10;
+    const entries = items.map(s => {
+      const id = s.session_id;
+      const valid = typeof id === "string" && /^ses_[a-zA-Z0-9_-]{16}$/.test(id);
+      const label = s.current ? "This browser" : s.channel + (valid ? " · …" + id.slice(-6) : "");
+      const started = "Started " + new Date(s.created_at).toISOString().slice(0,19).replace("T"," ") + " UTC";
+      return {id,label,started,canEnd:valid && s.current === false,current:s.current === true};
+    }).sort((a,b) => Number(b.current) - Number(a.current) || b.started.localeCompare(a.started));
+    const paginate = entries.length > size || !!search.value;
+    find("[data-session-filter]").hidden = !paginate;
+    find("[data-session-pages]").hidden = !paginate;
+    let offset = 0;
+    function render() {
+      const query = search.value.trim().toLowerCase();
+      // Search only the text shown in this browser. Never send or store a lookup.
+      const matches = query ? entries.filter(e => (e.label + " " + e.started).toLowerCase().includes(query)) : entries;
+      prev.hidden = next.hidden = matches.length <= size;
+      prev.disabled = offset === 0;
+      next.disabled = offset + size >= matches.length;
+      find("[data-session-count]").textContent = matches.length === 1 ? "1 sign-in" : matches.length ?
+        (offset+1) + "–" + Math.min(offset+size,matches.length) + " of " + matches.length + " sign-ins" : "No matching sign-ins.";
       const fragment = document.createDocumentFragment();
       let cancel;
-      for (const s of data.sessions) {
+      for (const {id,label,started,canEnd} of matches.slice(offset,offset+size)) {
         const row = find("[data-session-row]").content.firstElementChild.cloneNode(true);
-        const id = s.session_id;
-        const valid = typeof id === "string" && /^ses_[a-zA-Z0-9_-]{16}$/.test(id);
-        const label = s.current ? "This browser" : s.channel + (valid ? " · …" + id.slice(-6) : "");
         row.querySelector("strong").textContent = label;
-        row.querySelector("small").textContent = "Started " + new Date(s.created_at).toISOString().slice(0,19).replace("T"," ") + " UTC";
+        row.querySelector("small").textContent = started;
         fragment.append(row);
-        if (!valid || s.current !== false) continue;
+        if (!canEnd) continue;
         const open = row.querySelector("[data-disconnect]");
         const panel = row.querySelector(".session-confirm");
         const back = row.querySelector("[data-cancel]");
@@ -190,15 +237,12 @@
         };
       }
       list.replaceChildren(fragment);
-      status.textContent = confirmed ? "Sign-in disconnected." : "Sign-ins updated.";
-    } catch {
-      if (!active()) return;
-      status.textContent = !disconnect ? "Sign-ins unavailable. Try refreshing." : confirmed ?
-        "Sign-in disconnected. Refresh to see the remaining sign-ins." : "Disconnect unconfirmed. Refresh to check.";
-    } finally {
-      refresh.disabled = false;
-      if (disconnect && active()) refresh.focus();
     }
+    search.oninput = () => { offset = 0; render(); };
+    find("[data-session-clear]").onclick = () => { search.value = ""; offset = 0; render(); search.focus(); };
+    prev.onclick = () => { offset -= size; render(); if (prev.disabled) next.focus(); };
+    next.onclick = () => { offset += size; render(); if (next.disabled) prev.focus(); };
+    render();
   }
   document.querySelectorAll("[data-sign-out]").forEach(button => button.addEventListener("click", async () => {
     button.disabled = true;
