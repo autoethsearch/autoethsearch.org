@@ -3,7 +3,9 @@ import { join } from "node:path";
 import { isValidId, lintContent } from "@sphincs/checker";
 import { CONTENT_ROOT } from "./config.ts";
 import { questions } from "./assessment.ts";
-import { buildNow, hrefFor, nodeIndex, outcomes, policy, repo, type NodeEntry } from "./data.ts";
+import { buildNow, findings, hrefFor, nodeIndex, policy, repo, type NodeEntry } from "./data.ts";
+import { plural } from "./format.ts";
+import { reviewBasis, reviewerCount } from "./review-basis.ts";
 
 export const sections = {
   all: "All updates",
@@ -55,27 +57,54 @@ export function topicFor(node: Pick<NodeEntry,"type" | "data">): string {
 const descriptions = {
   coverage: "This note records what a contributor checked. The broader question may still be open.",
   graveyard: "A contributor reported no finding from this investigation. Other approaches may give different results.",
-  finding: "The review currently classifies this finding as accepted. See the record for the decision, evidence and limits.",
+  finding: "See the decision for scope, evidence and objections.",
 };
 
-export const recordMilestones: {node: NodeEntry; kind: Kind; url: string; date: string}[] = [];
+// Source and votes come from the current derived outcome, never the submitted prose.
+const byId = new Map(findings.filter(f => f.source === "repo").map(f => [f.id, f]));
+function decisionFor(id: string) {
+  const f = byId.get(id);
+  if (!f?.outcome || f.state !== "accepted") return null;
+  const basis = reviewBasis(f);
+  if (!basis) return null;
+  return {
+    ...basis, count: plural(reviewerCount(f), "counted reviewer"),
+    dates: [
+      ...f.outcome.reviews.filter(r => r.counted).map(r => r.created),
+      basis.source === "automatic" ? f.outcome.designation?.at : undefined,
+      basis.source === "maintainer" ? f.bundle?.decisions.find(d => d.data.id === basis.anchor)?.data.created : undefined,
+    ],
+  };
+}
+
+export const recordMilestones: {
+  node: NodeEntry; kind: Kind; url: string; date: string; label: string; decision: ReturnType<typeof decisionFor>;
+}[] = [];
 for (const node of nodeIndex.values()) {
-  const kind = newsKind(node, repo.baselineCurrent, outcomes.get(node.id)?.state);
+  const kind = newsKind(node, repo.baselineCurrent, byId.get(node.id)?.state);
   if (!kind || !isValidId(node.id,kind) || !node.authors.length) continue;
   const url = hrefFor(node.id);
   const created = Date.parse(node.created);
   if (!url || !Number.isFinite(created) || created > buildNow.getTime()) continue;
-  recordMilestones.push({node, kind, url, date:new Date(created).toISOString().slice(0,10)});
+  const decision = kind === "finding" ? decisionFor(node.id) : null;
+  if (kind === "finding" && !decision) continue;
+  const label = decision ? labels[kind] + " · " + decision.label : labels[kind];
+  recordMilestones.push({node, kind, url, label, decision, date:new Date(created).toISOString().slice(0,10)});
 }
 recordMilestones.sort((a,b) => b.date.localeCompare(a.date) || b.node.id.localeCompare(a.node.id));
 
 // Recheck the record in this build. A PR label can be stale or about another file.
-export const stories = recordMilestones.flatMap(({node,kind,url,date}) => {
+export const stories = recordMilestones.flatMap(({node,kind,url,date,label,decision}) => {
   if (!canPromote(node.id,readFileSync(join(CONTENT_ROOT,node.path),"utf8"))) return [];
-  const updated = Date.parse(String(node.data.updated ?? date));
-  const at = Number.isFinite(updated) && updated <= buildNow.getTime() && updated >= Date.parse(date)
-    ? new Date(updated).toISOString() : new Date(date).toISOString();
-  return [{id:node.id, authors:node.authors, kind, url, date, at,
+  // Keep the original publication order while Atom reflects later decisions and votes.
+  let latest = Date.parse(date);
+  for (const value of [node.data.updated, ...(decision?.dates ?? [])]) {
+    const time = Date.parse(String(value));
+    if (time > latest && time <= buildNow.getTime()) latest = time;
+  }
+  const at = new Date(latest).toISOString();
+  return [{id:node.id, authors:node.authors, kind, url, date, at, label,
+    evidence:decision ? {href:url + "#" + decision.anchor, count:decision.count} : null,
     title:topicFor(node), summary:descriptions[kind]}];
 });
 

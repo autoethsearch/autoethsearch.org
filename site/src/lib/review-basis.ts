@@ -1,9 +1,18 @@
 import { designationAdvisory } from "@sphincs/checker";
 import type { FindingRow, SiteDesignation } from "./data.ts";
 
+export const decisionSources = {
+  reviews: "Counted reviews",
+  maintainer: "Maintainer decision",
+  automatic: "Automatic review",
+};
+
+export type DecisionSource = keyof typeof decisionSources;
+type Basis = { source: DecisionSource; label: string; anchor: string };
+
 // Explain the checker's current result. A designation may have applied before a
 // later decision, and a reopening decision can survive into the next round.
-export function reviewBasis(f: FindingRow) {
+export function reviewBasis(f: FindingRow): Basis | null {
   const o = f.outcome;
   if (!o || !["accepted", "duplicate", "refuted"].includes(f.state)) return null;
   const decision = f.bundle?.decisions.find(d => d.data.id === o.decided_by)?.data;

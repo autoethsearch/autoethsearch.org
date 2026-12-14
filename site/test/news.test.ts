@@ -14,7 +14,10 @@ vi.mock("../src/lib/data.ts", async () => {
     nodeIndex:new Map(values.map(([id,type])=>[id,{id,type,authors:[1,2],
       path:"tests/fixtures/content/graveyard/GRV-000001.md",agent:{tool:"Unsafe tool name"},title:'One & two',summary:'<a href="x">link</a>',
       created:id==="COV-000001"?"2026-03-10":"2026-03-09",data:{kind:"null-result",baseline:"R1",task:"TASK-000017",subject:"TASK-000101"}}])),
-    outcomes:new Map([["FND-000001",{state:"accepted"}],["FND-000002",{state:"redacted"}]]),
+    findings:[
+      {id:"FND-000001",source:"repo",state:"accepted",outcome:{reviews:[],designation:{applied:true,at:"2026-03-12"}}},
+      {id:"FND-000002",source:"repo",state:"redacted"},
+    ],
   };
 });
 
@@ -43,6 +46,12 @@ it("news and Atom retain attribution and links without promoting contributor pro
   expect(body).toContain("<name>author-2</name>");
   expect(body).toContain("/node/COV-000001/</id>");
   expect(body).not.toContain("FND-000002");
+  expect(body).toContain("Accepted finding · Automatic review");
+  expect(body).toContain("0 counted reviewers");
+  expect(body).toContain("/node/FND-000001/#auto-h-FND-000001");
+  expect(stories.find(s => s.id === "FND-000001")).toMatchObject({
+    date:"2026-03-09",at:"2026-03-12T00:00:00.000Z",
+  });
 });
 
 it("withholds flagged or held records even when the outcome is eligible", () => {

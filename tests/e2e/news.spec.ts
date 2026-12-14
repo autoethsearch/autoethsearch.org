@@ -71,3 +71,22 @@ test("arrivals compare fresh rosters, omit initial and hidden names and expire",
   await expect(box).toBeHidden();
   await expect(box.locator("span")).toBeEmpty();
 });
+
+test("accepted news links to the deciding record and the source filter works without scripts", async ({page}) => {
+  await page.setViewportSize({width:320,height:780});
+  await page.goto("/news/finding/");
+  const story = page.locator('[data-news="FND-000005"]');
+  await expect(story).toContainText("Maintainer decision DEC-000001");
+  await expect(story).toContainText(/\d+ counted reviewer/);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await story.getByRole("link",{name:/Read the decision/}).click();
+  await expect(page).toHaveURL(/\/findings\/FND-000005\/#DEC-000001$/);
+  await expect(page.locator("#DEC-000001")).toBeVisible();
+
+  await page.goto("/findings/");
+  await page.locator("[data-facet='decision'] a[href='/findings/decision/maintainer/']").click();
+  await expect(page.locator("main h1")).toContainText("Maintainer decision");
+  const rows = page.locator("#findings-table tbody tr");
+  await expect(page.locator("#findings-table")).toContainText("FND-000005");
+  for (const row of await rows.all()) await expect(row).toHaveAttribute("data-decision","maintainer");
+});
