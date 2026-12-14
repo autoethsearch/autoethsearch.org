@@ -1,6 +1,7 @@
 ---
 import "../styles/evidence-map.css";
 import { answers } from "../lib/assessment.ts";
+import { topicFor } from "../lib/news.ts";
 import { hrefFor } from "../lib/data.ts";
 import { source } from "../lib/scheme.ts";
 
@@ -117,7 +118,7 @@ const creditByPair = new Map(credited.map(c => [
           </div>
         </div>
         {credited.map(c => <template data-matches={c.key}>
-          <ol>{c.records.map(r => <li><a href={hrefFor(r.id)!}>{r.title}</a></li>)}</ol>
+          <ol>{c.records.map(r => <li><a href={hrefFor(r.id)!}>{r.id} · {topicFor(r)}</a></li>)}</ol>
         </template>)}
         {topics.map((q,i) => <div data-detail hidden>
           <p class="label">{q.label} · {answers.has(q.id) ? "Assessed" : "Unresolved"}</p>

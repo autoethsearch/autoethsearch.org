@@ -46,10 +46,10 @@ const published = stories.slice(0, 3);
       <a href="/news/">All news →</a>
     </div>
     {published.length ? <ol>
-      {published.map(({ node, kind, date, url }) => <li>
+      {published.map(({ title, authors, kind, date, url }) => <li>
         <div>{labels[kind]} · {date}</div>
-        <a class="verbatim" dir="auto" href={url}>{node.title || node.id}</a>
-        <div class="ac-credit">{node.authors.map(id => <Person id={id} />)}</div>
+        <a href={url}>{title}</a>
+        <div class="ac-credit">{authors.map(id => <Person id={id} />)}</div>
       </li>)}
     </ol> : <p>No published results for this baseline yet.</p>}
     <a href="/board/queue/#evidence">How findings are reviewed →</a>

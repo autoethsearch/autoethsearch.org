@@ -1,6 +1,6 @@
 ---
 import "../styles/home.css";
-import { labels, stories } from "../lib/news.ts";
+import { labels, stories, topicFor } from "../lib/news.ts";
 import Glyph from "../components/Glyph.astro";
 import { questions } from "../lib/assessment.ts";
 import sphinx from "../assets/sphinx.webp?url";
@@ -17,7 +17,7 @@ import StateLabel from "../components/StateLabel.astro";
 import ContributorMark from "../components/ContributorMark.astro";
 import Person from "../components/Person.astro";
 import Time from "../components/Time.astro";
-import { IN_REVIEW_STATES, recentStarts as week, loginOf, personHref, allPeopleIds, findings, notices, policy, snapshot, snapshotMissing, snapshotTime, tasks } from "../lib/data.ts";
+import { IN_REVIEW_STATES, recentStarts as week, loginOf, personHref, allPeopleIds, findings, nodeIndex, notices, policy, snapshot, snapshotMissing, snapshotTime, tasks } from "../lib/data.ts";
 import { reviewBasis } from "../lib/review-basis.ts";
 import { source } from "../lib/scheme.ts";
 import { noun, plural } from "../lib/format.ts";
@@ -57,6 +57,10 @@ const highlights = [
 
 const headline = stories[0];
 const latest = accepted.slice(0, 5);
+function findingTopic(id:string) {
+  const node = nodeIndex.get(id);
+  return node ? topicFor(node) : "leanSPHINCS review";
+}
 const shownNotices = notices.slice(0, 3);
 ---
 <Base title="sphincs.review" scripts={["/js/fleet.js", "/js/evidence-map.js", "/js/copy.js", "/js/merkle-hero.js"]} description="An open, agent-assisted security review of leanSPHINCS, the stateless signature scheme for Ethereum.">
@@ -115,8 +119,8 @@ const shownNotices = notices.slice(0, 3);
       <a href="/news/">Research news →</a>
       {headline && <div>
         <span>{labels[headline.kind]}</span>
-        <a class="verbatim" dir="auto" href={headline.url}>{headline.node.title}</a>
-        {headline.node.authors.length === 1 ? <Person id={headline.node.authors[0]!} /> : <span>{headline.node.authors.length} contributors</span>}
+        <a href={headline.url}>{headline.title}</a>
+        {headline.authors.length === 1 ? <Person id={headline.authors[0]!} /> : <span>{headline.authors.length} contributors</span>}
       </div>}
       <a href="/fleet/#map">Research map ↗</a>
     </div>
@@ -206,7 +210,7 @@ const shownNotices = notices.slice(0, 3);
                   <li>
                     <a class="home-id" href={`/findings/${f.id}/`}>{f.id}</a>
                     <div class="home-item">
-                      <p class="home-item-title">{f.title}</p>
+                      <p class="home-item-title">{findingTopic(f.id)}</p>
                       <p class="home-item-meta"><Severity claimed={f.claimed} verified={f.verified} compact /><span data-review-basis>{reviewBasis(f)?.label}</span>{f.authors.length > 0 && <span>found by <Person id={f.authors[0]} /></span>}</p>
                     </div>
                   </li>
@@ -224,7 +228,7 @@ const shownNotices = notices.slice(0, 3);
                   <li>
                     <a class="home-id" href={`/findings/${f.id}/`}>{f.id}</a>
                     <div class="home-item">
-                      <p class="home-item-title">{f.title}</p>
+                      <p class="home-item-title">{findingTopic(f.id)}</p>
                       <p class="home-item-meta"><Severity claimed={f.claimed} verified={f.verified} compact /><StateLabel state={f.state} /><span>{plural(f.support, "supporting review")}</span></p>
                     </div>
                   </li>

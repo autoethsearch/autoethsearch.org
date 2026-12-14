@@ -1,12 +1,12 @@
 ---
 import "../../styles/board-lanes.css";
 import { hrefFor, loginOf, personHref, snapshot, snapshotMissing, snapshotTime, tasks } from "../../lib/data.ts";
-import { labels, stories } from "../../lib/news.ts";
+import { labels, recordMilestones } from "../../lib/news.ts";
 import { mapTopics, mapUrl } from "../../lib/map-records.ts";
 
 // Only show records attributed to this task. A shared file citation isn't attribution.
 const leases = new Map(snapshot.leases.map(l => [l.id, l]));
-const milestones = stories.map(({node, date, kind, url}) => {
+const milestones = recordMilestones.map(({node, date, kind, url}) => {
   const task = kind === "graveyard" ? node.data.subject : node.data.task;
   const lease = typeof node.data.lease === "string" ? leases.get(node.data.lease) : undefined;
   const started = lease && lease.task === task && node.authors.includes(lease.holder) ? lease.issued_at : null;

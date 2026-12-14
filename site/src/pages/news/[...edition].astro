@@ -22,34 +22,34 @@ const pageTitle = "Research news" + (section === "all" ? "" : " · " + title) + 
 const shown = items.slice((page-1)*pageSize,page*pageSize);
 const formatDate = new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
 ---
-<Base title={pageTitle} description="Read the original summaries from leanSPHINCS contributors and follow their work to the underlying records." feed={{href:"/news.xml",title:"Research news"}}>
+<Base title={pageTitle} description="Follow published leanSPHINCS work and check the evidence behind each update." feed={{href:"/news.xml",title:"Research news"}}>
   <div class="journal">
     <header>
       <div class="journal-line">
         <h1>Research news</h1>
         <a href="/news.xml">Subscribe via Atom ↗</a>
       </div>
-      <p>Contributors describe what they checked in their own words. The review team evaluates findings separately from coverage notes and null results.</p>
+      <p>This feed tracks published work. The site writes each headline from the review topic. Open the linked record for the contributor’s claims and evidence.</p>
     </header>
     <nav aria-label="News categories" class="journal-tabs">
       {editions.map(e => <a href={newsPath(e.section)} aria-current={e.section===section?"page":undefined}>{e.title} <span>{e.items.length}</span></a>)}
     </nav>
     {shown.length===0 && <p class="empty">No {section === "all" ? "updates" : title.toLowerCase()} yet. <a href="/activity/">See all review activity →</a></p>}
-    {shown.map(({node,kind,url,date},i) => {
-      const focus = focusesFor(node.id)[0];
+    {shown.map(({id,authors,title,summary,kind,url,date},i) => {
+      const focus = focusesFor(id)[0];
       const lead = i === 0 && page === 1;
-      return <article class:list={["journal-entry",{"journal-feature":lead}]} data-news={node.id}>
+      return <article class:list={["journal-entry",{"journal-feature":lead}]} data-news={id}>
         <div class="journal-copy">
           <div class="journal-byline">
             <strong>{labels[kind]}</strong>
             <time datetime={date}>{formatDate.format(new Date(date))}</time>
           </div>
-          <h2><a href={url} class="verbatim" dir="auto">{node.title}</a></h2>
-          {node.summary && <p class="verbatim" dir="auto">{node.summary}</p>}
+          <h2><a href={url}>{title}</a></h2>
+          <p>{summary}</p>
           <div class="journal-line">
             <div class="journal-authors">
-              {node.authors.map(id => <Person id={id}/>)}
-              {node.agent?.tool && <span>with <bdi class="verbatim">{node.agent.tool}</bdi></span>}
+              <span>{id}</span>
+              {authors.map(author => <Person id={author}/>)}
             </div>
             {focus && <a class="journal-map" href={mapUrl(focus)}>View on map ↗</a>}
           </div>
@@ -64,7 +64,7 @@ const formatDate = new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",
     </nav>}
     <footer>
       <h2>Follow the review</h2>
-      <p>These summaries come from merged records, ordered by the date their authors recorded. A null result describes a line of inquiry that didn’t produce a finding. Read the original record for its scope and limits.</p>
+      <p>The feed uses merged records in order of their recorded date. Only findings with a current accepted outcome appear here. Content checks and maintainer holds can keep a record out of the feed.</p>
       <div><a href="/fleet/#reports">Field notes</a><a href="/activity/">Activity log</a><a href="/board/queue/#evidence">Finding reviews</a><a href="/people/">Contributors</a></div>
     </footer>
   </div>
