@@ -26,7 +26,7 @@ export const exportFiles: ExportFile[] = [
     repo.findings.map((b) => ({ finding: strip(b.finding), reviews: b.reviews, decisions: b.decisions, withdrawal: b.withdrawal ?? null, evidence: b.evidence, outcome: outcomes.get(b.finding.data.id) ?? null }))),
   file("findings-index", "Index rows shown on /findings, including intake items from open pull requests.",
     findings.map((f) => ({ id: f.id, title: f.title, finding_type: f.finding_type, state: f.state, claimed: f.claimed, verified: f.verified, targets: f.targets, authors: f.authors, source: f.source }))),
-  file("nodes", "Every graph node, task, pin, review, decision, lead and graveyard file (front matter and body).", [...nodeIndex.values()].map((n) => ({ id: n.id, type: n.type, path: n.path, data: n.data, body: n.body }))),
+  file("nodes", "Every graph node, task, pin, review, decision, lead, coverage note and graveyard file (front matter and body).", [...nodeIndex.values()].map((n) => ({ id: n.id, type: n.type, path: n.path, data: n.data, body: n.body }))),
   file("tasks", "Task board rows: definitions joined with live slot state.", tasks.map(({ data: _d, ...t }) => t)),
   file("pins", "Baseline pin files.", repo.pins),
   file("graveyard", "Derived and submitted graveyard entries.", graveyard),

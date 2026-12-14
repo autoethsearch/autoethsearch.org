@@ -125,3 +125,10 @@
     .lb-scores :is(th, td):last-child { padding-right: 12px; }
   }
 }
+
+@layer components {
+  .pp-coverage { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr)); gap:12px; }
+  .pp-coverage li { display:flex; flex-direction:column; gap:16px; justify-content:space-between; border:1px solid var(--color-line); border-radius:14px; background:var(--color-panel); padding:18px; overflow-wrap:anywhere; }
+  .pp-coverage li > a { font-weight:600; }
+  .pp-coverage small { color:var(--color-muted); font-family:var(--font-mono); }
+}

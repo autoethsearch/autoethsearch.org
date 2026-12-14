@@ -1,4 +1,5 @@
 ---
+import { mapUrl } from "../lib/map-records.ts";
 import Base from "../layouts/Base.astro";
 import "../styles/readiness.css";
 import { progress } from "../lib/readiness.ts";
@@ -77,6 +78,7 @@ const links = new Map([...evidence.values()].flatMap(m => [...m]));
         <h3>{label} · {title}</h3>
         <p>{task ? <a href={hrefFor(id) ?? blobUrl("tasks/" + id + ".md")}>{id}</a> : "Task pending"} · {answer ? "Reviewed answer" : items.size ? "Evidence awaiting assessment" : "Awaiting evidence"}</p>
         <p class="note">{items.size} evidence records · {reviewers} independent reviewers · {pending} unresolved findings</p>
+        <p><a href={mapUrl(id)}>Explore on the map →</a></p>
         <p><strong>{next}</strong>{task && <> · Task {task.state.replaceAll("-", " ")}{task.state === "open" && task.live && <> · {task.slots ? Math.max(0, task.slots - task.active - task.fulfilled) + " free slots" : "No slot limit"}</>}</>}</p>
         {answer && <div>
           <p>{answer.conclusion}</p><p>Assumptions · {answer.assumptions}</p>
