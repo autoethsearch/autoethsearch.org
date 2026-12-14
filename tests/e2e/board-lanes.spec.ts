@@ -76,3 +76,29 @@ test("mobile lanes share one refresh and hold the last good reading while paused
   expect(reads).toBe(4);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test("keyboard users can return from a stacked lane without losing their search", async ({page, javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await page.setViewportSize({width:320, height:568});
+  await page.goto("/board/#lanes");
+  const panel = page.locator("[data-lane-view]");
+  const search = panel.getByRole("searchbox");
+  await search.fill("no matching task");
+  const jump = panel.getByRole("button", {name:/Submitted/});
+  await jump.press("Enter");
+  const lane = panel.locator('[data-lane="2"]');
+  await expect(lane.locator("h3")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(lane.locator("[data-back-to-lanes]")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(jump).toBeFocused();
+  await expect(jump).toBeInViewport({ratio:1});
+  await page.keyboard.press("/");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("no matching task");
+  const other = page.locator("[data-board-filter] summary");
+  await other.press("/");
+  await expect(other).toBeFocused();
+  await page.setViewportSize({width:1024, height:768});
+  await expect(lane.locator("[data-back-to-lanes]")).toBeHidden();
+});

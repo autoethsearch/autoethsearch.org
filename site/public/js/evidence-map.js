@@ -46,7 +46,7 @@
     readout.textContent = picker.options[index].text;
     reader.scrollTop = 0;
     labelFiles();
-    if (focus) picker.focus({preventScroll:true});
+    if (focus) picker.focus();
   }
   picker.addEventListener("change", () => { select(picker.selectedIndex); centerSelection(); });
   reader.addEventListener("click", event => {
@@ -159,7 +159,7 @@
     y = view.y;
     move(0,0,view.scale/scale);
     reader.scrollTop = view.scroll;
-    (view.button || picker).focus({preventScroll:true});
+    (view.button || picker).focus();
   }
   connection?.querySelector("[data-return]").addEventListener("click",back);
   connection?.addEventListener("keydown", event => { if (event.key === "Escape") back(); });

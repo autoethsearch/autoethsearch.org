@@ -57,9 +57,10 @@ const rows = tasks.map(t => ({
         <h3 tabindex="-1" id={"lane-" + i}>{heading} <span></span></h3>
         <div class="lane-cards"></div>
         <button class="btn" type="button" hidden>Show more</button>
+        <button type="button" data-back-to-lanes hidden>↑ Back to lane choices</button>
       </section>
     ))}
   </div>
-  <p class="note">{snapshotMissing ? "Slot data unavailable." : "Slot counts refresh every minute while this page is visible."} Records update with the site.
+  <p class="note">{snapshotMissing ? "Slot data unavailable." : "Slot counts refresh every minute while this page is visible."} Records update with the site.{" "}
     <a href="/fleet/#week">Weekly task starts →</a></p>
 </section>

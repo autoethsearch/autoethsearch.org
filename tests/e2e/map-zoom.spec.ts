@@ -61,3 +61,24 @@ test("the wheel scrolls the page until the map is expanded", async ({page,javaSc
   await map.locator("[data-expand]").click();
   await expect(map.locator("[data-expand]")).toHaveText("Expand");
 });
+
+test("narrow map controls fit above the graph and support keyboard zoom and reset", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await page.setViewportSize({width:320,height:568});
+  await page.goto("/fleet/#map");
+  const space = page.locator(".atlas-space");
+  await space.press("=");
+  await expect(space.locator("[data-scale]")).toHaveText("140%");
+  await space.press("Escape");
+  await expect(space.locator("[data-scale]")).toHaveText("100%");
+  await page.keyboard.press("Tab");
+  await expect(space.getByRole("button",{name:"Zoom out"})).toBeFocused();
+  expect(await space.evaluate(el => {
+    const frame = el.getBoundingClientRect();
+    const top = el.querySelector("svg")!.getBoundingClientRect().top;
+    return [...el.querySelectorAll(".atlas-tools > :not([hidden])")].every(control => {
+      const box = control.getBoundingClientRect();
+      return box.left >= frame.left && box.right <= frame.right && box.bottom <= top;
+    });
+  })).toBe(true);
+});

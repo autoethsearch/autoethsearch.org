@@ -105,4 +105,17 @@ test("a connection needs both endpoints and a real edge, and Back restores the k
   await map.getByRole("searchbox").fill("TASK-000102");
   await expect(panel).toBeHidden();
   await expect(map.locator(".selected")).toHaveAttribute("data-topic","TASK-000102");
+
+  // On a phone the details grow with the page. Simulate a long list of records.
+  await page.setViewportSize({width:320,height:568});
+  await map.getByRole("searchbox").fill("TASK-000109");
+  await trace.evaluate(button => { button.parentElement!.style.marginTop = "750px"; });
+  await trace.press("Enter");
+  await expect(panel.locator("h3")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(trace).toBeFocused();
+  await expect(trace).toBeInViewport({ratio:1});
+  await map.locator("[data-go]").press("Enter");
+  await expect(map.locator("#map-picker")).toBeFocused();
+  await expect(map.locator("#map-picker")).toBeInViewport({ratio:1});
 });
