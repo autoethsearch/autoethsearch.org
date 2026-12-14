@@ -1,17 +1,25 @@
+import type { PinRef } from "@sphincs/checker";
 import { questions } from "./assessment.ts";
 import { activeBaselinePins, nodeIndex, outcomes, tasks, type NodeEntry } from "./data.ts";
 import { source } from "./scheme.ts";
 
+const pins = new Map(activeBaselinePins().map(p => [p.data.id,p.data]));
+function matchesRevision(ref:PinRef) {
+  const pin = pins.get(ref?.pin);
+  return pin?.baseline === "R1" && pin.repo === "ethereum/lean-sphincs" &&
+    typeof ref.blob === "string" && pin.paths?.[ref.path] === ref.blob &&
+    source(ref.path) === `https://github.com/${pin.repo}/blob/${pin.commit}/${ref.path}`;
+}
+
 export const mapTopics = questions.map(q => {
   const task = tasks.find(t => t.id === q.id && t.data?.baseline === "R1");
-  const files = [...new Set(task?.data?.pins?.map(p => p.path))].filter(path => source(path) !== "/baseline/");
+  const files = [...new Set(task?.data?.pins?.filter(matchesRevision).map(p => p.path))];
   return { ...q, task, files };
 });
 export const mapFiles = [...new Set(mapTopics.flatMap(t => t.files))].sort();
 export const mapUrl = (key:string) => "/fleet/?focus=" + encodeURIComponent(key) + "#map";
 
 const topicIds = new Set(questions.map(q => q.id));
-const pins = new Map(activeBaselinePins().map(p => [p.data.id,p.data]));
 const byKey = new Map<string, NodeEntry[]>();
 const byRecord = new Map<string, string[]>();
 
@@ -27,9 +35,7 @@ for (const node of nodeIndex.values()) {
   const keys = new Set<string>();
   if (typeof task === "string" && topicIds.has(task)) keys.add(task);
   if (Array.isArray(node.data.pins)) for (const p of node.data.pins) {
-    const pin = pins.get(p?.pin);
-    if (pin?.baseline === "R1" && pin.repo === "ethereum/lean-sphincs" && mapFiles.includes(p.path) &&
-        typeof p.blob === "string" && pin.paths?.[p.path] === p.blob) keys.add(p.path);
+    if (mapFiles.includes(p?.path) && matchesRevision(p)) keys.add(p.path);
   }
   byRecord.set(node.id,[...keys]);
   for (const key of keys) {
@@ -40,4 +46,10 @@ for (const node of nodeIndex.values()) {
 }
 for (const rows of byKey.values()) rows.sort((a,b) => b.created.localeCompare(a.created) || a.id.localeCompare(b.id));
 export const recordsFor = (key:string) => byKey.get(key) ?? [];
+// A file can be in several tasks. A link counts only records explicitly credited
+// to this task that also cite the pinned version of this particular file.
+export function connectionRecords(task:string, file:string) {
+  if (!mapTopics.some(t => t.id === task && t.files.includes(file))) return [];
+  return recordsFor(task).filter(node => byRecord.get(node.id)?.includes(file));
+}
 export const focusesFor = (id:string) => topicIds.has(id) ? [id] : byRecord.get(id) ?? [];

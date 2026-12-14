@@ -5,7 +5,7 @@ import { hrefFor } from "../lib/data.ts";
 import { source } from "../lib/scheme.ts";
 
 import MapRecords from "./MapRecords.astro";
-import { mapTopics, mapFiles as files, recordsFor } from "../lib/map-records.ts";
+import { connectionRecords, mapTopics, mapFiles as files, recordsFor } from "../lib/map-records.ts";
 
 const topics = mapTopics.map((q,i) => ({
   ...q, short: q.label.replace("Extension ", "X").replace("EVM ", "E"),
@@ -28,11 +28,19 @@ function point(i: number, groups: string[], radius: number) {
 }
 const outer = (i: number) => point(i,topics.map(q => q.group),85);
 const inner = (j: number) => point(j,domains,43);
+const connections = topics.flatMap((q,i) => q.files.map(file => {
+  const j = files.indexOf(file);
+  const a = outer(i), b = inner(j);
+  return {
+    i, j, group:q.group, key:`line-${i}-${j}`, records:connectionRecords(q.id,file),
+    path:`M${a.x} ${a.y} Q${(a.x+b.x)/2+15} ${(a.y+b.y)/2+12} ${b.x} ${b.y}`,
+  };
+}));
 ---
 <section class="atlas" data-atlas aria-label="Research map">
   <div class="atlas-heading">
     <div><h2>Explore the evidence</h2>
-      <p>{topics.length} topics · {files.length} pinned files · R1</p>
+      <p>{topics.length} topics · {files.length} pinned files · {connections.length} links · R1</p>
     </div>
     <a href="/assessment/">Read the assessment →</a>
   </div>
@@ -43,11 +51,8 @@ const inner = (j: number) => point(j,domains,43);
           <circle r="103" class="orbit"/><circle r="61" class="orbit"/>
           <text y="-116" class="atlas-tag">{c.name.toUpperCase()}</text>
         </g>)}
-        {topics.map((q,i) => q.files.map(file => {
-          const j = files.indexOf(file);
-          const a = outer(i), b = inner(j);
-          return <path class={q.group} data-from={i} data-to={j} d={`M${a.x} ${a.y} Q${(a.x+b.x)/2+15} ${(a.y+b.y)/2+12} ${b.x} ${b.y}`}/>;
-        }))}
+        {connections.map(c => <path id={c.key} class={c.group} data-from={c.i} data-to={c.j} d={c.path}/>)}
+        {connections.map(c => <path class="atlas-hit" data-hit={c.key} d={c.path}/>)}
         {topics.map((q,i) => <g data-node={i} data-topic={q.id} data-records={recordsFor(q.id).length || undefined} class={q.group} transform={`translate(${outer(i).x} ${outer(i).y})`}>
           <title>{q.title}</title><circle class="active-ring" r="22"/><circle r="17"/><text dy=".35em">{q.short}</text></g>)}
         {files.map((file,j) => <g class={domains[j]} data-node={topics.length+j} data-records={recordsFor(file).length || undefined} transform={`translate(${inner(j).x} ${inner(j).y})`}>
@@ -74,25 +79,52 @@ const inner = (j: number) => point(j,domains,43);
         <optgroup label="Source files">{files.map(f => <option>{f}</option>)}</optgroup>
       </select>
       <div aria-live="polite">
+        <div class="atlas-connection" data-connection hidden>
+          <div class="connection-head">
+            <p class="label">R1 · Source link</p>
+            <button type="button" data-return>← Back</button>
+          </div>
+          <h3 tabindex="-1" data-connection-title></h3>
+          <div class="connection-ends">
+            <button type="button" data-open-topic><span></span><small></small></button>
+            <button type="button" data-open-file><span></span><small></small></button>
+          </div>
+          <p data-connection-summary></p>
+          <div data-connection-records></div>
+          <div class="connection-links">
+            <a data-connection-question>Assessment</a>
+            <a data-connection-source>Pinned file ↗</a>
+            <a data-connection-url>Link to this connection</a>
+          </div>
+        </div>
+        {connections.filter(c => c.records.length).map(c => <template data-matches={c.key}>
+          <ol>{c.records.map(r => <li><a href={hrefFor(r.id)!}>{r.title}</a></li>)}</ol>
+        </template>)}
         {topics.map(q => <div data-detail hidden>
           <p class="label">{q.label} · {answers.has(q.id) ? "Assessed" : "Unresolved"}</p>
           <h3>{q.title}</h3>
           <p data-current-task hidden></p>
-          <a href={"/assessment/#"+q.id}>View evidence</a>
+          <a data-assessment href={"/assessment/#"+q.id}>View evidence</a>
           {q.task && <> · <a href={hrefFor(q.id) ?? "/board/"}>{q.id}</a></>}
           <MapRecords focus={q.id} />
           <h4>Linked files ({q.files.length})</h4>
-          {q.files.map(f => <button type="button" data-go={topics.length+files.indexOf(f)}>{f}</button>)}
+          {q.files.map(f => <div class="atlas-relation">
+            <button type="button" data-go={topics.length+files.indexOf(f)}>{f}</button>
+            <button type="button" data-trace aria-label={"Trace "+q.short+" to "+f}>Trace</button>
+          </div>)}
         </div>)}
         {files.map(f => <div data-detail hidden>
           <p class="label">Pinned source</p><h3>{f}</h3>
-          <a href={source(f)}>Read this revision on GitHub ↗</a>
+          <a data-source href={source(f)}>Read this revision on GitHub ↗</a>
           <MapRecords focus={f} />
           <h4>Related questions</h4>
-          {topics.map((q,i) => q.files.includes(f) && <button type="button" data-go={i}>{q.short} · {q.title}</button>)}
+          {topics.map((q,i) => q.files.includes(f) && <div class="atlas-relation">
+            <button type="button" data-go={i}>{q.short} · {q.title}</button>
+            <button type="button" data-trace aria-label={"Trace "+q.short+" to "+f}>Trace</button>
+          </div>)}
         </div>)}
       </div>
     </div>
   </div>
-  <p class="note" hidden>Select a topic or a dot to trace its links. A dashed ring marks a topic with active assignments at the last board check. Choose a group to zoom in. Drag to move or use the arrow keys, + and −. A shared file doesn’t establish a conclusion.</p>
+  <p class="note" hidden>Select a line or choose Trace beside a linked item to see why it connects. A dashed ring marks active assignments at the last board check. Choose a group to zoom in. Drag to move or use the arrow keys, + and −. A shared file doesn’t establish a conclusion.</p>
 </section>

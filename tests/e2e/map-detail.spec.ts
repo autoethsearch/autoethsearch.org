@@ -48,3 +48,51 @@ test("map links reopen the selected question and reject unknown keys", async ({p
   await expect(map.locator("[data-scale]")).toHaveText("100%");
   await expect(map.locator(".selected")).toHaveAttribute("data-topic","TASK-000109");
 });
+
+test("a connection needs both endpoints and a real edge, and Back restores the keyboard view", async ({ page, javaScriptEnabled }) => {
+  test.skip(!javaScriptEnabled);
+  // The R0 fixture has no R1 source files. Add one synthetic pin to the rendered
+  // question list before the map script runs, with a connection to Q9 only.
+  await page.route("**/js/evidence-map.js", route => route.fulfill({ contentType:"application/javascript",body:"" }));
+  const load = async (id:string) => {
+    await page.goto("/fleet/?focus=" + id + "&file=formal%2FExample.lean#map");
+    await page.locator("[data-atlas]").evaluate(map => {
+      const topics = map.querySelectorAll("[data-detail]");
+      const file = topics.length;
+      map.querySelector("svg")!.insertAdjacentHTML("beforeend", `
+        <path id="line-8-0" data-from="8" data-to="0" d="M0 61 L38 146"/>
+        <path class="atlas-hit" data-hit="line-8-0" d="M0 61 L38 146"/>
+        <g data-node="${file}" transform="translate(38 146)"><circle r="5"/></g>`);
+      map.querySelector("optgroup:last-child")!.append(new Option("formal/Example.lean"));
+      topics[8]!.insertAdjacentHTML("beforeend", `
+        <div class="atlas-relation"><button data-go="${file}">File</button><button data-trace>Trace</button></div>`);
+      map.querySelector("[aria-live]")!.insertAdjacentHTML("beforeend", `
+        <div data-detail hidden><a data-focus="formal/Example.lean"></a><a data-source href="/baseline/">File</a></div>
+        <template data-matches="line-8-0"><ol><li><a href="/news/">Sample credit</a></li></ol></template>`);
+    });
+    await page.addScriptTag({url:"/js/evidence-map.js?fixture=one-link"});
+  };
+  const map = page.locator("[data-atlas]");
+  const panel = map.locator("[data-connection]");
+  await load("TASK-000101");
+  await expect(panel).toBeHidden();
+  await expect(map.locator(".selected")).toHaveAttribute("data-topic","TASK-000101");
+  await load("TASK-000109");
+  await expect(panel).toBeVisible();
+  await expect(panel.locator("[data-connection-url]")).toHaveAttribute("href","/fleet/?focus=TASK-000109&file=formal%2FExample.lean#map");
+  await expect(panel.locator("[data-connection-records] a")).toHaveText("Sample credit");
+  await panel.locator("[data-return]").click();
+  const view = await map.locator("svg").getAttribute("viewBox");
+  const trace = map.locator("[data-trace]");
+  await trace.focus();
+  await page.keyboard.press("Enter");
+  await expect(panel.locator("h3")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(trace).toBeFocused();
+  await expect(map.locator("svg")).toHaveAttribute("viewBox",view!);
+  await map.locator("[data-hit]").click();
+  await expect(panel).toBeVisible();
+  await map.getByRole("searchbox").fill("TASK-000102");
+  await expect(panel).toBeHidden();
+  await expect(map.locator(".selected")).toHaveAttribute("data-topic","TASK-000102");
+});

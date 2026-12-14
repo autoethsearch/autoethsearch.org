@@ -5,10 +5,28 @@
   const picker = atlas.querySelector("select");
   const details = atlas.querySelectorAll("[data-detail]");
   const nodes = [...svg.querySelectorAll("[data-node]")];
-  const edges = svg.querySelectorAll("path");
+  const edges = [...svg.querySelectorAll("path[data-from]")];
+  const byLine = new Map(edges.map(edge => [edge.id,edge]));
   const offset = picker.querySelector("optgroup").children.length;
   const reader = atlas.querySelector("[aria-live]");
+  const connection = reader.querySelector("[data-connection]");
+  // HTML and scripts have different cache lifetimes. Keep node navigation
+  // working while the previous layout or script is still in a visitor's cache.
+  atlas.classList.toggle("has-tracing",!!connection);
+  const focusKey = index => details[index].querySelector("[data-focus]").dataset.focus;
+  const sourceIndex = edge => Number(edge.dataset.to) + offset;
+  const topicIndex = edge => Number(edge.dataset.from);
+  const edgeFor = (a,b) => edges.find(e => topicIndex(e) === Math.min(a,b) && sourceIndex(e) === Math.max(a,b));
+  let previous;
+  function closeConnection() {
+    if (!connection) return;
+    connection.hidden = true;
+    picker.hidden = false;
+    svg.classList.remove("inspecting");
+    previous = null;
+  }
   function select(index, focus = false) {
+    closeConnection();
     empty.hidden = hint.hidden = true;
     trace(-1);
     picker.selectedIndex = index;
@@ -34,6 +52,8 @@
   reader.addEventListener("click", event => {
     const button = event.target.closest("[data-go]");
     if (button) { select(Number(button.dataset.go), true); centerSelection(); }
+    const traceButton = event.target.closest("[data-trace]");
+    if (traceButton) inspect(edgeFor(picker.selectedIndex,related(traceButton)),traceButton);
   });
   const search = atlas.querySelector('input[type="search"]');
   const recorded = atlas.querySelector("[data-show-records]");
@@ -47,11 +67,12 @@
     for (const option of picker.options) option.hidden = false;
   }
   function filter() {
+    closeConnection();
     const term = search.value.toLowerCase().trim();
     svg.classList.toggle("with-records", !!recorded?.checked);
     for (const option of picker.options) {
       const index = option.index;
-      const title = option.text + " " + details[index].querySelector("[data-focus]").dataset.focus;
+      const title = option.text + " " + focusKey(index);
       option.hidden = !title.toLowerCase().includes(term) || !!recorded?.checked && !nodes[index].hasAttribute("data-records");
     }
     const match = [...picker.options].findIndex(o => !o.hidden);
@@ -69,19 +90,99 @@
   recorded?.addEventListener("change", filter);
   const empty = document.createElement("p");
   empty.textContent = "No matches. Try Lean or EVM.";
+  function related(button) {
+    return Number(button.closest(".atlas-relation")?.querySelector("[data-go]").dataset.go);
+  }
+  function pairName(edge) {
+    return nodes[topicIndex(edge)].querySelector("text").textContent + " ↔ " + focusKey(sourceIndex(edge));
+  }
+  function inspect(edge,button) {
+    if (!connection || !edge) return;
+    const topic = topicIndex(edge), file = sourceIndex(edge);
+    if (!previous) previous = {index:picker.selectedIndex, x,y,scale, button, scroll:reader.scrollTop};
+    hint.hidden = empty.hidden = true;
+    trace(-1);
+    picker.hidden = true;
+    picker.selectedIndex = -1;
+    for (const detail of details) detail.hidden = true;
+    svg.classList.add("inspecting");
+    for (const line of edges) line.classList.toggle("lit",line === edge);
+    nodes.forEach((node,i) => {
+      node.classList.toggle("lit",i === topic || i === file);
+      node.classList.toggle("selected",i === file);
+    });
+    const inCard = name => connection.querySelector("[data-"+name+"]");
+    const name = pairName(edge);
+    readout.textContent = name;
+    const title = inCard("connection-title");
+    const short = nodes[topic].querySelector("text").textContent;
+    title.textContent = "Why this file matters to " + short;
+    const topicButton = inCard("open-topic"), fileButton = inCard("open-file");
+    topicButton.querySelector("span").textContent = picker.options[topic].text;
+    fileButton.querySelector("span").textContent = focusKey(file);
+    const fileCount = details[topic].querySelectorAll("[data-go]").length;
+    const topicCount = details[file].querySelectorAll("[data-go]").length;
+    const citations = Number(nodes[file].dataset.records || 0);
+    topicButton.querySelector("small").textContent = "View question · " + fileCount + (fileCount === 1 ? " pinned file" : " pinned files") + " →";
+    fileButton.querySelector("small").textContent = "View file · " + topicCount + (topicCount === 1 ? " question" : " questions") +
+      " · " + citations + (citations === 1 ? " record" : " records") + " →";
+    topicButton.onclick = () => { select(topic,true); centerSelection(); };
+    fileButton.onclick = () => { select(file,true); centerSelection(); };
+    const rows = reader.querySelector('template[data-matches="'+edge.id+'"]')?.content;
+    const records = inCard("connection-records");
+    records.replaceChildren();
+    if (rows) records.append(rows.cloneNode(true));
+    inCard("connection-summary").textContent = short + " lists this revision in its review scope. " +
+      (rows ? "These records cite the file and credit this task." : !citations ? "No published records cite this revision yet." :
+        citations === 1 ? "One record cites the file without crediting this task." :
+        "None of the records citing this file credits this task.");
+    inCard("connection-question").href = details[topic].querySelector("[data-assessment]").href;
+    inCard("connection-source").href = details[file].querySelector("[data-source]").href;
+    inCard("connection-url").href = "/fleet/?focus="+encodeURIComponent(focusKey(topic))+"&file="+encodeURIComponent(focusKey(file))+"#map";
+    connection.hidden = false;
+    reader.scrollTop = 0;
+    if (button) title.focus();
+    const a = nodes[topic].transform.baseVal.getItem(0).matrix;
+    const b = nodes[file].transform.baseVal.getItem(0).matrix;
+    x = (a.e+b.e)/2;
+    y = (a.f+b.f)/2;
+    const span = Math.max(Math.abs(a.e-b.e),Math.abs(a.f-b.f));
+    move(0,0,Math.min(3,410/(span+50))/scale);
+    labelFiles();
+  }
+  function back() {
+    if (!previous) return;
+    const view = previous;
+    if (view.index < 0) filter();
+    else select(view.index);
+    x = view.x;
+    y = view.y;
+    move(0,0,view.scale/scale);
+    reader.scrollTop = view.scroll;
+    (view.button || picker).focus({preventScroll:true});
+  }
+  connection?.querySelector("[data-return]").addEventListener("click",back);
+  connection?.addEventListener("keydown", event => { if (event.key === "Escape") back(); });
   svg.addEventListener("pointerover", event => {
+    const line = byLine.get(event.target.dataset.hit);
+    if (line && event.pointerType !== "touch" && !pointers.size) {
+      hint.textContent = pairName(line);
+      hint.hidden = false;
+      trace(-1,line);
+      return;
+    }
     const node = event.target.closest("[data-node]");
     hint.hidden = !node || node.classList.contains("selected") || event.pointerType === "touch";
     trace(hint.hidden ? -1 : Number(node.dataset.node));
     if (!hint.hidden) hint.textContent = picker.options[Number(node.dataset.node)].text;
   });
-  function trace(index) {
+  function trace(index,line) {
     for (const edge of edges) {
-      edge.classList.toggle("traced", Number(edge.dataset.from) === index || Number(edge.dataset.to)+offset === index);
+      edge.classList.toggle("traced", line ? edge === line : topicIndex(edge) === index || sourceIndex(edge) === index);
     }
   }
   svg.addEventListener("pointerleave", () => { hint.hidden = true; trace(-1); });
-  reader.addEventListener("focusin", event => trace(Number(event.target.dataset.go)));
+  reader.addEventListener("focusin", event => trace(-1,edgeFor(picker.selectedIndex,related(event.target))));
   reader.addEventListener("focusout", () => trace(-1));
   const frame = atlas.querySelector(".atlas-frame");
   const expand = atlas.querySelector("[data-expand]");
@@ -222,6 +323,7 @@
   svg.addEventListener("pointerup", event => {
     const target = tap?.target.closest("[data-node]");
     if (target && pointers.has(event.pointerId)) select(Number(target.dataset.node));
+    else if (tap && pointers.has(event.pointerId)) inspect(byLine.get(tap.target.dataset.hit));
     pointers.delete(event.pointerId);
     tap = null;
   });
@@ -230,12 +332,15 @@
   }
   atlas.querySelector(".atlas-frame").hidden = false;
   // Only accept exact keys already rendered by the build. No URL input becomes markup or a link.
-  const key = new URLSearchParams(location.search).get("focus");
-  const initial = [...details].findIndex(item => item.querySelector("[data-focus]").dataset.focus === key);
+  const params = new URLSearchParams(location.search);
+  const key = params.get("focus");
+  const initial = nodes.findIndex((_,i) => focusKey(i) === key);
   select(initial < 0 ? 8 : initial);
   if (initial >= 0) {
     move(0,0,2.4);
     centerSelection();
+    const file = nodes.findIndex((_,i) => i >= offset && focusKey(i) === params.get("file"));
+    if (initial < offset && file >= offset) inspect(edgeFor(initial,file));
   }
   atlas.querySelector(".note").hidden = false;
 })();
