@@ -1,19 +1,19 @@
 import type { PinRef } from "@sphincs/checker";
 import { questions } from "./assessment.ts";
-import { activeBaselinePins, findings, nodeIndex, outcomes, tasks, type NodeEntry } from "./data.ts";
+import { activeBaselinePins, findings, nodeIndex, outcomes, repo, tasks, type NodeEntry } from "./data.ts";
 import { reviewGap } from "./review-basis.ts";
 import { source } from "./scheme.ts";
 
 const pins = new Map(activeBaselinePins().map(p => [p.data.id,p.data]));
 function matchesRevision(ref:PinRef) {
   const pin = pins.get(ref?.pin);
-  return pin?.baseline === "R1" && pin.repo === "ethereum/lean-sphincs" &&
+  return pin?.baseline === repo.baselineCurrent && pin.repo === "ethereum/lean-sphincs" &&
     typeof ref.blob === "string" && pin.paths?.[ref.path] === ref.blob &&
     source(ref.path) === `https://github.com/${pin.repo}/blob/${pin.commit}/${ref.path}`;
 }
 
 export const mapTopics = questions.map((q,i) => {
-  const task = tasks.find(t => t.id === q.id && t.data?.baseline === "R1");
+  const task = tasks.find(t => t.id === q.id && t.data?.baseline === repo.baselineCurrent);
   const files = [...new Set(task?.data?.pins?.filter(matchesRevision).map(p => p.path))];
   const group = i < 5 ? "scheme" : i === 8 || i >= 11 ? "evm" : "proof";
   return { ...q, task, files, group };
@@ -31,7 +31,7 @@ const byRecord = new Map<string, string[]>();
 // An explicit task attribution and a matching file citation are different relationships.
 // Never infer that citing one file addresses every question which uses it.
 for (const node of nodeIndex.values()) {
-  if (node.data.baseline !== "R1" || !["coverage","graveyard","finding"].includes(node.type)) continue;
+  if (node.data.baseline !== repo.baselineCurrent || !["coverage","graveyard","finding"].includes(node.type)) continue;
   if (node.type === "finding") {
     const outcome = outcomes.get(node.id);
     if (!outcome || ["withdrawn","redacted","intake","intake-rejected"].includes(outcome.state)) continue;

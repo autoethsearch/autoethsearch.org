@@ -11,7 +11,7 @@ import { repo, hrefFor, findings } from "../lib/data.ts";
 import { blobUrl, repoUrl } from "../lib/config.ts";
 import { answers, checkAnswer, checkVerifier, verifier, type Assessment } from "../lib/assessment.ts";
 
-const pin = repo.pins.find(p => p.data.id === "PIN-R1-evm")?.data;
+const pin = repo.pins.find(p => p.data.id === "PIN-" + repo.baselineCurrent + "-evm")?.data;
 const upstream = pin ? `https://github.com/${pin.repo}/blob/${pin.commit}/` : undefined;
 // Use the map's public, in-baseline records. File citations alone never answer a topic.
 const rows = mapTopics.map(q => {
@@ -20,7 +20,7 @@ const rows = mapTopics.map(q => {
   const items = new Map(records.map(node => [node.id, hrefFor(node.id) ?? blobUrl(node.path)]));
   const answer = answers.get(q.id);
   if (answer) {
-    if (!task) throw new Error("Missing R1 task for " + q.id);
+    if (!task) throw new Error("Missing current task for " + q.id);
     checkAnswer(answer, new Set(items.keys()));
   }
   const state = answer ? "reviewed" : records.length ? "evidence" : "waiting";
@@ -43,7 +43,7 @@ const preview = (r: typeof first) => [r.label, r.title, r.status, plural(r.recor
 <Base title="Review conclusions" description="Evidence and outstanding questions for the leanSPHINCS audit and Solidity verifier." scripts={["/js/topic-index.js"]}>
   <header class="page-head">
     <h1>Review conclusions</h1>
-    <p class="lede">{reviewed} of 9 audit questions have a reviewed answer for <a href="/baseline/">baseline R1</a>.</p>
+    <p class="lede">{reviewed} of 9 audit questions have a reviewed answer for <a href="/baseline/">baseline {repo.baselineCurrent}</a>.</p>
   </header>
   <RevisionNote />
   <nav class="index" aria-label="Coverage by topic" data-topic-index id="topics">
@@ -83,7 +83,7 @@ const preview = (r: typeof first) => [r.label, r.title, r.status, plural(r.recor
         <p>Assumptions · {verifier.assumptions}</p><p>Residual risks · {verifier.remaining}</p>
         <p>{verifier.evidence.map(id => <a href={links.get(id)}>{id} </a>)} <a href={reviewUrl(verifier)}>Review history</a></p>
       </div>
-    ) : <p><strong>Assessment pending.</strong> The final report must identify the build and address <a href="#TASK-000109">Q9</a>, the <a href="#TASK-000112">four Solidity checks</a>, unresolved findings and integration assumptions.</p>}
+    ) : <p><strong>Assessment pending.</strong> The final report must identify the build and address <a href={"#" + rows[8]!.id}>Q9</a>, the <a href={"#" + rows[11]!.id}>four Solidity checks</a>, unresolved findings and integration assumptions.</p>}
     <p>Conclusions apply only to the reviewed revision and build. A deployed contract requires separate verification of its bytecode and calling application.</p>
   </section>
   <p>Reviewer counts include distinct people with counted votes on related findings. We exclude findings with incomplete review data from reviewer and unresolved finding counts. Any open assumptions stay visible with the conclusion.</p>
@@ -102,7 +102,7 @@ const preview = (r: typeof first) => [r.label, r.title, r.status, plural(r.recor
         </p>}
         <p><a href={mapUrl(id)}>Explore on the map →</a></p>
         <p><strong>{next}</strong>{task && <> · Task {task.state.replaceAll("-", " ")}{task.state === "open" && task.live && <> · {task.slots ? Math.max(0, task.slots - task.active - task.fulfilled) + " free slots" : "No slot limit"}</>}</>}</p>
-        {["TASK-000110", "TASK-000111"].includes(id) && <p><a href="/sphincs/#security-model">Compare the published bounds and their limits →</a></p>}
+        {label.startsWith("Extension ") && <p><a href="/sphincs/#security-model">Compare the published bounds and their limits →</a></p>}
         {answer && <div>
           <p>{answer.conclusion}</p><p>Assumptions · {answer.assumptions}</p>
           <p>Remaining questions · {answer.remaining}</p>

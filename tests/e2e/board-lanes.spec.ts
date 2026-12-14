@@ -131,3 +131,33 @@ test("filter published work and find a pending claim without counting it as acce
   await submitted.locator('a[href="/node/TASK-000001/#work"]').click();
   await expect(page.locator("[data-task-record]")).toHaveCount(4);
 });
+
+test("the finder shortcut targets the active search and one reset recovers an empty list", async ({page, javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await page.setViewportSize({width:390, height:844});
+  await page.goto("/board/");
+  const finder = page.locator(".task-finder");
+  const search = finder.getByRole("searchbox");
+  await page.keyboard.press("/");
+  await expect(search).toBeFocused();
+  await search.fill("unknown");
+  await search.press("/");
+  await expect(search).toHaveValue("unknown/");
+  await finder.getByLabel("Sort tasks").selectOption("slots");
+  await finder.getByLabel("Published work").selectOption("records");
+  await finder.getByLabel("Task category").selectOption("area-review");
+  await expect(finder.getByRole("status")).toHaveText("No matching tasks");
+  await finder.getByRole("button", {name:"Reset filters"}).click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+  await expect(finder.getByLabel("Sort tasks")).toHaveValue("priority");
+  await expect(finder.getByLabel("Published work")).toHaveValue("");
+  await expect(finder.getByLabel("Task category")).toHaveValue("");
+  await expect(finder.locator("[data-open-task]")).toHaveCount(2);
+  await expect(finder.getByRole("button", {name:"Reset filters"})).toHaveCount(0);
+  await page.getByRole("link", {name:"Live lanes", exact:true}).click();
+  await page.getByRole("link", {name:"All states", exact:true}).click();
+  await expect(page.locator("#tasks-h")).toBeInViewport();
+  await expect(page.locator("[data-lane-view]")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

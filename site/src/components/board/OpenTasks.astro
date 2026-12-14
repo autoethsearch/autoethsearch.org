@@ -36,14 +36,11 @@ const tracks = [...new Set(catalog.map(t => t.track).filter(Boolean))].sort();
 {/* The full static board remains below, with the original state, holder and activity views. */}
 
   <section class="task-finder" data-catalog={JSON.stringify(catalog)} aria-label="Find open tasks" hidden>
-    <div class="kind-buttons">
-      {options.map(o => <button type="button" data-kind={o.id} aria-pressed={o.id === ""}>{o.name} <span></span></button>)}
-    </div>
-    <select aria-label="Task category" class="kind-select">
-      {options.map(o => <option value={o.id} data-name={o.name}>{o.name}</option>)}
-    </select>
     <div class="task-controls">
-      <label><Glyph name="search" /><input type="search" aria-label="Search tasks" placeholder="Search by title or task ID" /></label>
+      <label class="board-search"><Glyph name="search" /><input type="search" aria-label="Search tasks" placeholder="Search by title or task ID" aria-keyshortcuts="/" /><kbd aria-hidden="true">/</kbd></label>
+      <select aria-label="Task category" class="kind-select">
+        {options.map(o => <option value={o.id} data-name={o.name}>{o.name}</option>)}
+      </select>
       <select aria-label="Published work" class="work-select" aria-describedby="work-filter-help">
         <option value="">Any work status</option>
         <option value="records">With records</option>
@@ -61,7 +58,12 @@ const tracks = [...new Set(catalog.map(t => t.track).filter(Boolean))].sort();
         <option value="records">Most records</option>
       </select>
     </div>
-    <p class="note task-record-note" id="work-filter-help">Records are published findings, coverage notes and graveyard entries credited to a task on its baseline. Open submissions are separate. Tasks without a published definition are excluded from work filters.</p>
+    <div class="task-categories">
+      <div class="kind-buttons">
+        {options.map(o => <button type="button" data-kind={o.id} aria-pressed={o.id === ""}>{o.name} <span></span></button>)}
+      </div>
+      <button type="button" data-reset-tasks hidden>Reset filters</button>
+    </div>
     <div class="task-pool" hidden>
       <label><input type="checkbox" aria-describedby="pool-info" autocomplete="off" /> Automatic assignment only</label>
       <span class="note" id="pool-info"><span data-pool-time></span>
@@ -94,4 +96,8 @@ const tracks = [...new Set(catalog.map(t => t.track).filter(Boolean))].sort();
       <button type="button" aria-label="Previous page">‹</button>
       <button type="button" aria-label="Next page">›</button>
     </div>
+    <details class="fold task-record-note">
+      <summary>What counts as published work?</summary>
+      <p class="note" id="work-filter-help">Records include findings, coverage notes and graveyard entries credited to a task on its baseline. Open submissions count separately. Work filters exclude tasks without a published definition.</p>
+    </details>
   </section>

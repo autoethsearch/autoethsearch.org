@@ -73,3 +73,13 @@ it("never falls back to arbitrary subjects, stale topic mappings or task titles"
   expect(topicFor({type:"graveyard",data})).toBe("leanSPHINCS review");
   expect(topicFor({type:"coverage",data:{...data,task:"TASK-000001",baseline:"R0"}})).toBe("Review of TASK-000001");
 });
+
+it("matches each baseline's seed subjects and never promotes historical R1 evidence as R2 news", () => {
+  const prior = {type:"coverage",data:{baseline:"R1",task:"TASK-000101"}};
+  const active = {type:"coverage",data:{baseline:"R2",task:"TASK-000301"}};
+  expect(newsKind(prior,"R2")).toBeNull();
+  expect(newsKind(active,"R2")).toBe("coverage");
+  expect(topicFor(active)).toBe("Can leanSPHINCS sign Ethereum transactions?");
+  expect(topicFor({type:"graveyard",data:{baseline:"R2",subject:"TASK-000217"}})).toContain("Which gas costs");
+  expect(topicFor({type:"coverage",data:{baseline:"R2",task:"TASK-000101"}})).toBe("Review of TASK-000101");
+});

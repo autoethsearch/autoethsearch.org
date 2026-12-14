@@ -6,7 +6,6 @@ import { topicFor } from "../lib/news.ts";
 import MapReview from "./MapReview.astro";
 import { topicReview } from "../lib/topic-review.ts";
 import { hrefFor, repo, findings } from "../lib/data.ts";
-import { r1 } from "../lib/revisions.ts";
 import { source, sourcePin } from "../lib/scheme.ts";
 
 import MapWeek from "./MapWeek.astro";
@@ -247,7 +246,7 @@ const creditByPair = new Map(credited.map(c => [
         {files.map((f,j) => <div data-detail hidden>
           <p class="label">Pinned source · {repo.baselineCurrent}</p><h3 tabindex="-1">{f}</h3>
           <a data-source href={source(f)}>Read this revision on GitHub ↗</a>
-          {sourcePin(f)?.commit === r1.commit && <p><a href={"/sphincs/changes/#"+sourcePin(f)?.id}>R1 tasks in the 20-byte revision comparison →</a></p>}
+          {sourcePin(f) && <p><a href={"/sphincs/changes/#"+sourcePin(f)?.id}>{repo.baselineCurrent} tasks citing this source →</a></p>}
           <MapRecords focus={f} />
           <h4>Related questions</h4>
           {topics.map((q,i) => q.files.includes(f) && <div class="atlas-relation">
@@ -275,5 +274,11 @@ const creditByPair = new Map(credited.map(c => [
   <noscript><p>Enable JavaScript to highlight individual contributions on the map. <a href="/people/">Browse public profiles and records →</a></p></noscript>
   <MapReview topics={topics} />
   </div>
-  <p class="note" hidden>Select a line or choose Trace beside a linked item to see why it connects. Gold hexagons show a contributor’s credited questions and cited files. Choose Fit and browse highlights to explore just those items with the map arrows. A dashed ring marks active assignments at the last board check. Zoom in to see public account counts inside topics. Each person counts once on the map and once in each area where they work. Recent arrivals include returning accounts. Use the arrows below the graph to move between active topics matching your map search. Choose a group, pinch or double-click to zoom in. Shift and double-click to zoom out. Drag to move or use the arrow keys, + and −. With the map focused, use Shift and the left or right arrow to browse matching questions and files. Press Enter to read the selection and Escape from its heading to return. Expand the map to zoom with the scroll wheel. A shared file doesn’t establish a conclusion.</p>
+  <details class="fold note" hidden data-map-help>
+    <summary>How to read and navigate the map</summary>
+    <p>Choose a line or select Trace to see what connects two items. A shared file alone doesn’t establish a conclusion.</p>
+    <p>Gold hexagons show a contributor’s credited questions and cited files. A dashed ring marks active assignments at the last board check. Zoom in for account counts. Each person counts once on the map and once in each area where they work. Recent arrivals include returning accounts.</p>
+    <p>Drag to pan. Pinch or double-click to zoom in, or Shift and double-click to zoom out. Expand the map to zoom with the scroll wheel. Use Fit and the arrows to browse highlights.</p>
+    <p>On a keyboard, use the arrows to pan and + or − to zoom. Hold Shift with left or right to browse matches. Press Enter to read the selection and Escape from its heading to return.</p>
+  </details>
 </section>

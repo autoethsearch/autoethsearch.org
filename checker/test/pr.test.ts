@@ -173,7 +173,7 @@ describe("platform brand assets (ADR 0022)", () => {
       const [digest, path] = line.split(/\s+/);
       expect(digest).toMatch(/^[a-f0-9]{64}$/);
       // The gate uses policy from main, so these paths are reserved before the asset PR lands.
-      if (inputsPresent && (path !== "site/public/twin-sphinxes.jpg" || existsSync(path))) {
+      if (inputsPresent) {
         const bytes = readFileSync(path!);
         expect(bytes.length).toBe(caps[path!]!);
         expect(createHash("sha256").update(bytes).digest("hex")).toBe(digest);

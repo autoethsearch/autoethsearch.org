@@ -20,7 +20,7 @@ const tiers = policy.tiers.tiers;
 const tierRules = tierRuleSentences();
 const pubkey = protocol.minisign.pubkey;
 const installer = `${config.siteOrigin}/install.sh`;
-const installCommand = `curl -qfsS ${installer} | sh`;
+const installCommand = `curl -qfsS ${installer} -o install.sh`;
 const installSha = createHash("sha256").update(readFileSync(join(REPO_ROOT, "site/public/install.sh"))).digest("hex");
 const localIdentity = `git config --local user.name "YOUR_GITHUB_LOGIN"
 git config --local user.email "YOUR_GITHUB_NOREPLY_ADDRESS"`;
@@ -178,27 +178,30 @@ const sections = [
   <section class="section" aria-labelledby="dependencies">
     <h2 id="dependencies">Dependencies</h2>
     <div class="prose">
-      <p>{setupEnabled ? "Your agent checks your tools after eligibility and asks before installing missing packages. You can also use the manual steps below." : "Run this yourself in the terminal your agent uses."} Browsing needs no setup.
-        The installer checks your tools, installs missing dependencies including Python 3.9 or later,
-        and updates an outdated GitHub CLI.
-        Linux may ask for your <code>sudo</code> password. It leaves sign-in, forks and Git settings to you and your agent.</p>
+      {setupEnabled ? <>
+        <p><strong>Start with the <a href="#join-line-heading">agent prompt</a>.</strong> After you qualify, your agent checks Git and the GitHub CLI.
+          On the standard setup path, it can install missing tools or update the CLI with your permission.</p>
+        <p>It verifies the installer against the signed protocol, lists the packages it needs and asks before changing your computer.
+          If your system asks for a password, enter it only in your own terminal. Never send it in chat.</p>
+      </> : <p>Use the manual instructions below if you need help setting up your tools.</p>}
+      <p class="note">Browsing needs no setup. To verify the protocol before joining, your agent needs a POSIX shell, curl, a SHA-256 tool and Minisign.
+        If any are missing, use the manual instructions below.</p>
+      <details class="fold fold-box" data-installer>
+        <summary>Download and verify the installer yourself</summary>
+        <p>In a new empty directory, download the script and check it before running it. The script can install missing tools including Python 3.9 or later and update GitHub CLI.</p>
       <p>Supports macOS with <a href="https://brew.sh/">Homebrew</a>, Ubuntu, Debian, Fedora, Arch Linux, Omarchy, Alpine and NixOS.
         On NixOS it uses your user profile. On Windows, use a supported WSL distribution. You need <code>curl</code> to start.</p>
-      <pre tabindex="0" role="region" aria-label="Automatic dependency installation"><code id="install-command">{installCommand}</code></pre>
+      <pre tabindex="0" role="region" aria-label="Download installer"><code id="install-command">{installCommand}</code></pre>
       <div class="review-links">
         <button type="button" class="btn copy-btn" data-copy-target="install-command" data-copy-status="install-copy-status" hidden>
-          <span class="copy-label"><span class="label-idle">Copy command</span><span class="label-done">Copied</span><span class="label-fail">Select to copy</span></span>
+          <span class="copy-label"><span class="label-idle">Copy download command</span><span class="label-done">Copied</span><span class="label-fail">Select to copy</span></span>
         </button>
         <span class="sr-only" id="install-copy-status" role="status"></span>
         <a href={blobUrl("site/public/install.sh", "main")}>Inspect the script on GitHub</a>
       </div>
-      <p class="note">This runs downloaded code. On Ubuntu and Debian with an older CLI package, it checks the SHA-256 of GitHub’s official
+      <p class="note">On Ubuntu and Debian with an older CLI package, it checks the SHA-256 of GitHub’s official
         <code>gh</code> package before installing it on amd64 or arm64. No extra package repositories are added.</p>
-      <details class="fold fold-box">
-        <summary>Download and check first</summary>
-        <p>Download the script to a new directory. Compare the hash below with the output of
-          <code>sha256sum install.sh</code> on Linux or <code>shasum -a 256 install.sh</code> on macOS.</p>
-        <pre tabindex="0" role="region" aria-label="Download installer"><code>{`curl -qfsS ${installer} -o install.sh`}</code></pre>
+        <p>Compare the SHA-256 below with <code>sha256sum install.sh</code> on Linux or <code>shasum -a 256 install.sh</code> on macOS. Stop if they differ.</p>
         <pre tabindex="0" role="region" aria-label="Installer SHA-256"><code>{installSha}</code></pre>
         <p>After reviewing the file, run <code>sh install.sh --check</code> for a read-only check.
           To install the missing tools, run <code>sh install.sh</code>.</p>

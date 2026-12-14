@@ -7,7 +7,7 @@ const root = resolve(process.argv[2] ?? "site/dist");
 const port = Number(process.argv[3] ?? 4329);
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".json": "application/json",
-  ".txt": "text/plain; charset=utf-8", ".svg": "image/svg+xml", ".xml": "application/atom+xml", ".png": "image/png",
+  ".txt": "text/plain; charset=utf-8", ".svg": "image/svg+xml", ".xml": "application/atom+xml", ".png": "image/png", ".jpg": "image/jpeg",
 };
 
 createServer((req, res) => {

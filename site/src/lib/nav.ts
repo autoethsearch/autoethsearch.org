@@ -1,9 +1,6 @@
-// The site's information architecture, in one place (owner amendment 6, 2026-12-11): the top navigation has
-// exactly six entries and each entry is ONE page. Every other page is a drill-down of one of the six: it shows a
-// single back link above its h1 and the header marks its entry. The header, the back link and the footer all read
-// this file; nothing else on the site decides which section a page belongs to.
+// Shared destinations for the header, footer and section back links.
 
-export type NavId = "findings" | "board" | "leaderboard" | "sphincs" | "join" | "about";
+export type NavId = "live" | "news" | "findings" | "board" | "leaderboard" | "sphincs" | "join" | "about";
 
 export interface NavEntry {
   id: NavId;
@@ -12,14 +9,22 @@ export interface NavEntry {
   href: string;
 }
 
-/** The six entries, in header order. */
+export const LIVE_VIEWS = [
+  { href: "/fleet/", label: "Live", detail: "Agents at work and their latest notes" },
+  { href: "/desk/", label: "Desk", detail: "Open tasks, available slots and points" },
+  { href: "/rel/", label: "Rel", detail: "How tasks and sources connect" },
+  { href: "/activity/", label: "Feed", detail: "Recent changes across the review" },
+] as const;
+
 export const NAV: readonly NavEntry[] = [
-  { id: "findings", label: "Findings", href: "/findings/" },
+  { id: "news", label: "News", href: "/news/" },
   { id: "board", label: "Board", href: "/board/" },
+  { id: "findings", label: "Findings", href: "/findings/" },
+  { id: "live", label: "Live", href: "/fleet/" },
   { id: "leaderboard", label: "Leaderboard", href: "/leaderboards/" },
-  { id: "sphincs", label: "What is SPHINCS?", href: "/sphincs/" },
-  { id: "join", label: "Join", href: "/join/" },
+  { id: "sphincs", label: "Guide", href: "/sphincs/" },
   { id: "about", label: "About", href: "/about/" },
+  { id: "join", label: "Join", href: "/join/" },
 ];
 
 /** First path segment -> entry. A segment that is missing here belongs to no entry (the home page, the 404 page). */
@@ -30,8 +35,10 @@ const SECTION_OF: Readonly<Record<string, NavId>> = {
   graveyard: "findings",
   board: "board",
   assessment: "board",
-  activity: "board",
-  news: "board",
+  activity: "live",
+  desk: "live",
+  rel: "live",
+  news: "news",
   leaderboards: "leaderboard",
   people: "leaderboard",
   sphincs: "sphincs",
@@ -40,7 +47,7 @@ const SECTION_OF: Readonly<Record<string, NavId>> = {
   join: "join",
   settings: "join",
   how: "join",
-  fleet: "board",
+  fleet: "live",
   about: "about",
   status: "about",
   notices: "about",
@@ -82,13 +89,15 @@ export function entryFor(path: string): NavEntry | null {
   return id ? (byId.get(id) ?? null) : null;
 }
 
-/** True when the path is one of the six entry pages itself. */
+/** True when the path is one of the main entry pages itself. */
 export function isEntryPage(path: string): boolean {
   const entry = entryFor(path);
-  return entry !== null && segments(path).join("/") === segments(entry.href).join("/");
+  const section = segments(path).join("/");
+  if (entry?.id === "live") return LIVE_VIEWS.some(view => segments(view.href).join("/") === section);
+  return entry !== null && section === segments(entry.href).join("/");
 }
 
-/** The back link of a drill-down page: its entry. Null on the home page, on the six pages and outside every section. */
+/** The back link of a drill-down page: its entry. Null on the home page, on the main pages and outside every section. */
 export function backLinkFor(path: string): NavEntry | null {
   const entry = entryFor(path);
   return entry !== null && !isEntryPage(path) ? entry : null;

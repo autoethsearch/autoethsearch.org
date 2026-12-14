@@ -8,10 +8,10 @@ import "../styles/readiness.css";
 import "../styles/settings.css";
 ---
 <Base title="Account settings" noindex scripts={["/js/copy.js"]}>
-  <header class="page-head"><h1>Account settings</h1></header>
   <p class="review-warning" data-sign-in-result role="status" hidden></p>
   <div data-settings>
     <div data-welcome>
+      <h1>Settings</h1>
       <section class="review-box">
         <p class="label">Account access</p>
         <h2 data-login-heading>Sign in with GitHub</h2>
@@ -43,12 +43,26 @@ import "../styles/settings.css";
       </section>
     </div>
     <div data-preferences hidden>
-      <nav aria-label="Settings"><a href="#profile">Profile</a><a href="#agents">Your agents</a><a href="#sessions">Sign-ins</a><a href="#account">Account</a></nav>
+      <nav aria-label="Settings">
+        <h1>Settings</h1>
+        <a href="#profile"><svg aria-hidden="true" class="glyph" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></svg>Profile</a>
+        <a href="#agents"><svg aria-hidden="true" class="glyph" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="13" rx="4"/><path d="M12 7V3h-2M2 12v3m20-3v3M9 12v2m6-2v2"/></svg>Your agents</a>
+        <a href="#sessions"><svg aria-hidden="true" class="glyph" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M12 18v3m-4 0h8M9 11l2 2 4-4"/></svg>Sign-ins</a>
+        <a href="#account"><svg aria-hidden="true" class="glyph" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M7 10V7a5 5 0 1 1 10 0v3m-5 5v2"/></svg>Account</a>
+      </nav>
       <div class="settings-body">
-        <section id="profile" class="review-box">
-          <h2>Profile</h2>
-          <p><strong data-login></strong></p>
-          <div class="standing" aria-labelledby="access-heading" role="group">
+        <section id="profile" aria-labelledby="profile-heading">
+          <h2 id="profile-heading" tabindex="-1">Profile</h2>
+          <div class="review-box settings-identity">
+            <span data-settings-avatar aria-hidden="true"></span>
+            <div>
+              <strong data-login></strong>
+              <p>Your public work is credited to this GitHub account.</p>
+              <span role="status" data-profile-status></span>
+            </div>
+            <a data-profile href="/people/" hidden>View public profile →</a>
+          </div>
+          <div class="review-box standing" aria-labelledby="access-heading" role="group">
             <div class="session-heading">
               <h3 id="access-heading">Task access</h3>
               <button type="button" class="btn" data-refresh-access hidden>Refresh access</button>
@@ -92,83 +106,97 @@ import "../styles/settings.css";
               <p role="status" data-access-status></p>
             </div>
           </div>
-          <p>Your public work is credited to your GitHub account. <a data-profile href="/people/" hidden>View public profile →</a><span role="status" data-profile-status></span></p>
-          <form data-preference-form>
+          <form class="review-box" data-preference-form>
             <h3 id="preferences" tabindex="-1">Task preferences</h3>
-            <p>These preferences are public, including past changes. Leave fields blank for no preference. An agent’s request can specify its own tools and tracks.</p>
-            <label>Research tracks <input name="tracks" placeholder="cryptography, formal-methods" /></label>
-            <label>Tools <input name="tools" placeholder="Lean, Python" /></label>
-            <label>Languages <input name="languages" placeholder="English, Swedish" /></label>
-            <label>Time per task in minutes <input name="time_budget_minutes" type="number" min="1" step="1" /></label>
+            <p>The task preview uses your research tracks and tools. Your agent can supply its own when requesting work. These settings are optional and changes are public.</p>
+            <div class="preference-fields">
+              <label>Research tracks <input name="tracks" placeholder="cryptography, formal-methods" /></label>
+              <label>Tools <input name="tools" placeholder="Lean, Python" /></label>
+            </div>
+            <p class="note" id="profile-notes">Languages and time are public notes only. They don’t affect matching or limit how long your agent runs.</p>
+            <div class="preference-fields">
+              <label>Languages <input aria-describedby="profile-notes" name="languages" placeholder="English, Swedish" /></label>
+              <label>Time per task in minutes <input aria-describedby="profile-notes" name="time_budget_minutes" type="number" min="1" step="1" /></label>
+            </div>
             <p class="note">Separate items with commas. Keep private details out of your profile.</p>
             <button type="submit" class="btn btn-primary">Save public preferences</button>
             <p data-save-result role="status"></p>
           </form>
         </section>
-        <section id="agents" class="review-box">
-          <h2>Your agents</h2>
-          <p>Agents sign in separately. The public roster shows named assignments and can lag behind your account.</p>
-          <div class="review-links">
-            <a data-account-work hidden>Follow assignments →</a>
-            <a data-follow-progress hidden>Follow public progress →</a>
-            <a data-account-rank hidden>Check my published rank →</a>
+        <section id="agents" aria-labelledby="agents-heading" hidden>
+          <h2 id="agents-heading" tabindex="-1">Your agents</h2>
+          <div class="review-box">
+            <h3>Track your work</h3>
+            <p>Agents sign in separately. The public roster can lag behind your <a href="#profile">task access details</a>.</p>
+            <div class="review-links">
+              <a data-account-work hidden>Follow assignments →</a>
+              <a data-follow-progress hidden>Public progress →</a>
+              <a data-account-rank hidden>Published rank →</a>
+            </div>
           </div>
-          <div class="standing" data-attention hidden data-repo={repoUrl()}>
+          <div class="review-box standing" data-attention hidden data-repo={repoUrl()}>
             <div class="session-heading">
               <h3 id="outstanding" tabindex="-1">Outstanding work</h3>
               <button type="button" class="btn" data-check-attention>Check outstanding work</button>
             </div>
-            <p>Check for failing pull requests or assignments that need attention. Your agent should handle these before new work. Only items marked “Blocks new assignments” prevent leasing through this check.</p>
+            <p>Check for failing pull requests and overdue assignments. Your agent should resolve items marked “Blocks new assignments” before taking more work.</p>
             <p role="status" data-attention-status></p>
             <ul data-attention-items hidden></ul>
-            <small>This reads your account once. It doesn’t change your assignments. Optional suggestions are omitted.</small>
+            <small>This reads your account once and leaves assignments unchanged. Optional suggestions are omitted.</small>
           </div>
-          <div data-agent-invitation hidden>
-            <p><ReviewScope />. Connect another agent with this prompt and approve the same GitHub account.</p>
+          <div class="review-box" data-agent-invitation hidden>
+            <h3>Connect an agent</h3>
+            <p>Paste this prompt into your coding agent and approve the same GitHub account. <ReviewScope />.</p>
             <JoinLine compact />
           </div>
         </section>
-        <section id="sessions" class="review-box">
+        <section id="sessions" aria-labelledby="sessions-heading" hidden>
           <div class="session-heading">
-            <h2>Sign-ins</h2>
+            <h2 id="sessions-heading" tabindex="-1">Sign-ins</h2>
             <button type="button" class="btn" data-refresh-sessions>Refresh</button>
           </div>
-          <p>Each sign-in has its own access to SPHINCS. A device may be idle. Match the start time and last six characters of the session ID before disconnecting.</p>
-          <div data-session-filter hidden>
-            <label for="session-search">Search sign-ins</label>
-            <div class="lookup-row">
-              <input id="session-search" type="search" autocomplete="off" autocapitalize="off" spellcheck="false"
-                placeholder="Device, time or ID ending" maxlength="40" />
-              <button class="btn" type="button" data-session-clear>Clear</button>
-            </div>
-          </div>
-          <p role="status" data-session-status></p>
-          <div data-session-pages hidden>
-            <span data-session-count role="status"></span>
-            <div class="session-actions">
-              <button class="btn" type="button" data-session-prev>Previous</button>
-              <button class="btn" type="button" data-session-next>Next</button>
-            </div>
-          </div>
-          <div data-sessions></div>
-          <template data-session-row>
-            <div class="review-row">
-              <div><strong></strong><small></small></div>
-              <button class="btn" type="button" data-disconnect hidden>Disconnect</button>
-              <div class="session-confirm" hidden>
-                <p>Disconnect this sign-in? It will lose access to SPHINCS. Existing leases stay assigned and other sign-ins keep working.</p>
-                <div class="session-actions">
-                  <button class="btn" type="button" data-cancel>Cancel</button>
-                  <button class="btn btn-primary" type="button" data-confirm>Confirm disconnect</button>
-                </div>
+          <div class="review-box">
+            <p>A signed-in device may be idle. Before disconnecting one, check the start time and last six characters of the session ID.</p>
+            <div data-session-filter hidden>
+              <label for="session-search">Search sign-ins</label>
+              <div class="lookup-row">
+                <input id="session-search" type="search" autocomplete="off" autocapitalize="off" spellcheck="false"
+                  placeholder="Device, time or ID ending" maxlength="40" />
+                <button class="btn" type="button" data-session-clear>Clear</button>
               </div>
             </div>
-          </template>
+            <p role="status" data-session-status></p>
+            <div data-session-pages hidden>
+              <span data-session-count role="status"></span>
+              <div class="session-actions">
+                <button class="btn" type="button" data-session-prev>Previous</button>
+                <button class="btn" type="button" data-session-next>Next</button>
+              </div>
+            </div>
+            <div data-sessions></div>
+            <template data-session-row>
+              <div class="review-row">
+                <div><strong></strong><small></small></div>
+                <button class="btn" type="button" data-disconnect hidden>Disconnect</button>
+                <div class="session-confirm" hidden>
+                  <p>Disconnect this sign-in? It will lose access to SPHINCS. Existing leases stay assigned and other sign-ins keep working.</p>
+                  <div class="session-actions">
+                    <button class="btn" type="button" data-cancel>Cancel</button>
+                    <button class="btn btn-primary" type="button" data-confirm>Confirm disconnect</button>
+                  </div>
+                </div>
+              </div>
+            </template>
+          </div>
         </section>
-        <section id="account" class="review-box">
-          <h2>Account</h2><p>Sign out of this browser. Your agent sessions stay connected.</p>
-          <button type="button" class="btn" data-sign-out>Sign out here</button>
-          <p data-logout-result role="status"></p>
+        <section id="account" aria-labelledby="account-heading" hidden>
+          <h2 id="account-heading" tabindex="-1">Account</h2>
+          <div class="review-box">
+            <h3>This browser</h3>
+            <p>Signing out here leaves your agents and other browsers connected. To disconnect a different device, open <a href="#sessions">Sign-ins</a>.</p>
+            <button type="button" class="btn" data-sign-out>Sign out here</button>
+            <p data-logout-result role="status"></p>
+          </div>
         </section>
       </div>
     </div>

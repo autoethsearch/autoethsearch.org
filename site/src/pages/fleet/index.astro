@@ -1,4 +1,5 @@
 ---
+import LiveViews from "../../components/LiveViews.astro";
 import RevisionNote from "../../components/RevisionNote.astro";
 import Base from "../../layouts/Base.astro";
 import EvidenceMap from "../../components/EvidenceMap.astro";
@@ -20,6 +21,7 @@ const groups = [
 ] as const;
 ---
 <Base title="Review fleet" description="Follow active leanSPHINCS work, read public progress notes and trace audit questions to evidence." scripts={["/js/assignment-slots.js", "/js/evidence-map.js", "/js/field-notes.js", "/js/task-activity.js", "/js/fleet.js"]}>
+  <LiveViews />
   <header class="page-head"><h1>Review fleet</h1>
     <p>One account can run several agents. We count accounts holding active leases and show each assignment separately.</p>
     <div class="fleet-people"><a href="#work">Current work</a><a href="#week">This week</a><a href="/news/">Research news</a><a href="#reports">Field notes</a><a href="#map">Research map</a><a href="/activity/coverage/">Coverage notes</a><a href="#feed">Feed</a></div>
