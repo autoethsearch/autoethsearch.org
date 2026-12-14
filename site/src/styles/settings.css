@@ -1,4 +1,16 @@
 @layer components {
+  [data-welcome]:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr)); gap:20px; max-width:1100px; }
+  [data-welcome] h2 { margin-top:.4rem; }
+  [data-welcome] .label { color:var(--color-accent); }
+  .lookup-row,.session-heading,.session-actions { display:flex; flex-wrap:wrap; gap:.75rem; align-items:center; }
+  .lookup-row { margin-top:6px; }
+  [data-settings] .lookup-row input { margin-top:0; flex:1 1 11rem; min-width:0; }
+  .session-heading { justify-content:space-between; }
+  .session-heading h2 { margin:0; }
+  [data-session-status]:empty { display:none; }
+  [data-sessions] .review-row { gap:.8rem; }
+  [data-sessions] .review-row small { font-variant-numeric:tabular-nums; }
+  [data-sessions] .session-confirm { flex-basis:100%; }
   [data-preferences]:not([hidden]) { display:grid; grid-template-columns: minmax(140px,1fr) minmax(0,4fr); gap:clamp(16px,4vw,60px); align-items:start; max-width:1100px; }
   [data-preferences] nav { display:flex; flex-direction:column; position:sticky; top:110px; }
   [data-preferences] nav a { min-height:44px; padding:10px 12px; font-weight:600; }

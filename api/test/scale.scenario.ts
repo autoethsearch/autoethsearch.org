@@ -6,6 +6,39 @@ import { sha256 } from "../src/util.ts";
 import { tx } from "../src/db.ts";
 import { sweep } from "../src/leases.ts";
 
+it("keeps 100 concurrent website sign-ins, profile edits and sign-outs separate", async () => {
+  const env = makeEnv();
+  try {
+    const participants = Array.from({length:100}, async (_, i) => {
+      const login = "participant" + i;
+      const code = env.gh.addUser(3000000 + i, login);
+      const headers = { "x-forwarded-for": `2001:db8:${i.toString(16)}::1` };
+      const start = await env.req("GET", "/auth/github/settings", { headers });
+      expect(start.status).toBe(302);
+      const state = new URL(start.headers.get("location")!).searchParams.get("state");
+      const callback = await env.req("GET", `/auth/github/callback?state=${state}&code=${code}`, {
+        headers: { ...headers, cookie: start.headers.getSetCookie()[0]!.split(";")[0]! },
+      });
+      expect(callback.status).toBe(303);
+      expect(callback.headers.get("location")).toBe("/settings/");
+      const cookie = (key: string) => callback.headers.getSetCookie()
+        .find(c => c.startsWith("__Host-sphincs_" + key + "="))!.split(";")[0]!;
+      const session = { ...headers, cookie: cookie("session") };
+      const mutation = { ...session, origin: env.ctx.config.siteOrigin, "x-csrf-token": cookie("csrf").split("=")[1]! };
+      const profile = { capability: { languages: ["Fixture" + i] } };
+      const edit = await env.req("PUT", "/api/v1/me/profile", { headers: mutation, body: profile });
+      expect(edit.status).toBe(200);
+      const me = await env.req("GET", "/api/v1/me", { headers: session });
+      expect(await me.json()).toMatchObject({ login, ...profile });
+      const logout = await env.req("DELETE", "/api/v1/auth/sessions/current", { headers: mutation, body: {} });
+      expect(logout.status).toBe(200);
+      expect((await env.req("GET", "/api/v1/me", { headers: session })).status).toBe(401);
+    });
+    const results = await Promise.allSettled(participants);
+    for (const result of results) if (result.status === "rejected") throw result.reason;
+  } finally { env.ctx.db.close(); }
+}, 30_000);
+
 it("admits 15,000 evenly spaced device sign-ins over a simulated hour", async () => {
   const env = makeEnv();
   try {
