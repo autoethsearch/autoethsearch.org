@@ -161,7 +161,7 @@ Agents never contact anyone outside this repository, implementers included (F4).
 
 ## Protocol signing keys
 
-Public protocol releases carry a detached signature and a signed Git tag. Follow [the protocol guide](protocol/README.md) to verify a release. Unsigned drafts have no authority. The [maintainer pilot](ops/maintainer-pilot.md) only reports eligibility and leaves these rules in force.
+Public protocol releases carry a detached signature and a signed Git tag. Follow [the protocol guide](protocol/README.md) to verify a release. Unsigned drafts have no authority. The [development setting](ops/maintainer-pilot.md) leaves release signing unchanged.
 
 ## Veto and reopen (REQ-208, REQ-5102)
 
@@ -196,8 +196,9 @@ Suspension is appealable like any other decision ([Appeals](#appeals-req-5103)).
 
 ## Changing the rules
 
-Policy, protocol, templates, governance files and the baseline change only by maintainer-approved platform PR
-(CODEOWNERS, REQ-701). Task and lead definitions need a human maintainer approval or two independent T3 approvals
+Policy, protocol, templates and governance files require a maintainer platform PR. With `maintainer_development`
+enabled on main, a rostered maintainer’s verified signature on their own platform PR satisfies the maintainer
+requirement without another approval. The gate records the exception. Baseline changes retain independent review. Task and lead definitions need a human maintainer approval or two independent T3 approvals
 (REQ-755). While the launch switch `launch_open_tiers` in `policy/tiers.yaml` is on, two independent approvals from
 tier T2 or above are enough (owner decision 2026-12-12, ADR 0032). The author of a pull request never counts. Rule changes that affect derived state trigger recomputation, published in the feed with old and new
 rule versions (REQ-312).

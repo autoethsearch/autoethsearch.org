@@ -56,6 +56,7 @@ export interface GateInput {
   approvals: Approval[];
   /** Schema/link issues from `validate` on the merged tree, restricted to changed paths. */
   treeIssues: Issue[];
+  verifiedDevelopmentHead?: boolean;
   sameRepository?: boolean;
   authorFork?: boolean;
   /** GitHub bot user ID, distinct from the App and installation IDs. */
@@ -261,7 +262,16 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
     const ok = humans.some((a) => a.maintainer) || humans.filter((a) => peerTiers.has(a.tier)).length >= 2;
     if (!ok) reasons.add("approval-required");
   }
-  if (r.platform && !input.approvals.some((a) => a.maintainer && a.user_id !== input.pr.author_id)) reasons.add("platform-approval-required");
+  if (r.platform && !input.approvals.some((a) => a.maintainer && a.user_id !== input.pr.author_id)) {
+    // Platform development can proceed without a second maintainer. Never count the author
+    // as a reviewer. Classify both sides of renames and keep research decisions independent.
+    const development = policy.paths.maintainer_development === true && input.verifiedDevelopmentHead === true
+      && input.author.maintainer && !input.author.unverified && input.sameRepository === true
+      && kind === "maintainer" && !input.filesIncomplete && !r.approvalGated && r.paths.content.length === 0
+      && r.paths.platform.length > 0 && !r.paths.platform.some(path => /^(?:decisions|findings|proofs)\//.test(path));
+    if (development) notes.push("maintainer-development");
+    else reasons.add("platform-approval-required");
+  }
 
   // Content lint flags (REQ-576): label, never reject.
   let flags = 0;

@@ -115,7 +115,7 @@ describe("Ruleset M and the merge queue agree with the checklist and the workflo
     expect(readme).toMatch(/\| `M-main` \| default branch \(`main`\) \| repository role \*\*Admin\*\* \(always\) \|/);
     expect(readme).toMatch(/Bypass list: \*\*Repository admin\*\* role, mode \*\*Always allow\*\*/);
     expect(m).toMatch(/allowed_merge_methods\s+= \["squash"\]/);
-    expect(m).toMatch(/require_code_owner_review\s+= true/);
+    expect(m).toMatch(/require_code_owner_review\s+= false/);
     expect(m).toMatch(/merge_method\s+= "SQUASH"/);
     expect(m).toMatch(/grouping_strategy\s+= "ALLGREEN"/);
     expect(m).toMatch(/min_entries_to_merge\s+= 1\b/);

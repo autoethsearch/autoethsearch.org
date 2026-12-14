@@ -3,7 +3,7 @@ import { loadGovernance } from "../../../checker/src/loader.ts";
 import { loadPolicy } from "../../../checker/src/policy.ts";
 import type { NormalizedEvent } from "../webhook-ingest/core.ts";
 import { BudgetExhaustedError } from "../lib/github.ts";
-import { CHECK_NAME, RECHECK_DEADLINE_MS, RECHECK_MAX, authorChecks, formLeaseId, handleHygiene, parsePrForm, type GithubPort, type HygieneDeps, type PrDetails, type TaskApiPort } from "../hygiene/handler.ts";
+import { CHECK_NAME, evaluatePr, RECHECK_DEADLINE_MS, RECHECK_MAX, authorChecks, formLeaseId, handleHygiene, parsePrForm, type GithubPort, type HygieneDeps, type PrDetails, type TaskApiPort } from "../hygiene/handler.ts";
 import { normalize, routesFor, sideRoutesFor } from "../webhook-ingest/core.ts";
 
 const policy = loadPolicy(new URL("../../..", import.meta.url).pathname);
@@ -328,6 +328,30 @@ describe("hygiene re-evaluates on review events", () => {
     expect(calls.checks).toEqual([]);
     expect(calls.closed).toEqual([]);
     expect(calls.events).toEqual([]);
+  });
+
+  it("invokes development checks on both the PR and merge group, only for the verified head", async () => {
+    const sha = "b".repeat(40);
+    const { deps } = fake({
+      pr: { head_ref: "m/board", title: "site: improve board", sameRepository: true, state: "open" },
+      gh: {
+        listFiles: async () => [{ path: "api/src/board.ts", bytes: 42, status: "modified", binary: false }],
+        listCommits: async () => [{ sha, message: "site: improve board\n\nAgent: codex/gpt-6\nTask: none\nSigned-off-by: A <a@users.noreply.github.com>\n" }],
+        isMaintainer: async () => true,
+      },
+    });
+    const calls: string[] = [];
+    deps.policy = { ...policy, paths: { ...policy.paths, maintainer_development: true } };
+    deps.github.signedMaintainerHead = async pr => {
+      calls.push(pr.head_sha);
+      return true;
+    };
+    for (const event of ["pull_request", "merge_group"] as const) {
+      expect((await evaluatePr(deps, event, 5)).decision).toMatchObject({ conclusion: "success", notes: ["maintainer-development"] });
+    }
+    deps.github.listCommits = async () => [{ sha: "c".repeat(40), message: MSG }];
+    await evaluatePr(deps, "pull_request", 5);
+    expect(calls).toEqual([sha, sha]);
   });
 
   it("before the approval the gate reports platform-approval-required; a maintainer approval clears it", async () => {
