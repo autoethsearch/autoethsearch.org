@@ -1,5 +1,6 @@
 import { FINDING_STATES, FINDING_TYPES, SEVERITIES } from "@sphincs/checker";
 import { findings, loginOf, subjectsOfFinding, type FindingRow } from "./data.ts";
+import { decisionSources, reviewBasis, type DecisionSource } from "./review-basis.ts";
 import { SUBJECTS, SUBJECT_KEYS, type SubjectKey } from "./subject.ts";
 
 // Severities are listed worst first (critical ... informational), the order a reader scans them in.
@@ -17,6 +18,12 @@ export const FACETS = {
   },
   type: { label: "Type", values: () => [...FINDING_TYPES] as string[], match: (f: FindingRow, v: string) => f.finding_type === v },
   state: { label: "State", values: () => [...FINDING_STATES] as string[], match: (f: FindingRow, v: string) => f.state === v },
+  decision: {
+    label: "Decision source",
+    values: () => Object.keys(decisionSources),
+    match: (f: FindingRow, v: string) => reviewBasis(f)?.source === v,
+    display: (v: string) => decisionSources[v as DecisionSource] ?? v,
+  },
   claimed: { label: "Claimed severity", values: () => WORST_FIRST, match: (f: FindingRow, v: string) => f.claimed === v },
   verified: {
     label: "Verified severity",

@@ -1,6 +1,6 @@
 ---
 import { buildNow, hrefFor, snapshot, snapshotMissing, taskTitles } from "../../lib/data.ts";
-import { labels, stories } from "../../lib/news.ts";
+import { stories } from "../../lib/news.ts";
 import Person from "../Person.astro";
 import Time from "../Time.astro";
 
@@ -46,8 +46,8 @@ const published = stories.slice(0, 3);
       <a href="/news/">All news →</a>
     </div>
     {published.length ? <ol>
-      {published.map(({ title, authors, kind, date, url }) => <li>
-        <div>{labels[kind]} · {date}</div>
+      {published.map(({ title, authors, label, date, url }) => <li>
+        <div>{label} · {date}</div>
         <a href={url}>{title}</a>
         <div class="ac-credit">{authors.map(id => <Person id={id} />)}</div>
       </li>)}

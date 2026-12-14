@@ -63,11 +63,11 @@ test("the filters are plain links to the facet pages, with counts; no tabs, chip
   const filters = page.locator("[data-filters]");
   const hrefs = await filters.locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
   expect(hrefs.length).toBeGreaterThan(8);
-  for (const h of hrefs) expect(h).toMatch(/^\/findings\/(about|type|state|claimed|verified|target|finder)\/[^/]+\/$/);
+  for (const h of hrefs) expect(h).toMatch(/^\/findings\/(about|type|state|decision|claimed|verified|target|finder)\/[^/]+\/$/);
   await expect(filters.locator("[aria-current]")).toHaveCount(0);
   await expect(page.locator("main nav, main [role='tablist'], main [role='tab'], main .chip, main .tabs")).toHaveCount(0);
   await expect(page.locator("main [aria-current='page']")).toHaveCount(0);
-  // What a finding is about, state and claimed severity are on screen; the other four facets are folded under "More filters".
+  // What a finding is about, state, decision source and claimed severity are on screen; the other four facets are folded under "More filters".
   await expect(filters.locator("[data-facet='about'] a").first()).toBeVisible();
   await expect(filters.locator("[data-facet='state'] a").first()).toBeVisible();
   await expect(filters.locator("[data-facet='claimed'] a").first()).toBeVisible();
@@ -105,6 +105,11 @@ test("filters can be combined on the page with JavaScript, on a phone too", asyn
     await expect(visible).toHaveCount(2);
     for (const r of await visible.all()) await expect(r).toHaveAttribute("data-state", "accepted");
     await expect(page.locator("#findings-filter output")).toHaveText("2 of 8 shown");
+    await page.locator("#findings-filter select[name='decision']").selectOption("reviews");
+    await expect(visible).toHaveCount(1);
+    await expect(visible).toContainText("FND-000001");
+    await page.locator("#findings-filter select[name='decision']").selectOption("automatic");
+    await expect(visible).toHaveCount(0);
   }
 });
 

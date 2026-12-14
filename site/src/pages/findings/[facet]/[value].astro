@@ -19,7 +19,7 @@ const shown = facetValueLabel(facet, value);
 ---
 <Base title={`Findings: ${label} ${shown}`} scripts={["/js/filter.js"]}>
   <header class="page-head">
-    <h1>{facet === "about" ? <>Findings about: {shown}</> : <>Findings with {label} “<span class="verbatim">{value}</span>”</>}</h1>
+    <h1>{facet === "about" ? <>Findings about: {shown}</> : <>Findings with {label} “<span class="verbatim">{shown}</span>”</>}</h1>
   </header>
   <FindingsList rows={rows} active={{ facet, value }} />
 </Base>

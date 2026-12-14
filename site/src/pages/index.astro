@@ -1,6 +1,6 @@
 ---
 import "../styles/home.css";
-import { labels, stories, topicFor } from "../lib/news.ts";
+import { stories, topicFor } from "../lib/news.ts";
 import Glyph from "../components/Glyph.astro";
 import { questions } from "../lib/assessment.ts";
 import sphinx from "../assets/sphinx.webp?url";
@@ -118,7 +118,7 @@ const shownNotices = notices.slice(0, 3);
     <div class="home-news">
       <a href="/news/">Research news →</a>
       {headline && <div>
-        <span>{labels[headline.kind]}</span>
+        <span>{headline.label}</span>
         <a href={headline.url}>{headline.title}</a>
         {headline.authors.length === 1 ? <Person id={headline.authors[0]!} /> : <span>{headline.authors.length} contributors</span>}
       </div>}
@@ -234,7 +234,7 @@ const shownNotices = notices.slice(0, 3);
                   </li>
                 ))}
               </ul>}
-          <p class="note">Claims with at least one supporting review. None is verified until the review quorum decides. New, unscreened claims are in <a href="/findings/">all findings</a>.</p>
+          <p class="note">Claims with at least one supporting review. These claims still await a decision. New, unscreened claims are in <a href="/findings/">all findings</a>.</p>
         </section>
       </div>
 

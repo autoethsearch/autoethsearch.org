@@ -47,9 +47,9 @@ const shown = (rows: number, total: number, noun: string, many?: string) => (tot
   <header class="page-head">
     <h1>Findings</h1>
     <p class="lede">
-      Findings describe specific claims about leanSPHINCS. {findings.length > 0 && <>Use the “About” filter to focus on the specification,
-      signer, EVM verifier, security model, proofs or tooling. </>}The published outcome rule
-      (<code>{policy.quorum.version}</code>) uses merged reviews and decisions to determine each finding’s state and verified severity.
+      Each record starts as a claim about leanSPHINCS. Under the published rule
+      (<code>{policy.quorum.version}</code>), counted reviews, a maintainer decision or an automatic review can decide the outcome.
+      A model can accept a finding before any participant reviews it.
     </p>
     <p class="note">
       New claims from open pull requests appear in the next published snapshot, marked <span class="unverified">[UNVERIFIED CLAIM]</span>.

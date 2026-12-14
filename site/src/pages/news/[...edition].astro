@@ -3,7 +3,7 @@ import "../../styles/news.css";
 import Base from "../../layouts/Base.astro";
 import Person from "../../components/Person.astro";
 import JournalArt from "../../components/JournalArt.astro";
-import { editions, labels, newsPath, pageSize, type Section } from "../../lib/news.ts";
+import { editions, newsPath, pageSize, type Section } from "../../lib/news.ts";
 import { focusesFor, mapUrl } from "../../lib/map-records.ts";
 
 export function getStaticPaths() {
@@ -35,17 +35,17 @@ const formatDate = new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",
       {editions.map(e => <a href={newsPath(e.section)} aria-current={e.section===section?"page":undefined}>{e.title} <span>{e.items.length}</span></a>)}
     </nav>
     {shown.length===0 && <p class="empty">No {section === "all" ? "updates" : title.toLowerCase()} yet. <a href="/activity/">See all review activity →</a></p>}
-    {shown.map(({id,authors,title,summary,kind,url,date},i) => {
+    {shown.map(({id,authors,title,summary,label,evidence,url,date},i) => {
       const focus = focusesFor(id)[0];
       const lead = i === 0 && page === 1;
       return <article class:list={["journal-entry",{"journal-feature":lead}]} data-news={id}>
         <div class="journal-copy">
           <div class="journal-byline">
-            <strong>{labels[kind]}</strong>
+            <strong>{label}</strong>
             <time datetime={date}>{formatDate.format(new Date(date))}</time>
           </div>
           <h2><a href={url}>{title}</a></h2>
-          <p>{summary}</p>
+          {evidence ? <p><strong>{evidence.count}</strong> · <a href={evidence.href}>Read the decision →</a></p> : <p>{summary}</p>}
           <div class="journal-line">
             <div class="journal-authors">
               <span>{id}</span>
@@ -64,7 +64,7 @@ const formatDate = new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",
     </nav>}
     <footer>
       <h2>Follow the review</h2>
-      <p>The feed uses merged records in order of their recorded date. Only findings with a current accepted outcome appear here. Content checks and maintainer holds can keep a record out of the feed.</p>
+      <p>The feed uses merged records in order of their recorded date. Only accepted findings appear here. An automatic review can accept a finding with zero participant votes. The count includes reviewers who disagree. Content checks and maintainer holds can keep a record out of the feed.</p>
       <div><a href="/fleet/#reports">Field notes</a><a href="/activity/">Activity log</a><a href="/board/queue/#evidence">Finding reviews</a><a href="/people/">Contributors</a></div>
     </footer>
   </div>
