@@ -4,6 +4,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CONTENT_ROOT, REPO_ROOT, blobUrl, config } from "./config.ts";
 import { rememberedSessions } from "./participation.ts";
+import { sourcePin } from "./scheme.ts";
+import { reviewContext, upstream } from "./revisions.ts";
 import { askPrompt } from "./ask.ts";
 import { joinLine, protocol, protocolShortUrl, repo } from "./data.ts";
 
@@ -98,6 +100,7 @@ function endpoints(): string[] {
 function baselineLines(withPins: boolean): string[] {
   const sv = specVersions();
   const out = ["## Current baseline", "", `Baseline ${repo.baselineCurrent} (baseline/CURRENT): ${currentPins().length} pins. Details: ${config.siteOrigin}/baseline/`, ""];
+  out.push(...reviewContext(sourcePin("formal/Scheme/Spec.lean")));
   if (sv) {
     out.push("Spec-version map (ethereum/lean-sphincs commits, oldest first):", "");
     for (const c of sv.chain) out.push(`- ${c.commit.slice(0, 7)}: ${c.label}${c.commits_behind_r1 ? ` (${c.commits_behind_r1} commits behind the canonical pin)` : ""}; used by ${c.used_by.join(", ")}`);
@@ -132,7 +135,8 @@ export function reportingBugs(): string[] {
 
 /** Key pages of the site, absolute URLs (listed in /llms.txt). */
 export const KEY_PAGES: [string, string][] = [
-  ["/sphincs/", "Ethereum leanSPHINCS, signature anatomy, request limits and reference implementations"],
+  ["/sphincs/", "Ethereum leanSPHINCS, 20-byte upstream revision, signature anatomy and request limits"],
+  ["/sphincs/changes/", `upstream ${upstream.commit.slice(0,8)} versus R1. For review evidence use the baseline pins`],
   ["/questions/", "browse existing questions and ask one question without taking tasks"],
   ["/join/", "how to take part: consent, sign-in, eligibility, MCP setup, reporting bugs"],
   ["/baseline/", "the active baseline: every pin and the spec-version map"],

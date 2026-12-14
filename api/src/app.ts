@@ -1,6 +1,6 @@
 // Task API (01 §6) as a Hono app. createApp(deps) wires routes to the service modules.
 import { allDesignations, designationRow, publicDesignation } from "./autoreview.ts";
-import { publicBoard, publicFieldNotes } from "./board.ts";
+import { publicBoard, publicFieldNotes, publicProgress } from "./board.ts";
 import { LEAD_AUTO_ID } from "@sphincs/checker";
 import type { OrchestratorCredentialResponse } from "@sphincs/checker/internal-dto";
 import { Hono, type Context } from "hono";
@@ -28,7 +28,7 @@ import {
 import { RateLimiter } from "./ratelimit.ts";
 import { askQuestion, howToAsk, questionViews } from "./questions.ts";
 import { INTAKE_CSP, buildSnapshot, followUpItems, protocolInfo, renderIntake, snapshotLeases, statusObject } from "./snapshot.ts";
-import { importRepo, taskDisplayTitle, taskPublic, taskRow, type TaskRow } from "./tasks.ts";
+import { importRepo, taskDetail, taskDisplayTitle, taskPublic, taskRow, type TaskRow } from "./tasks.ts";
 import { all } from "./db.ts";
 import { fileBug } from "./bugreport.ts";
 import { ApiError, MIN, hmacHex, iso, randomToken, sha256 } from "./util.ts";
@@ -255,6 +255,11 @@ export function createApp(deps: Deps): App {
   }));
   app.get("/api/v1/status", (c) => cached(c, () => ({ status: 200, body: statusObject(ctx) })));
   app.get("/api/v1/board", (c) => cached(c, () => ({ status: 200, body: publicBoard(ctx) })));
+  app.get("/api/v1/progress/:id", (c) => cached(c, () => {
+    const id = c.req.param("id");
+    if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) throw new ApiError("invalid-input", "GitHub ID");
+    return { status: 200, body: publicProgress(ctx, Number(id)) };
+  }));
   app.get("/api/v1/field-notes", (c) => cached(c, () => ({ status: 200, body: publicFieldNotes(ctx) })));
   // ADR 0035: automatic designations (public; also in the snapshot and MCP `get` / `list_findings`).
   app.get("/api/v1/designations", (c) => cached(c, () => ({ status: 200, body: { designations: allDesignations(ctx) } })));
@@ -275,7 +280,7 @@ export function createApp(deps: Deps): App {
   app.get("/api/v1/tasks/:id", (c) => cached(c, () => {
     const t = taskRow(ctx, c.req.param("id"));
     if (!t) return { status: 404, body: { error: "invalid-input", reason: "not-found: task" } };
-    return { status: 200, body: taskPublic(ctx, t) };
+    return { status: 200, body: taskDetail(ctx, t) };
   }));
   app.get("/api/v1/leases", (c) => {
     if (c.req.query("include_grace") === "1") {
@@ -472,7 +477,7 @@ export function createApp(deps: Deps): App {
   });
 
   // ---- me ------------------------------------------------------------------------------------------
-  app.get("/api/v1/me", (c) => c.json(me(ctx, requireAuth(c).person, c.get("requestId"))));
+  app.get("/api/v1/me", (c) => c.json(me(ctx, requireAuth(c).person, c.get("requestId"), c.req.query("assignments") === "1")));
   app.put("/api/v1/me/profile", (c) => mutate(c, (a, b) => updateProfile(ctx, a.person, b, c.get("requestId"))));
   app.get("/api/v1/me/attention", (c) => c.json(attention(ctx, requireAuth(c).person)));
   app.get("/api/v1/me/ledger", (c) => c.json(myLedger(ctx, requireAuth(c).person)));

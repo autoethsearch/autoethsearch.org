@@ -1,6 +1,7 @@
 // Content-addressed data export (REQ-1303, 03 §2.3 A): dist/data/content/<sha256>.json + dist/data/content-manifest.json.
+import { directoryHash } from "./rank-directory.ts";
 import {
-  activity, findings, graveyard, nodeIndex, outcomes, policy, protocol, repo, sha256, snapshotTime, tasks, allPeopleIds, personInfo,
+  activity, ledgerReported, findings, graveyard, nodeIndex, outcomes, policy, protocol, repo, sha256, snapshotTime, tasks, allPeopleIds, personInfo,
 } from "./data.ts";
 
 export interface ExportFile {
@@ -24,7 +25,7 @@ const strip = <T extends { body?: string }>(x: T) => x;
 export const exportFiles: ExportFile[] = [
   file("findings", "Every finding record with its reviews, decisions, withdrawal and evidence list, plus the derived outcome.",
     repo.findings.map((b) => ({ finding: strip(b.finding), reviews: b.reviews, decisions: b.decisions, withdrawal: b.withdrawal ?? null, evidence: b.evidence, outcome: outcomes.get(b.finding.data.id) ?? null }))),
-  file("findings-index", "Index rows shown on /findings, including intake items from open pull requests.",
+  file("findings-index", "Index rows shown on /findings, including intake records and their current states.",
     findings.map((f) => ({ id: f.id, title: f.title, finding_type: f.finding_type, state: f.state, claimed: f.claimed, verified: f.verified, targets: f.targets, authors: f.authors, source: f.source }))),
   file("nodes", "Every graph node, task, pin, review, decision, lead, coverage note and graveyard file (front matter and body).", [...nodeIndex.values()].map((n) => ({ id: n.id, type: n.type, path: n.path, data: n.data, body: n.body }))),
   file("tasks", "Task board rows: definitions joined with live slot state.", tasks.map(({ data: _d, ...t }) => t)),
@@ -41,5 +42,7 @@ export const manifestBody = `${JSON.stringify({
   schema: "sphincs-content-manifest/1",
   generated_from_snapshot: snapshotTime,
   baseline: repo.baselineCurrent,
+  rank_directory_sha256: directoryHash,
+  points_ledger_reported: ledgerReported,
   files: exportFiles.map(({ body: _b, ...f }) => f),
 }, null, 1)}\n`;

@@ -8,7 +8,7 @@ import "../styles/pages-board.css";
 import "../styles/activity-list.css";
 import Ref from "./Ref.astro";
 import Time from "./Time.astro";
-import { personHref, type ActivityItem } from "../lib/data.ts";
+import { hrefFor, personHref, type ActivityItem } from "../lib/data.ts";
 
 interface Props {
   items: ActivityItem[];
@@ -33,7 +33,10 @@ const shown = limit === undefined ? items : items.slice(0, limit);
             <td role="cell" class="ac-actor bd-actor">{i.actorId !== null ? <a href={personHref(i.actorId)}>{i.actor}</a> : i.actor}</td>
             <td role="cell" class="ac-action">{i.action}</td>
             <td role="cell" class="ac-object"><Ref id={i.object} /></td>
-            <td role="cell" class="ac-detail">{i.detail ?? ""}</td>
+            <td role="cell" class="ac-detail">{i.anchor ? <a href={hrefFor(i.subject ?? i.object) + "#" + i.anchor}>{i.detail}</a> : i.detail ?? ""}
+              {!!i.coauthors?.length && <div class="ac-coauthors">Coauthors {i.coauthors.map(a =>
+                <><a href={personHref(a.id)}>{a.name}</a>{" "}</>)}</div>}
+            </td>
           </tr>
         ))}
       </tbody>

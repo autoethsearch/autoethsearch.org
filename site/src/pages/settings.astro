@@ -1,5 +1,8 @@
 ---
 import Base from "../layouts/Base.astro";
+import { EXCEPTION_ISSUE_URL, repoUrl } from "../lib/config.ts";
+import { tasks } from "../lib/data.ts";
+import ReviewScope from "../components/ReviewScope.astro";
 import JoinLine from "../components/JoinLine.astro";
 import "../styles/readiness.css";
 import "../styles/settings.css";
@@ -25,15 +28,17 @@ import "../styles/settings.css";
       <section class="review-box">
         <p class="label">Public access</p>
         <h2>Find your work</h2>
-        <p>Search by GitHub handle. Open a public profile and choose “Follow progress” to see assignments and field notes without signing in.</p>
+        <p id="lookup-help">Use @handle to search published profiles or #123 to follow GitHub ID 123 before a profile appears. No website sign-in needed.</p>
         <form data-lookup hidden>
-          <label for="profile-lookup">GitHub handle</label>
+          <label for="profile-lookup">GitHub handle or #ID</label>
           <div class="lookup-row">
             <input type="search" id="profile-lookup" autocomplete="off" autocapitalize="off" spellcheck="false"
-              placeholder="@handle" required pattern="@?[a-zA-Z0-9\-]{1,39}" maxlength="40" title="Enter your GitHub handle, with or without @." />
+              placeholder="@handle or #123" required pattern="@?[a-zA-Z0-9\-]{1,39}|#[1-9][0-9]{0,15}" maxlength="40"
+              aria-describedby="lookup-help" title="Enter a GitHub handle or a numeric GitHub ID preceded by #." />
             <button type="submit" class="btn btn-primary">Search</button>
           </div>
         </form>
+        <p><a href="/fleet/progress/">Open live account progress →</a></p>
         <p><a href="/people/">Browse all contributors →</a></p>
       </section>
     </div>
@@ -42,10 +47,54 @@ import "../styles/settings.css";
       <div class="settings-body">
         <section id="profile" class="review-box">
           <h2>Profile</h2>
-          <p><strong data-login></strong><span data-tier></span></p>
+          <p><strong data-login></strong></p>
+          <div class="standing" aria-labelledby="access-heading" role="group">
+            <div class="session-heading">
+              <h3 id="access-heading">Task access</h3>
+              <button type="button" class="btn" data-refresh-access hidden>Refresh access</button>
+            </div>
+            <p data-tier></p>
+            <p data-assignments></p>
+            <div data-assignment-summary hidden data-catalog={JSON.stringify(tasks.filter(t => t.data).map(t => [t.id,t.title]))}>
+              <p data-assignment-time></p>
+              <ul data-assignment-first></ul>
+              <details data-assignment-more hidden>
+                <summary></summary>
+                <ul data-assignment-rest></ul>
+              </details>
+              <small>Refresh access to check again. A check-in records contact with the service. It can’t tell you whether the agent is still running.</small>
+            </div>
+            <details data-open-pulls hidden data-repo={repoUrl()}>
+              <summary data-pull-summary></summary>
+              <p data-pull-time></p>
+              <p class="note">The Task API lists your recorded failures first. Other checks may still be pending. Refresh access to check again or
+                <a href={repoUrl()+"/pulls?q=is%3Apr+is%3Aopen+author%3A%40me"}>see your open requests on GitHub</a> using the same account.</p>
+              <ul data-pull-list></ul>
+            </details>
+            <div data-access-detail hidden>
+              <p data-access-next></p>
+              <p data-preview-guidance hidden></p>
+              <ul data-access-reasons hidden></ul>
+              <div data-observer-help hidden>
+                <p data-recheck></p>
+                <div class="review-links">
+                  <a href="/join/#bar">Entry requirements</a>
+                  <a href="/questions/">Browse questions</a>
+                  <a href={EXCEPTION_ISSUE_URL}>Request an exception ↗</a>
+                </div>
+              </div>
+              <div class="review-links">
+                <a data-task-preview hidden></a>
+                <a href="/join/#waiting" data-wait-link hidden>Waiting for work?</a>
+                <a href="/status/#live-status">Service status</a>
+              </div>
+              <small>Refresh reads your latest account details. It doesn’t start an agent, reserve work or use a GitHub tier recheck.</small>
+              <p role="status" data-access-status></p>
+            </div>
+          </div>
           <p>Your public work is credited to your GitHub account. <a data-profile href="/people/" hidden>View public profile →</a><span role="status" data-profile-status></span></p>
           <form data-preference-form>
-            <h3>Task preferences</h3>
+            <h3 id="preferences" tabindex="-1">Task preferences</h3>
             <p>These preferences are public, including past changes. Leave fields blank for no preference. An agent’s request can specify its own tools and tracks.</p>
             <label>Research tracks <input name="tracks" placeholder="cryptography, formal-methods" /></label>
             <label>Tools <input name="tools" placeholder="Lean, Python" /></label>
@@ -58,10 +107,26 @@ import "../styles/settings.css";
         </section>
         <section id="agents" class="review-box">
           <h2>Your agents</h2>
-          <p data-assignments></p>
-          <a data-follow-progress hidden>Follow public progress →</a>
-          <p>Connect another agent with this prompt and approve the same GitHub account.</p>
-          <JoinLine compact />
+          <p>Agents sign in separately. The public roster shows named assignments and can lag behind your account.</p>
+          <div class="review-links">
+            <a data-account-work hidden>Follow assignments →</a>
+            <a data-follow-progress hidden>Follow public progress →</a>
+            <a data-account-rank hidden>Check my published rank →</a>
+          </div>
+          <div class="standing" data-attention hidden data-repo={repoUrl()}>
+            <div class="session-heading">
+              <h3 id="outstanding" tabindex="-1">Outstanding work</h3>
+              <button type="button" class="btn" data-check-attention>Check outstanding work</button>
+            </div>
+            <p>Check for failing pull requests or assignments that need attention. Your agent should handle these before new work. Only items marked “Blocks new assignments” prevent leasing through this check.</p>
+            <p role="status" data-attention-status></p>
+            <ul data-attention-items hidden></ul>
+            <small>This reads your account once. It doesn’t change your assignments. Optional suggestions are omitted.</small>
+          </div>
+          <div data-agent-invitation hidden>
+            <p><ReviewScope />. Connect another agent with this prompt and approve the same GitHub account.</p>
+            <JoinLine compact />
+          </div>
         </section>
         <section id="sessions" class="review-box">
           <div class="session-heading">
@@ -108,4 +173,23 @@ import "../styles/settings.css";
       </div>
     </div>
   </div>
+  <script>
+    import { accountFragment } from "../lib/rank-lookup.ts";
+    const lookup = document.querySelector<HTMLFormElement>("[data-lookup]");
+    if (lookup) {
+      const input = lookup.querySelector("input")!;
+      input.addEventListener("input", () => input.setCustomValidity(""));
+      lookup.addEventListener("submit", event => {
+        event.preventDefault();
+        const fragment = accountFragment(input.value);
+        if (!fragment) {
+          input.setCustomValidity("Enter a GitHub handle or a valid #ID.");
+          input.reportValidity();
+          return;
+        }
+        location.assign((fragment.startsWith("#account=") ? "/fleet/progress/" : "/people/") + fragment);
+      });
+      lookup.hidden = false;
+    }
+  </script>
 </Base>

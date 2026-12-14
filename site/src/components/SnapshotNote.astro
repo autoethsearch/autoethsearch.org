@@ -6,6 +6,6 @@ import { snapshotMissing, snapshotTime } from "../lib/data.ts";
 ---
 <p class="note snapshot-note" data-snapshot-time={snapshotTime}>
   {snapshotMissing
-    ? "Live task-API data was not available for this build; live counts show zero until the next rebuild with an API snapshot."
+    ? "The task API snapshot was unavailable for this build. Live counts are unknown."
     : <>Live data from the task API snapshot taken <Time iso={snapshotTime} />.</>}
 </p>

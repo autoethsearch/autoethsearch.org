@@ -50,6 +50,7 @@ export function boardColumns<T extends Pick<TaskRow, "state">>(rows: readonly T[
 
 export interface BoardTotals {
   tasks: number;
+  catalog: number;
   unlimited: number;
   unlimitedLeases: number;
   /** Capacity of limited tasks only. */
@@ -60,9 +61,15 @@ export interface BoardTotals {
   fulfilled: number;
 }
 
-export function boardTotals(rows: readonly Pick<TaskRow, "slots" | "active" | "fulfilled">[]): BoardTotals {
-  const result = { tasks: rows.length, slots: 0, leased: 0, unlimited: 0, unlimitedLeases: 0, fulfilled: 0 };
+type SlotRow = Pick<TaskRow, "slots" | "active" | "fulfilled"> & { live?: boolean };
+
+export function boardTotals(rows: readonly SlotRow[]): BoardTotals {
+  const result = { tasks: rows.length, catalog: 0, slots: 0, leased: 0, unlimited: 0, unlimitedLeases: 0, fulfilled: 0 };
   for (const row of rows) {
+    if (row.live === false) {
+      result.catalog++;
+      continue;
+    }
     if (row.slots === NO_LIMIT) {
       result.unlimited++;
       result.unlimitedLeases += row.active;
@@ -80,6 +87,7 @@ export function boardSummary(t: BoardTotals): string {
   if (t.slots) parts.push(t.leased + " of " + plural(t.slots, t.unlimited ? "limited slot" : "slot") + " leased");
   if (t.unlimited) parts.push(plural(t.unlimitedLeases, "active lease") + (t.slots ? " on unlimited tasks" : " · No slot limit"));
   if (t.fulfilled) parts.push(t.fulfilled + " fulfilled");
+  if (t.catalog) parts.push(t.catalog === t.tasks ? "No board data" : plural(t.catalog, "task") + " without board data");
   return parts.join(" · ");
 }
 
@@ -87,7 +95,8 @@ export function boardSummary(t: BoardTotals): string {
 const NO_LIMIT = 0;
 
 /** "1 of 3 slots leased", with ", 1 fulfilled" when some of the work is already in. A task without a slot limit says so. */
-export function slotText(t: Pick<TaskRow, "slots" | "active" | "fulfilled">): string {
+export function slotText(t: SlotRow): string {
+  if (t.live === false) return "Slots unknown";
   const done = t.fulfilled > 0 ? `, ${t.fulfilled} fulfilled` : "";
   return t.slots === NO_LIMIT ? `${t.active} leased${done}, no slot limit` : `${t.active} of ${plural(t.slots, "slot")} leased${done}`;
 }

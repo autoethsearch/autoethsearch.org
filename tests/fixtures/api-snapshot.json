@@ -692,6 +692,14 @@
       }
     }
   ],
+  "merged_findings": [
+    {
+      "id": "FND-000001",
+      "pr": 801,
+      "pr_url": "https://github.com/ethfleet/sphincs.review/pull/801",
+      "author": 9000005
+    }
+  ],
   "intake": [
     {
       "id": "FND-000090",

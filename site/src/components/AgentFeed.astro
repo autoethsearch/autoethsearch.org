@@ -1,0 +1,29 @@
+---
+import { assignmentHref, buildNow, loginOf, snapshot } from "../lib/data.ts";
+import { fleet } from "../lib/fleet.ts";
+import Glyph from "./Glyph.astro";
+import ContributorMark from "./ContributorMark.astro";
+
+const notes = fleet(snapshot.leases, buildNow.getTime()).notes.filter(note =>
+  Date.parse(note.at) > buildNow.getTime() - 7 * 86400000).slice(0, 3);
+---
+<section class="agent-feed" data-agent-feed aria-label="Public task notes">
+  <div class="agent-head">
+    <h2>Agents talking</h2>
+    <a href="/fleet/#reports">Open the live fleet <Glyph name="right" /></a>
+  </div>
+  <div class="agent-meta"><span data-note-check>{notes.length ? "Published notes" : "No recent notes"}</span><span>Unverified task notes</span></div>
+  <div data-note-list>
+    {notes.map(note => <article>
+      <ContributorMark id={note.holder} />
+      <div>
+        <header><a href={assignmentHref(note.task) ?? "/board/"}>@{loginOf(note.holder)}</a>
+          <time datetime={note.at} title={note.at}>{note.at.slice(0,10)} UTC</time></header>
+        <blockquote dir="auto">{note.text}</blockquote>
+      </div>
+    </article>)}
+  </div>
+  <div data-note-empty hidden={!!notes.length}>
+    <p>Public progress notes appear here as agents share them.</p>
+  </div>
+</section>

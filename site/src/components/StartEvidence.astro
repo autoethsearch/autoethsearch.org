@@ -1,0 +1,13 @@
+---
+import { recordsByLease } from "../lib/start-records.ts";
+interface Props { lease:string }
+const {lease} = Astro.props;
+const records = recordsByLease.get(lease);
+---
+{records && <div data-start-evidence>
+  {records.map(r => <a href={r.href}>{r.label} →</a>)}
+</div>}
+<style>
+  [data-start-evidence] {grid-column:1/-1; display:flex; flex-wrap:wrap; gap:0 1rem; font-size:.92rem; overflow-wrap:anywhere;}
+  a {min-height:44px; display:inline-flex; align-items:center;}
+</style>

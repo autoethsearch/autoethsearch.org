@@ -1,0 +1,45 @@
+---
+import type { FindingRow } from "../lib/data.ts";
+import { reviewCoverage } from "../lib/review-basis.ts";
+interface Props { rows: FindingRow[] }
+const {rows} = Astro.props;
+const groups = [
+  {title:"Accepted findings", yes:"accepted-counted", no:"accepted-none"},
+  {title:"Awaiting a decision", yes:"pending-counted", no:"pending-none"},
+] as const;
+const counts = new Map<string,number>();
+for (const row of rows) {
+  for (const key of reviewCoverage(row)) counts.set(key,(counts.get(key) ?? 0)+1);
+}
+---
+{counts.size > 0 && <div class="coverage" data-review-coverage>
+  <h3>Where participant votes count</h3>
+  <p>Current round at publication. A vote can support or challenge a claim. Model assessments and maintainer decisions don’t add votes.</p>
+  <div class="groups">
+    {groups.map(({title,yes,no}) => {
+      const withVotes = counts.get(yes) ?? 0;
+      const without = counts.get(no) ?? 0;
+      const total = withVotes + without;
+      return total > 0 && <div class="group">
+        <strong>{title} · {total}</strong>
+        <svg viewBox={`0 0 ${total} 1`} preserveAspectRatio="none" aria-hidden="true">
+          <rect width={total} height="1" fill="var(--color-line)" />
+          <rect width={withVotes} height="1" fill="var(--color-accent)" />
+        </svg>
+        <div class="links">
+          <a href={"/findings/coverage/"+yes+"/"} aria-label={withVotes+" with counted votes · "+title}>{withVotes} with counted votes</a>
+          <a href={"/findings/coverage/"+no+"/"} aria-label={without+" without counted votes · "+title}>{without} without</a>
+        </div>
+      </div>;
+    })}
+  </div>
+</div>}
+<style>
+  .coverage { margin-top:1.5rem; font-variant-numeric:tabular-nums; }
+  h3 { font-size:1.1rem; margin:0; }
+  p { color:var(--color-muted); margin:.35rem 0 1rem; font-size:.94rem; }
+  .groups { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr)); gap:1rem 2rem; }
+  svg { display:block; margin-top:.5rem; border-radius:5px; width:100%; height:10px; }
+  .links { display:flex; flex-wrap:wrap; justify-content:space-between; gap:0 1rem; }
+  a { display:inline-flex; align-items:center; min-height:44px; font-size:.94rem; }
+</style>

@@ -1,0 +1,27 @@
+---
+import { rosterPages } from "../lib/roster-directory.ts";
+---
+<span data-profile-directory={JSON.stringify(rosterPages.ranges)} hidden></span>
+<script>
+  import { rosterLookup } from "../lib/roster-lookup.ts";
+
+  document.addEventListener("DOMContentLoaded",() => {
+    const ranges = document.querySelector<HTMLElement>("[data-profile-directory]")?.dataset.profileDirectory;
+    if (!ranges) return;
+    const viewer = document.querySelector<HTMLElement>("[data-fleet-view]");
+    const board = document.querySelector<HTMLElement>("[data-board-profiles]");
+    const preview = new Map<string,string>(JSON.parse(viewer?.dataset.profiles ?? board?.dataset.boardProfiles ?? "[]"));
+    let scheduled = false;
+    const {profiles,credits} = rosterLookup(JSON.parse(ranges),preview,() => {
+      if (scheduled) return;
+      scheduled = true;
+      requestAnimationFrame(publish);
+    });
+    function publish() {
+      scheduled = false;
+      document.dispatchEvent(new CustomEvent("published-profiles",{detail:profiles}));
+      if (viewer) document.dispatchEvent(new CustomEvent("published-credit",{detail:credits}));
+    }
+    publish();
+  },{once:true});
+</script>

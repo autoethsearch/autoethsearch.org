@@ -22,8 +22,13 @@
     .ac-scroll tbody tr > td.ac-action { display: block; clear: both; margin: 1px 0 2px; font-weight: 500; overflow-wrap: anywhere; }
     .ac-scroll td.ac-object { margin-right: 6px; }
     .ac-scroll td.ac-detail { color: var(--color-muted); overflow-wrap: anywhere; }
+    .ac-scroll td.ac-detail > a { display: block; min-height: 44px; padding-top: 6px; }
     /* Both links of an entry are 44px targets; the padding is taken back by the margin, so no line moves. (Stated
        here with the table's own classes, so no narrower rule for identifier links in tables can make them shorter.) */
     .table-scroll.ac-scroll > table.bd-table td:is(.ac-object, .ac-actor) > a { display: inline-block; padding: 11px 0; margin: -11px 0; }
   }
+}
+@layer components {
+  .ac-coauthors { display:flex; align-items:center; gap:0 10px; flex-wrap:wrap; overflow-wrap:anywhere; }
+  .ac-coauthors a { display:inline-flex; align-items:center; min-height:44px; max-width:100%; }
 }

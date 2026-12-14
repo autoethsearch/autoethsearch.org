@@ -5,6 +5,8 @@
 // Slots: "fields" adds header fields (<div><dt>…</dt><dd>…</dd></div>), "after-body" adds sections after the body.
 import "../styles/pages-b.css";
 import { focusesFor, mapUrl } from "../lib/map-records.ts";
+import { slotText } from "../lib/board.ts";
+import RevisionNote from "./RevisionNote.astro";
 import Person from "./Person.astro";
 import Agent from "./Agent.astro";
 import Ref from "./Ref.astro";
@@ -17,7 +19,7 @@ import PinTable, { type PinRow } from "./PinTable.astro";
 import AutoReviewSection from "./AutoReviewSection.astro";
 import { designationFor, followUps, hrefFor, nodeStatus, tasks, type NodeEntry } from "../lib/data.ts";
 import { blobUrl, discussionSearchUrl, historyUrl } from "../lib/config.ts";
-import { plural } from "../lib/format.ts";
+import TaskWork from "./TaskWork.astro";
 import { fieldLabel, fitHeadings, isTimestamp } from "../lib/work.ts";
 
 interface Props { node: NodeEntry; /** Front-matter keys the page shows itself, left out of the facts. */ skip?: string[] }
@@ -60,11 +62,12 @@ const updated = typeof node.data.updated === "string" ? node.data.updated : "";
     {node.summary && <Md text={node.summary} class="lede" />}
   </header>
 
+  {node.data.baseline === "R1" && <RevisionNote />}
   <dl class="record-fields" data-record-fields>
     {status && <div><dt>Status</dt><dd><StateLabel state={status} prefix="Status" /></dd></div>}
     {task && <div><dt>Task state</dt><dd><StateLabel state={task.state} prefix="Task state" /></dd></div>}
-    {task && <div><dt>Slots</dt><dd>{task.active} of {task.slots} leased, {task.fulfilled} fulfilled</dd></div>}
-    {focuses.length > 0 && <div><dt>Research map</dt><dd>{focuses.map((key,i) => <>{i > 0 && " · "}<a href={mapUrl(key)}>{key}</a></>)}</dd></div>}
+    {task && <div><dt>Slots</dt><dd>{slotText(task)}</dd></div>}
+    {focuses.length > 0 && <div><dt>Research map</dt><dd>{focuses.map((key,i) => <>{i > 0 && " · "}<a href={mapUrl(key,node.id)}>{key}</a></>)}</dd></div>}
     <slot name="fields" />
     <div><dt>Type</dt><dd>{listHref ? <a href={listHref}>{node.type}</a> : node.type}{node.data.deprecated === true && <> <span class="tag tag-warn">deprecated</span></>}</dd></div>
     {headline.map((h) => <div data-field={h.key}><dt>{h.label}</dt><dd>{ID.test(h.value) && hrefFor(h.value) ? <Ref id={h.value} /> : <span class="mono">{h.value}</span>}</dd></div>)}
@@ -76,13 +79,7 @@ const updated = typeof node.data.updated === "string" ? node.data.updated : "";
     {mainPage && <div><dt>Main page</dt><dd><a href={mainPage}>{mainPage}</a></dd></div>}
   </dl>
 
-  {task && task.holders.length > 0 && (
-    <section aria-labelledby="slots-h">
-      <h2 id="slots-h">Current leases</h2>
-      <p>{plural(task.holders.length, "slot")} held: {task.holders.map((h, i) => <>{i > 0 && ", "}<Person id={h.id} /> (<span class="mono">{h.lease}</span>)</>)}.</p>
-      <p class="note">Live state from the task API snapshot. See the <a href="/board/">board</a>.</p>
-    </section>
-  )}
+  {task && node.type === "task" && <TaskWork task={task} />}
 
   <section aria-labelledby="body-h">
     <h2 id="body-h">Content</h2>

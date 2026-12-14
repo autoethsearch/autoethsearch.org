@@ -1,7 +1,9 @@
 ---
+import RevisionNote from "../components/RevisionNote.astro";
 import { mapTopics, mapUrl, recordsFor } from "../lib/map-records.ts";
 import Base from "../layouts/Base.astro";
 import "../styles/readiness.css";
+import { reviewBasis, reviewGap, reviewerCount } from "../lib/review-basis.ts";
 import { progress } from "../lib/readiness.ts";
 import Person from "../components/Person.astro";
 import { plural } from "../lib/format.ts";
@@ -34,7 +36,8 @@ if (verifier) checkVerifier(verifier, answers);
 const reviewed = groups[0]!.items.filter(r => r.answer).length;
 const reviewUrl = (a: Assessment) => repoUrl() + "/pull/" + a.review;
 const links = new Map(rows.flatMap(r => [...r.items]));
-const first = rows.find(r => r.pending) ?? rows.find(r => r.state === "evidence") ?? rows[0]!;
+const byFinding = new Map(findings.filter(f => f.source === "repo").map(f => [f.id,f]));
+const first = rows.find(r => r.incomplete) ?? rows.find(r => r.pending) ?? rows.find(r => r.state === "evidence") ?? rows[0]!;
 const preview = (r: typeof first) => [r.label, r.title, r.status, plural(r.records.length,"record"), r.next];
 ---
 <Base title="Review conclusions" description="Evidence and outstanding questions for the leanSPHINCS audit and Solidity verifier." scripts={["/js/topic-index.js"]}>
@@ -42,6 +45,7 @@ const preview = (r: typeof first) => [r.label, r.title, r.status, plural(r.recor
     <h1>Review conclusions</h1>
     <p class="lede">{reviewed} of 9 audit questions have a reviewed answer for <a href="/baseline/">baseline R1</a>.</p>
   </header>
+  <RevisionNote />
   <nav class="index" aria-label="Coverage by topic" data-topic-index id="topics">
     <div class="tracks">
       {groups.map(group => <div class="track">
@@ -49,7 +53,7 @@ const preview = (r: typeof first) => [r.label, r.title, r.status, plural(r.recor
         <div class="cells">
           {group.items.map(r => <a
             href={"#" + r.id} data-stage={r.state} data-preview={JSON.stringify(preview(r))}
-            aria-label={r.label.replace("Extension ", "Ext ") + " · " + r.title + " · " + r.status}>
+            aria-label={r.label.replace("Extension ", "Ext ") + " · " + r.title + " · " + r.status + (r.incomplete ? " · " + r.next : "")}>
             <span class="marker" aria-hidden="true"></span>{r.label.replace("Extension ", "Ext ")}
           </a>)}
         </div>
@@ -82,15 +86,20 @@ const preview = (r: typeof first) => [r.label, r.title, r.status, plural(r.recor
     ) : <p><strong>Assessment pending.</strong> The final report must identify the build and address <a href="#TASK-000109">Q9</a>, the <a href="#TASK-000112">four Solidity checks</a>, unresolved findings and integration assumptions.</p>}
     <p>Conclusions apply only to the reviewed revision and build. A deployed contract requires separate verification of its bytecode and calling application.</p>
   </section>
-  <p>Reviewer counts include distinct reviewers whose votes count on related findings. Coverage notes alone do not add votes. Any open assumptions stay visible with the conclusion.</p>
+  <p>Reviewer counts include distinct people with counted votes on related findings. We exclude findings with incomplete review data from reviewer and unresolved finding counts. Any open assumptions stay visible with the conclusion.</p>
   <div class="review-links"><a href="/board/queue/">Maintainer queue</a><a href="/join/preflight/">Check a draft</a></div>
   {groups.map(group => <section>
     <div class="group"><h2>{group.title}</h2><a href="#topics">All topics ↑</a></div>
     <ol>
-      {group.items.map(({ id, label, title, task, records, items, answer, next, pending, reviewers, state, status }) => <li id={id} tabindex="-1" data-stage={state}>
+      {group.items.map(({ id, label, title, task, records, items, answer, next, pending, incomplete, reviewers, state, status }) => <li id={id} tabindex="-1" data-stage={state}>
         <h3>{label} · {title}</h3>
         <p>{task ? <a href={hrefFor(id) ?? blobUrl("tasks/" + id + ".md")}>{id}</a> : "Task pending"} · <span class="marker"></span> {status}</p>
-        <p class="note">{plural(items.size,"evidence record")} · {plural(reviewers,"independent reviewer")} · {plural(pending,"unresolved finding")}</p>
+        <p class="note">{plural(items.size,"evidence record")} · {reviewers === null || pending === null
+          ? "Reviewer and unresolved finding counts unavailable"
+          : <>{incomplete > 0 && "With complete review data · "}{plural(reviewers,"independent reviewer")} · {plural(pending,"unresolved finding")}</>}</p>
+        {incomplete > 0 && <p class="review-warning" data-assessment-gap>
+          {plural(incomplete,"finding")} with incomplete review data. <a href="/board/queue/#incomplete">Check incomplete reviews →</a>
+        </p>}
         <p><a href={mapUrl(id)}>Explore on the map →</a></p>
         <p><strong>{next}</strong>{task && <> · Task {task.state.replaceAll("-", " ")}{task.state === "open" && task.live && <> · {task.slots ? Math.max(0, task.slots - task.active - task.fulfilled) + " free slots" : "No slot limit"}</>}</>}</p>
         {["TASK-000110", "TASK-000111"].includes(id) && <p><a href="/sphincs/#security-model">Compare the published bounds and their limits →</a></p>}
@@ -100,10 +109,22 @@ const preview = (r: typeof first) => [r.label, r.title, r.status, plural(r.recor
           <p>Basis · {answer.evidence.map(key => <a href={items.get(key)}>{key} </a>)} <a href={reviewUrl(answer)}>Review history</a></p>
         </div>}
         {records.length > 0 && <div class="records">
-          {records.map(record => <div>
-            <a href={items.get(record.id)}>{record.id} · {record.title}</a>
-            <small>{record.created} {record.authors.map(author => <Person id={author} />)}</small>
-          </div>)}
+          {records.map(record => {
+            const f = byFinding.get(record.id);
+            const gap = f && reviewGap(f);
+            const basis = f && !gap && reviewBasis(f);
+            return <div>
+              <a href={items.get(record.id)}>{record.id} · {record.title}</a>
+              <small>{record.created} {record.authors.map(author => <Person id={author} />)}</small>
+              {f && <div class="record-review" data-topic-finding={f.id}>
+                {gap ? <a href={"/board/queue/#claim-"+f.id}>{gap} · Check {f.id} →</a> : <>
+                  <span>{f.state.replaceAll("-"," ")}{basis && basis.source === "reviews" && " by counted reviews"}</span>
+                  <a href={"/findings/"+f.id+"/#quorum-h"}>{plural(reviewerCount(f),"counted vote")} on {f.id}</a>
+                  {basis && basis.source !== "reviews" && <a href={"/findings/"+f.id+"/#"+basis.anchor}>{basis.label}</a>}
+                </>}
+              </div>}
+            </div>;
+          })}
         </div>}
       </li>)}
     </ol>
@@ -145,6 +166,8 @@ const preview = (r: typeof first) => [r.label, r.title, r.status, plural(r.recor
   .group h2, .verifier h2 { margin:0 }
   li:target { padding-inline:1rem; border-left:3px solid var(--color-accent); background:color-mix(in srgb,var(--color-accent) 6%,var(--color-paper)) }
   .records { margin-top:1rem }
+  .record-review { width:100%; display:flex; flex-wrap:wrap; align-items:center; gap:0 1rem; font-size:.92rem; border-top:1px solid var(--color-line) }
+  .record-review span { font-weight:600; text-transform:capitalize }
   .records > div { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0 1rem; padding:.3rem 1rem; border:1px solid var(--color-line); background:var(--color-panel); border-radius:10px; margin-top:6px; overflow-wrap:anywhere }
   .records small { display:flex; flex-wrap:wrap; gap:0 .7rem; align-items:center }
   @media(max-width:1100px) {

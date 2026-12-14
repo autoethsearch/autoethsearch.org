@@ -1,7 +1,7 @@
 ---
 import { SKILL_TRACKS, TASK_STATES } from "@sphincs/checker";
-import { snapshot, snapshotMissing, tasks } from "../lib/data.ts";
-import { capacity } from "../lib/capacity.ts";
+import { policy, snapshot, snapshotMissing, tasks } from "../lib/data.ts";
+import { capacity, capacityDetails } from "../lib/capacity.ts";
 import { humanize } from "../lib/limits.ts";
 import { facetHref } from "../lib/board.ts";
 import Time from "./Time.astro";
@@ -9,10 +9,12 @@ import Time from "./Time.astro";
 const labeled = new Set(snapshot.taskLabels?.map(t => t.id));
 const tracks = new Map(tasks.filter(t => t.data || labeled.has(t.id)).map(t => [t.id, t.track]));
 const { total, byTrack, peak } = capacity(snapshot.tasks, tracks);
+const limit = policy.dispatch.task_slots;
+const details = capacityDetails(snapshot.tasks, limit);
 const reported = !snapshotMissing && snapshot.tasks.length > 0;
 ---
 <section id="capacity" aria-labelledby="capacity-title" class="capacity"
-  data-tracks={JSON.stringify([...tracks])} data-expected={JSON.stringify(snapshot.tasks.map(t => t.id))}
+  data-limit={limit} data-tracks={JSON.stringify([...tracks])} data-expected={JSON.stringify(snapshot.tasks.map(t => t.id))}
   data-states={JSON.stringify(TASK_STATES)} data-at={reported ? snapshot.generated_at : ""}>
   <h2 id="capacity-title">Task capacity</h2>
   <p data-cap-time>{reported ? <>Published board · <Time iso={snapshot.generated_at} /></> : "No board data in this build."}</p>
@@ -22,6 +24,9 @@ const reported = !snapshotMissing && snapshot.tasks.length > 0;
       <div>Open tasks<strong data-cap-tasks>{total.tasks}</strong>with a fixed limit</div>
       <div>Open tasks<strong data-cap-uncapped>{total.uncapped}</strong>without a slot limit</div>
     </div>
+    <p data-cap-pool hidden></p>
+    <p data-cap-details hidden={!details}>{details?.summary}</p>
+    <p data-cap-policy class="review-warning" hidden={!details?.warning}>{details?.warning}</p>
     <div class="cap-bars" hidden={!total.fixed}>
       <p class="cap-legend"><b>Slots by track</b><span>Free</span><span>In use or submitted</span></p>
       {[...SKILL_TRACKS, "unclassified"].map(track => {
@@ -38,11 +43,15 @@ const reported = !snapshotMissing && snapshot.tasks.length > 0;
     </div>
   </div>
   <p class="note">Each slot is one place on an open task. Active leases and submitted work use slots.
+    Free slots can include paused or scheduled work. The automatic assignment pool excludes these tasks
+    and the standing task for unsolicited findings. Service restrictions may further limit assignments. <a href="/join/#availability">Check automatic assignment availability →</a>
     An account can hold one lease per task. Pauses, eligibility and <a href="#lim-h">account limits</a> still apply.</p>
-  <div class="review-links"><a href="/board/state/open/">Browse open tasks →</a><a href="/fleet/">See current assignments</a></div>
+  <div class="review-links"><a href="/board/#automatic">Browse the automatic assignment pool →</a><a href="/board/state/open/">Browse open tasks →</a><a href="/fleet/">See current assignments</a></div>
 </section>
 <script>
-  import { capacity, readBoard } from "../lib/capacity.ts";
+  import { retryAfter, retryTime } from "../lib/retry-after.ts";
+  let retryAt = 0;
+  import { assignmentSummary, capacity, capacityDetails, readBoard } from "../lib/capacity.ts";
   const root = document.querySelector<HTMLElement>("#capacity")!;
   const chart = root.querySelector<HTMLElement>("[data-cap-chart]")!;
   const time = root.querySelector<HTMLElement>("[data-cap-time]")!;
@@ -53,14 +62,24 @@ const reported = !snapshotMissing && snapshot.tasks.length > 0;
   let checking = false;
   const date = () => new Date(previous).toISOString().slice(0, 19).replace("T", " ") + " UTC";
   async function refresh() {
-    if (checking || document.hidden) return;
+    if (checking || document.hidden || Date.now() < retryAt) return;
     checking = true;
     try {
       const response = await fetch("/api/v1/board", { credentials: "omit", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(8000) });
-      if (!response.ok) throw Error();
+      if (!response.ok) {
+        retryAt = retryAfter(response);
+        throw Error();
+      }
       const board = readBoard(await response.json(), previous, expected, states, Date.now());
       if (!board) throw Error();
       const { total, byTrack, peak } = capacity(board.rows, tracks);
+      const details = capacityDetails(board.rows, Number(root.dataset.limit));
+      const pool = board.assignmentCapacity === undefined ? null : assignmentSummary(board);
+      for (const [key, content] of [["pool", pool], ["details", details?.summary], ["policy", details?.warning]] as const) {
+        const line = chart.querySelector<HTMLElement>("[data-cap-" + key + "]")!;
+        line.textContent = content ?? "";
+        line.hidden = !content;
+      }
       for (const [key, count] of Object.entries(total)) {
         chart.querySelector(`[data-cap-${key}]`)!.textContent = String(count);
       }
@@ -80,6 +99,11 @@ const reported = !snapshotMissing && snapshot.tasks.length > 0;
       time.textContent = "Board checked · " + date() + " · Refreshes every minute while visible.";
       chart.hidden = false;
     } catch {
+      if (retryAt > Date.now()) {
+        time.textContent = "Refresh paused until " + retryTime(retryAt) + "." +
+          (previous ? " Last board data · " + date() : " Board data unavailable.");
+        return;
+      }
       time.textContent = previous ? "Refresh delayed. Last board data · " + date() : "Board data unavailable. Retrying in a minute.";
     } finally { checking = false; }
   }

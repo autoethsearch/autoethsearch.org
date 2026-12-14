@@ -9,17 +9,22 @@ const iso = (s: string) => {
 };
 
 /** Atom 1.0 feed. All values are escaped as text; no contributor HTML is embedded. */
-export function atomFeed(title: string, selfPath: string, items: ActivityItem[]): Response {
+export function atomFeed(title: string, selfPath: string, items: ActivityItem[], pagePath = "/activity/"): Response {
   const origin = config.siteOrigin;
-  const updated = items[0] ? iso(items[0].at) : iso(snapshotTime);
-  const entries = items.slice(0, 200).map((i, n) => {
-    const link = `${origin}${hrefFor(i.object) ?? "/activity/"}`;
+  // Activity pages retain event order. Subscribers also need later decisions
+  // on older findings, even when creation falls outside the latest 200.
+  const sorted = items.map(item => ({item, changed:iso(item.updated ?? item.at)}))
+    .sort((a,b) => b.changed.localeCompare(a.changed));
+  const updated = sorted[0]?.changed ?? iso(snapshotTime);
+  const entries = sorted.slice(0, 200).map(({item:i,changed}) => {
+    const link = `${origin}${hrefFor(i.subject ?? i.object) ?? pagePath}${i.anchor ? "#" + i.anchor : ""}`;
     const text = `${i.actor} ${i.action} ${i.object}${i.detail ? ` (${i.detail})` : ""}`;
     return `  <entry>
-    <id>tag:${new URL(origin).host},2026:activity:${esc(i.object)}:${esc(i.action)}:${iso(i.at)}:${n}</id>
+    <id>tag:${new URL(origin).host},2026:activity:${encodeURIComponent(i.eventId)}</id>
     <title>${esc(text)}</title>
-    <updated>${iso(i.at)}</updated>
-    <author><name>${esc(i.actor)}</name></author>
+    <published>${iso(i.at)}</published>
+    <updated>${changed}</updated>
+    ${[i.actor,...(i.coauthors ?? []).map(a => a.name)].map(name => `<author><name>${esc(name)}</name></author>`).join("\n    ")}
     <link href="${esc(link)}"/>
     <summary type="text">${esc(text)}</summary>
   </entry>`;
@@ -29,7 +34,7 @@ export function atomFeed(title: string, selfPath: string, items: ActivityItem[])
   <title>${esc(title)}</title>
   <id>${esc(origin + selfPath)}</id>
   <link rel="self" href="${esc(origin + selfPath)}"/>
-  <link href="${esc(origin)}/activity/"/>
+  <link href="${esc(origin + pagePath)}"/>
   <updated>${updated}</updated>
 ${entries.join("\n")}
 </feed>

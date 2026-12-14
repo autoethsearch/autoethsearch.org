@@ -1,0 +1,22 @@
+---
+import { repo } from "../lib/data.ts";
+import { upstream } from "../lib/revisions.ts";
+import { sourcePin } from "../lib/scheme.ts";
+const pin = sourcePin("formal/Scheme/Spec.lean");
+---
+{pin && pin.commit !== upstream.commit && <aside class="revision-note" aria-label="Upstream revision" data-revision-note>
+  <div>
+    <strong>Upstream · 14 Dec 2026</strong>
+    <p>leanSPHINCS now uses 20-byte hashes. This review still covers {repo.baselineCurrent} at <code>{pin.commit.slice(0,8)}</code>.</p>
+  </div>
+  <a href="/sphincs/changes/">Compare revisions →</a>
+</aside>}
+<style>
+  .revision-note {display:flex; flex-wrap:wrap; align-items:center; gap:4px 20px; margin:18px 0;
+    border:1px solid var(--color-line); border-left:4px solid var(--color-accent);
+    border-radius:14px; padding:14px clamp(14px,2vw,24px); background:var(--wash); color:var(--color-ink);}
+  .revision-note div {flex:1 1 32rem; min-width:0;}
+  .revision-note strong {font:600 14px/1.5 var(--font-mono); color:var(--color-accent-text);}
+  .revision-note p {margin:3px 0 0; font-size:16px; overflow-wrap:anywhere;}
+  .revision-note a {display:inline-flex; min-height:44px; align-items:center; font-weight:600;}
+</style>

@@ -50,3 +50,60 @@
   .cap-track { grid-column:1/-1; grid-row:2; }
   .cap-bars [data-cap-label] { font-size:.8rem; }
 }
+
+.review-row[data-queue-kind]:target { scroll-margin-block: 7rem; outline: 2px solid var(--color-accent); outline-offset: 4px; background: var(--wash); }
+
+.queue-totals a { text-decoration:none; color:var(--color-ink); }
+.queue-totals strong { font:600 1.45rem/1.35 var(--font-mono); color:var(--color-accent-text); }
+.queue-totals a:is(:hover,:focus-visible) { border-color:var(--color-accent); }
+.queue-totals a:is(:hover,:focus-visible) small { text-decoration:underline; }
+#queue-search { padding:clamp(14px,2vw,24px); border-radius:14px; background:var(--color-panel); border:1px solid var(--color-line); }
+#queue-search h2 { margin:0 0 .75rem; font-size:1.2rem; }
+.queue-controls { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,20rem) auto; gap:.65rem; }
+.queue-controls :is(input,select) { font:inherit; font-size:16px; color:var(--color-ink); background:var(--color-paper);
+  min-height:44px; width:100%; min-width:0; border:1px solid var(--color-line-strong); padding:0 .7rem; border-radius:9px; }
+#queue-search p { margin:.75rem 0 0; }
+#queue-search [role=status] { font-weight:600; }
+#queue-search [role=status]:empty { margin:0; }
+[data-queue-results] { list-style:none; margin:0; padding:0; }
+[data-queue-results] a { display:block; min-height:44px; padding:.75rem 0; overflow-wrap:anywhere; border-bottom:1px solid var(--color-line); }
+[data-queue-results] span { display:block; color:var(--color-ink); }
+.queue-pager:not([hidden]) { display:flex; flex-wrap:wrap; gap:.65rem; margin-top:1rem; }
+.queue-pager button:disabled { opacity:.55; cursor:default; }
+[data-queue-page], [data-queue-page] label { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+[data-queue-page] input { width:5.5rem; min-height:44px; border:1px solid var(--color-line-strong);
+  border-radius:9px; font-size:16px; padding:0 .5rem; background:var(--color-paper); color:var(--color-ink); }
+.queue-back { flex-basis:100%; }
+@media(max-width:720px) {
+  .queue-controls { grid-template-columns:minmax(0,1fr) auto; }
+  .queue-controls input { grid-column:1 / -1; }
+  .queue-totals { gap:.45rem; }
+  .queue-totals a { display:flex; align-items:center; justify-content:space-between; gap:.5rem; padding:.65rem 1rem; }
+  .queue-totals strong { font-size:1rem; }
+}
+
+.acceptance-check { margin:.6rem 0; padding:.25rem .75rem; border-inline-start:3px solid var(--color-accent); background:var(--wash); }
+.acceptance-check :is(a,summary) { display:block; min-height:44px; padding:.55rem 0; font-size:.92rem; overflow-wrap:anywhere; }
+.acceptance-check summary { display:list-item; cursor:pointer; font-weight:600; }
+.acceptance-check details a { border-top:1px solid var(--color-line); }
+
+#live-status { scroll-margin-block:6rem; }
+[data-live-pauses] { margin-block:1rem; border-block:1px solid var(--color-line); overflow-wrap:anywhere; }
+[data-live-pauses] summary { padding:.75rem 0; min-height:44px; cursor:pointer; font-weight:600; }
+[data-live-pauses] ul { max-height:18rem; overflow:auto; margin:0; padding:0 1rem; list-style:none; }
+[data-live-pauses] li { border-top:1px solid var(--color-line); padding:.75rem 0; margin:0; }
+[data-live-pauses] span { display:block; font-size:.94rem; color:var(--color-muted); }
+.review-form [data-details] { overflow-wrap:anywhere; }
+.review-form [data-details] ul { list-style:none; margin:0; padding:0; }
+.review-form [data-details] li { border-top:1px solid var(--color-line); line-height:1.55; }
+.review-form [data-details] li :is(a,span) { display:inline-block; padding-block:10px; min-height:44px; font-family:var(--font-mono); }
+.review-form [data-details] h3 { margin:18px 0 6px; font-size:1rem; }
+
+.pending-stages { padding:14px; margin-block:12px; background:var(--wash); border-radius:12px; }
+.pending-stages ul { list-style:none; padding:0; margin:.4rem 0; }
+.pending-stages li { margin:0; }
+.pending-stages li + li { border-top:1px solid var(--color-line); }
+.pending-stages a { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:44px; }
+.pending-stages b { font:600 1rem var(--font-mono); }
+.pending-stages small { color:var(--color-muted); }
+[data-stage-label] { color:var(--color-accent-text); }

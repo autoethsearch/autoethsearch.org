@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { capacity, readBoard } from "../src/lib/capacity.ts";
+import { capacity, capacityDetails, readBoard } from "../src/lib/capacity.ts";
 import { actionLabel, pullLink, runMode, runStats } from "../src/lib/run-reports.ts";
 
 const task = { id:"TASK-1", state:"open", slots:5, active:1, fulfilled:2 } as const;
@@ -13,6 +13,23 @@ it("counts places on open tasks by track, separately from tasks without limits",
   expect(peak).toBe(10);
   expect(byTrack.get("engineering")?.free).toBe(2);
   expect(byTrack.get("unclassified")?.free).toBe(7);
+});
+
+it("compares actual task limits to policy without counting full, uncapped or paused work as free", () => {
+  const full = { ...task, slots:3 };
+  const skipped = [{ ...task, state:"paused" as const }, { ...full, state:"full" as const }, { ...task, slots:0 }];
+  expect(capacityDetails(skipped,100)).toBeNull();
+  const mixed = capacityDetails([full,task,...skipped],100)!;
+  expect(mixed.summary).toContain("3–5 slots per task. 1 of 2 tasks have space");
+  expect(mixed.warning).toContain("100 slots per task. 2 tasks differ");
+  expect(capacityDetails([full],3)).toEqual({summary:"Fixed limits · 3 slots per task. This task is full.",warning:""});
+  for (const limit of [undefined, null, 0, -1, 101, 2.5, "100"]) {
+    expect(capacityDetails([task],limit)?.warning).toBe("");
+  }
+  expect(capacityDetails([],100)).toBeNull();
+  expect(capacityDetails([{...task, slots:1, active:0, fulfilled:0}],1)).toEqual({
+    summary:"Fixed limits · 1 slot per task. This task has space.", warning:"",
+  });
 });
 
 it("keeps the previous complete board on invalid, partial, reordered or stale readings", () => {

@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { isValidId, lintContent } from "@sphincs/checker";
 import { CONTENT_ROOT } from "./config.ts";
 import { questions } from "./assessment.ts";
-import { buildNow, findings, hrefFor, nodeIndex, policy, repo, type NodeEntry } from "./data.ts";
+import { buildNow, designationFor, findings, hrefFor, nodeIndex, policy, repo, type NodeEntry } from "./data.ts";
 import { plural } from "./format.ts";
-import { reviewBasis, reviewerCount } from "./review-basis.ts";
+import { automaticWindow, reviewBasis, severitySupport, voteSummary } from "./review-basis.ts";
 
 export const sections = {
   all: "All updates",
@@ -64,14 +64,21 @@ const descriptions = {
 const byId = new Map(findings.filter(f => f.source === "repo").map(f => [f.id, f]));
 function decisionFor(id: string) {
   const f = byId.get(id);
-  if (!f?.outcome || f.state !== "accepted") return null;
+  if (!f?.outcome || f.uncertainReviewLink || f.state !== "accepted") return null;
   const basis = reviewBasis(f);
-  if (!basis) return null;
+  const votes = voteSummary(f);
+  if (!basis || !votes) return null;
+  const support = severitySupport(f);
+  const window = automaticWindow(f,policy.quorum.appeal_window_days ?? 14,buildNow);
+  const assessment = basis.source === "automatic" ? designationFor(id) : undefined;
   return {
-    ...basis, count: plural(reviewerCount(f), "counted reviewer"),
+    ...basis, count: plural(votes.count, "counted reviewer"),
+    votes:votes.label, support:support && support.count !== f.outcome.support ? support.label : null,
+    cutoff:window?.cutoff, timing:window?.timing,
     dates: [
       ...f.outcome.reviews.filter(r => r.counted).map(r => r.created),
       basis.source === "automatic" ? f.outcome.designation?.at : undefined,
+      assessment?.status === "confirmed" ? assessment.confirmed_at : undefined,
       basis.source === "maintainer" ? f.bundle?.decisions.find(d => d.data.id === basis.anchor)?.data.created : undefined,
     ],
   };
@@ -104,7 +111,8 @@ export const stories = recordMilestones.flatMap(({node,kind,url,date,label,decis
   }
   const at = new Date(latest).toISOString();
   return [{id:node.id, authors:node.authors, kind, url, date, at, label,
-    evidence:decision ? {href:url + "#" + decision.anchor, count:decision.count} : null,
+    evidence:decision ? {href:url + "#" + decision.anchor, count:decision.count,
+      votes:decision.votes, support:decision.support, cutoff:decision.cutoff, timing:decision.timing} : null,
     title:topicFor(node), summary:descriptions[kind]}];
 });
 

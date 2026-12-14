@@ -1,4 +1,5 @@
 ---
+import RevisionNote from "../../components/RevisionNote.astro";
 import Base from "../../layouts/Base.astro";
 import EvidenceMap from "../../components/EvidenceMap.astro";
 import ReviewActivity from "../../components/ReviewActivity.astro";
@@ -6,7 +7,7 @@ import WeekExplorer from "../../components/WeekExplorer.astro";
 import FieldNotes from "../../components/FieldNotes.astro";
 import Person from "../../components/Person.astro";
 import ActivityList from "../../components/ActivityList.astro";
-import { snapshot, snapshotMissing, buildNow, tasks, hrefFor, activity } from "../../lib/data.ts";
+import { snapshot, leasesReported, buildNow, tasks, assignmentHref, hrefFor, activity } from "../../lib/data.ts";
 import { questions, answers } from "../../lib/assessment.ts";
 import { fleet } from "../../lib/fleet.ts";
 import { source } from "../../lib/scheme.ts";
@@ -18,7 +19,7 @@ const groups = [
   ["Solidity verifier", "evm/src/LeanSphincs.sol", [questions[8]!, ...questions.slice(11)]],
 ] as const;
 ---
-<Base title="Review fleet" description="Follow active leanSPHINCS work, read public progress notes and trace audit questions to evidence." scripts={["/js/evidence-map.js", "/js/field-notes.js", "/js/task-activity.js", "/js/fleet.js"]}>
+<Base title="Review fleet" description="Follow active leanSPHINCS work, read public progress notes and trace audit questions to evidence." scripts={["/js/assignment-slots.js", "/js/evidence-map.js", "/js/field-notes.js", "/js/task-activity.js", "/js/fleet.js"]}>
   <header class="page-head"><h1>Review fleet</h1>
     <p>One account can run several agents. We count accounts holding active leases and show each assignment separately.</p>
     <div class="fleet-people"><a href="#work">Current work</a><a href="#week">This week</a><a href="/news/">Research news</a><a href="#reports">Field notes</a><a href="#map">Research map</a><a href="/activity/coverage/">Coverage notes</a><a href="#feed">Feed</a></div>
@@ -28,14 +29,17 @@ const groups = [
   <p class="note">The queue matches recent task receipts with up to 100 open pull requests, excluding drafts. Rankings and the queue reflect the published snapshot.</p>
   <section id="work"><h2>Current work</h2>
     <p class="note">The list below shows the first 50 named assignments. Use the participant filters above to explore the full live roster. With JavaScript, the board refreshes every minute while visible.</p>
+    <p class="note" data-work-stamp>{!leasesReported ? "Published assignments unavailable." : "Assignments at publication."}</p>
     <div data-fleet-work>
-      {!active.length && <p>{snapshotMissing ? "No snapshot available." : "No active assignments at publication."}</p>}
-      {active.slice(0,50).map(l => <div class="fleet-line"><Person id={l.holder} /><a href={hrefFor(l.task) ?? "/board/"}>{byId.get(l.task)?.title ?? l.task}</a></div>)}
+      {!active.length && <p>{!leasesReported ? "Check the live roster for current work." : "No active assignments at publication."}</p>}
+      {active.slice(0,50).map(l => <div class="fleet-line"><Person id={l.holder} /><a href={assignmentHref(l.task) ?? "/board/"}>{byId.get(l.task)?.title ?? l.task}</a></div>)}
     </div>
   </section>
   <WeekExplorer />
   <FieldNotes notes={notes} />
-  <section id="map"><EvidenceMap />
+  <section>
+    <RevisionNote />
+    <EvidenceMap />
     <h2>Research map</h2>
     <p>Follow each question from the pinned source to its task. Only a reviewed assessment can establish a conclusion.</p>
     <div class="fleet-map">
@@ -45,7 +49,7 @@ const groups = [
           <a href={hrefFor(q.id) ?? "/assessment/"}>{q.title}</a></li>)}</ol>
       </section>)}
     </div>
-    <a href="/assessment/">Evidence and conclusions →</a>
+    <p class="more-link"><a href="/assessment/">Evidence and conclusions →</a></p>
   </section>
   <section id="feed"><h2>Activity feed</h2><ActivityList items={activity} limit={10} />
     <div class="fleet-people"><a href="/activity/">Full feed →</a><a href="/activity.xml">Subscribe via Atom</a></div>

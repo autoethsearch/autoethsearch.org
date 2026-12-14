@@ -3,8 +3,8 @@
   const catalogue = document.querySelector("[data-fleet-view]");
   if (!map || !catalogue) return;
   const get = selector => map.querySelector(selector);
-  const history = new Map(JSON.parse(map.dataset.history).map(([id,days,people]) =>
-    [id,{days,people,count:days.reduce((a,b) => a+b,0)}]));
+  const history = new Map(JSON.parse(map.dataset.history).map(([id,days,people,accounts,url]) =>
+    [id,{days,people,accounts,url,count:days.reduce((a,b) => a+b,0)}]));
   const dates = JSON.parse(map.dataset.dates);
   const now = get("[data-now]"), weekly = get("[data-weekly]");
   const tiles = get("[data-tiles]");
@@ -40,7 +40,7 @@
   for (const [id,title,track,url] of JSON.parse(catalogue.dataset.tasks).sort(([a],[b]) => a.localeCompare(b))) {
     add(id,title,track,url);
   }
-  for (const id of history.keys()) if (!rows.has(id)) add(id,id,"Other",null);
+  for (const [id,past] of history) if (!rows.has(id)) add(id,id,"Other",past.url);
 
   // One tab stop, in visual order even when tracks wrap to different widths.
   tiles.addEventListener("keydown", event => {
@@ -94,15 +94,25 @@
     get("[data-title]").textContent = title;
     get("[data-count]").textContent = label;
     const link = get("[data-task-link]");
-    link.href = url || "/api/v1/tasks/" + encodeURIComponent(id);
-    link.textContent = url ? "Open task →" : "Task data (JSON) →";
+    link.href = url || "/board/task/#task=" + encodeURIComponent(id);
+    link.textContent = url ? (id.startsWith("FND-") ? "Open finding →" : "Open task →") : "Live task details →";
     const current = sample?.get(id);
     const past = history.get(id);
     const list = get("[data-names]");
-    const people = live ? (current?.holders.slice(0,4) || []).map(login =>
+    // The board lists names per assignment. One person can hold multiple slots.
+    const distinct = new Map();
+    if (live && current) for (const login of current.holders) {
+      const key = login.toLowerCase();
+      if (!distinct.has(key)) distinct.set(key,login);
+    }
+    const unnamed = current ? current.active - current.holders.length : 0;
+    get("[data-task-people]").textContent = live
+      ? current ? quantity(distinct.size,"public name") + (unnamed ? " · " + quantity(unnamed,"assignment") + " without a public name" : "") : ""
+      : quantity(past?.accounts ?? 0,"distinct account");
+    const people = live ? [...distinct.values()].slice(0,4).map(login =>
       ["@" + login, "#participant=" + encodeURIComponent(login)]) : past?.people || [];
     const roster = get("[data-roster]");
-    roster.hidden = !live || !current?.holders.length || !/^TASK-\d+$/.test(id);
+    roster.hidden = !live || !current?.holders.length;
     if (!roster.hidden) roster.href = "#task=" + id;
     else roster.removeAttribute("href");
     const focused = list.contains(document.activeElement) && document.activeElement.href;
@@ -160,9 +170,10 @@
   }
   function change(period) {
     if (period === live) return;
-    chosen = true;
+    // A selected tile stays put when comparing the two periods.
     live = period;
-    render(true);
+    render(!chosen);
+    chosen = true;
   }
   now.onclick = () => change(true);
   if (weekly) weekly.onclick = () => change(false);

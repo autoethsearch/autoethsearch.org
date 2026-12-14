@@ -1,0 +1,62 @@
+---
+import { recentStarts, snapshotTime } from "../lib/data.ts";
+import { mapHistory as week } from "../lib/map-history.ts";
+import { topicDayUrl } from "../lib/map-week.ts";
+import { plural, utc } from "../lib/format.ts";
+import Person from "./Person.astro";
+interface Props { topics: {id:string; short:string; title:string; task?:unknown}[] }
+const { topics } = Astro.props;
+const peak = Math.max(1,...(week?.days.map(day => day.count) ?? []));
+const format = new Intl.DateTimeFormat("en-GB",{month:"short",day:"numeric",timeZone:"UTC"});
+---
+{week && week.count > 0 && <details class="map-week" data-map-week hidden>
+  <summary>Seven days on the map <span>{plural(week.count,"start")} · {plural(week.accounts,"account")}</span></summary>
+  <p>Task starts through {utc(snapshotTime).text}, including released and expired work.
+    Choose a day to highlight topics with solid rings. Dashed rings show current assignments.</p>
+  <div class="days" role="group" aria-label="Mapped starts by UTC day">
+    {week.days.map(day => <button type="button" data-map-day data-date={day.date} aria-pressed="false"
+      aria-label={day.date + " UTC · " + plural(day.count,"start")}>
+      <span>{format.format(new Date(day.date))}</span>
+      <svg class="bar" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        {day.count > 0 && <rect x="0" y={100-Math.max(8,day.count*100/peak)} width="100" height={Math.max(8,day.count*100/peak)} />}
+      </svg>
+      <b>{day.count.toLocaleString("en-US")}</b>
+    </button>)}
+  </div>
+  <p role="status" data-day-status></p>
+  {week.days.map(day => <div data-day-panel hidden data-summary={day.date + " UTC · " + plural(day.count,"start") + " · " + plural(day.accounts,"account") + " · " + plural(day.topics.length,"topic")}>
+    {day.topics.length > 0 && <div class="day-topics">
+      {day.topics.map(t => <div class="day-topic">
+        <button type="button" data-week-zoom={t.index} aria-label={"Zoom to " + topics[t.index]!.short + " · " + topics[t.index]!.title}>
+          {topics[t.index]!.short} ↗
+        </button>
+        <div>
+          <strong>{plural(t.count,"start")} · {plural(t.accounts,"account")}</strong>
+          <a class="roster" href={topicDayUrl(day.date,t.latest.task)}
+            aria-label={"View participants for " + topics[t.index]!.short + " on " + day.date + " UTC"}>View participants →</a>
+          <div>Latest · <Person id={t.latest.holder} /> · <a href={recentStarts?.startLinks.get(t.latest.id)}>{utc(t.latest.issued_at).text.slice(11,16)} UTC</a></div>
+        </div>
+      </div>)}
+    </div>}
+  </div>)}
+  <a class="timeline" href="/fleet/#week">Explore all starts in the timeline →</a>
+</details>}
+<style>
+  .map-week {margin-bottom:16px; padding:0 16px; border:1px solid var(--color-line); border-radius:16px; background:var(--color-panel); overflow-wrap:anywhere;}
+  summary {cursor:pointer; font-weight:650; padding:14px 0;}
+  summary span {display:inline-block; margin-left:12px; font-size:.9rem; color:var(--color-muted);}
+  p {font-size:.92rem; margin:0 0 12px;}
+  [role=status] {font-weight:600; margin-top:12px;}
+  .days {display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px;}
+  button {border:1px solid var(--color-line-strong); border-radius:10px; padding:8px; background:var(--color-panel); color:var(--color-ink); cursor:pointer; font-size:.88rem; font-variant-numeric:tabular-nums;}
+  button:is(:hover,:focus-visible,[aria-pressed=true]) {border-color:var(--color-accent-text); color:var(--color-accent-text); background:var(--wash);}
+  button[aria-pressed=true] {box-shadow:inset 0 0 0 1px currentColor;}
+  .bar {height:28px; display:block; margin:6px auto; width:70%; background:var(--wash);}
+  .bar rect {fill:var(--color-accent-text);}
+  .day-topics {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap:6px 16px;}
+  .day-topic {display:flex; align-items:center; gap:12px; border-top:1px solid var(--color-line); padding:10px 0; font-size:.9rem;}
+  .day-topic button {flex:none; min-width:56px; min-height:44px; font-weight:650;}
+  .day-topic a,.timeline {display:inline-flex; min-height:28px; align-items:center; max-width:100%;}
+  .day-topic a.roster,.timeline {min-height:44px;}
+  @media(max-width:620px) {.days {grid-template-columns:repeat(4,minmax(0,1fr));} button {padding:6px 2px;} }
+</style>

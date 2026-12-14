@@ -9,12 +9,18 @@ export const GET: APIRoute = () => {
   const origin = esc(config.siteOrigin);
   const items = stories.slice(0,200).map(({id:record,authors,label,evidence,url,title,summary,at}) => {
     const id = origin + esc(url);
+    const detail = evidence ? [
+      evidence.count, evidence.votes, evidence.support,
+      evidence.cutoff && "Model review cutoff " + evidence.cutoff + " UTC",
+      evidence.timing,
+      summary + " " + config.siteOrigin + evidence.href,
+    ].filter(Boolean).join(". ") : summary;
     return { at, xml: `<entry>
   <id>${id}</id><link href="${id}"/>
   <title>${esc(label)} · ${esc(title)} · ${esc(record)}</title>
   <updated>${at}</updated>
   ${authors.map(a=>"<author><name>"+esc(loginOf(a))+"</name></author>").join("\n")}
-  <summary type="text">${esc(evidence ? evidence.count + ". " + summary + " " + config.siteOrigin + evidence.href : summary)}</summary>
+  <summary type="text">${esc(detail)}</summary>
 </entry>` };
   });
   const last = items.map(i => i.at).sort().at(-1) ?? (Number.isFinite(Date.parse(snapshotTime)) ? new Date(snapshotTime).toISOString() : "1970-01-01T00:00:00.000Z");

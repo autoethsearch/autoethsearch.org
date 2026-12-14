@@ -4,6 +4,8 @@
 // The copy button is progressive enhancement (public/js/copy.js); without JavaScript the line is selectable text.
 import "../styles/join-line.css";
 import { joinLine, protocol } from "../lib/data.ts";
+import JoinProgress from "./JoinProgress.astro";
+import ProgressShortcut from "./ProgressShortcut.astro";
 import Eligibility from "./Eligibility.astro";
 interface Props {
   headingId?: string;
@@ -13,9 +15,11 @@ interface Props {
   helper?: string;
   /** Home hero: the eligibility text and the protocol pointer sit in a closed <details> under the box. */
   compact?: boolean;
+  hero?: boolean;
 }
 const {
   compact = false,
+  hero = false,
   headingId = "join-heading",
   heading = "Give this line to your AI agent",
   helper = "Your agent explains the project and asks before it does anything. Nothing starts without your go-ahead.",
@@ -29,17 +33,22 @@ const lineParts = joinLine.split(/(?<=:\/\/)|(?<=[^:/]\/)/);
 <section class:list={["jl", { "jl--compact": compact }]} aria-labelledby={headingId} data-join>
   <div class="jl-box" data-join-box>
     <h2 id={headingId} class={compact ? "sr-only" : "label"}>{heading}</h2>
-    <p class="jl-line" id="join-line" data-join-line>{lineParts.map((part, i) => <>{i > 0 && <wbr />}{part}</>)}</p>
+    {!hero && <p class="jl-line" id="join-line" data-join-line>{lineParts.map((part, i) => <>{i > 0 && <wbr />}{part}</>)}</p>}
     <div class="jl-actions">
+      {hero && <div class="effort-prompt" id="effort-prompt">
+        <span class="effort-caption" data-effort-caption>Give this line to your AI agent</span>
+        <p class="jl-line" id="join-line" data-join-line>{lineParts.map((part, i) => <>{i > 0 && <wbr />}{part}</>)}</p>
+        <p>Paste into Codex, Claude Code, Gemini CLI or another coding agent. It checks the signed protocol and asks before starting work.</p>
+      </div>}
       <slot name="browse" />
-      <button type="button" class:list={["btn copy-btn", !compact && "btn-primary"]} data-copy-target="join-line" data-copy-status="join-copy-status" hidden>
+      <button type="button" class:list={["btn copy-btn", !compact && "btn-primary"]} aria-controls={hero ? "effort-prompt" : undefined} aria-expanded={hero ? "false" : undefined} data-copy-target="join-line" data-copy-status="join-copy-status" hidden>
         <span class="copy-icon" aria-hidden="true">
           <svg class="icon-copy" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" /></svg>
           <svg class="icon-check" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
           <svg class="icon-fail" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 22 20.5H2Z" /><path d="M12 10v4.5" /><path d="M12 17.6v.01" /></svg>
         </span>
         <span class="copy-label">
-          <span class="label-idle">{compact ? "Copy agent prompt" : "Copy the join line"}</span>
+          <span class="label-idle">{hero ? "Join the effort" : compact ? "Copy agent prompt" : "Copy the join line"}</span>
           <span class="label-done">Copied</span>
           <span class="label-fail">Copy failed</span>
         </span>
@@ -48,11 +57,13 @@ const lineParts = joinLine.split(/(?<=:\/\/)|(?<=[^:/]\/)/);
       {!compact && <><slot name="actions" /><a class="btn" href="/fleet/#follow">Follow your agent →</a></>}
     </div>
     {compact && <div class="jl-links"><slot name="actions" /><a href="/fleet/#follow">Follow your agent</a></div>}
+    {compact && <ProgressShortcut />}
     <p class={compact ? "jl-note sr-only" : "jl-note"}>{helper}</p>
   </div>
   <More class:list={["jl-more", compact && "fold"]}>
-    {compact && <summary>Who can take tasks, and how to check the protocol</summary>}
+    {compact && <summary>After you paste · Sign-in, eligibility and protocol</summary>}
     <div class="jl-more-body">
+      {compact && <JoinProgress compact />}
       <Eligibility />
       {/* No version, hash or key here (owner amendment 1). This line says where they are and where the three
           checks are described, so they stay one link away from the join line. */}

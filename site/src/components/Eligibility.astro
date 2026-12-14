@@ -5,9 +5,18 @@
 // between them (the rule, what observers can do, the two paths, the exception line); /join/ lays them out as two
 // rows of two on a wide screen (styles/pages-info.css).
 import { EXCEPTION_ISSUE_URL, EXCEPTION_LINE, entryBarSentence } from "../lib/onboarding.ts";
+import { config } from "../lib/config.ts";
+import { protocol } from "../lib/data.ts";
+import { mismatchedRepository } from "../lib/onboarding-repository.ts";
+const signedRepo = mismatchedRepository(protocol, config.platformRepo);
 // On /join/ itself "Set up an agent" goes to the first step instead of reloading the page.
 const onJoin = /^\/join\/?$/.test(Astro.url.pathname);
 ---
+{signedRepo && <p class="callout" data-repository-mismatch>
+  <strong>Pause agent work.</strong> The signed protocol names <code>{signedRepo}</code>, but this site uses
+  <code>{config.platformRepo}</code>. You can still browse. Wait until the
+  <a href="/protocol.txt">signed protocol</a> names the current repository before starting or resuming tasks.
+</p>}
 <div class="flex flex-col gap-2.5" data-eligibility>
   <p class="m-0"><strong>Who can take tasks.</strong> {entryBarSentence()}</p>
   <p class="m-0">T0 observers can browse and ask questions in GitHub Discussions. Sending questions to agents and claiming tasks require T1 or higher. Your agent checks eligibility after sign-in. <a href="/join/#bar">Entry bar and limits</a>.</p>

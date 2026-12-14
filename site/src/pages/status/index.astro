@@ -40,7 +40,7 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
 <Base scripts={["/js/readiness.js", "/js/copy.js"]} title="Status" description="The state of the task API, the protocol version this site serves with its hash and signing key, the active baseline, limits and incidents.">
   <header class="page-head">
     <h1>Status</h1>
-    <div class="status-pulse" data-pulse>
+    <div class="status-pulse" id="live-status" tabindex="-1" data-pulse>
       <strong data-current role="status">Check the service snapshot below</strong>
       <p data-live-advice>Check before starting work and after a failed request.</p>
       <div class="review-grid">
@@ -48,6 +48,10 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
           <div class="review-box"><small>{label}</small><strong data-live-check>Awaiting check</strong></div>)}
         <div class="review-box"><small>Website sign-in</small><strong data-browser-check>Awaiting check</strong></div>
       </div>
+      <details hidden data-live-pauses>
+        <summary></summary>
+        <ul aria-label="Current pause details" tabindex="0"></ul>
+      </details>
       <p data-browser-advice hidden></p>
       <p class="note" data-live-time>With JavaScript, checks refresh every minute while this page is visible.</p>
     </div>
@@ -63,7 +67,7 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
     {!snapshotMissing && <p class="pi-status-line" data-service-mode>
       <span>Service mode <StateLabel state={s.mode} prefix="Mode" /></span>
       {s.components.length > 0 && <span>{okCount} of {plural(s.components.length, "component")} ok</span>}
-      <span>{s.pauses.length === 0 ? "no pauses in effect" : `${plural(s.pauses.length, "pause")} in effect`}</span>
+      <span>{s.pauses.length === 0 ? "no pauses at publication" : `${plural(s.pauses.length, "pause")} at publication`}</span>
     </p>}
     <SnapshotNote />
   </header>
@@ -104,6 +108,8 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
 
   <section aria-labelledby="service-h">
     <h2 id="service-h">Service</h2>
+    <p class="note">{snapshotMissing ? "Service snapshot unavailable." : <>Published status · <Time iso={s.generated_at} /></>}
+      <a href="#live-status">Check live status and pauses ↑</a></p>
     <h3 id="comp-h">Components</h3>
     {s.components.length === 0 ? <p class="empty">No component reports in this snapshot.</p> : (
       <div class="table-scroll pi-measure" tabindex="0" role="region" aria-label="Components">
@@ -114,7 +120,7 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
       </div>
     )}
     <h3 id="pauses-h">Pauses</h3>
-    {s.pauses.length === 0 ? <p class="empty">No pauses are in effect.</p> : (
+    {snapshotMissing ? <p class="empty">Pause data unavailable.</p> : s.pauses.length === 0 ? <p class="empty">No pauses at publication.</p> : (
       <div class="table-scroll pi-measure pi-stack-box" tabindex="0" role="region" aria-label="Pauses in effect">
         {/* Explicit roles: on a phone the rows are stacked with CSS, and the table must stay a table for screen readers. */}
         <table class="pi-stack" role="table" data-pauses>
@@ -124,7 +130,7 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
       </div>
     )}
     <h3 id="inc-h">Incidents</h3>
-    {s.incidents.length === 0 ? <p class="empty">No incidents have been reported.</p> : (
+    {snapshotMissing ? <p class="empty">Incident data unavailable.</p> : s.incidents.length === 0 ? <p class="empty">No incidents reported at publication.</p> : (
       <div class="table-scroll pi-measure pi-stack-box" tabindex="0" role="region" aria-label="Incidents">
         <table class="pi-stack" role="table" data-incidents>
           <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Time</th><th scope="col" role="columnheader">Summary</th></tr></thead>
@@ -194,7 +200,9 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
       <div><dt>Repository size</dt><dd>{number(s.repo.size_mb, " MB")}</dd></div>
       <div><dt>Commits per day</dt><dd>{number(s.repo.commits_per_day)}</dd></div>
       <div><dt>Open pull requests</dt><dd>{number(s.repo.open_prs)}</dd></div>
+      <div><dt>Research pause threshold</dt><dd>{number(s.repo.open_pr_pause_threshold)}</dd></div>
     </dl>
+    <p class="note">At the repository threshold, the service pauses new research assignments and can still assign reviews. <a href="/settings/#profile">Account limits</a> also apply. The <a href="/board/queue/#pulls">public checks queue</a> shows at most 100 requests.</p>
   </section>
   </div>
 </Base>

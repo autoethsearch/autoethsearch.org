@@ -52,3 +52,7 @@
   .week-row { grid-template-columns:3.2rem repeat(6,minmax(0,1fr)); font-size:.75rem; gap:4px; }
   .week-key { column-gap:.6rem; }
 }
+
+.week-log li:target { scroll-margin-block:7rem; background:var(--wash); outline:2px solid var(--color-accent-text); outline-offset:3px; border-radius:8px; }
+
+.week-detail .start-state { color:var(--color-muted); font: .85rem/1.6 var(--font-mono); }

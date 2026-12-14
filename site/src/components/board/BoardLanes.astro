@@ -1,23 +1,21 @@
 ---
 import "../../styles/board-lanes.css";
 import { hrefFor, loginOf, personHref, snapshot, snapshotMissing, snapshotTime, tasks } from "../../lib/data.ts";
-import { recordMilestones } from "../../lib/news.ts";
+import { recordsByTask, pullsByTask } from "../../lib/task-index.ts";
+import { reviewGap } from "../../lib/review-basis.ts";
 import { mapTopics, mapUrl } from "../../lib/map-records.ts";
 
 // Only show records attributed to this task. A shared file citation isn't attribution.
 const leases = new Map(snapshot.leases.map(l => [l.id, l]));
-const milestones = recordMilestones.map(({node, date, kind, url, label}) => {
-  const task = kind === "graveyard" ? node.data.subject : node.data.task;
-  const lease = typeof node.data.lease === "string" ? leases.get(node.data.lease) : undefined;
-  const started = lease && lease.task === task && node.authors.includes(lease.holder) ? lease.issued_at : null;
-  const authors = node.authors.map(id => ({name: loginOf(id), url: personHref(id)}));
-  return {task, date, label, url, started, authors};
-});
-const records = new Map<string, typeof milestones>();
-for (const item of milestones) {
-  if (typeof item.task !== "string") continue;
-  if (!records.has(item.task)) records.set(item.task, []);
-  records.get(item.task)!.push(item);
+function evidence(task:string) {
+  return (recordsByTask.get(task) ?? []).map(({node,finding}) => {
+    const lease = typeof node.data.lease === "string" ? leases.get(node.data.lease) : undefined;
+    const started = lease && lease.task === task && node.authors.includes(lease.holder) ? lease.issued_at : null;
+    const authors = node.authors.map(id => ({name: loginOf(id), url: personHref(id)}));
+    const label = finding ? "Finding · " + (reviewGap(finding) ?? finding.state.replaceAll("-"," ")) :
+      node.type === "coverage" ? "Coverage note" : node.data.kind === "null-result" ? "Null result" : "Graveyard entry";
+    return {id:node.id, date:node.created, label, url:hrefFor(node.id), started, authors};
+  });
 }
 const topics = new Set(mapTopics.filter(t => t.task).map(t => t.id));
 const stages = ["Available", "In progress", "Submitted"];
@@ -25,7 +23,8 @@ const rows = tasks.map(t => ({
   id: t.id, title: t.title, track: t.track, kind: t.kind, tier: t.min_tier,
   state: t.state, slots: t.slots, active: t.active, fulfilled: t.fulfilled,
   holders: t.holders.map(h => h.login), listed: t.live, url: hrefFor(t.id),
-  map: topics.has(t.id) ? mapUrl(t.id) : null, records: records.get(t.id) ?? [],
+  map: topics.has(t.id) ? mapUrl(t.id) : null, records: evidence(t.id),
+  submissions: (pullsByTask.get(t.id) ?? []).map(p => ({number:p.number,owner:p.owner,action:p.action})),
 }));
 ---
 <nav id="lanes" aria-label="Task board views" hidden>
@@ -40,14 +39,14 @@ const rows = tasks.map(t => ({
   </header>
   <div class="lane-controls">
     <label><span class="sr-only">Search task progress</span>
-      <input type="search" placeholder="Task, track or @person" aria-keyshortcuts="/" />
+      <input type="search" placeholder="Task, record, #PR or @person" aria-keyshortcuts="/" />
       <kbd>/</kbd>
     </label>
     <span role="status" data-lane-total></span>
     <button type="button" data-clear-lanes hidden>Clear</button>
   </div>
   <p class="note">Each lane counts tasks. A task with several slots can appear in more than one lane.
-    Open a card for contributors and published records. Submission alone doesn’t confirm a finding.</p>
+    Open a card for contributors and published records. Records and matched open submissions reflect the last site build. Submission alone doesn’t confirm a finding.</p>
   <nav class="lane-jumps" aria-label="Jump to lane">
     {stages.map(heading => <button type="button">{heading}<span></span></button>)}
   </nav>

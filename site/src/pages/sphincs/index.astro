@@ -4,14 +4,15 @@ import ProofBounds from "../../components/ProofBounds.astro";
 import HashExample from "../../components/HashExample.astro";
 import MerkleHero from "../../components/MerkleHero.astro";
 import AskPrompt from "../../components/AskPrompt.astro";
-import { source, signature } from "../../lib/scheme.ts";
+import { upstream as spec, upstreamSource, signatureParts, signatureBytes } from "../../lib/revisions.ts";
 import { repoUrl } from "../../lib/config.ts";
+const signature = signatureParts(spec);
 const sources = [
   ["Project overview", "README.md"], ["Exact algorithms", "formal/Scheme/Spec.lean"],
   ["Security assumptions", "formal/SECURITYMODEL.md"], ["Theorem statements", "formal/Statements/Security.lean"],
-  ["Python signer", "evm/sphincs.py"], ["Solidity verifier", "evm/src/LeanSphincs.sol"], ["Consistency checks", "scripts/check.py"],
+  ["Python signer", "evm/sphincs.py"], ["Solidity verifier", "evm/src/LeanSphincs.sol"], ["EVM measurements", "evm/gas.json"], ["Consistency checks", "scripts/check.py"],
 ] as const;
-const total = signature.reduce((sum, [,bytes]) => sum + bytes, 0);
+const total = signatureBytes(spec);
 ---
 <Base title="What is SPHINCS?" scripts={["/js/merkle-hero.js", "/js/copy.js"]} description="Change a payment, follow a hash tree and see how Ethereum’s proposed leanSPHINCS signature works. A four-minute guide with optional technical notes.">
   <article class="primer">
@@ -25,7 +26,9 @@ const total = signature.reduce((sum, [,bytes]) => sum + bytes, 0);
       </div>
       <HashExample />
     </header>
-    <p class="note status" data-primer-status>This orientation introduces the <a href="/baseline/">pinned revision</a> under audit. The authors warn against production use. See also the separate <a href="/learn/">reviewed explainer</a>.</p>
+    <p class="note status" data-primer-status>This orientation introduces the <a href={upstreamSource("formal/Scheme/Spec.lean")}>20-byte upstream revision {spec.commit.slice(0,8)}</a>.
+      It is under audit. The authors warn against production use.
+      <a href="/sphincs/changes/">Compare with the R1 review</a> or see the <a href="/learn/">reviewed explainer plan</a>.</p>
 
     <section class="lesson">
       <div class="copy">
@@ -51,10 +54,10 @@ const total = signature.reduce((sum, [,bytes]) => sum + bytes, 0);
         <p>leanSPHINCS repeats this process across many trees. The final root must match the one in the public key.</p>
         <details>
           <summary>Follow the real verifier through FORS and WOTS+C</summary>
-          <p>First it checks lengths. The 36-byte public key contains an 18-byte public parameter and an 18-byte root. The input message is exactly 36 bytes. An application must define how to encode what the user approved.</p>
-          <p>The verifier hashes the signature’s randomizer, public key and framed message with Keccak-256. The digest selects a position in the main tree structure and one leaf in each of 16 smaller trees called FORS. Each has 1,024 leaves. The verifier reconstructs those roots and hashes them together.</p>
-          <p>Three layers carry that value to the top. Each uses WOTS+C, a one-time signature built from 36 chains of hashes. A counter helps encode the input as 36 digits from 0 to 15 that must sum to 340. The verifier finishes each chain, hashes the endpoints into a leaf and follows the sibling hashes to the next root.</p>
-          <p>The three heights are 5, 5 and 18. The final root must match the public key.</p>
+          <p>First it checks lengths. The 40-byte public key contains a 20-byte public parameter and a 20-byte root. The input message is exactly 40 bytes. An application must define how to encode what the user approved.</p>
+          <p>The verifier hashes the signature’s randomizer, public key and framed message with Keccak-256. The digest selects a position in the main tree structure and one leaf in each of 17 smaller trees called FORS. Each has 1,024 leaves. The verifier reconstructs those roots and hashes them together.</p>
+          <p>Three layers carry that value to the top. Each uses WOTS+C, a one-time signature built from 40 chains of hashes. A counter helps encode the input as 40 digits from 0 to 15 that must sum to 375. The verifier finishes each chain, hashes the endpoints into a leaf and follows the sibling hashes to the next root.</p>
+          <p>The three heights are 5, 5 and 20, starting at the bottom. The final root must match the public key.</p>
         </details>
       </div>
       <MerkleHero />
@@ -64,12 +67,12 @@ const total = signature.reduce((sum, [,bytes]) => sum + bytes, 0);
       <div class="copy">
         <span class="step">03 / Cost</span>
         <h2>Where do all those bytes go?</h2>
-        <p>The public key fits in 36 bytes. The signature carries all those sibling hashes. One group of 16 small trees, called FORS, accounts for more than half its size.</p>
+        <p>The public key fits in 40 bytes. The signature carries all those sibling hashes. One group of 17 small trees, called FORS, accounts for more than half its size.</p>
         <p>Ethereum measures work in units called <strong>gas</strong>. Carrying the data and running the checks both cost gas. A faster verifier can still be expensive to use.</p>
         <details>
           <summary>Check the byte count and gas estimate</summary>
-          <p>Each FORS tree contributes 11 values of 18 bytes. Each upper layer adds a 4-byte counter, 36 chain values of 18 bytes each and 18 bytes per sibling. The total excludes transaction encoding and other call data.</p>
-          <p>The pinned reference estimates at most 82,952 gas for a warm verifier call with 812 Keccak-256 calls. An address is warm if it’s already on the transaction’s list of accessed addresses. The total fee also depends on transaction data, network rules and gas prices.</p>
+          <p>Each FORS tree contributes 11 values of 20 bytes. Each upper layer adds a 4-byte counter, 40 chain values of 20 bytes each and 20 bytes per sibling. The total excludes transaction encoding and other call data.</p>
+          <p>The <a href={upstreamSource("evm/gas.json")}>upstream gas report</a> gives a ceiling of 91,330 gas for a warm verifier call on Cancun, with 900 Keccak-256 calls. An address is warm if it’s already on the transaction’s list of accessed addresses. The total fee also depends on transaction data, network rules and gas prices.</p>
         </details>
       </div>
       <div class="aside parts">
@@ -94,15 +97,15 @@ const total = signature.reduce((sum, [,bytes]) => sum + bytes, 0);
         <details>
           <summary>What does the Lean proof actually cover?</summary>
           <p>The proof studies strong unforgeability. An adversary can request signatures on chosen messages. It wins by producing a valid signature that the signer never returned for that user and message, even if the signer already signed that message another way.</p>
-          <p>The published 143-bit single-user claim uses a classical random permutation model, a defined way of counting work and a limit on signing requests. The model replaces a real building block with an ideal one that shuffles inputs at random in a reversible way.</p>
+          <p>The published 159-bit single-user claim uses a classical random permutation model, a defined way of counting work and a limit on signing requests. The model replaces a real building block with an ideal one that shuffles inputs at random in a reversible way.</p>
           <p>Reviewers still need to check the assumptions, the Python signer and whether the Solidity contract enforces the same rules as the Lean specification.</p>
         </details>
       </div>
       <aside class="aside limits">
         <h3>Requests per key</h3>
-        <p><strong>340,000</strong>Standard profile</p>
-        <p><strong>32,610,000</strong>Automated profile</p>
-        <p>The security analysis assumes these limits. Applications must enforce them across devices and backups. The reference signer and verifier don’t.</p>
+        <p><strong>{spec.standard.toLocaleString("en-US")}</strong>Standard profile</p>
+        <p><strong>{spec.automated.toLocaleString("en-US")}</strong>Automated profile</p>
+        <p>The <a href={upstreamSource("formal/Scheme/Spec.lean")}>Lean specification</a> sets these limits. Applications must enforce them across devices and backups. The reference signer and verifier don’t.</p>
       </aside>
     </section>
 
@@ -113,7 +116,7 @@ const total = signature.reduce((sum, [,bytes]) => sum + bytes, 0);
         <summary>Check your answer</summary>
         <p>No. It tells you the signature matches a message and a key. The wallet still has to encode the right amount and recipient, and the application needs rules to prevent the same approval being used twice.</p>
       </details>
-      <p><a href="/assessment/">Explore the nine audit questions and Solidity assessment</a> or <a href="/board/">browse tasks</a>.</p>
+      <p><a href="/assessment/">Explore the R1 audit questions and Solidity assessment</a> or <a href="/board/">browse tasks</a>.</p>
     </section>
   </article>
   <section class="lesson primer" id="security-model">
@@ -127,8 +130,9 @@ const total = signature.reduce((sum, [,bytes]) => sum + bytes, 0);
       <details>
         <summary>How does the model count work?</summary>
         <p>In the direct multi-user analysis, the bound is <var>q</var> / 2<sup><var>b</var></sup>, where <var>b</var> is the displayed bit count. The work <var>q</var> counts direct permutation queries in both directions, one unit per signing request across all users, and the permutation calls to verify the forgery. The signing limit applies to the target key.</p>
-        <p>The one-user theorem counts work differently. Subtracting these numbers from 143 would mix two different measures.</p>
+        <p>The one-user theorem counts work differently. Subtracting these numbers from 159 would mix two different measures.</p>
       </details>
+      <p>Related review questions cover the earlier R1 revision.</p>
       <nav class="proof-links" aria-label="Review the proof assumptions">
         <a href="/assessment/#TASK-000110">Many keys →</a>
         <a href="/assessment/#TASK-000111">Quantum adversaries →</a>
@@ -140,7 +144,7 @@ const total = signature.reduce((sum, [,bytes]) => sum + bytes, 0);
   <AskPrompt />
   <section class="sources" data-source-list>
     <h2>Read the sources</h2>
-    <ul>{sources.map(([label, path]) => <li><a href={source(path)}><span>{label}</span><span class="mono">{path}</span></a></li>)}</ul>
+    <ul>{sources.map(([label, path]) => <li><a href={upstreamSource(path)}><span>{label}</span><span class="mono">{path}</span></a></li>)}</ul>
   </section>
   <p class="resource"><a href="https://sphincs.art/">Explore the parameters at sphincs.art →</a></p>
   <p data-report-error><a href={`${repoUrl()}/issues/new?template=bug.yml`}>Report a documentation error</a></p>

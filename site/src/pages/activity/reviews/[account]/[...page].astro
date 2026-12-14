@@ -1,0 +1,34 @@
+---
+import type { GetStaticPaths } from "astro";
+import Base from "../../../../layouts/Base.astro";
+import ActivityLog from "../../../../components/board/ActivityLog.astro";
+import SnapshotNote from "../../../../components/SnapshotNote.astro";
+import { activityPath, finderArchives, personalArchives } from "../../../../lib/activity-archive.ts";
+import { personHref, loginOf } from "../../../../lib/data.ts";
+import { reviewFeeds } from "../../../../lib/review-feeds.ts";
+
+export const getStaticPaths = (() => [...finderArchives].flatMap(([account,{pages}]) =>
+  Array.from({length:pages},(_,i) => ({params:{account,page:i ? String(i+1) : undefined}})))) satisfies GetStaticPaths;
+const account = Astro.params.account!;
+const id = Number(account.slice(1));
+const page = Number(Astro.params.page ?? 1);
+const archive = finderArchives.get(account)!;
+const login = loginOf(id);
+const feed = reviewFeeds.get(account)!;
+---
+<Base title={feed.title + (page > 1 ? " · Page "+page : "")} scripts={["/js/activity.js"]} feed={feed}>
+  <header class="page-head">
+    <h1>{feed.title}</h1>
+    <p class="lede">Follow merged findings by <a href={personHref(id)+"#f-h"}>{login}</a> ({account}), including coauthored work.
+      Each review or decision names its own author. Automatic assessments add no reviewer votes.</p>
+    <SnapshotNote />
+    <div class="ac-pages">
+      <a href={feed.href}>Subscribe via Atom</a>
+      {personalArchives.has(id) && <a href={activityPath(account,1)}>Activity by {login} →</a>}
+    </div>
+  </header>
+  <h2 id="events" class="ac-log-title" tabindex="-1">Review history</h2>
+  <p class="note">Most recently updated first. The detail links open the relevant evidence.
+    Finding states and vote counts reflect this snapshot. Events dated only to the day have no implied order within that day.</p>
+  <ActivityLog archive={archive} page={page} typeLabel={feed.title} />
+</Base>

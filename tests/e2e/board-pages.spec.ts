@@ -40,8 +40,10 @@ test.describe("task board", () => {
     await expect(card.locator(".bd-card-meta")).toHaveText("area-review · cryptography · min T1 · held by bob-fixture");
     await expect(card).toContainText("1 of 3 slots leased");
     await expect(page.locator("[data-task='TASK-000002']")).toContainText("0 of 1 slot leased");
-    // Three lines a card: id with slots, title, metadata. No meter, no nested boxes.
-    expect(await card.evaluate((el) => [...el.children].map((c) => c.tagName))).toEqual(["P", "P", "P"]);
+    await expect(card.locator(".bd-evidence")).toHaveAttribute("href", "/node/TASK-000001/#work");
+    await expect(card.locator(".bd-evidence")).toContainText("4 published records");
+    await expect(page.locator("[data-task='TASK-000002'] .bd-evidence")).toHaveCount(0);
+    expect(await card.evaluate((el) => [...el.children].map((c) => c.tagName))).toEqual(["P", "P", "A", "P"]);
     await expect(page.locator("[data-board] meter")).toHaveCount(0);
   });
 
@@ -159,6 +161,7 @@ test.describe("board facet pages", () => {
     expect(await rows.evaluateAll((els) => els.map((e) => e.getAttribute("data-task")))).toEqual(["TASK-000001", "TASK-000002"]);
     await expect(rows.first().locator("td").first().locator("a[href='/node/TASK-000001/']")).toHaveText("TASK-000001");
     await expect(rows.first()).toContainText("1 of 3 slots leased");
+    await expect(rows.first().locator(".bd-evidence")).toHaveAttribute("href","/node/TASK-000001/#work");
     await expect(rows.first().locator("a[data-person]")).toHaveText("bob-fixture");
     await expect(rows.nth(1)).toContainText("Nobody");
     await expect(rows.first().locator("time")).toHaveAttribute("datetime", "2026-12-01");
@@ -255,7 +258,7 @@ test.describe("leaderboard", () => {
     await page.locator("[data-latest-starters] a[data-person]", { hasText: "alice-fixture" }).click();
     await expect(page.locator("h1")).toHaveText("alice-fixture");
     await page.locator(".weekly-work summary").click();
-    await expect(page.locator(".weekly-work a")).toHaveAttribute("href", "/findings/FND-000004/");
+    await expect(page.locator(".weekly-work a[href^='/findings/']")).toHaveAttribute("href", "/findings/FND-000004/");
     await expect(page.locator(".weekly-work .lease-state")).toHaveText("active");
     await page.goto("/people/dave-fixture/");
     await page.getByRole("link", { name: "Rank #1", exact: true }).click();
@@ -278,7 +281,7 @@ test.describe("leaderboard", () => {
       expect(res.status()).toBe(200);
       await expect(tracks.locator(`tr[data-track='${board}'] a[href='/leaderboards/${board}/all/']`)).toHaveCount(1);
     }
-    await expect(page.locator("main nav, main select, main [role='tablist'], main [role='tab'], main [aria-current]")).toHaveCount(0);
+    await expect(page.locator("main nav:visible, main select, main [role='tablist'], main [role='tab'], main [aria-current]")).toHaveCount(0);
     // Blunt: no medals, trophies, stars or other pictographs anywhere in the page.
     expect(await page.locator("main").innerText()).not.toMatch(/[\p{Extended_Pictographic}★☆]/u);
   });
@@ -341,13 +344,14 @@ test.describe("leaderboard", () => {
     expect([...names].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))).toEqual(names);
     // Everyone who took part is here, ranked or not: frank-fixture is tier T0 and never ranked.
     expect(names).toContain("frank-fixture");
+    expect(names).not.toContain("impl-fixture");
     await expect(page.locator("section[data-ranking] a[data-person]", { hasText: "frank-fixture" })).toHaveCount(0);
     const all = people.locator("a[href='/people/']");
     await expect(all).toHaveText("All contributors →");
     const join = page.locator("[data-lb-join]");
     await expect(page.locator("main a[href='/join/']")).toHaveCount(1);
     await expect(join.locator("p")).toHaveCount(1);
-    await expect(join.locator("p")).toHaveText("Not on the board yet? Take a task: you are listed from your first lease, and points post after a verified outcome.");
+    await expect(join.locator("p")).toHaveText("Your first public assignment appears on the roster. Verified outcomes can earn points.");
     await expect(join.locator("a[href='/join/']")).toHaveText("How to join →");
     // Order: the rules, the join line, the ranking, the contributors.
     expect(await page.evaluate(() => {
@@ -379,7 +383,7 @@ test.describe("leaderboard", () => {
     await expect(windows.locator("a[href='/leaderboards/reviews/all/']")).toHaveText("All time");
     await expect(windows.locator("a[href='/leaderboards/reviews/7d/']")).toHaveText("Last 7 days");
     await expect(windows.locator("a[href='/leaderboards/']")).toHaveCount(1);
-    await expect(page.locator("main nav, main [aria-current]")).toHaveCount(0);
+    await expect(page.locator("main nav:visible, main [aria-current]")).toHaveCount(0);
   });
 
   test("an empty board says so in one line and shows how to get on it", async ({ page }) => {
@@ -519,12 +523,12 @@ test.describe("across the Board and Leaderboard pages", () => {
 
   test("counts use the right plural", async ({ page }) => {
     await page.goto("/board/");
-    // The snapshot supplies six slots. Two local records use the policy default of 100 each.
-    await expect(page.locator("[data-board-count]")).toHaveText("5 tasks · 3 of 206 slots leased");
+    // The two catalog records have no reported occupancy.
+    await expect(page.locator("[data-board-count]")).toHaveText("5 tasks · 3 of 6 slots leased · 2 tasks without board data");
     await page.goto("/board/kind/area-review/");
     await expect(page.locator("[data-board-count]")).toHaveText(/^1 task · /);
     await page.goto("/board/state/retired/");
-    await expect(page.locator("[data-board-count]")).toHaveText("1 task · 0 of 100 slots leased");
+    await expect(page.locator("[data-board-count]")).toHaveText("1 task · No board data");
     await page.goto("/board/kind/crosstest-vectors/");
     await expect(page.locator("[data-board-count]")).toHaveText(/^1 task · [01] of 1 slot leased$/);
     await page.goto("/leaderboards/");
@@ -566,4 +570,85 @@ test("the task finder preserves the complete state board and filters across mobi
   await expect(visible.first()).toHaveAttribute("data-open-task", "TASK-000001");
   await expect(visible).toHaveCount(2);
   await expect(page.locator("[data-board]")).toBeVisible();
+});
+
+test("earliest authored records agree on the leaderboard and profile", async ({page}) => {
+  await page.goto("/leaderboards/#first-work");
+  const card = page.locator('section[aria-labelledby="first-work"] li').filter({hasText:"alice-fixture"});
+  await expect(card.locator("time")).toHaveAttribute("datetime","2026-12-01");
+  await expect(card).toContainText("1 of 7");
+  await expect(card.getByRole("link",{name:"DEC-000001"})).toHaveAttribute("href","/node/DEC-000001/");
+  await card.locator("a[data-person]").click();
+  await expect(page.locator("#first-work > a")).toHaveAttribute("href","/node/DEC-000001/");
+  await expect(page.locator("#first-work time")).toHaveAttribute("datetime","2026-12-01");
+});
+
+test("the automatic pool filter keeps the task in focus and clears stale recommendations", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  const now = Date.parse("2030-01-02T00:00:00Z");
+  await page.clock.install({time:now});
+  const base = {active:0,holders:[],state:"open",slots:3,fulfilled:0};
+  const tasks = ["TASK-000001","TASK-000002","TASK-000003"].map(id => ({...base,id}));
+  let step = 0;
+  await page.route("**/api/v1/board", route => {
+    if (step === 2) return route.fulfill({status:503});
+    const rows = step === 0 ? [[tasks[1]!.id,1]] : [[tasks[0]!.id,2],[tasks[1]!.id,1]];
+    return route.fulfill({json:{schema:"sphincs-board/1",generated_at:new Date(now+step*60000),tasks,
+      assignment_slots:rows,assignment_capacity:{free:step === 0 ? 1 : 3,uncapped:0}}});
+  });
+  await page.setViewportSize({width:320,height:820});
+  await page.goto("/board/");
+  const panel = page.locator(".task-finder");
+  const pool = panel.getByRole("checkbox",{name:"Automatic assignment only"});
+  const visible = panel.locator("[data-open-task]:visible");
+  await pool.check();
+  await expect(visible).toHaveCount(1);
+  await expect(visible).toContainText("Automatic pool · 1 slot");
+  await panel.getByLabel("Sort tasks").selectOption("slots");
+  const current = panel.locator('[data-open-task="TASK-000002"]');
+  await current.focus();
+  step++;
+  await page.clock.fastForward(60000);
+  await expect(visible).toHaveCount(2);
+  await expect(current).toBeFocused();
+  await expect(visible.first()).toHaveAttribute("data-open-task","TASK-000001");
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  step++;
+  await page.clock.fastForward(60000);
+  await expect(panel.getByRole("status")).toContainText("Assignment data unavailable");
+  await expect(visible).toHaveCount(0);
+  await expect(pool).toBeFocused();
+  await pool.uncheck();
+  await expect(visible).toHaveCount(2);
+  await expect(panel.locator("[data-pool-label]:visible")).toHaveCount(0);
+});
+
+test("all dated authors lead to the records from their first day", async ({page,javaScriptEnabled}) => {
+  await page.goto("/leaderboards/#first-work");
+  const section = page.locator('section[aria-labelledby="first-work"]');
+  const preview = await section.locator("[data-person]").allTextContents();
+  await section.locator('a[href="/people/#first-work"]').click();
+  const group = page.locator("[data-directory] select");
+  const visible = page.locator("[data-people-table] tbody tr:visible");
+  if (javaScriptEnabled) {
+    await expect(group).toHaveValue("first-work");
+    await expect(page.locator("[data-people-count]")).toContainText("by first record date");
+    expect((await visible.locator("[data-person]").allTextContents()).slice(0,6)).toEqual(preview);
+    await expect(visible.locator("[data-start-order]:visible")).toHaveCount(0);
+  }
+  const link = visible.locator('[data-first-person="9000001"]');
+  await link.click();
+  await expect(page).toHaveURL(/\/people\/alice-fixture\/#first-work$/);
+  await page.locator("#first-work summary").click();
+  const records = page.locator("#first-work li a");
+  await expect(records).toHaveCount(7);
+  const ids = await records.allTextContents();
+  expect(ids).toEqual([...new Set(ids)].sort());
+  if (!javaScriptEnabled) return;
+  await page.goBack();
+  await expect(link).toBeFocused();
+  await group.selectOption("recent");
+  await expect(page).toHaveURL(/\/people\/$/);
+  await expect(link).toBeHidden();
+  await expect(visible.locator("[data-start-order]:visible")).toHaveCount(3);
 });

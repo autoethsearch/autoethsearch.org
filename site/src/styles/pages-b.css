@@ -19,12 +19,23 @@
   .filter-v { overflow-wrap: anywhere; }
   /* "More filters" folds the other facets away (the shared .fold). */
   .filter-more > summary { font-size: 14.5px; font-weight: 500; }
+  .finding-search:not([hidden]), .finding-pages:not([hidden]), .finding-pages label {
+    display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+  .finding-search:not([hidden]) { align-items:flex-end; margin-bottom:12px; }
+  .finding-search label { display:grid; gap:4px; flex:1 1 17rem; max-width:32rem; min-width:0; }
+  .finding-search p { flex:1 0 100%; margin:0; font-size:.94rem; }
+  .finding-search input,.finding-pages input { min-width:0; min-height:44px; font-size:16px; padding:6px 10px;
+    color:var(--color-ink); background:var(--color-paper); border:1px solid var(--color-line-strong); border-radius:8px; }
+  .finding-pages input { width:5.5rem; }
+  .finding-pages { margin-bottom:16px; }
+  [data-more-findings] { margin-top:12px; }
   .filter-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; margin: 10px 0 6px; padding-top: 12px; border-top: 1px solid var(--color-line); }
   .filter-form[hidden] { display: none; }
   .filter-form-note { flex: 1 0 100%; max-width: none; margin: 0; font-size: 14.5px; color: var(--color-muted); }
   .filter-form label { display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: var(--color-muted); }
   .filter-form label { min-width: 0; max-width: 100%; }
   .filter-form select { font-size: 15px; max-width: 100%; }
+  .filter-form input { width:10rem; max-width:100%; min-height:44px; font-size:16px; padding:6px 10px; border:1px solid var(--color-line); background:var(--color-paper); color:var(--color-ink); border-radius:8px; }
   .filter-form output { font-family: var(--font-mono); font-size: 13.5px; line-height: 36px; color: var(--color-muted); }
   @media (max-width: 640px) {
     .filter-rows { grid-template-columns: minmax(0, 1fr); }
@@ -102,6 +113,7 @@
   .record-kicker { max-width: none; margin: 0 0 6px; font-size: 15px; line-height: 1.5; color: var(--color-muted); }
   .record-kicker .mono { color: var(--color-ink); font-weight: 500; }
   .record-head { margin-bottom: 20px; }
+  @media (min-width: 900px) { .record > [data-finding-labels] { padding-block: 12px; } }
   .record-head > h1 { max-width: 30em; overflow-wrap: anywhere; }
   .record-fields { display: flex; flex-wrap: wrap; gap: 14px 48px; margin: 0 0 28px; padding: 16px 0; border-top: 1px solid var(--color-line); border-bottom: 1px solid var(--color-line); }
   .record-fields > div { min-width: 0; max-width: 100%; }

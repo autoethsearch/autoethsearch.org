@@ -1,4 +1,5 @@
 ---
+import RevisionNote from "../../components/RevisionNote.astro";
 import "../../styles/pages-info.css";
 import Base from "../../layouts/Base.astro";
 import Md from "../../components/Md.astro";
@@ -44,6 +45,7 @@ const current = repo.baselineCurrent;
       <strong class="verbatim">{current}</strong>. Upstream SPHINCS material is linked and pinned, never copied into this
       repository. A new baseline is a reviewed pull request that adds a new directory.</p>
   </header>
+  <RevisionNote />
 
   <section class="section" aria-labelledby="pins-h">
     <h2 id="pins-h">Pinned versions in baseline {current}</h2>
@@ -144,6 +146,7 @@ const current = repo.baselineCurrent;
 
   <section class="section" aria-labelledby="drift-h">
     <h2 id="drift-h">Upstream drift</h2>
+    <p>The <a href="/sphincs/changes/">14 December parameter change</a> affects the specification, proofs, signer, Solidity verifier and test vectors. Recheck each affected task before applying R1 evidence to that revision.</p>
     <p>Maintainers can compare every pin with the current branch using the read-only drift check. Changes to the baseline require a reviewed pull request.</p>
   </section>
 </Base>

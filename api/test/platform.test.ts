@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { allAudit, verifyChain } from "../src/audit.ts";
 import { makeCtx } from "../src/context.ts";
-import { openDb } from "../src/db.ts";
-import { exportData, rebuildFromAudit } from "../src/snapshot.ts";
+import { openDb, run } from "../src/db.ts";
+import { buildSnapshot, exportData, rebuildFromAudit } from "../src/snapshot.ts";
 import { sha256 } from "../src/util.ts";
 import { AGENT, FIXTURE, MIN, POLICY, makeEnv, type TestEnv } from "./helpers.ts";
 import { defaultConfig } from "../src/context.ts";
@@ -184,6 +184,25 @@ describe("internal HMAC routes", () => {
     expect(pub.status).toBe(413);
   });
 
+  it("explains intake transitions in fallback pages and share descriptions without linking unrelated PRs", async () => {
+    const env = makeEnv();
+    const id = "FND-000099";
+    const finding = { id, title: "Test", claim: "Sample", finding_type: "docs", claimed_severity: "low" };
+    const event = { pr: 98, author: 420, finding, pr_url: "https://github.com/other/project/pull/98" };
+    for (const [type, gate, label] of [
+      ["pr.opened", "passed", "Awaiting review."],
+      ["pr.synchronized", "failed", "Rejected at intake."],
+      ["pr.closed", "failed", "Withdrawn before merge."],
+    ] as const) {
+      await env.internal("/internal/events", { ...event, type, submission_gate: gate });
+      const html = await (await env.app.request(`/findings/${id}/`)).text();
+      expect(html).toContain(`<meta property="og:description" content="${label}`);
+      expect(html).toContain(`<p>${label}`);
+      expect(html).not.toContain(event.pr_url);
+      expect(html).toContain("Link unavailable");
+    }
+  });
+
   it("finding PR events create intake only after submission-gate; lease verify; quotas", async () => {
     const env = makeEnv();
     const t = await contributor(env, 420, "finder2");
@@ -204,6 +223,7 @@ describe("internal HMAC routes", () => {
     const html = await page.text();
     expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
     expect(html).toContain("[UNVERIFIED CLAIM]");
+    expect(html).toContain(`href="https://github.com/${env.ctx.config.contentRepo}/pull/90"`);
     // Link previews match the static layout: absolute og:image from the site origin, canonical = og:url.
     const meta = (attr: string, key: string) => html.match(new RegExp(`<meta ${attr}="${key}" content="([^"]*)">`))?.[1];
     const pageUrl = `${env.ctx.config.siteOrigin}/findings/${fnd}/`;
@@ -238,7 +258,18 @@ describe("internal HMAC routes", () => {
     const q2 = (await (await env.internal("/internal/quotas/consume", { job_id: "job-2", person: 77 })).json()) as any;
     expect(q2).toMatchObject({ allowed: false, reason: "below-entry-bar" });
 
+    expect(snap.merged_findings).toBeUndefined();
     await env.internal("/internal/events", { type: "pr.merged", pr: 90 });
+    const merged = buildSnapshot(env.ctx);
+    expect(merged.intake.map(i => i.id)).not.toContain(fnd);
+    expect(merged.merged_findings).toEqual([{ id: fnd, pr: 90, author: 420, pr_url: `https://github.com/${env.ctx.config.contentRepo}/pull/90` }]);
+    run(env.ctx.db, "UPDATE prs SET author = 421 WHERE pr = 90");
+    expect(buildSnapshot(env.ctx).merged_findings).toBeUndefined();
+    run(env.ctx.db, "UPDATE prs SET author = 420, state = 'closed' WHERE pr = 90");
+    expect(buildSnapshot(env.ctx).merged_findings).toBeUndefined();
+    run(env.ctx.db, "UPDATE prs SET state = 'merged' WHERE pr = 90");
+    run(env.ctx.db, "UPDATE intake SET redaction = 'removed' WHERE pr = 90");
+    expect(buildSnapshot(env.ctx).merged_findings).toBeUndefined();
     expect((await env.app.request(`/findings/${fnd}`)).status).toBe(404);
   });
 });
@@ -388,6 +419,8 @@ describe("ledger, reports, badge actions, admin", () => {
     const html = await (await env.app.request(`/findings/${fid}`)).text();
     expect(html).toContain("redacted");
     expect(html).not.toContain("personal data here");
+    expect(html).toContain("Redacted at intake.");
+    expect(html).not.toContain("/pull/91");
   });
 });
 

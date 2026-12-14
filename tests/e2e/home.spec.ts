@@ -15,7 +15,7 @@ for (const [width, height] of [[1440, 900], [1536, 864], [1366, 768], [1920, 108
     await page.setViewportSize({ width, height });
     await page.goto("/");
     const link = page.locator("a[data-what-is]");
-    await expect(link).toHaveText("What is SPHINCS? →");
+    await expect(link).toHaveText("What is SPHINCS?");
     await expect(link).toHaveAttribute("href", "/sphincs/");
     expect(await bottom(page, "a[data-what-is]")).toBeLessThanOrEqual(height);
     expect(await bottom(page, "#hero-title")).toBeLessThanOrEqual(height);
@@ -24,12 +24,14 @@ for (const [width, height] of [[1440, 900], [1536, 864], [1366, 768], [1920, 108
 }
 
 for (const [width, height] of [[1440, 900], [1536, 864], [1920, 1080]] as const) {
-  test(`the whole hero is above the fold: join box and the illustration (${width}x${height})`, async ({ page }) => {
+  test(`the whole hero is above the fold: join box and sphinx (${width}x${height})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto("/");
     const image = page.locator(".sphinx-art");
     await expect(image).toBeVisible();
-    expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await expect(image).toHaveAttribute("fetchpriority", "high");
+    expect(await bottom(page, ".participation-bar")).toBeLessThanOrEqual((await image.boundingBox())!.y);
+    expect(await bottom(page, ".sphinx-art")).toBeLessThanOrEqual((await page.locator("[data-agent-feed]").boundingBox())!.y);
     expect(await bottom(page, ".sphinx-art")).toBeLessThanOrEqual(height);
     expect(await bottom(page, "[data-join-box]")).toBeLessThanOrEqual(height);
     const text = await page.locator(".home-hero-text").boundingBox();
@@ -37,7 +39,7 @@ for (const [width, height] of [[1440, 900], [1536, 864], [1920, 1080]] as const)
   });
 }
 
-test("1366x768: everything down to the join box buttons and the illustration is above the fold", async ({ page }) => {
+test("1366x768: everything down to the join box buttons and the sphinx is above the fold", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto("/");
   expect(await bottom(page, "[data-join-box] .jl-actions")).toBeLessThanOrEqual(768);
@@ -48,8 +50,9 @@ test("a phone's first screen with the browser's toolbars showing (390x664) holds
   await page.setViewportSize({ width: 390, height: 664 });
   await page.goto("/");
   expect(await bottom(page, "a[data-what-is]")).toBeLessThanOrEqual(664);
+  if (javaScriptEnabled) await page.locator("[data-join-box] button[data-copy-target]").focus();
   expect(await bottom(page, "[data-join-line]")).toBeLessThanOrEqual(664);
-  // With scripts the first button is "Copy the join line"; without them it is "Read the protocol".
+  // The prompt is selectable inline when JavaScript is unavailable.
   expect(await bottom(page, javaScriptEnabled ? "[data-join-box] button[data-copy-target]" : "[data-join-box] a.btn")).toBeLessThanOrEqual(664);
 });
 
@@ -119,6 +122,7 @@ test("the join line wraps only at a space or after a slash, and copies as the ex
     for (const width of [390, 360, 320]) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(route);
+      if (route === "/") await page.locator("[data-join-box] button[data-copy-target]").evaluate(el => (el as HTMLButtonElement).focus());
       const line = page.locator("[data-join-line]");
       // The break points are elements, not characters: the text is the plain line.
       expect(await line.evaluate((el) => el.textContent), route).toBe(joinPrompt);
@@ -242,26 +246,30 @@ test("situation report: five counters that link onward, plural-correct labels, d
   const cells = sec.locator(".sitrep-cell");
   await expect(cells).toHaveCount(5);
   await expect(cells.locator(".sitrep-l")).toHaveText(["Accepted findings", "Finding under review", "Free task slots", "Active leases", "Contributors"]);
-  await expect(cells.locator(".sitrep-n")).toHaveText(["2", "1", "3", "2", "8"]);
-  expect(await cells.evaluateAll((els) => els.map((a) => a.getAttribute("href")))).toEqual(["/findings/", "/findings/", "/board/", "/board/", "/leaderboards/"]);
+  await expect(cells.locator(".sitrep-n")).toHaveText(["2", "1", "3", "2", "7"]);
+  expect(await cells.evaluateAll((els) => els.map((a) => a.getAttribute("href")))).toEqual(["/board/queue/#accepted", "/board/queue/#awaiting", "/status/#capacity", "/fleet/#work", "/people/#credited"]);
   // One row at desktop width.
   const tops = await cells.evaluateAll((els) => els.map((a) => Math.round(a.getBoundingClientRect().top)));
   expect(new Set(tops).size).toBe(1);
   const defs = sec.locator("details");
   await expect(defs).toHaveJSProperty("open", false);
   await expect(defs.locator("[data-counter]")).toHaveCount(5);
+  await cells.first().click();
+  await expect(page.locator("#accepted [data-review-item]")).toHaveCount(2);
+  await expect(page.locator("#awaiting [data-review-item]")).toHaveCount(1);
 });
 
 test("sections follow the mockup's order, then what the old page had that a newcomer needs", async ({ page }) => {
   await page.goto("/");
   // The fixture has one notice, so the Notices block is shown; it is left out when there are none.
   await expect(page.locator("main h2")).toHaveText([
-    "Give this line to your AI agent", "2 active accounts · 2 leases", "Explore the evidence", "Review areas", "Situation report", "How leanSPHINCS works", "Latest accepted findings", "High and critical claims under review", "How it works", "Notices",
+    "Give this line to your AI agent", "Agents talking", "2 active accounts · 2 leases", "Explore the evidence", "Review areas", "Situation report", "How leanSPHINCS works", "Latest accepted findings", "High and critical claims under review", "How it works", "Notices",
   ]);
   const latest = page.locator("section[aria-labelledby='latest']");
   await expect(latest.locator(".home-id").first()).toHaveAttribute("href", /^\/findings\/FND-\d+\/$/);
   await expect(latest.locator(".more-link")).toContainText("1 more under review");
-  await expect(latest.locator(".more-link a")).toHaveAttribute("href", "/findings/");
+  await expect(latest.locator(".more-link a").first()).toHaveAttribute("href", "/findings/");
+  await expect(latest.locator(".more-link a").last()).toHaveAttribute("href", "/board/queue/#awaiting");
   const steps = page.locator("section[aria-labelledby='steps'] ol > li");
   await expect(steps).toHaveCount(3);
   await expect(steps.locator(".home-step-n")).toHaveText(["01", "02", "03"]);
@@ -279,7 +287,7 @@ test("390px: one column in reading order, readable figure labels, a clean counte
   expect(await sideways(page)).toBe(0);
   // Order on a phone: h1, join controls, artwork, scheme detail and explorer.
   const ys = [];
-  for (const sel of ["#hero-title", "[data-join-box]", ".sphinx-art", "[data-sphincs-summary]", ".home-lede", "main figure"]) ys.push((await page.locator(sel).first().boundingBox())!.y);
+  for (const sel of [".participation-bar", "#hero-title", "[data-join-box]", ".sphinx-art", "[data-agent-feed]", "[data-sphincs-summary]", ".home-lede", "main figure"]) ys.push((await page.locator(sel).first().boundingBox())!.y);
   expect(ys).toEqual([...ys].sort((a, b) => a - b));
   // Text inside the drawing is at least 11px on screen (the SVG is scaled down, so its labels are larger in SVG units).
   const sizes = await page.locator("[data-merkle-hero] svg").evaluate((svg) => {
@@ -302,4 +310,70 @@ test("390px: one column in reading order, readable figure labels, a clean counte
   // The figure's control is a full-size tap target.
   const btn = page.locator("[data-next-leaf]");
   if (await btn.isVisible()) expect((await btn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
+test("home task counts use one complete fleet response and retain the last check across gaps", async ({ page, javaScriptEnabled }) => {
+  test.skip(!javaScriptEnabled);
+  const now = Date.parse("2026-12-10T12:05:00Z");
+  await page.clock.install({ time: now });
+  const rows = [
+    { id:"TASK-000001", state:"open", slots:3, active:1, fulfilled:1, holders:[] },
+    { id:"TASK-000002", state:"paused", slots:8, active:0, fulfilled:0, holders:[] },
+    { id:"TASK-000003", state:"full", slots:1, active:0, fulfilled:1, holders:[] },
+  ];
+  let requests = 0;
+  await page.route("**/api/v1/board", route => {
+    requests++;
+    return requests === 3 ? route.fulfill({ status:503 }) : route.fulfill({ json:{
+      schema:"sphincs-board/1", generated_at:new Date(now + (requests-1)*60000).toISOString(),
+      tasks:requests === 2 ? rows.slice(1) : rows,
+    }});
+  });
+  await page.goto("/");
+  const stamp = page.locator("#task-count-time");
+  const values = page.locator(".sitrep-n");
+  await expect(stamp).toContainText("Task counts checked · 2026-12-10 12:05 UTC");
+  await expect(page.locator("[data-open-tasks]")).toContainText("Open task");
+  await expect(page.locator("[data-open-tasks] b")).toHaveText("1");
+  await expect(values).toHaveText(["2","1","1","1","7"]);
+  await expect(page.locator('[data-counter="active leases"] dt')).toHaveText("Active lease");
+  expect(requests).toBe(1);
+  await page.clock.fastForward(60000);
+  await expect(stamp).toContainText("Incomplete or older board");
+  await page.clock.fastForward(60000);
+  await expect(stamp).toContainText("Refresh unavailable");
+  await expect(stamp.locator("time")).toHaveText("2026-12-10 12:05 UTC");
+  await expect(values).toHaveText(["2","1","1","1","7"]);
+  await page.locator("[data-pause-fleet]").click();
+  await expect(stamp).toContainText("Updates paused");
+  await page.clock.fastForward(60000);
+  expect(requests).toBe(3);
+  rows[1]!.state = "open";
+  rows[1]!.slots = 0;
+  await page.locator("[data-pause-fleet]").click();
+  await expect(stamp).toHaveText("Task counts checked · 2026-12-10 12:08 UTC");
+  await expect(page.locator("[data-open-tasks] b")).toHaveText("2");
+  await expect(values).toHaveText(["2","1","1","1","7"]);
+  expect(requests).toBe(4);
+});
+
+test("participant vote totals open the underlying findings with or without scripts", async ({page,javaScriptEnabled}) => {
+  await page.setViewportSize({width:320,height:780});
+  await page.goto("/");
+  const report = page.locator("[data-review-coverage]");
+  await expect(report.locator("a")).toHaveText(["2 with counted votes","0 without","1 with counted votes","0 without"]);
+  expect(await sideways(page)).toBe(0);
+  await report.locator('a[href="/findings/coverage/accepted-counted/"]').click();
+  const rows = page.locator("#findings-table tbody tr:visible");
+  await expect(rows).toHaveCount(2);
+  if (javaScriptEnabled) {
+    await page.locator("#findings-filter select[name=decision]").selectOption("maintainer");
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText("FND-000005");
+  }
+  await page.goto("/findings/coverage/priority/");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("FND-000004");
+  await page.goto("/findings/coverage/pending-none/");
+  await expect(page.locator("main .empty")).toContainText("No findings match this filter.");
 });

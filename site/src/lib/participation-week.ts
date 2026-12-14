@@ -1,4 +1,7 @@
+import { deadline } from "./fleet.ts";
 import type { SnapshotLease } from "@sphincs/checker";
+
+import { pageSize, periodUrl } from "./period.ts";
 
 const DAY = 86_400_000;
 type Start = Pick<SnapshotLease, "id" | "holder" | "task" | "issued_at" | "state">;
@@ -40,8 +43,41 @@ export function participationWeek<T extends Start>(leases: readonly T[], timesta
     if (l.state === "fulfilled") fulfilled++;
     distinct.add(l.task);
   }
-  for (const block of blocks) block.starts.sort(newest);
+  // Build once, in exactly the order used by the static period pages.
+  const startLinks = new Map<string,string>();
+  for (const block of blocks) {
+    block.starts.sort(newest);
+    block.starts.forEach((lease,i) => {
+      startLinks.set(lease.id,periodUrl(block.at,1+Math.floor(i/pageSize)) + "#start-" + encodeURIComponent(lease.id));
+    });
+  }
   for (const row of byPerson.values()) row.starts.sort(newest);
   const latest = [...byPerson.values()].map(row => row.starts[0]!).sort(newest);
-  return {dates,days,blocks,byPerson,latest,starts:seen.size,fulfilled,tasks:distinct.size};
+  return {dates,days,blocks,startLinks,byPerson,latest,starts:seen.size,fulfilled,tasks:distinct.size};
+}
+
+// A small, local preview for /fleet/#participant=… . Never attribute an old
+// handle to a different account or infer that an omitted person has no work.
+export function followStarts(
+  week: ReturnType<typeof participationWeek<Pick<SnapshotLease, keyof Start | "holder_login" | "expires_at" | "hard_deadline">>>,
+  people: Iterable<{id:number; login:string | null}>,
+  now: number,
+) {
+  const starts: [string, [string, number, string, string]][] = [];
+  if (!week) return starts;
+  const owners = new Map<string, number | null>();
+  for (const {id, login} of people) {
+    if (!login) continue;
+    const key = login.toLowerCase();
+    owners.set(key, owners.has(key) && owners.get(key) !== id ? null : id);
+  }
+  for (const l of week.latest) {
+    const key = l.holder_login.toLowerCase();
+    const href = week.startLinks.get(l.id);
+    if (!href || !key || owners.get(key) !== l.holder) continue;
+    const state = l.state === "active" && !(deadline(l) > now) ? "deadline passed" : l.state;
+    starts.push([key, [href, Date.parse(l.issued_at), l.task, state]]);
+    if (starts.length === 1000) break;
+  }
+  return starts;
 }

@@ -6,17 +6,20 @@ vi.mock("../src/lib/data.ts", async () => {
   const {loadPolicy} = await import("@sphincs/checker");
   const {REPO_ROOT} = await import("../src/lib/config.ts");
   const values = [
-    ["FND-000001","finding"], ["FND-000002","finding"], ["COV-000001","coverage"], ["GRV-000001","graveyard"], ["L-1","lead"],
+    ["FND-000001","finding"], ["FND-000002","finding"], ["FND-000003","finding"], ["COV-000001","coverage"], ["GRV-000001","graveyard"], ["L-1","lead"],
   ];
   return {
+    designationFor:()=>({status:"confirmed",confirmed_at:"2026-03-13T04:30:00Z"}),
     policy:loadPolicy(REPO_ROOT), repo:{baselineCurrent:"R1"}, buildNow:new Date("2026-03-15"),
     hrefFor:(id:string)=>"/node/"+id+"/", loginOf:(id:number)=>"author-"+id,
     nodeIndex:new Map(values.map(([id,type])=>[id,{id,type,authors:[1,2],
       path:"tests/fixtures/content/graveyard/GRV-000001.md",agent:{tool:"Unsafe tool name"},title:'One & two',summary:'<a href="x">link</a>',
       created:id==="COV-000001"?"2026-03-10":"2026-03-09",data:{kind:"null-result",baseline:"R1",task:"TASK-000017",subject:"TASK-000101"}}])),
     findings:[
-      {id:"FND-000001",source:"repo",state:"accepted",outcome:{reviews:[],designation:{applied:true,at:"2026-03-12"}}},
+      {id:"FND-000001",source:"repo",state:"accepted",verified:"high",outcome:{support:0, refute:0, duplicate:{},reviews:[],designation:{applied:true,confirmed:true,at:"2026-03-12"}}},
       {id:"FND-000002",source:"repo",state:"redacted"},
+      {id:"FND-000003",source:"repo",state:"accepted",verified:"low",uncertainReviewLink:true,
+        outcome:{support:2,refute:0,duplicate:{},reviews:[]}},
     ],
   };
 });
@@ -47,10 +50,11 @@ it("news and Atom retain attribution and links without promoting contributor pro
   expect(body).toContain("/node/COV-000001/</id>");
   expect(body).not.toContain("FND-000002");
   expect(body).toContain("Accepted finding · Automatic review");
-  expect(body).toContain("0 counted reviewers");
+  expect(body).toContain("0 counted reviewers. No counted votes");
+  expect(body).toContain("Model review cutoff 2026-03-26 UTC");
   expect(body).toContain("/node/FND-000001/#auto-h-FND-000001");
   expect(stories.find(s => s.id === "FND-000001")).toMatchObject({
-    date:"2026-03-09",at:"2026-03-12T00:00:00.000Z",
+    date:"2026-03-09",at:"2026-03-13T04:30:00.000Z",
   });
 });
 

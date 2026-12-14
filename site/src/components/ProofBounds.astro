@@ -1,17 +1,9 @@
 ---
-import { source } from "../lib/scheme.ts";
+import { bounds, upstreamSource } from "../lib/revisions.ts";
 
-// R1 SECURITYMODEL.md, direct multi-user SignMode theorems. Only these
-// four discrete cases share a counting convention. Do not interpolate.
-const bounds = [
-  { power: 10, standard: 138, automated: 139 },
-  { power: 20, standard: 134, automated: 136 },
-  { power: 30, standard: 130, automated: 133 },
-  { power: 40, standard: 126, automated: 130 },
-];
 const profiles = ["standard", "automated"] as const;
 const x = (index: number) => 50 + 100 * index;
-const y = (bits: number) => 40 + (139 - bits) * 9;
+const y = (bits: number) => 36 + (155 - bits) * 8;
 ---
 <fieldset class="bounds">
   <legend class="sr-only">Choose a user limit to compare classical security bounds</legend>
@@ -50,7 +42,7 @@ const y = (bits: number) => 40 + (139 - bits) * 9;
     )}
   </div>
   <p>Each line shows four published bounds. The proof treats each profile separately.</p>
-  <a href={source("formal/SECURITYMODEL.md")}>Read the pinned security model →</a>
+  <a href={upstreamSource("formal/SECURITYMODEL.md")}>Read the upstream security model →</a>
 </fieldset>
 <style>
   .bounds {min-width:0; margin:0; padding:clamp(14px,2vw,26px); background:var(--color-panel); border:1px solid var(--color-line); border-radius:20px; font-size:15px;}

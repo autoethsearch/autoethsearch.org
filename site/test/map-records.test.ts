@@ -18,9 +18,19 @@ vi.mock("../src/lib/data.ts", () => {
       entry("TASK-000101","task",{pins:[pin]}),
       entry("TASK-000102","task",{pins:[{...pin,blob:"changed"}]}),
     ],
+    findings:[{id:"f1",state:"withdrawn",source:"repo"}],
     outcomes:new Map([["f1",{state:"withdrawn"}]]),
     nodeIndex:new Map(rows.map(n=>[n.id,n])),
   };
+});
+
+it("counts only pinned file citations for the revision comparison", async () => {
+  const {revisionEvidence} = await import("../src/lib/revision-evidence.ts");
+  const evidence = revisionEvidence(["formal/Test.lean","formal/Test.lean","TASK-000101"]);
+  expect(evidence.files.map(f => f.path)).toEqual(["formal/Test.lean"]);
+  expect(evidence.recent.map(r => r.id)).toEqual(["c1","g1"]);
+  expect(evidence.ids.size).toBe(2);
+  expect(revisionEvidence(["TASK-000101"]).ids.size).toBe(0);
 });
 
 it("credits each coauthor once and omits unrelated, withdrawn and old baseline records", () => {
@@ -44,4 +54,13 @@ it("distinguishes an explicit task from a citation of the same file", () => {
   expect(focusesFor("f1")).toEqual([]);
   expect(focusesFor("c3")).toEqual([]);
   expect(mapUrl("formal/Test.lean")).toBe("/fleet/?focus=formal%2FTest.lean#map");
+});
+
+it("shares only a published record explicitly linked to this topic or pinned file", () => {
+  expect(mapUrl("TASK-000101","g1")).toBe("/fleet/?focus=TASK-000101&evidence=g1#map");
+  expect(mapUrl("formal/Test.lean","c1")).toBe("/fleet/?focus=formal%2FTest.lean&evidence=c1#map");
+  for (const id of ["c1","f1","c3","absent"]) {
+    expect(mapUrl("TASK-000101",id)).toBe(mapUrl("TASK-000101"));
+  }
+  expect(mapUrl("formal/Test.lean","c2")).toBe(mapUrl("formal/Test.lean"));
 });

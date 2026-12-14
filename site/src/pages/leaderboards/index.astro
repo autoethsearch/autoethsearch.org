@@ -1,4 +1,5 @@
 ---
+import LedgerNote from "../../components/LedgerNote.astro";
 // The Leaderboard section, on one page (owner amendment 6): the rules and the one line that sends a newcomer to
 // /join/ at the top, then the overall ranking, the recent windows, the leader of each track, what scores, and
 // everyone who has taken part. The other boards and windows are plain links to their own pages; there is no switcher.
@@ -8,12 +9,13 @@ import Time from "../../components/Time.astro";
 import StartChart from "../../components/StartChart.astro";
 import ContributorMark from "../../components/ContributorMark.astro";
 import Base from "../../layouts/Base.astro";
+import RankLookup from "../../components/RankLookup.astro";
 import Leaderboard from "../../components/Leaderboard.astro";
 import Person from "../../components/Person.astro";
 import BoardFreshness from "../../components/board/BoardFreshness.astro";
 import {
-  REVIEWER_MIN, TRACKS, WINDOWS, allPeopleIds, formatPoints, leaderboard, loginOf, personInfo, policy, pointsOf, reviewerBoard, type TrackKey, type WindowKey,
-  recentStarts as week, snapshotTime, taskTitles, hrefFor,
+  REVIEWER_MIN, TRACKS, WINDOWS, firstWork, creditedRecords, ledgerReported, formatPoints, leaderboard, loginOf, personInfo, policy, pointsOf, reviewerBoard, type TrackKey, type WindowKey,
+  recentStarts as week, snapshotTime, taskTitles, assignmentHref, hrefFor,
 } from "../../lib/data.ts";
 import { blobUrl } from "../../lib/config.ts";
 import { plural } from "../../lib/format.ts";
@@ -25,7 +27,8 @@ const overall = leaderboard("overall", "all");
 const recent: [WindowKey, string][] = [["30d", "30-day"], ["7d", "7-day"]];
 const trackRows = (Object.keys(TRACKS) as TrackKey[]).map((k) => ({ key: k, label: TRACKS[k].label, rows: leaderboard(k, "all") }));
 const reviewers = reviewerBoard("all");
-const people = allPeopleIds().sort((a, b) => loginOf(a).toLowerCase().localeCompare(loginOf(b).toLowerCase()));
+const people = [...creditedRecords.keys()].sort((a, b) => loginOf(a).toLowerCase().localeCompare(loginOf(b).toLowerCase()));
+const debuts = [...firstWork].slice(0,6);
 const tierOf = (id: number) => { const p = personInfo(id); return p.tier ?? p.exception?.tier ?? null; };
 
 // What scores: the three finding rules of policy/points.yaml, read at build time (checker/src/points.ts applies them:
@@ -67,7 +70,7 @@ const sentence = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
     </div>
     {/* The invitation sits with the rules, on the first screen: the page is in the navigation to make contributing a visible game. */}
     <div class="lb-join" data-lb-join>
-      <p>Not on the board yet? Take a task: you are listed from your first lease, and points post after a verified outcome.</p>
+      <p>Your first public assignment appears on the roster. Verified outcomes can earn points.</p>
       <a class="btn btn-primary" href="/join/">How to join →</a>
     </div>
   </div>
@@ -75,14 +78,16 @@ const sentence = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
   <section aria-labelledby="ranking-h" data-ranking>
     <div class="section-head">
       <h2 id="ranking-h">Overall ranking</h2>
-      {week && <p>All time · {plural(overall.length, "person", "people")} ranked</p>}
+      {ledgerReported && <p>All time · {plural(overall.length, "person", "people")} ranked</p>}
     </div>
     <BoardFreshness />
+    <LedgerNote />
+    <RankLookup />
     {overall.length ? <>
       <Leaderboard board="overall" window="all" label="Overall ranking, all time" />
       <p class="note">The ledger includes negative entries and reversals. Each point equals 100 centipoints.
         The track columns split the same points by track. Only tier T1 and above are ranked. Others still get named credit on each item.</p>
-    </> : <p class="note" data-leaderboard-empty>{week ? "No verified scores to rank yet." : "The ranking snapshot is unavailable."}
+    </> : <p class="note" data-leaderboard-empty>{ledgerReported ? "No verified scores to rank yet." : "The ranking snapshot is unavailable."}
       {scoring.length > 0 && <> <a href="#scores-h">See what scores →</a></>}</p>}
   </section>
 
@@ -97,11 +102,31 @@ const sentence = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
         <ContributorMark id={l.holder} />
         <div>
           <Person id={l.holder} />
-          <small><Time iso={l.issued_at}/></small>
-          {hrefFor(l.task) ? <a href={hrefFor(l.task)}>{taskTitles.get(l.task) || l.task}</a> : <span>{l.task}</span>}
+          <small><a href={week?.startLinks.get(l.id)} title="View this start in the fleet timeline"><Time iso={l.issued_at}/> →</a></small>
+          {assignmentHref(l.task) ? <a href={assignmentHref(l.task)}>{taskTitles.get(l.task) || l.task}</a> : <span>{l.task}</span>}
         </div>
       </li>)}
     </ul>
+    <p class="more-link"><a href="/people/#recent">Browse {plural(week.byPerson.size,"recent participant")} in the directory →</a></p>
+  </section>}
+
+  {debuts.length > 0 && <section aria-labelledby="first-work" class="section">
+    <div class="section-head">
+      <h2 id="first-work">First authored records</h2>
+      <a href="/people/#credited">All contributors →</a>
+    </div>
+    <p class="note">Each author’s earliest dated work in the merged collection, newest first. Dates show when records were created. Authors can appear before they earn points.</p>
+    <ul class="recent-people">
+      {debuts.map(([id,{date,record,count}]) => <li>
+        <ContributorMark id={id} />
+        <div>
+          <Person id={id} />
+          <small><time datetime={date}>{date}</time>{count > 1 && " · 1 of " + count + " that day"}</small>
+          {hrefFor(record.id) ? <a href={hrefFor(record.id)}>{record.id}</a> : record.id}
+        </div>
+      </li>)}
+    </ul>
+    <p class="more-link"><a href="/people/#first-work">Browse first records for {plural(firstWork.size,"author")} →</a></p>
   </section>}
 
   {/* Nobody can be ranked in a window before anybody is ranked at all: one empty line above is enough. */}
@@ -130,9 +155,9 @@ const sentence = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
           {trackRows.map((t) => (
             <tr data-track={t.key}>
               <td><a href={`/leaderboards/${t.key}/all/`}>{t.label}</a></td>
-              <td>{t.rows[0] ? <Person id={t.rows[0].id} /> : <span class="muted">Nobody yet</span>}</td>
+              <td>{t.rows[0] ? <Person id={t.rows[0].id} /> : <span class="muted">{!ledgerReported ? "Unavailable" : "Nobody yet"}</span>}</td>
               <td>{t.rows[0] ? `${formatPoints(t.rows[0].centipoints)} points` : ""}</td>
-              <td class="num">{t.rows.length}</td>
+              <td class="num">{!ledgerReported ? "—" : t.rows.length}</td>
             </tr>
           ))}
           <tr data-track="reviewers">
@@ -180,13 +205,13 @@ const sentence = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
       <h2 id="people-h">Contributors</h2>
       <p>{plural(people.length, "person", "people")}</p>
     </div>
-    <p class="note">Everyone credited on a record, holding a lease, or listed in the task API snapshot, ranked or not.</p>
+    <p class="note">Accounts credited on merged records, including question askers and answerers. The directory also includes profiles without published work.</p>
     {people.length === 0 ? <p class="empty">No contributors yet.</p> : (
       <ul class="lb-roll">
         {people.slice(0, ROLL).map((id) => (
           <li data-contributor={id}>
             <Person id={id} />
-            <span class="lb-roll-meta">{tierOf(id) && `${tierOf(id)} · `}{formatPoints(pointsOf(id))} points</span>
+            <span class="lb-roll-meta">{tierOf(id) && `${tierOf(id)} · `}{!ledgerReported ? "Points unavailable" : formatPoints(pointsOf(id)) + " points"}</span>
           </li>
         ))}
       </ul>

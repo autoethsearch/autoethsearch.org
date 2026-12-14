@@ -1,59 +1,73 @@
 ---
+import LedgerNote from "../../components/LedgerNote.astro";
 // Everyone who has taken part, as one table. A drill-down of the Leaderboard page ("All contributors").
 import "../../styles/pages-board.css";
 import Base from "../../layouts/Base.astro";
+import Time from "../../components/Time.astro";
 import Person from "../../components/Person.astro";
 import SnapshotNote from "../../components/SnapshotNote.astro";
-import { allPeopleIds, findings, formatPoints, loginOf, personInfo, repo, snapshot, nodeIndex } from "../../lib/data.ts";
+import { allPeopleIds, leasesReported, firstWork, personHref, profilePaths, creditedRecords, recentStarts, activityIndex, formatPoints, loginOf, personInfo, pointsOf, ledgerReported } from "../../lib/data.ts";
+import { authored, reviews, work } from "../../lib/profile-data.ts";
 import { plural } from "../../lib/format.ts";
 
-// Aggregate the public sources once instead of rescanning them for each account.
-const totals = new Map<number, { findings:number; reviews:number; coverage:number; leases:number; points:number }>();
-function counts(id:number) {
-  let row = totals.get(id);
-  if (!row) {
-    row = {findings:0, reviews:0, coverage:0, leases:0, points:0};
-    totals.set(id,row);
-  }
-  return row;
-}
-for (const f of findings) for (const id of new Set(f.authors)) counts(id).findings++;
-for (const bundle of repo.findings) for (const r of bundle.reviews)
-  for (const id of new Set(r.data.authors)) counts(id).reviews++;
-for (const n of nodeIndex.values()) if (n.type === "coverage")
-  for (const id of new Set(n.authors)) counts(id).coverage++;
-for (const l of snapshot.leases) if (l.state === "active") counts(l.holder).leases++;
-for (const e of snapshot.ledger) counts(e.person).points += e.centipoints;
 const metrics = ["Coverage","Findings","Reviews","Active leases","Points"];
+const startOrder = new Map(recentStarts?.latest.map((lease,index) => [lease.holder,index]));
 const people = allPeopleIds()
   .sort((a, b) => loginOf(a).toLowerCase().localeCompare(loginOf(b).toLowerCase()))
   .map((id) => {
     const p = personInfo(id);
     return {
       id,
+      showId: p.login && (/^u?\d+$/i.test(p.login) || !profilePaths.unique.has(p.login.toLowerCase())),
+      first: firstWork.get(id),
+      credits: creditedRecords.get(id)?.length ?? 0,
+      recent: recentStarts?.byPerson.get(id)?.starts,
       tier: p.tier ?? p.exception?.tier ?? null,
       roles: [p.maintainer && "Maintainer", p.badge && "Expert badge", p.implementer && "Implementer"].filter((r): r is string => !!r),
-      ...counts(id),
+      coverage: work.get(id)?.filter(n => n.type === "coverage").length ?? 0,
+      findings: authored.get(id)?.length ?? 0,
+      reviews: reviews.get(id)?.length ?? 0,
+      leases: !leasesReported ? null : activityIndex.activeByHolder.get(id)?.length ?? 0,
+      points: !ledgerReported ? null : pointsOf(id),
     };
   });
 ---
-<Base scripts={["/js/directory.js"]} title="Contributors" description="Everyone who has taken part in the open security review of SPHINCS.">
+<Base scripts={["/js/directory.js"]} title="Contributors" description="Browse public profiles, merged record credits and recent task assignments in the SPHINCS review.">
   <div class="page-head">
     <h1>Contributors</h1>
-    <p class="lede">Everyone credited on a record, holding a lease, or listed in the task API snapshot. Credit always names the person, by GitHub login.</p>
+    <p class="lede">The directory includes public accounts and project roles. The contributor count covers people credited on merged records. Each GitHub account counts once per group.</p>
   </div>
+  <dl class="directory-totals" data-directory-totals>
+    <div><dt>Public profiles</dt><dd>{people.length}</dd></div>
+    <div id="credited"><dt>Credited contributors</dt><dd>{creditedRecords.size}</dd></div>
+    <div><dt>Holding a lease at publication</dt><dd>{!leasesReported ? "Unavailable" : activityIndex.activeByHolder.size}</dd></div>
+    <div id="recent"><dt>People starting tasks · Last 7 UTC days</dt><dd>{recentStarts?.byPerson.size ?? "Unavailable"}</dd></div>
+  </dl>
+  <p class="note">Recent starts include returning participants. A start earns no points. <a href="/fleet/#participants">Check the live roster →</a></p>
+  <p class="note" id="first-work">First work uses the creation date of each author’s earliest dated record in the merged collection. It does not show when they joined.</p>
   <div class="directory-controls" hidden data-directory>
-    <label>GitHub handle or ID<input type="search" autocapitalize="off" autocomplete="off" placeholder="Search contributors" /></label>
+    <label>GitHub handle or #ID<input type="search" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="@handle or #123" aria-describedby="directory-help" /></label>
     <label>Contribution<select>
-      <option value="">All contributors</option>
-      <option value="active">Holding a lease</option>
+      <option value="">All public profiles</option>
+      <option value="credited">Credited on merged records</option>
+      <option value="first-work">First authored records · Newest first</option>
+      {recentStarts && <option value="recent">Task starts · Newest first · 7 UTC days</option>}
+      {leasesReported && <option value="active">Holding a lease</option>}
       <option value="coverage">Coverage authors</option>
       <option value="findings">Finding authors</option>
       <option value="reviews">Reviewers</option>
     </select></label>
     <button class="btn" type="button">Clear filters</button>
   </div>
+  <p class="note" id="directory-help" hidden>Use @ to search handles only or # for an exact GitHub ID. A number without a prefix searches both.</p>
   <p class="list-count" role="status" data-people-count>{plural(people.length, "person", "people")}, by login</p>
+  <form class="directory-pages" data-directory-pages hidden>
+    <button class="btn" type="button" data-directory-prev>Previous</button>
+    <label>Page <input type="number" min="1" required inputmode="numeric" /></label>
+    <span data-directory-total></span>
+    <button class="btn" type="submit">Go</button>
+    <button class="btn" type="button" data-directory-next>Next</button>
+  </form>
   <p data-early-lookup hidden>Waiting for a new profile? <a>Check the live roster →</a></p>
   {people.length === 0 ? <p class="empty">No contributors yet.</p> : (
     <div class="table-scroll" tabindex="0" role="region" aria-label="Contributors">
@@ -63,13 +77,29 @@ const people = allPeopleIds()
         </tr></thead>
         <tbody role="rowgroup">
           {people.map((p) => (
-            <tr role="row" data-kinds={[p.leases && "active", p.coverage && "coverage", p.findings && "findings", p.reviews && "reviews"].filter(Boolean).join(" ")}>
-              <td role="cell" class="lb-person"><Person id={p.id} /></td>
+            <tr role="row" data-kinds={[p.credits && "credited", p.recent && "recent", p.first && "first-work", p.leases && "active", p.coverage && "coverage", p.findings && "findings", p.reviews && "reviews"].filter(Boolean).join(" ")}>
+              <td role="cell" class="lb-person"><Person id={p.id} />
+                {p.first && <small class="record-count first-date">
+                  <a class="latest-start" data-first-order={p.first.order} data-first-person={p.id} href={personHref(p.id)+"#first-work"}>
+                    First work<span class="sr-only"> by {loginOf(p.id)}</span> · <time datetime={p.first.date}>{p.first.date}</time> ↗
+                  </a>
+                  {p.first.count > 1 && plural(p.first.count,"record") + " that day"}
+                </small>}
+                {p.recent && <small class="record-count recent-date">
+                  {plural(p.recent.length,"start")} in 7 UTC days
+                  <a class="latest-start" data-start-order={startOrder.get(p.id)} data-start-person={p.id}
+                    href={recentStarts?.startLinks.get(p.recent[0]!.id)}>
+                    Latest<span class="sr-only"> task start for {loginOf(p.id)}</span> · <Time iso={p.recent[0]!.issued_at}/> ↗
+                  </a>
+                </small>}
+                {p.showId && <small class="record-count">GitHub ID #{p.id}</small>}
+                {p.credits > 0 && <small class="record-count">{plural(p.credits,"merged record")}</small>}
+              </td>
               <td role="cell">{p.tier ?? <span class="muted">Not reported</span>}</td>
               <td role="cell">{p.roles.length > 0 ? p.roles.join(", ") : <span class="muted">None</span>}</td>
               {[p.coverage,p.findings,p.reviews,p.leases,p.points].map((n,i) => (
                 <td role="cell" class:list={["num", n === 0 && "bd-zero"]}>
-                  <span class="directory-label" aria-hidden="true">{metrics[i]}</span>{i === 4 ? formatPoints(n) : n}
+                  <span class="directory-label" aria-hidden="true">{metrics[i]}</span>{n === null ? "Unavailable" : i === 4 ? formatPoints(n) : n}
                 </td>
               ))}
             </tr>
@@ -81,8 +111,9 @@ const people = allPeopleIds()
   <p class="note">New profiles appear after the next site update. <a href="/fleet/">See current assignments →</a></p>
   <details class="fold bd-how">
     <summary>How these are counted</summary>
-    <p>A person is a distinct GitHub account. Coverage notes, findings and reviews count records that name the person as an author. Points are the sum of the person’s ledger entries.
+    <p>Merged records count authors, question askers, answerers and asker credit on leads. A record counts once per account. The coverage, finding and review columns count authorship. Findings include intake records. Reviews include findings and other records. Points are the sum of the person’s ledger entries.
       The ranking on the <a href="/leaderboards/">Leaderboard</a> page lists tier T1 and above only.</p>
   </details>
+  <LedgerNote />
   <SnapshotNote />
 </Base>

@@ -1,0 +1,235 @@
+---
+import Base from "../../layouts/Base.astro";
+import { r1, upstream, repository, revisionSource, upstreamSource, verifierCall, signatureParts, signatureBytes } from "../../lib/revisions.ts";
+import { repo, hrefFor, pinIdsOf } from "../../lib/data.ts";
+
+import { mapFiles, mapUrl } from "../../lib/map-records.ts";
+import { revisionEvidence } from "../../lib/revision-evidence.ts";
+import { plural } from "../../lib/format.ts";
+import { sourcePin } from "../../lib/scheme.ts";
+
+const fmt = (n: number) => n.toLocaleString("en-US");
+// Only count explicit citations in committed tasks, once per task and pin.
+const citations = repo.tasks.filter(t => t.data.baseline === "R1").map(({data}) =>
+  ({id:data.id, title:data.title, pins:new Set(pinIdsOf(data.pins))}));
+const groups = repo.pins.filter(({data}) => data.baseline === "R1" &&
+  data.repo === "ethereum/lean-sphincs" && data.commit === r1.commit)
+  .map(({data}) => ({pin:data, evidence:revisionEvidence(mapFiles.filter(path => sourcePin(path)?.id === data.id)), items:citations.filter(t => t.pins.has(data.id))}))
+  .sort((a,b) => b.items.length - a.items.length || a.pin.id.localeCompare(b.pin.id));
+const citedTasks = new Set(groups.flatMap(g => g.items.map(t => t.id)));
+const citedRecords = new Set(groups.flatMap(g => [...g.evidence.ids]));
+const revisions = [r1, upstream] as const;
+const bytes = revisions.map(signatureBytes);
+const calls = revisions.map(verifierCall);
+type Revision = typeof revisions[number];
+type Measure = (p: Revision) => number;
+const relativeChange = (measure: Measure) =>
+  (measure(upstream) / measure(r1) - 1).toLocaleString("en-US", {
+    style: "percent", signDisplay: "always", maximumFractionDigits: 1,
+  });
+const parameters: {
+  label: string;
+  source: string;
+  rows: [string, (p: Revision) => string, Measure?][];
+}[] = [
+  { label: "Scheme", source: "formal/Scheme/Spec.lean", rows: [
+    ["Hash length", p => p.hash + " bytes"],
+    ["Public key", p => 2 * p.hash + " bytes"],
+    ["Message", p => p.message + " bytes"],
+    ["FORS trees × height", p => p.trees + " × 10"],
+    ["Heights from bottom", p => p.layers.join(" / ")],
+    ["WOTS+C chains", p => String(p.chains)],
+    ["Digit sum", p => String(p.target)],
+    ["Signature", p => fmt(signatureBytes(p)) + " bytes", signatureBytes],
+  ] },
+  { label: "Security statements", source: "formal/Statements/Security.lean", rows: [
+    ["Single-user bound", p => p.bits + " bits"],
+    ["Standard requests", p => fmt(p.standard), p => p.standard],
+    ["Automated requests", p => fmt(p.automated), p => p.automated],
+  ] },
+  { label: "EVM report", source: "evm/gas.json", rows: [
+    ["EVM calldata", p => fmt(p.calldata) + " bytes", p => p.calldata],
+    ["Keccak-256 calls", p => fmt(p.calls), p => p.calls],
+    ["Warm call ceiling", p => fmt(p.gas) + " gas", p => p.gas],
+  ] },
+];
+---
+<Base title="What changed in leanSPHINCS" description="Compare the R1 review with Ethereum’s 20-byte leanSPHINCS revision, from signature size to proof assumptions and EVM costs.">
+  <article class="revision">
+    <header class="page-head">
+      <div class="review-kicker">Upstream change · <time datetime="2026-12-14">14 December 2026</time></div>
+      <h1>leanSPHINCS moves to 20-byte hashes</h1>
+      <p class="lede">Ethereum’s <a href={repository + "/commit/" + upstream.commit}>revision {upstream.commit.slice(0,8)}</a>
+        adds a FORS tree and two levels to the hypertree. Each signature grows by <strong>{fmt(bytes[1]! - bytes[0]!)} bytes</strong>.
+        The standard profile also allows fewer signing requests per key.</p>
+      <p class="scope">The active review targets <a href="/baseline/">baseline {repo.baselineCurrent}</a>.
+        R1 findings, tasks and proof assessments describe <a href={repository + "/tree/" + r1.commit}>{r1.commit.slice(0,8)}</a>.
+        They do not establish results for this revision. The scheme remains under audit.
+        {groups.length > 0 && <a href="#review-tasks">Browse R1 tasks by source →</a>}</p>
+    </header>
+    <section aria-labelledby="size">
+      <h2 id="size">Where the extra bytes go</h2>
+      <p>Each bar shows a complete signature in transmission order. The bars use the same scale.</p>
+      <div class="sizes">
+        {revisions.map((revision,i) => {
+          const parts = signatureParts(revision);
+          return <div class="size-row">
+            <div class="row-title"><strong>{i ? "Upstream · 20 bytes" : "R1 · 18 bytes"}</strong><b>{fmt(bytes[i]!)} B</b></div>
+            <svg viewBox={`0 0 ${bytes[1]} 40`} preserveAspectRatio="none" aria-hidden="true">
+              {parts.map(([,width],j) => <rect x={parts.slice(0,j).reduce((x,p) => x+p[1],0)} width={width} height="40" />)}
+            </svg>
+            <p>{parts.map(([name,n]) => <span>{name.split(" · ")[0]} <b>{fmt(n)} B</b></span>)}</p>
+          </div>;
+        })}
+      </div>
+      <p>The randomizer gains 2 bytes. FORS gains 572 bytes. The three WOTS+C signatures and their authentication paths account for the other 552 bytes.
+        <a href="/sphincs/">Explore the signing steps →</a></p>
+    </section>
+    <section aria-labelledby="parameters">
+      <h2 id="parameters">Parameters and costs</h2>
+      <p>Percentages show the change from R1.
+        <a href="#limits">What counts as a signing request? →</a></p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Parameters and costs">
+      <table>
+        <caption class="sr-only">R1 and upstream leanSPHINCS parameters</caption>
+        <thead><tr><th scope="col">Parameter</th><th scope="col">R1</th><th scope="col">Upstream</th></tr></thead>
+        {parameters.map(({label,source,rows}) => <tbody>
+          <tr class="sources">
+            <th scope="rowgroup">{label}</th>
+            {revisions.map((revision,i) => <td>
+              <a href={revisionSource(revision,source)}>
+                <span class="sr-only">{i ? "Upstream" : "R1"} {label} </span>Source ↗
+              </a>
+            </td>)}
+          </tr>
+          {rows.map(([name,value,measure]) => <tr>
+            <th scope="row">{name}</th>
+            <td>{value(r1)}</td>
+            <td>{value(upstream)}{measure && <small class="change">
+              {relativeChange(measure)}<span class="sr-only"> from R1</span>
+            </small>}</td>
+          </tr>)}
+        </tbody>)}
+      </table>
+      </div>
+      <p>The <a href={upstreamSource("formal/Scheme/Spec.lean")}>Lean specification</a> changes the message context to
+        <code>leanSPHINCS:160-v1</code>. The secret seed remains 32 bytes. Both revisions use digits from 0 to 15.
+        Encodings, examples and test vectors need to match their revision.</p>
+      <p>The tree index grows from 28 to 30 bits. The standard signer still uses 2<sup>10</sup> leaves
+        of the top tree. The automated profile now uses 2<sup>20</sup>, up from 2<sup>18</sup>.</p>
+    </section>
+    <section aria-labelledby="limits">
+      <h2 id="limits">What counts as a signing request?</h2>
+      <p>Every request counts, including retries and requests that return no signature.
+        The <a href={upstreamSource("formal/Scheme/Spec.lean")}>Lean specification</a> sets the per-key limit
+        in <code>Profile.limit</code> to <strong>{fmt(upstream.standard)}</strong> requests for the standard profile
+        or <strong>{fmt(upstream.automated)}</strong> for the automated profile.</p>
+      <p>The 159-bit single-user claim is for strong unforgeability in a classical random permutation model.
+        The <a href="/sphincs/#security-model">multi-user chart</a> uses a different way of counting work.
+        No quantum security bound follows from these numbers.</p>
+    </section>
+    <section aria-labelledby="implementations">
+      <h2 id="implementations">What changes for implementations?</h2>
+      <p>The <a href={upstreamSource("evm/sphincs.py")}>Python reference signer</a> uses the new parameters.
+        The <a href={upstreamSource("evm/src/LeanSphincs.sol")}>generated Solidity verifier</a> takes two 20-byte public key halves
+        and a 40-byte message across two words. Unused trailing bytes in the ABI words must be zero.</p>
+      <details class="encoding">
+        <summary>Why does calldata grow by {fmt(upstream.calldata - r1.calldata)} bytes?</summary>
+        <p>Both calls include {calls[0]!.overhead} bytes for the selector, five argument words and the signature length.
+          The signature fills whole 32-byte words, so the shorter padding offsets part of the increase.</p>
+        <ul>{calls.map((call,i) => <li><strong>{i ? "Upstream" : "R1"}</strong> · {fmt(call.signature)} signature bytes
+          + {call.padding} padding bytes + {call.overhead} fixed bytes = {fmt(call.total)} bytes</li>)}</ul>
+      </details>
+      <p>The <a href={upstreamSource("evm/gas.json")}>upstream gas report</a> covers execution on Cancun with a warm call.
+        Calldata is separate. Neither the Lean statements nor these reported costs establish implementation equivalence.</p>
+      <p>The <a href={upstreamSource("evm/gen.py")}>verifier generator</a> and
+        <a href={upstreamSource("evm/test/LeanSphincs.t.sol")}>Solidity tests</a> changed too.
+        A reproduction needs the verifier, vectors and build settings from the same commit.</p>
+      <nav aria-label="Compare sources">
+        <a href={repository + "/compare/" + r1.commit + "..." + upstream.commit}>Compare both commits ↗</a>
+        <a href={upstreamSource("formal/SECURITYMODEL.md")}>Security model ↗</a>
+        <a href="/assessment/">R1 review conclusions →</a>
+      </nav>
+    </section>
+    {groups.length > 0 && <section aria-labelledby="review-tasks">
+      <h2 id="review-tasks">Which R1 tasks cite these sources?</h2>
+      <p><strong>{citedTasks.size} distinct tasks</strong> cite the R1 pins below. A task can cite several pins.
+        Counts include closed work and only direct citations. A citation alone cannot tell us whether the new parameters change a conclusion.</p>
+      <p data-revision-evidence><strong>{plural(citedRecords.size,"distinct public record")}</strong> {citedRecords.size === 1 ? "directly cites" : "directly cite"} mapped R1 files.
+        This counts coverage notes, findings and graveyard entries once each across all pins.
+        A file with no citations may still have been reviewed. These records describe R1 only.</p>
+      {groups.map(({pin,items,evidence}) => <details id={pin.id} class="pin-tasks" data-pin-tasks={pin.id}>
+        <summary>{pin.title} <span>· {plural(items.length,"task")} · {plural(evidence.ids.size,"record")}</span></summary>
+        <a href={hrefFor(pin.id)}>View {pin.id} and its pinned files →</a>
+        {evidence.files.length > 0 && <div class="mapped-sources">
+          <h3>Explore R1 questions and citations by file</h3>
+          {evidence.files.map(({path,records}) => <a href={mapUrl(path)} data-file-records={records.length}>
+            {path}<span>{plural(records.length,"record")} · View on map →</span>
+          </a>)}
+        </div>}
+        {evidence.recent.length > 0 && <>
+          <h3>Latest R1 records citing these files · {evidence.recent.length} of {evidence.ids.size}</h3>
+          <ul class="recent-evidence">{evidence.recent.map(record => <li>
+            <a href={hrefFor(record.id)} data-revision-record={record.id}>
+              <span>{record.created.slice(0,10)} · {record.type} · {record.id}</span>
+              <bdi>{record.title}</bdi>
+            </a>
+          </li>)}</ul>
+        </>}
+        {items.length > 0 && <h3>Tasks citing this pin</h3>}
+        {items.length > 0 && <ul>{items.map(t => <li><a href={hrefFor(t.id)}>{t.id} · {t.title}</a></li>)}</ul>}
+      </details>)}
+    </section>}
+  </article>
+  <script>
+    // The map links to the details element itself, outside its collapsed contents.
+    function showPin() {
+      const pin = document.getElementById(location.hash.slice(1));
+      if (pin instanceof HTMLDetailsElement && pin.hasAttribute("data-pin-tasks")) pin.open = true;
+    }
+    window.addEventListener("hashchange", showPin);
+    showPin();
+  </script>
+</Base>
+<style>
+  .revision {max-width:860px; margin:auto; overflow-wrap:anywhere;}
+  .revision h1 {font-size:clamp(34px,5vw,62px); text-wrap:balance;}
+  .scope {border-left:4px solid var(--color-accent); padding:14px 18px; background:var(--wash);}
+  section {margin:36px 0;}
+  h2 {font-size:clamp(23px,3vw,32px); letter-spacing:-.03em;}
+  .sizes {padding:clamp(14px,3vw,28px); border:1px solid var(--color-line); border-radius:18px; background:var(--color-panel);}
+  .size-row + .size-row {margin-top:24px;}
+  .row-title, .size-row p, nav {display:flex; align-items:center; flex-wrap:wrap; gap:4px 18px;}
+  .row-title {justify-content:space-between;}
+  .size-row p {font-size:14px; color:var(--color-muted); margin:0;}
+  .size-row b {font-family:var(--font-mono); color:var(--color-ink);}
+  svg {width:100%; height:26px; display:block; margin:9px 0; background:var(--color-line);}
+  rect {fill:var(--color-ink);}
+  rect:nth-child(2) {fill:var(--color-accent-text);}
+  rect:nth-child(3), rect:nth-child(5) {fill:var(--color-good);}
+  rect:nth-child(4) {fill:var(--color-muted);}
+  .table-scroll > table {width:100%; min-width:0; table-layout:fixed; font-size:clamp(13px,2vw,16px); font-variant-numeric:tabular-nums;}
+  th, td {padding:10px 4px; text-align:right; border-bottom:1px solid var(--color-line);}
+  th:first-child {text-align:left; width:36%;}
+  td:last-child {color:var(--color-accent-text); font-weight:600;}
+  .change {display:block; color:var(--color-muted); font-size:.875em; font-weight:500;}
+  .sources, .encoding {background:var(--wash);}
+  .sources td {padding-block:0;}
+  .sources a {display:inline-flex; align-items:center; min-height:44px;}
+  .encoding {padding:0 12px;}
+  .encoding summary {padding-block:12px; cursor:pointer; font-weight:600;}
+  .encoding ul {padding:0 0 12px 20px; font-variant-numeric:tabular-nums;}
+  .pin-tasks {border-top:1px solid var(--color-line);}
+  .pin-tasks:target {background:var(--wash); scroll-margin-top:6rem;}
+  .pin-tasks summary {cursor:pointer; padding:14px 0; font-weight:600;}
+  .pin-tasks span {color:var(--color-muted); font-variant-numeric:tabular-nums;}
+  .mapped-sources {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:4px 16px;}
+  .mapped-sources h3 {grid-column:1/-1;}
+  .mapped-sources a {background:var(--wash); padding-inline:12px; font:14px/1.9 var(--font-mono); border:1px solid var(--color-line); border-radius:10px;}
+  .mapped-sources span, .recent-evidence span {display:block; font:14px/1.6 var(--font-mono);}
+  .recent-evidence li + li {border-top:1px solid var(--color-line);}
+  .pin-tasks h3 {font-size:1rem; margin:16px 0 4px;}
+  .pin-tasks ul {padding-left:1.25rem;}
+  .pin-tasks a {display:inline-block; padding-block:9px;}
+  nav a {display:inline-flex; align-items:center; min-height:44px;}
+</style>

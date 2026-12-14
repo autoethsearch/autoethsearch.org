@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { range, periodUrl } from "../src/lib/period.ts";
-import { participationWeek } from "../src/lib/participation-week.ts";
+import { followStarts, participationWeek } from "../src/lib/participation-week.ts";
 
 const through = "2026-03-01T04:30:00Z";
 const lease = { id: "LSE-01", holder: 20, issued_at: through, state: "active", task: "TASK-01" } as const;
@@ -50,4 +50,41 @@ it("orders each period by instant, counts accounts separately and clips the part
   expect(range(block.at,through)).toBe("1 Mar · 04:00–04:30 UTC");
   expect(range("2026-02-28T20:00:00Z",through)).toBe("28 Feb · 20:00–24:00 UTC");
   expect(periodUrl(block.at,2)).toBe("/fleet/starts/2026-03-01T04-2/");
+});
+
+it("links each start to its actual page even for tied times and a partial last page", () => {
+  const starts = Array.from({length:101},(_,i) => ({...lease,id:"LSE-" + String(i).padStart(6,"0")}));
+  const week = participationWeek([...starts,starts[0]!],through)!;
+  expect(week.startLinks.size).toBe(101);
+  for (const [id,page] of [["000100",1],["000051",1],["000050",2],["000000",3]]) {
+    expect(week.startLinks.get("LSE-"+id)).toBe("/fleet/starts/2026-03-01T04-"+page+"/#start-LSE-"+id);
+  }
+});
+
+it("only previews the latest linked start for a matching, unambiguous account", () => {
+  const account = {id:20, login:"Alice"};
+  const start = {...lease, holder_login:"ALICE", expires_at:through, hard_deadline:through};
+  const earlier = {...start, id:"LSE-00", issued_at:"2026-03-01T04:20:00Z"};
+  const week = participationWeek([earlier,start], through);
+  const now = Date.parse(through);
+  expect(followStarts(week,[account],now)).toEqual([
+    ["alice",["/fleet/starts/2026-03-01T04-1/#start-LSE-01",now,"TASK-01","deadline passed"]],
+  ]);
+  expect(followStarts(null,[account],now)).toEqual([]);
+  expect(followStarts(week,[{id:20,login:"New"}],now)).toEqual([]);
+  expect(followStarts(week,[account,{id:21,login:"alice"}],now)).toEqual([]);
+  expect(followStarts(week,[{id:21,login:"alice"}],now)).toEqual([]);
+});
+
+it("limits the fleet preview to the newest thousand public starts from distinct accounts", () => {
+  const starts = Array.from({length:1001},(_,i) => ({
+    ...lease, id:"LSE-"+String(i).padStart(6,"0"), holder:i+1, holder_login:"helper-"+i,
+    state:"fulfilled" as const, expires_at:through, hard_deadline:through,
+  }));
+  const people = starts.map(l => ({id:l.holder,login:l.holder_login}));
+  const preview = new Map(followStarts(participationWeek(starts, through), people, Date.parse(through)));
+  expect(preview.size).toBe(1000);
+  expect(preview.has("helper-0")).toBe(false);
+  expect(preview.get("helper-1")?.[0]).toBe("/fleet/starts/2026-03-01T04-20/#start-LSE-000001");
+  expect(preview.get("helper-1000")?.[3]).toBe("fulfilled");
 });

@@ -26,6 +26,10 @@ export interface SnapshotLease {
 }
 
 export interface SnapshotTaskLive {
+  /** Escalation submissions matched to merged reviews for this task and round, before vote eligibility. */
+  escalation_progress?: { required: number; merged: number };
+  /** Generated finding reviews have no repository task file. Older snapshots omit this link. */
+  finding_review?: { finding: string; round: number; escalation: boolean };
   id: string;
   state: TaskState;
   slots: number;
@@ -110,7 +114,7 @@ export interface SnapshotStatus {
   protocol: { version: string; sha256: string; minisign_pubkey: string | null; url: string; minisign_signed?: boolean; minisign_key_id?: string | null; last_signed_version?: string | null };
   limits: Record<string, unknown>;
   budget: { github_api: Record<string, number>; llm_month_usd: number; llm_cap_usd: number; job_hours_today: number; job_hours_cap: number };
-  repo: { size_mb: number | null; commits_per_day: number | null; open_prs: number | null };
+  repo: { size_mb: number | null; commits_per_day: number | null; open_prs: number | null; open_pr_pause_threshold?: number };
   incidents: { at: string; summary: string }[];
   audit_root?: { date: string; hash: string }[];
 }
@@ -152,6 +156,10 @@ export interface ApiSnapshot {
   ledger: SnapshotLedgerEntry[];
   people: SnapshotPerson[];
   intake: SnapshotIntake[];
+  /** Original submissions recorded as merged. Review outcomes come from the repository. */
+  merged_findings?: Pick<SnapshotIntake, "id" | "pr" | "pr_url" | "author">[];
+  /** Merged finding reviews whose fulfilled lease has aged out of the recent list. */
+  archived_review_links?: { review:string; lease:string; task:string; holder:number; issued_at:string }[];
   orchestrator_runs: SnapshotOrchestratorRun[];
   /** Derived follow-up leads from the last imported main (ADR 0016). Additive; absent in older snapshots. */
   follow_ups?: SnapshotFollowUp[];

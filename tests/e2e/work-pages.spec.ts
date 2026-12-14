@@ -63,11 +63,11 @@ test("the filters are plain links to the facet pages, with counts; no tabs, chip
   const filters = page.locator("[data-filters]");
   const hrefs = await filters.locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
   expect(hrefs.length).toBeGreaterThan(8);
-  for (const h of hrefs) expect(h).toMatch(/^\/findings\/(about|type|state|decision|claimed|verified|target|finder)\/[^/]+\/$/);
+  for (const h of hrefs) expect(h).toMatch(/^\/findings\/(about|type|state|decision|coverage|votes|claimed|verified|target|finder)\/[^/]+\/$/);
   await expect(filters.locator("[aria-current]")).toHaveCount(0);
   await expect(page.locator("main nav, main [role='tablist'], main [role='tab'], main .chip, main .tabs")).toHaveCount(0);
   await expect(page.locator("main [aria-current='page']")).toHaveCount(0);
-  // What a finding is about, state, decision source and claimed severity are on screen; the other four facets are folded under "More filters".
+  // What a finding is about, state, decision source and claimed severity are on screen; the other six facets are folded under "More filters".
   await expect(filters.locator("[data-facet='about'] a").first()).toBeVisible();
   await expect(filters.locator("[data-facet='state'] a").first()).toBeVisible();
   await expect(filters.locator("[data-facet='claimed'] a").first()).toBeVisible();
@@ -106,6 +106,9 @@ test("filters can be combined on the page with JavaScript, on a phone too", asyn
     for (const r of await visible.all()) await expect(r).toHaveAttribute("data-state", "accepted");
     await expect(page.locator("#findings-filter output")).toHaveText("2 of 8 shown");
     await page.locator("#findings-filter select[name='decision']").selectOption("reviews");
+    await expect(visible).toHaveCount(1);
+    await expect(visible).toContainText("FND-000001");
+    await page.locator("#findings-filter select[name='finder']").selectOption("grace-fixture");
     await expect(visible).toHaveCount(1);
     await expect(visible).toContainText("FND-000001");
     await page.locator("#findings-filter select[name='decision']").selectOption("automatic");
@@ -158,7 +161,7 @@ test("a finding page has one h1 and its header fields, then the body, then evide
   await expect(page.locator("[data-finding-kicker]")).toHaveText("Accepted finding");
   await expect(page.locator('[data-review-basis="reviews"]')).toContainText("Counted reviews");
   const fields = page.locator("dl[data-finding-labels]");
-  await expect(fields.locator("dt")).toHaveText(["State", "Severity", "Type", "About", "Target", "Found by", "Reported"]);
+  await expect(fields.locator("dt")).toHaveText(["State", "Severity", "Type", "About", "Target", "Found by", "Original submission", "Reported"]);
   // What the finding is about: a header field that links to the filtered list, one sentence, and the folded key to the terms.
   await expect(fields.locator("[data-field='about'] dd a")).toHaveAttribute("href", "/findings/about/spec/");
   await expect(fields.locator("[data-field='about'] dd a")).toHaveText("SPHINCS specification");
@@ -259,7 +262,7 @@ test("question, lead and node pages state type, state and credit in the header f
   await page.goto("/node/TASK-000001/");
   const t = page.locator("dl[data-record-fields]");
   await expect(t.locator("dt")).toContainText(["Task state", "Slots", "Type"]);
-  await expect(t.locator("dd").nth(1)).toHaveText(/^\d+ of \d+ leased, \d+ fulfilled$/);
+  await expect(t.locator("dd").nth(1)).toHaveText("1 of 3 slots leased");
   // A graph-node view of a record with its own page points to that page; the page itself does not point to itself.
   await page.goto("/node/LEAD-000001/");
   await expect(page.locator("dl[data-record-fields] dd a[href='/leads/LEAD-000001/']")).toHaveCount(1);
@@ -478,4 +481,177 @@ test("the site's own text on these pages does not use unsupported security guara
     });
     expect(overclaim.test(own), route).toBe(false);
   }
+});
+
+test("both finders can follow the same merged submission to its review outcome", async ({ page }) => {
+  const pr = "https://github.com/ethfleet/sphincs.review/pull/801";
+  for (const login of ["erin-fixture", "grace-fixture"]) {
+    await page.goto(`/people/${login}/`);
+    const row = page.locator("tr").filter({ has: page.locator("[data-merged-pull]") });
+    await expect(row.locator("[data-merged-pull]")).toHaveAttribute("href", pr);
+    await row.locator("a[href='/findings/FND-000001/']").click();
+    await expect(page.locator("[data-field='submission'] a")).toHaveAttribute("href", pr);
+    await expect(page.locator("[data-field='state'] dd")).toContainText(/accepted/);
+  }
+  await page.goto("/findings/FND-000090/");
+  await expect(page.locator("[data-merged-pull]")).toHaveCount(0);
+});
+
+test("each coauthor's profile opens the matching finder page with one row per finding", async ({ page }) => {
+  for (const login of ["erin-fixture", "grace-fixture"]) {
+    await page.goto(`/people/${login}/`);
+    await page.locator(`a[href="/findings/finder/${login}/"]`).click();
+    const rows = page.locator("#findings-table tbody tr");
+    const count = await page.locator('[data-facet="finder"] [aria-current] .filter-n').innerText();
+    expect(Number(count)).toBe(await rows.count());
+    await expect(rows.locator('a[href="/findings/FND-000001/"]')).toHaveCount(1);
+  }
+});
+
+test("task work separates snapshot holders from published authors and review decisions", async ({page}) => {
+  await page.goto("/node/TASK-000001/");
+  const work = page.locator("#work");
+  await expect(work).toContainText("1 active lease at 2026-12-10 12:00 UTC");
+  await expect(work.locator(".holders [data-person]")).toHaveText("bob-fixture");
+  await expect(work.locator("[data-task-records] summary")).toHaveText("4 published records · 4 authors");
+  await expect(work.locator("[data-task-record]")).toHaveCount(4);
+  const accepted = work.locator('[data-task-record="FND-000001"]');
+  await expect(accepted.locator("[data-person]")).toHaveText(["erin-fixture","grace-fixture"]);
+  await expect(accepted.locator(".record-link")).toHaveAttribute("href","/findings/FND-000001/");
+  await expect(accepted).toContainText("3 supporting");
+  await expect(work.locator('[data-task-record="FND-000005"]')).toContainText("Maintainer decision DEC-000001");
+  await expect(work.locator('[data-task-record="FND-000002"]')).toHaveCount(0);
+  await expect(work.locator('a[href="/fleet/#task=TASK-000001"]')).toHaveCount(1);
+});
+
+test("a task roster links back to the evidence even without any public names or a board response", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  let available = false;
+  await page.route("**/api/v1/board", route => available ? route.fulfill({json:{
+    schema:"sphincs-board/1", generated_at:new Date().toISOString(), tasks:[{id:"TASK-000001",active:1,holders:[]}],
+  }}) : route.fulfill({status:503}));
+  await page.goto("/fleet/#task=TASK-000001");
+  await expect(page.locator("[data-published-work]")).toHaveAttribute("href","/node/TASK-000001/#work");
+  available = true;
+  await page.locator("[data-retry-fleet]").click();
+  await page.locator("[data-fleet-selection]").getByRole("link",{name:"Task evidence"}).click();
+  await expect(page.locator("#work")).toBeInViewport();
+  await expect(page.locator("[data-task-record]")).toHaveCount(4);
+});
+
+test("shared finding filters survive reload and clear within the selected facet", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled, "combined filters enhance the static facet");
+  await page.goto("/findings/state/accepted/#filters?decision=reviews&finder=grace-fixture");
+  const fold = page.locator("[data-more-filters]");
+  const visible = page.locator("#findings-table tbody tr:visible");
+  await expect(visible).toHaveCount(1);
+  await expect(visible).toContainText("FND-000001");
+  await expect(fold.locator("summary")).toContainText("2 active · 1 of 2 shown");
+  await fold.locator("select[name=finder]").selectOption("");
+  await expect(page).toHaveURL(/accepted\/#filters\?decision=reviews$/);
+  await page.reload();
+  await expect(fold.locator("select[name=decision]")).toHaveValue("reviews");
+  await expect(visible).toHaveCount(1);
+  await page.goto("/findings/state/accepted/#filters?finder=never-published");
+  await expect(fold.locator("output")).toContainText("unavailable");
+  await expect(visible).toHaveCount(0);
+  await fold.getByRole("button",{name:"Clear combined filters"}).click();
+  await expect(page).toHaveURL(/\/findings\/state\/accepted\/$/);
+  await expect(visible).toHaveCount(2);
+});
+
+test("review history links to the vote, model and maintainer records without scripting", async ({page}) => {
+  await page.setViewportSize({width:320,height:800});
+  for (const [id,anchor,note] of [
+    ["FND-000001","REV-000001","Counted this round"],
+    ["FND-000002","auto-h-FND-000002","Now provisional"],
+    ["FND-000005","DEC-000001","Sets the current outcome"],
+  ] as const) {
+    await page.goto("/findings/"+id+"/");
+    const timeline = page.locator("[data-review-timeline]");
+    await timeline.locator("summary").click();
+    await expect(timeline).toContainText(note);
+    expect(await timeline.evaluate(el=>el.scrollWidth <= el.clientWidth)).toBe(true);
+    await timeline.locator('a[href="#'+anchor+'"]').first().click();
+    await expect(page.locator("#"+anchor)).toBeInViewport();
+  }
+});
+
+test("finding text search combines with votes and returns to a selected record", async ({page,javaScriptEnabled}) => {
+  await page.setViewportSize({width:320,height:780});
+  await page.goto("/findings/");
+  const search = page.locator("[data-finding-search]");
+  const rows = page.locator("#findings-table tbody tr:visible");
+  if (!javaScriptEnabled) {
+    await expect(search).toBeHidden();
+    await expect(rows).toHaveCount(8);
+    return;
+  }
+  const input = search.getByRole("searchbox");
+  await input.fill("wrong input length");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("FND-000004");
+  await page.locator("[data-more-filters] summary").click();
+  await page.locator("#findings-filter select[name=coverage]").selectOption("pending-counted");
+  await expect(page).toHaveURL(/#filters\?coverage=pending-counted&q=wrong\+input\+length$/);
+  const link = rows.getByRole("link",{name:"FND-000004"});
+  await link.click();
+  await page.goBack();
+  await expect(input).toHaveValue("wrong input length");
+  await expect(link).toBeFocused();
+  await input.fill("fnd-000001");
+  await expect(rows).toHaveCount(0);
+  await search.getByRole("button",{name:"Clear search"}).click();
+  await expect(rows).toHaveCount(1);
+  await expect(page).toHaveURL(/#filters\?coverage=pending-counted$/);
+  await page.goto("/findings/#filters?q=a&q=b");
+  await expect(rows).toHaveCount(0);
+  await expect(search.getByRole("status")).toContainText("unavailable");
+});
+
+test("published task searches distinguish account and lease IDs and restore a coauthor on Back", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await page.goto("/node/TASK-000003/#published-accounts");
+  const accounts = page.getByLabel("Find a published assignment");
+  const visible = page.locator(".holders li:visible");
+  await accounts.fill("#9000007");
+  await expect(visible).toHaveCount(1);
+  await expect(visible).toContainText("grace-fixture");
+  await accounts.fill("LSE-000004");
+  await expect(visible).toContainText("carol-fixture");
+  await accounts.fill("@carol");
+  await expect(visible).toHaveCount(0);
+  await page.locator("[data-task-search=accounts] [data-clear]").click();
+  await expect(visible).toHaveCount(2);
+  await page.goto("/node/TASK-000001/#work");
+  const records = page.getByLabel("Find a published record");
+  await records.fill("@grace-fixture FND-000001");
+  await expect(page.locator("[data-task-record]:visible")).toHaveCount(1);
+  const author = page.locator("[data-task-record] [data-person='9000007']:visible");
+  await author.click();
+  await page.goBack();
+  await expect(records).toHaveValue("@grace-fixture FND-000001");
+  await expect(author).toBeFocused();
+  await expect(page).toHaveURL(/\/node\/TASK-000001\/#work$/);
+});
+
+test("a published assignment connects the profile, task and review deadline", async ({page,javaScriptEnabled}) => {
+  const anchor = "#assignment-LSE-000001";
+  const profile = "/people/bob-fixture/";
+  const task = "/node/TASK-000001/";
+  await page.goto(profile+"#leases-h");
+  const assignment = page.locator(anchor);
+  await expect(assignment.locator('a[href*="#assignment-"]')).toHaveAttribute("href",task+anchor);
+  await assignment.getByRole("link",{name:"LSE-000001"}).click();
+  await expect(page.locator("#published-accounts "+anchor)).toHaveCount(1);
+  if (!javaScriptEnabled) return;
+  await expect(assignment).toBeInViewport();
+  await assignment.getByRole("link",{name:"LSE-000001"}).click();
+  await expect(page.locator("#leases-h")).toHaveCount(1);
+  await expect(assignment).toBeInViewport();
+  await page.goto("/board/queue/");
+  await expect(page.locator("#review-LSE-000001").getByRole("link",{name:"LSE-000001"})).toHaveAttribute("href",task+anchor);
+  await page.goto(task+"#assignment-LSE-999999");
+  await expect(page.locator("[data-missing-assignment]")).toBeVisible();
+  await expect(page.locator("[data-missing-assignment]")).toBeFocused();
 });

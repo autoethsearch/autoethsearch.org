@@ -1,8 +1,10 @@
 // ADR 0019: sign-in result (tier, eligible, tier_source, missing_requirements, recheck_after, next_action),
 // eligibility exceptions from governance/exceptions.yaml, and the capability-only profile.
 import { describe, expect, it } from "vitest";
+import { setControl } from "../src/controls.ts";
 import { all } from "../src/db.ts";
 import { sweep } from "../src/leases.ts";
+import { statusObject } from "../src/snapshot.ts";
 import { importRepo } from "../src/tasks.ts";
 import { DAY, HOUR } from "../src/util.ts";
 import { POLICY, makeEnv, type TestEnv } from "./helpers.ts";
@@ -36,6 +38,7 @@ describe("sign-in standing (ADR 0019)", () => {
     expect(r.missing_requirements).toEqual([{ requirement: "account_age_days", current: 10, required: 90 }]);
     const m = await me(env, r.access_token);
     for (const k of ["tier", "eligible", "tier_source", "missing_requirements", "recheck_after", "next_action"]) expect(m[k]).toEqual(r[k]);
+    expect(m).not.toHaveProperty("preview_status");
     expect(m).not.toHaveProperty("employers");
     expect(m).not.toHaveProperty("funders");
     expect(m).not.toHaveProperty("sphincs_author_ties");
@@ -103,6 +106,36 @@ describe("sign-in standing (ADR 0019)", () => {
     expect(all<{ tier: string }>(env.ctx.db, "SELECT tier FROM people WHERE id = 7051")).toEqual([{ tier: "T1" }]);
   });
 
+  it("shows elapsed GitHub age in Settings without advancing the stored tier or using quota", async () => {
+    const env = makeEnv();
+    const r = await poll(env, 7052, "almost", {ageDays:89});
+    const token = r.access_token;
+    const read = async () => (await (await env.req("GET","/api/v1/me?assignments=1",{token})).json()) as Record<string,any>;
+    expect(r).not.toHaveProperty("account_age");
+    expect(await me(env,token)).not.toHaveProperty("account_age");
+    expect(await read()).toMatchObject({eligible:false,recheck_after:null,
+      account_age:{days:89,required:90,reaches_at:"2026-12-11T00:00:00.000Z"}});
+    env.clock.advance(12*HOUR);
+    expect(await read()).toMatchObject({eligible:false,recheck_after:null,
+      missing_requirements:[{requirement:"account_age_days",current:89,required:90}],
+      account_age:{days:90,required:90,reaches_at:"2026-12-11T00:00:00.000Z"}});
+    expect(requireInputs(env,7052).account_age_days).toBe(89);
+    importRepo(env.ctx,"test");
+    expect((await read()).eligible).toBe(true);
+    expect(await read()).not.toHaveProperty("account_age");
+  });
+
+  it("uses the current policy and omits the age date when the creation time is unavailable", async () => {
+    const policy = structuredClone(POLICY);
+    policy.tiers.entry_bar = {account_age_days:30};
+    const env = makeEnv({policy});
+    const {access_token:token} = await poll(env,7053,"almost-ready",{ageDays:29});
+    const read = async () => (await (await env.req("GET","/api/v1/me?assignments=1",{token})).json()) as Record<string,any>;
+    expect((await read()).account_age).toMatchObject({days:29,required:30});
+    env.ctx.db.prepare("UPDATE people SET created_at='invalid' WHERE id=7053").run();
+    expect(await read()).not.toHaveProperty("account_age");
+  });
+
   it("recheck_after is the next UTC midnight once today's quota is used", async () => {
     const env = makeEnv();
     const r = await poll(env, 7003, "waiting", { ageDays: 10, contributions: 1 });
@@ -123,7 +156,8 @@ describe("sign-in standing (ADR 0019)", () => {
     expect(r).toMatchObject({ tier: "T1", eligible: true, tier_source: "computed", missing_requirements: [] });
     expect(r.next_action).toEqual({ code: "first-task", url: "https://sphincs.review/node/TASK-000002/", task: "TASK-000002", kind: "graph-curation" });
     expect(all(env.ctx.db, "SELECT id FROM leases WHERE holder = 7004")).toEqual([]);
-    expect((await me(env, r.access_token)).next_action.code).toBe("first-task");
+    expect(r).not.toHaveProperty("preview_status");
+    expect(await me(env, r.access_token)).toMatchObject({ next_action: { code: "first-task" }, preview_status: "suggested" });
   });
 
   it("eligible with nothing to lease: next-task points at the board", async () => {
@@ -131,6 +165,40 @@ describe("sign-in standing (ADR 0019)", () => {
     env.ctx.db.prepare("UPDATE tasks SET base_state = 'paused'").run();
     const r = await poll(env, 7005, "idle");
     expect(r.next_action).toEqual({ code: "next-task", url: "https://sphincs.review/board/" });
+  });
+
+  it("distinguishes no work, profile mismatches and synthetic matches without reserving anything", async () => {
+    const env = makeEnv();
+    const r = await poll(env, 7006, "preview");
+    const db = env.ctx.db;
+    db.prepare("UPDATE tasks SET base_state = 'paused'").run();
+    const read = () => me(env, r.access_token);
+    expect((await read()).preview_status).toBe("no-match");
+    db.prepare("UPDATE tasks SET base_state = 'open', tools = ? WHERE id = 'TASK-000002'").run('["Lean"]');
+    expect((await read()).preview_status).toBe("preferences");
+    db.prepare("UPDATE tasks SET tools = '[]', skill_track = 'formal-methods' WHERE id = 'TASK-000002'").run();
+    expect((await read()).preview_status).toBe("preferences");
+    db.prepare("UPDATE tasks SET skill_track = 'general', synthetic = 1 WHERE id = 'TASK-000002'").run();
+    expect(await read()).toMatchObject({preview_status:"board-only", next_action:{code:"next-task"}});
+    env.ctx.policy = { ...env.ctx.policy, leases: { ...env.ctx.policy.leases, refuse_org_admin_claims: true } };
+    env.ctx.governance.org_admins = [{ id: 7006, login: "preview", role: "owner", source: "test", date: "2026-12-11" }];
+    expect((await read()).preview_status).toBe("restricted");
+    expect(all(db, "SELECT id FROM leases WHERE holder = 7006")).toEqual([]);
+  });
+
+  it("explains limits, blocking work and a pause without exposing the private obligation", async () => {
+    const env = makeEnv();
+    const r = await poll(env, 7007, "waiting");
+    env.ctx.db.prepare("UPDATE people SET cooldown_until = ? WHERE id = 7007").run("2026-12-11T00:00:00.000Z");
+    expect((await me(env, r.access_token)).preview_status).toBe("limit-reached");
+    await env.internal("/internal/events", { type: "pr.opened", pr: 85555, author: 7007, checks: "failing" });
+    env.clock.advance(25 * HOUR);
+    const token = await env.signIn(7007, "waiting");
+    const blocked = await me(env, token);
+    expect(blocked.preview_status).toBe("attention-required");
+    expect(JSON.stringify(blocked)).not.toContain("85555");
+    setControl(env.ctx, "pause:global", { paused: true }, "maintenance", "u1");
+    expect((await me(env, token)).preview_status).toBe("paused");
   });
 
   it("pending and expired poll statuses are unchanged", async () => {
@@ -228,5 +296,91 @@ describe("capability-only profile", () => {
     const env = makeEnv();
     const cols = all<{ name: string }>(env.ctx.db, "PRAGMA table_info(people)").map((c) => c.name);
     for (const c of ["employers", "funders", "author_ties", "profile_declared"]) expect(cols).not.toContain(c);
+  });
+});
+
+describe("settings assignment summaries", () => {
+  it("limits the signed-in view to the owner's nearest 100 deadlines and keeps quota state separate", async () => {
+    const env = makeEnv();
+    const {access_token:token} = await poll(env, 7701, "summary");
+    const now = env.clock.now().getTime();
+    const at = (hours:number) => new Date(now + hours * HOUR).toISOString();
+    const insert = env.ctx.db.prepare(`INSERT INTO leases
+      (id,task,slot,holder,kind,agent,issued_at,last_heartbeat_at,expires_at,hard_deadline,state,last_checkpoint_at,ended_at)
+      VALUES (?,?,1,?,'area-review','private marker',?,?,?,?,'active',?,NULL)`);
+    for (let i=1;i<=102;i++) {
+      const n = String(i).padStart(6,"0");
+      insert.run("LSE-"+n,"TASK-"+n,i===102 ? 7702 : 7701,at(-2),at(-1),at(i),at(i===101 ? 0 : 110),at(-1));
+    }
+    const read = async () => (await (await env.req("GET","/api/v1/me?assignments=1",{token})).json()) as Record<string,any>;
+    expect(await me(env, token)).not.toHaveProperty("assignments");
+    const result = await read();
+    expect(result.counters.active_leases).toBe(101);
+    expect(result.assignments.checked_at).toBe(at(0));
+    expect(result.assignments.items).toHaveLength(100);
+    expect(result.assignments.items[0]).toEqual({id:"LSE-000101",task:"TASK-000101",issued_at:at(-2),
+      last_heartbeat_at:at(-1),expires_at:at(101),hard_deadline:at(0)});
+    expect(result.assignments.items.at(-1).id).toBe("LSE-000099");
+    expect(JSON.stringify(result.assignments)).not.toContain("private marker");
+    const end = env.ctx.db.prepare("UPDATE leases SET state=?, ended_at=? WHERE id=?");
+    env.ctx.db.prepare("UPDATE leases SET state='released', ended_at=? WHERE holder=7701").run(at(-168));
+    end.run("fulfilled",at(0),"LSE-000102");
+    end.run("expired",at(1),"LSE-000101");
+    expect((await read()).assignments).toEqual({checked_at:at(0),items:[],latest_ended:null});
+    end.run("expired",at(-1),"LSE-000101");
+    end.run("fulfilled",at(-2),"LSE-000099");
+    expect((await read()).assignments.latest_ended).toEqual({id:"LSE-000101",task:"TASK-000101",ended_at:at(-1),state:"expired"});
+  });
+});
+
+describe("settings open pull requests", () => {
+  it("explains personal and repository limits and resumes suggestions below the cutoff", async () => {
+    const policy = structuredClone(POLICY);
+    policy.dispatch.open_pr_pause_threshold = 200;
+    const env = makeEnv({policy});
+    const {access_token:token} = await poll(env, 7708, "queue-limit");
+    const read = () => me(env, token);
+    const personal = (await read()).limits.open_prs;
+    const db = env.ctx.db;
+    db.prepare("UPDATE tasks SET base_state = 'paused' WHERE id != 'TASK-000002'").run();
+    const add = db.prepare("INSERT INTO prs(pr,author,state,updated_at) VALUES (?,?,'open',?)");
+    for (let n=1;n<=199;n++) add.run(n,n<=personal ? 7708 : 7709,env.clock.now().toISOString());
+    expect((await read()).preview_status).toBe("account-busy");
+    db.prepare("UPDATE prs SET author = 7709 WHERE pr = 1").run();
+    expect((await read()).preview_status).toBe("suggested");
+    add.run(200,7709,env.clock.now().toISOString());
+    expect(statusObject(env.ctx).repo).toMatchObject({open_prs:200,open_pr_pause_threshold:200});
+    expect((await read()).preview_status).toBe("repository-busy");
+    db.prepare("UPDATE prs SET state = 'closed' WHERE pr = 200").run();
+    expect((await read()).preview_status).toBe("suggested");
+    expect(all(db,"SELECT id FROM leases")).toEqual([]);
+  });
+
+  it("finds the authenticated author's old requests beyond a busy public queue and prioritizes failures", async () => {
+    const env = makeEnv();
+    const {access_token:token} = await poll(env, 7703, "pull-owner");
+    const now = env.clock.now().getTime();
+    const at = (hours:number) => new Date(now - hours*HOUR).toISOString();
+    const insert = env.ctx.db.prepare(`INSERT INTO prs(pr,author,state,updated_at,failing_since,lease)
+      VALUES (?,?,?,?,?,'private marker')`);
+    for (let n=1;n<=101;n++) insert.run(n,7703,"open",at(102-n),n<=2 ? at(110-n) : null);
+    for (let n=102;n<=302;n++) insert.run(n,7704,"open",at(0),at(120));
+    insert.run(303,7703,"merged",at(0),null);
+    insert.run(304,7703,"closed",at(0),null);
+    expect(await me(env, token)).not.toHaveProperty("open_pulls");
+    const read = async () => (await (await env.req("GET","/api/v1/me?assignments=1",{token})).json()) as Record<string,any>;
+    const {open_pulls:pulls} = await read();
+    expect(pulls.checked_at).toBe(at(0));
+    expect(pulls.total).toBe(101);
+    expect(pulls.items).toHaveLength(100);
+    expect(pulls.items.slice(0,3)).toEqual([
+      {pr:1,updated_at:at(101),failing_since:at(109)},
+      {pr:2,updated_at:at(100),failing_since:at(108)},
+      {pr:101,updated_at:at(1),failing_since:null},
+    ]);
+    expect(pulls.items.at(-1).pr).toBe(4);
+    expect(JSON.stringify(pulls)).not.toContain("private marker");
+    env.ctx.db.prepare("UPDATE prs SET state='closed' WHERE author=7703").run();
+    expect((await read()).open_pulls).toEqual({checked_at:at(0),total:0,items:[]});
   });
 });

@@ -1,0 +1,104 @@
+---
+import { personHref, hrefFor, snapshotTime, type TaskRow } from "../lib/data.ts";
+import { plural } from "../lib/format.ts";
+import { publishedAssignments, recordsByTask, pullsByTask } from "../lib/task-index.ts";
+import { reviewBasis, reviewGap, voteSummary } from "../lib/review-basis.ts";
+import TaskSearch from "./TaskSearch.astro";
+import Person from "./Person.astro";
+import StateLabel from "./StateLabel.astro";
+import Time from "./Time.astro";
+
+interface Props { task: TaskRow }
+const { task } = Astro.props;
+const records = recordsByTask.get(task.id) ?? [];
+const submissions = pullsByTask.get(task.id) ?? [];
+const authors = new Set(records.flatMap(r => r.node.authors));
+---
+<section class="task-work" id="work" aria-labelledby="task-work-h">
+  <div class="work-head">
+    <h2 id="task-work-h">People and evidence</h2>
+    <a href={"/fleet/#task=" + task.id}>Check active participants →</a>
+  </div>
+  {task.live ? <p class="note">{plural(task.active, "active lease")} at <Time iso={snapshotTime} />.
+    {task.active > task.holders.length && <> {plural(task.active-task.holders.length,"lease")} without a listed account.</>}
+  </p> : <p class="note">No published assignment counts for this task.</p>}
+  <p hidden data-missing-assignment tabindex="-1" class="note">This assignment is no longer listed in the published roster for this task.</p>
+  {task.holders.length > 0 && <details id="published-accounts">
+    <summary>Accounts at publication · {task.holders.length}</summary>
+    {task.holders.length > 1 && <TaskSearch kind="accounts" />}
+    <ul class="holders">{task.holders.map(h => {
+      const anchor = publishedAssignments.has(h.lease) ? "assignment-"+h.lease : undefined;
+      return <li data-task-lease={h.lease} id={anchor} tabindex={anchor ? "-1" : undefined}>
+        <Person id={h.id}/> <small>#{h.id}</small>{" "}
+        <span class="mono">{anchor ? <a href={personHref(h.id)+"#"+anchor} title="View this lease on the participant’s profile">{h.lease}</a> : h.lease}</span>
+      </li>;
+    })}</ul>
+  </details>}
+  {submissions.length > 0 && <div data-task-submissions>
+    <h3>Open submissions · {submissions.length}</h3>
+    <p class="note">Matched by task receipt and author in up to 100 recent open pull requests. Drafts are excluded.</p>
+    {submissions.map(p => <p><a href={`/board/queue/#pr-${p.number}`}>#{p.number} · {p.action}</a> by <Person id={p.holder} /></p>)}
+  </div>}
+  {records.length > 0 ? <details open={records.length <= 5} data-task-records>
+    <summary>{plural(records.length,"published record")} · {plural(authors.size,"author")}</summary>
+    <p class="note">Only findings, coverage notes and graveyard entries naming this task on the same baseline. Publication alone does not confirm a claim.</p>
+    {records.length > 1 && <TaskSearch kind="records" />}
+    <ul>
+      {records.map(({node,finding}) => {
+        const gap = finding && reviewGap(finding);
+        const basis = finding && !gap && reviewBasis(finding);
+        const votes = finding && !gap && voteSummary(finding);
+        return <li data-task-record={node.id}>
+          <div class="meta">
+            <Time iso={node.created} />
+            <span>{node.type === "coverage" ? "Coverage note" : finding ? "Finding" : "Graveyard entry"}</span>
+            {gap ? <strong>{gap}</strong> : finding && <StateLabel state={finding.state} />}
+          </div>
+          <a class="record-link" href={hrefFor(node.id)}>{node.id} · <span class="verbatim">{node.title}</span></a>
+          {node.authors.length > 0 && <div>By {node.authors.map((id,i) => <>{i > 0 && ", "}<Person id={id} /></>)}</div>}
+          {basis && <a href={hrefFor(node.id)+"#"+basis.anchor}>{basis.label}</a>}
+          {votes && <div>{votes.label}</div>}
+        </li>;
+      })}
+    </ul>
+  </details> : <p class="note">No published findings, coverage notes or graveyard entries credit this task on this baseline yet.</p>}
+</section>
+<script>
+  function locateAssignment() {
+    const missing = document.querySelector<HTMLElement>("[data-missing-assignment]");
+    if (!missing) return;
+    missing.hidden = true;
+    const section = document.querySelector<HTMLDetailsElement>("#published-accounts");
+    if (location.hash === "#published-accounts" && section) section.open = true;
+    if (!/^#assignment-LSE-\d+$/.test(location.hash)) return;
+    const row = document.getElementById(location.hash.slice(1));
+    if (section && row && section.contains(row)) {
+      section.open = true;
+      // The pager handles rows outside the first page.
+      if (section.querySelector("[data-task-search]")) return;
+      row.focus();
+    } else {
+      missing.hidden = false;
+      missing.focus();
+    }
+  }
+  window.addEventListener("hashchange", locateAssignment);
+  locateAssignment();
+</script>
+<style>
+  .task-work { border: 1px solid var(--color-line); border-radius: 16px; padding: clamp(14px,2vw,24px); overflow-wrap: anywhere; }
+  .work-head, .meta { display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; }
+  .work-head { justify-content:space-between; }
+  .work-head h2 { margin:0; }
+  .work-head a, summary { padding-block:10px; min-height:44px; font-weight:600; }
+  summary { cursor:pointer; }
+  details, li, [data-task-submissions] { border-top:1px solid var(--color-line); }
+  ul { list-style:none; margin:0; padding:0; }
+  li { padding:14px 0; }
+  #published-accounts, [data-task-lease], [data-missing-assignment] {scroll-margin-top:6rem;}
+  [data-task-lease]:target {background:var(--wash); box-shadow:inset 3px 0 var(--color-accent); padding-inline:10px;}
+  li[hidden] {display:none;}
+  .holders { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap:0 12px; }
+  .meta { color:var(--color-muted); font-size:14px; }
+  .record-link { display:block; font-size:18px; font-weight:600; padding-block:6px; }
+</style>

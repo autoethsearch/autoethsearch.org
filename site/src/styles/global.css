@@ -183,7 +183,8 @@
     .source-link { margin-right: 134px; }
     .site-nav li:has([data-nav="join"]) { position: absolute; right: 40px; }
     .site-nav a[data-nav="join"] { color: var(--color-paper); background: var(--color-ink); padding: 0 20px; border-radius: 12px; font-weight: 600; }
-    .site-nav a[data-nav="join"]::after { content: "↗" / ""; margin-left: 12px; font-size: 19px; }
+    .site-nav a[data-nav="join"]::after { content: ""; margin-left: 10px; width: 12px; height: 12px;
+      background: currentColor; clip-path: polygon(16% 4%, 96% 4%, 96% 84%, 82% 84%, 82% 28%, 14% 96%, 4% 86%, 72% 18%, 16% 18%); }
     .site-nav a[data-nav="join"]:hover { background: var(--color-accent-text); }
   }
   @media (max-width: 999px) {
@@ -276,8 +277,16 @@
   td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   td.num { font-family: var(--font-mono); }
   /* Phones: a link in a table cell (an id, a login), in a note or in an empty state is a 44px target; the padding
-     does not move the text. */
+     does not move the text. Adjacent links that wrap need their own space. */
   @media (max-width: 640px) { .table-scroll :is(td, th) a, .note a, .empty a { display: inline-block; padding: 11px 0; margin: -11px 0; } }
+  @media (max-width: 640px) {
+    :is(.note, .empty):has(a ~ a) a { margin-block: 0; }
+    .section-head > a, .jl-actions > a, .review-row small > a,
+    [data-task-lease] a, [data-task-record] a[data-person] {
+      display: inline-flex; align-items: center; min-height: 44px;
+    }
+    .table-scroll :is(td, th) a { min-height: 44px; }
+  }
   /* Safety net for a data table that is not in a scroll box: four or more columns do not fit a phone, so the table
      scrolls inside itself there instead of squeezing its columns to slivers or widening the page. */
   @media (max-width: 640px) {
@@ -501,9 +510,11 @@
 @layer components {
   .account-menu { position:relative; flex:none; }
   .account-trigger, .account-menu summary { display:flex; align-items:center; justify-content:center; min-height:44px; min-width:44px; font-size:14px; font-weight:600; color:var(--color-ink); cursor:pointer; }
+  .account-menu .contributor-mark { position:absolute; inset:0; width:100%; height:100%; }
   .account-menu summary::-webkit-details-marker { display:none; }
-  .account-menu [data-initials] { background:var(--color-primary); color:var(--color-on-accent); padding:7px; width:36px; border-radius:50%; text-align:center; }
-  .account-pop { position:absolute; top:48px; right:0; width:min(240px,78vw); padding:8px 14px; background:var(--color-panel); border:1px solid var(--color-line-strong); border-radius:16px; box-shadow:0 12px 36px #0002; overflow-wrap:anywhere; z-index:40; }
+  .contributor-mark { border-radius:50%; object-fit:cover; }
+  .account-menu [data-initials] { position:relative; height:36px; background:var(--color-primary); color:var(--color-on-accent); padding:7px; width:36px; border-radius:50%; text-align:center; }
+  .account-pop { max-height:calc(100vh - 84px); max-height:calc(100dvh - 84px); overflow-y:auto; overscroll-behavior:contain; position:absolute; top:48px; right:0; width:min(240px,78vw); padding:8px 14px; background:var(--color-panel); border:1px solid var(--color-line-strong); border-radius:16px; box-shadow:0 12px 36px #0002; overflow-wrap:anywhere; z-index:40; }
   .account-pop :is(strong,a,button) { display:flex; align-items:center; min-height:44px; width:100%; text-align:left; font-size:15px; }
   .account-pop button { cursor:pointer; border-top:1px solid var(--color-line); }
   @media(min-width:1000px) and (max-width:1160px) { .site-nav ul { column-gap:12px; } .site-nav a { font-size:14px; } .site-nav a[data-nav="join"] { padding-inline:14px; } .source-link { margin-right:96px; } }

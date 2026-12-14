@@ -24,8 +24,32 @@ export function capacity(rows: Occupancy[], tracks: Map<string, string>) {
   return { total, byTrack, peak: Math.max(1, ...Array.from(byTrack.values(), g => g.fixed)) };
 }
 
+// Only compare bounded, open tasks. The board remains authoritative for availability.
+export function capacityDetails(rows: Occupancy[], policySlots: unknown) {
+  let open = 0, available = 0, different = 0;
+  let min = Infinity, max = 0;
+  for (const row of rows) {
+    if (row.state !== "open" || row.slots === 0) continue;
+    open++;
+    if (row.active + row.fulfilled < row.slots) available++;
+    if (row.slots !== policySlots) different++;
+    min = Math.min(min, row.slots);
+    max = Math.max(max, row.slots);
+  }
+  if (!open) return null;
+  const range = min === max ? String(min) : min + "–" + max;
+  const summary = "Fixed limits · " + range + (max === 1 ? " slot" : " slots") + " per task. " +
+    (open === 1 ? (available ? "This task has space." : "This task is full.") : available + " of " + open + " tasks have space.");
+  const warning = different && typeof policySlots === "number" && Number.isSafeInteger(policySlots) && policySlots > 0 && policySlots <= 100
+    ? "The published policy specifies " + policySlots + (policySlots === 1 ? " slot" : " slots") +
+      " per task. " + different + (different === 1 ? " task differs." : " tasks differ.") +
+      " Counts here use the board limits."
+    : "";
+  return { summary, warning };
+}
+
 export function readBoard(raw: unknown, previous: number, expected: Set<string>, states: string[], now: number) {
-  const data = raw as { schema?: unknown; generated_at?: unknown; tasks?: Occupancy[] } | null;
+  const data = raw as { schema?: unknown; generated_at?: unknown; tasks?: Occupancy[]; assignment_capacity?: unknown } | null;
   if (data?.schema !== "sphincs-board/1" || typeof data.generated_at !== "string" ||
       !Array.isArray(data.tasks) || !data.tasks.length) return null;
   const at = Date.parse(data.generated_at);
@@ -40,5 +64,26 @@ export function readBoard(raw: unknown, previous: number, expected: Set<string>,
     ids.add(row.id);
   }
   for (const id of expected) if (!ids.has(id)) return null;
-  return { at, ids, rows: data.tasks };
+  return { at, ids, rows: data.tasks, assignmentCapacity:data.assignment_capacity };
+}
+
+export function assignmentSummary(board: NonNullable<ReturnType<typeof readBoard>>) {
+  // The standing task can be claimed by name only. An older board can also
+  // include scheduled tasks or pending lease expiry, so it gives an upper bound.
+  const ceiling = capacity(board.rows.filter(t => t.id !== "unsolicited-finding"),new Map()).total;
+  const pool = board.assignmentCapacity as {free?:unknown; uncapped?:unknown} | null | undefined;
+  let {free,uncapped} = ceiling;
+  if (pool !== undefined) {
+    if (typeof pool?.free !== "number" || !Number.isSafeInteger(pool.free) || pool.free < 0 || pool.free > free ||
+        typeof pool.uncapped !== "number" || !Number.isSafeInteger(pool.uncapped) || pool.uncapped < 0 ||
+        pool.uncapped > uncapped) return null;
+    free = pool.free;
+    uncapped = pool.uncapped;
+  }
+  if (!free && !uncapped) return "No open tasks with space for automatic assignment reported. Check back later.";
+  const counts = [];
+  if (free) counts.push(free + (free === 1 ? " free slot" : " free slots") + " on tasks with fixed limits");
+  if (uncapped) counts.push(uncapped + (uncapped === 1 ? " open task" : " open tasks") + " without a slot limit");
+  const scope = pool === undefined ? "Board estimate · Up to " : "Automatic assignment pool · ";
+  return scope + counts.join(" · ") + ".";
 }

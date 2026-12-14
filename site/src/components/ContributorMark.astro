@@ -1,15 +1,8 @@
 ---
-import { createHash } from "node:crypto";
-interface Props { id:number }
+interface Props { id: number }
 const { id } = Astro.props;
-// A local geometric mark keyed to the stable profile, with no external image requests.
-const hash = createHash("sha256").update("sphincs.review/person/"+id).digest();
-const tones = ["#b6a1ff","#64e7c4","#72cdff","#ff9c78","#f3d37e","#e3ddff"];
-const vertices = ["32,3","57,17.5","57,46.5","32,61","7,46.5","7,17.5"];
 ---
-<svg class="contributor-mark" viewBox="0 0 64 64" aria-hidden="true">
-  <circle cx="32" cy="32" r="32" fill="#171333" />
-  {vertices.map((v,i) => <polygon points={`32,32 ${v} ${vertices[(i+1)%6]}`} fill={tones[hash[i]! % tones.length]} opacity={i%2===0 ? 0.94 : 0.6} />)}
-  <path d="M32 10 45 32 32 39 19 32Z M19 35 32 42 45 35 32 54Z" fill="#181332" />
-  <path d="M32 10 45 32 32 39Z M32 42 45 35 32 54Z" fill="#544e93" />
-</svg>
+{Number.isSafeInteger(id) && id > 0 && (
+  <img class="contributor-mark" src={`https://avatars.githubusercontent.com/u/${id}?s=160`}
+    width="48" height="48" loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="" />
+)}

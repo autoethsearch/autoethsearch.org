@@ -42,7 +42,7 @@ for (const file of TEXT_OUTPUTS) {
   });
 }
 
-test("the R1 guide distinguishes the four classical bounds from open questions", async ({ page }) => {
+test("the upstream guide distinguishes the four classical bounds from open questions", async ({ page }) => {
   await page.goto("/");
   await page.locator('a[href="/sphincs/#security-model"]').click();
   const model = page.locator("#security-model");
@@ -50,9 +50,9 @@ test("the R1 guide distinguishes the four classical bounds from open questions",
   await expect(model).toContainText("Keccak-f[1600]");
   await expect(model.getByRole("radio").nth(1)).toBeChecked();
   const result = model.locator("[aria-live=polite]");
-  // Direct multi-user theorems in the R1 security model, lines 46–55.
+  // Direct multi-user theorems in b8baf1bf formal/Statements/Security.lean.
   for (const [i, users, std, auto] of [
-    [0,"1,024",138,139], [1,"1,048,576",134,136], [2,"1,073,741,824",130,133], [3,"1,099,511,627,776",126,130],
+    [0,"1,024",154,155], [1,"1,048,576",148,151], [2,"1,073,741,824",144,147], [3,"1,099,511,627,776",140,144],
   ] as const) {
     await model.getByRole("radio", { name: "Up to " + users + " users" }).check();
     await expect(result.locator("strong:visible")).toHaveText("Up to " + users + " users");
@@ -60,7 +60,7 @@ test("the R1 guide distinguishes the four classical bounds from open questions",
     await expect(model.locator("svg.values").nth(i).locator("text")).toHaveText([String(std),String(auto)]);
   }
   await page.keyboard.press("ArrowLeft");
-  await expect(result.locator("b:visible")).toHaveText(["130 bits","133 bits"]);
+  await expect(result.locator("b:visible")).toHaveText(["144 bits","147 bits"]);
   for (const id of ["TASK-000110","TASK-000111","TASK-000104"]) {
     await expect(model.locator('a[href="/assessment/#'+id+'"]')).toHaveCount(1);
   }

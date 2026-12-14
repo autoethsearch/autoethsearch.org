@@ -1,0 +1,45 @@
+---
+import Time from "./Time.astro";
+import { loginOf, snapshotTime } from "../lib/data.ts";
+import { reviewTasks, taskEvidence } from "../lib/review-task-index.ts";
+interface Props { finding:string; current?:number }
+const {finding,current} = Astro.props;
+const tasks = reviewTasks.get(finding);
+---
+{tasks && <details>
+  <summary>Review tasks by round · {tasks.length}</summary>
+  <p id="review-tasks" tabindex="-1">As of <Time iso={snapshotTime} />. Reviewers receive assignments automatically.
+    Follow a linked verdict to see why it counted or was excluded. Some submissions may still be open
+    or lack a matching assignment record.</p>
+  <ul role="list">
+    {tasks.map(t => <li id={"assignment-"+t.id} tabindex="-1" data-review-task={t.id}>
+      <div>
+        <strong>Round {t.round} · {t.escalation ? "Escalation" : "Initial review"}</strong>
+        {current && t.round === current && <span class="current">Current round</span>}
+        <span>{t.state.replaceAll("-"," ")} · {t.active} active · {t.submitted} submitted</span>
+      </div>
+      <div>
+        <a href={"/board/task/#task="+t.id}>Check {t.id} →</a>
+        {t.next && <a href={"/board/queue/#review-"+t.next.id}>Next deadline · <Time iso={t.next.at} /> →</a>}
+      </div>
+      {taskEvidence.byTask.get(t.id)?.map(r =>
+        <a class="record" href={"#"+r.id}>
+          <strong>{r.id} · {loginOf(r.reviewer)}</strong>
+          <span>{r.verdict} · {r.status} ↓</span>
+        </a>)}
+    </li>)}
+  </ul>
+</details>}
+<style>
+  details {max-width:52rem; margin:16px 0; border:1px solid var(--color-line); border-radius:14px; padding:0 16px; overflow-wrap:anywhere;}
+  summary {cursor:pointer; padding:14px 0; font-weight:600;}
+  p {color:var(--color-muted); font-size:.94rem; margin:0 0 12px;}
+  ul {margin:0; padding:0; list-style:none;}
+  li {border-top:1px solid var(--color-line); padding:14px 0 4px;}
+  li:target {outline:2px solid var(--color-accent); outline-offset:3px;}
+  .record {display:flex; justify-content:space-between; gap:4px 12px; padding:6px 0; border-top:1px solid var(--color-line);}
+  li div {display:flex; align-items:center; flex-wrap:wrap; gap:4px 16px;}
+  li span {font-size:.92rem; color:var(--color-muted);}
+  li .current {color:var(--color-accent-text); background:var(--wash); padding:3px 8px; border-radius:8px;}
+  a {display:inline-flex; align-items:center; flex-wrap:wrap; gap:.3em; min-height:44px;}
+</style>

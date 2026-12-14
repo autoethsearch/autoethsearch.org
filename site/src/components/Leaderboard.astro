@@ -4,7 +4,7 @@
 // whole component: pages add their own headings, notes and links, so there is no board or window switcher here.
 import "../styles/pages-board.css";
 import Person from "./Person.astro";
-import { REVIEWER_MIN, TRACKS, formatPoints, leaderboard, reviewerBoard, type TrackKey, type WindowKey } from "../lib/data.ts";
+import { REVIEWER_MIN, TRACKS, ledgerReported, formatPoints, personInfo, profilePaths, personHref, leaderboard, reviewerBoard, type TrackKey, type WindowKey } from "../lib/data.ts";
 
 interface Props {
   board: TrackKey | "overall" | "reviewers";
@@ -17,6 +17,11 @@ interface Props {
   label: string;
 }
 const { board, window, limit, compact = false, label } = Astro.props;
+// Even if only one owner appears on this board, a reused handle is ambiguous.
+const ambiguous = (id:number) => {
+  const name = personInfo(id).login;
+  return !compact && name && !profilePaths.unique.has(name.toLowerCase()) ? true : undefined;
+};
 const cut = <T,>(list: T[]) => (limit === undefined ? list : list.slice(0, limit));
 const when = { all: "yet", "30d": "in the last 30 days", "7d": "in the last 7 days" }[window];
 
@@ -26,11 +31,22 @@ const rrows = board === "reviewers" ? cut(reviewerBoard(window)) : [];
 // The overall board splits each person's points by track. Points outside every track show under "Other".
 const SHORT: Record<TrackKey, string> = { findings: "Findings", reviews: "Reviews", proofs: "Proofs", crosstest: "Cross-testing", knowledge: "Knowledge", questions: "Questions" };
 const split = board === "overall" && !compact;
-const tracks = split ? (Object.keys(TRACKS) as TrackKey[]).map((k) => ({ key: k, label: SHORT[k], points: new Map(leaderboard(k, window).map((r) => [r.id, r.centipoints])) })) : [];
-const other = (id: number, total: number) => total - tracks.reduce((s, t) => s + (t.points.get(id) ?? 0), 0);
-const showOther = split && rows.some((r) => other(r.id, r.centipoints) !== 0);
-/** The per-track cells of one row: points from each track, then the points outside every track when that column shows. */
-const splitCells = (id: number, total: number) => [...tracks.map((t) => t.points.get(id) ?? 0), ...(showOther ? [other(id, total)] : [])];
+const tracks = split ? (Object.keys(TRACKS) as TrackKey[]).map((k) => ({ key:k, label:SHORT[k], scores:new Map(leaderboard(k,window).map(r => [r.id,r])) })) : [];
+// A posted track can net to zero after corrections. Preserve that distinction
+// for the lookup, including ledger entries outside the six named tracks.
+const other = new Map<number,number>();
+if (split) for (const row of rows) {
+  let remaining = row.entries, net = row.centipoints;
+  for (const track of tracks) {
+    const score = track.scores.get(row.id);
+    if (!score) continue;
+    remaining -= score.entries;
+    net -= score.centipoints;
+  }
+  if (remaining > 0) other.set(row.id,net);
+}
+const showOther = other.size > 0;
+const splitCells = (id:number) => [...tracks.map(t => t.scores.get(id)?.centipoints), ...(showOther ? [other.get(id)] : [])];
 ---
 {board === "reviewers" ? (
   rrows.length === 0
@@ -40,11 +56,14 @@ const splitCells = (id: number, total: number) => [...tracks.map((t) => t.points
         <table class="bd-table lb-table" data-leaderboard={`${board}/${window}`}>
           <thead><tr><th scope="col">Rank</th><th scope="col">Person</th><th scope="col" class="num">Match rate</th><th scope="col" class="num">Matched of decided</th>{!compact && <th scope="col">Declared agents</th>}</tr></thead>
           <tbody>{rrows.map((r, i) => (
-            <tr data-lb-row={r.id}>
+            <tr data-lb-row={r.id} id={!compact ? "rank-u"+r.id : undefined}
+              data-rank-ambiguous={ambiguous(r.id)} data-rank-login={!compact ? personInfo(r.id).login : undefined}>
               <td class="lb-rank">{i + 1}</td>
               <td class="lb-person"><Person id={r.id} /></td>
-              <td class="num lb-points">{(r.rate * 100).toFixed(1)}%</td>
-              <td class="num">{r.matched} of {r.decided}</td>
+              <td class="num lb-points"><a href={personHref(r.id) + "#reviews-" + window}>
+                <span data-rank-score>{(r.rate * 100).toFixed(1)}%</span><span class="sr-only"> · See decided reviews for {personInfo(r.id).login ?? "u" + r.id}</span>
+              </a></td>
+              <td class="num" data-lb-decided>{r.matched} of {r.decided}</td>
               {!compact && <td>{r.agents.length === 0 ? <span class="muted">None declared</span> : <ul class="lb-agents">{r.agents.map((a) => <li>{a}</li>)}</ul>}</td>}
             </tr>
           ))}</tbody>
@@ -52,7 +71,9 @@ const splitCells = (id: number, total: number) => [...tracks.map((t) => t.points
       </div>
     )
 ) : (
-  rows.length === 0
+  !ledgerReported
+    ? <p class="empty" data-leaderboard-empty>The ranking snapshot is unavailable.</p>
+    : rows.length === 0
     ? <p class="empty" data-leaderboard-empty>{window === "all" ? "Nobody is ranked yet." : `No points were posted ${when}.`} Points post after a verified outcome: <a href="/join/">how to join</a>.</p>
     : (
       <div class="table-scroll" tabindex="0" role="region" aria-label={label}>
@@ -63,18 +84,20 @@ const splitCells = (id: number, total: number) => [...tracks.map((t) => t.points
               <th scope="col">Person</th>
               <th scope="col" class="num">Points</th>
               {!compact && <th scope="col" class="num">Entries</th>}
-              {tracks.map((t) => <th scope="col" class="num">{t.label}</th>)}
-              {showOther && <th scope="col" class="num">Other</th>}
+              {tracks.map((t) => <th scope="col" class="num" data-score-track={t.key}>{t.label}</th>)}
+              {showOther && <th scope="col" class="num" data-score-track="other">Other</th>}
               {!compact && <th scope="col">Declared agents</th>}
             </tr>
           </thead>
           <tbody>{rows.map((r, i) => (
-            <tr data-lb-row={r.id} id={split && window==="all" ? "rank-u"+r.id : undefined}>
+            <tr data-lb-row={r.id} id={!compact ? "rank-u"+r.id : undefined}
+              data-rank-ambiguous={ambiguous(r.id)} data-rank-login={!compact ? personInfo(r.id).login : undefined}>
               <td class="lb-rank">{i + 1}</td>
               <td class="lb-person"><Person id={r.id} /></td>
-              <td class="num lb-points" data-lb-points>{formatPoints(r.centipoints)}</td>
+              <td class="num lb-points" data-lb-points><a href={personHref(r.id) + "?track=" + board + "&period=" + window + "#l-h"}
+                aria-label={formatPoints(r.centipoints) + " points · View ledger for " + (personInfo(r.id).login ?? "u"+r.id)}>{formatPoints(r.centipoints)}</a></td>
               {!compact && <td class="num">{r.entries}</td>}
-              {splitCells(r.id, r.centipoints).map((cp) => <td class:list={["num", cp === 0 && "bd-zero"]}>{cp === 0 ? "0" : formatPoints(cp)}</td>)}
+              {splitCells(r.id).map((cp) => <td class:list={["num", cp === undefined && "bd-zero"]}>{cp === undefined ? "0" : formatPoints(cp)}</td>)}
               {!compact && <td>{r.agents.length === 0 ? <span class="muted">None declared</span> : <ul class="lb-agents">{r.agents.map((a) => <li>{a}</li>)}</ul>}</td>}
             </tr>
           ))}</tbody>

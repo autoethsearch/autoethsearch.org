@@ -1,0 +1,45 @@
+---
+interface Props { breakdown:{stage:string;label:string;count:number}[]; windows:number|null; checks:number; waiting:number; zero:number }
+const {breakdown,windows,checks,waiting,zero} = Astro.props;
+---
+<section id="queue-search" aria-labelledby="queue-search-h" hidden>
+  <h2 id="queue-search-h">Find queue items</h2>
+  <div class="queue-controls">
+    <input type="search" aria-label="Search the queue" placeholder="Finding, title, @handle, #PR or task" autocomplete="off" spellcheck="false" maxlength="160" />
+    <select aria-label="Queue section">
+      <option value="">All sections</option>
+      <option value="attention">Needs attention</option>
+      <option value="pull">Pull requests</option>
+      <option value="intake">New claims</option>
+      <option value="awaiting">Awaiting a decision</option>
+      <optgroup label="Pending claims by next stage">
+        {breakdown.map(({stage,label,count}) => <option value={"stage-"+stage}>{label} · {count}</option>)}
+      </optgroup>
+      <option value="zero">Pending without counted votes · {zero}</option>
+      <option value="wait">Waiting on initial reviews · {waiting}</option>
+      {windows !== null && <option value="model">Open model review windows · {windows}</option>}
+      <option value="accepted">Accepted findings</option>
+      <option value="check">Check acceptance · {checks}</option>
+      <option value="incomplete">Incomplete data</option>
+      <option value="lease">Review slots</option>
+    </select>
+    <button class="btn" type="button" data-clear-queue>Clear</button>
+  </div>
+  <p class="note">Search this snapshot. Needs attention includes failed or delayed checks, disputes, escalations, acceptance checks, incomplete data, initial reviews past their deadlines and reviews due within an hour at publication.</p>
+  {windows !== null && windows > 0 && <p class="note">Open model review windows include automatic acceptances, refutations and duplicates with complete review data. Earliest UTC cutoff first, as of publication.</p>}
+  <p class="note">Check acceptance highlights accepted findings with refuting or duplicate votes, a proposed narrower scope, or missing or insufficient support under the standard rule.</p>
+  <p role="status" aria-atomic="true"></p>
+  <p data-queue-lookup hidden>Check data covers up to 100 recent open requests.
+    <a data-lookup-findings>Search all finding records</a> · <a href="/settings/#profile">Your open requests</a>
+  </p>
+  <ul data-queue-results></ul>
+  <div class="queue-pager" hidden>
+    <button type="button" class="btn">Previous</button>
+    <button type="button" class="btn">Next</button>
+    <form data-queue-page>
+      <label>Page <input type="number" min="1" step="1" required inputmode="numeric" autocomplete="off" /></label>
+      <span></span>
+      <button type="submit" class="btn">Go</button>
+    </form>
+  </div>
+</section>

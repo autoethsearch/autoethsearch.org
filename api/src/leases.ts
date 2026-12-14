@@ -11,7 +11,7 @@ import { lintText } from "./lint.ts";
 import {
   effectiveTier, isBadge, isConflicted, limits, personRow, probation, requirePerson, syncException, throughput, type Capability, type PersonRow,
 } from "./people.ts";
-import { UNBOUNDED, UNSOLICITED, answerOf, hasPendingAnswer, liveState, nextId, recordReviewHistory, settleAnswered, taskDisplayTitle, taskRow, type TaskRow } from "./tasks.ts";
+import { DISPATCHABLE_TASKS_SQL, UNBOUNDED, UNSOLICITED, answerOf, hasPendingAnswer, liveState, nextId, recordReviewHistory, settleAnswered, taskDisplayTitle, taskRow, type TaskRow } from "./tasks.ts";
 import { ApiError, DAY, HOUR, MIN, SEV_RANK, TIER_RANK, addMs, canonical, iso, isStringArray, parseJson, sha256 } from "./util.ts";
 
 export interface LeaseRow {
@@ -399,12 +399,14 @@ function checkConcurrentLimit(ctx: Ctx, p: PersonRow): void {
 
 /** Slow new research when GitHub is backed up. Reviews, existing
  * submissions and the standing unsolicited finding route stay available. */
-function busyQueue(ctx: Ctx, p: PersonRow): boolean {
+type QueueRestriction = "repository-busy" | "account-busy";
+function busyQueue(ctx: Ctx, p: PersonRow): QueueRestriction | null {
   const threshold = ctx.policy.dispatch.open_pr_pause_threshold;
-  if (typeof threshold !== "number" || threshold < 1) return false;
+  if (typeof threshold !== "number" || threshold < 1) return null;
   const personal = limits(ctx, p).open_prs;
-  return !!get(ctx.db, "SELECT 1 FROM prs WHERE state='open' LIMIT 1 OFFSET ?", threshold - 1)
-    || personal === 0 || !!get(ctx.db, "SELECT 1 FROM prs WHERE state='open' AND author=? LIMIT 1 OFFSET ?", p.id, personal - 1);
+  if (get(ctx.db, "SELECT 1 FROM prs WHERE state='open' LIMIT 1 OFFSET ?", threshold - 1)) return "repository-busy";
+  if (personal === 0 || get(ctx.db, "SELECT 1 FROM prs WHERE state='open' AND author=? LIMIT 1 OFFSET ?", p.id, personal - 1)) return "account-busy";
+  return null;
 }
 
 /**
@@ -478,10 +480,7 @@ function dispatchableTasks(ctx: Ctx): OpenTask[] {
   // Skip full tasks and paused work before decoding task records. Avoid
   // loading every prior participant just to discover that no slots remain.
   return all<OpenTask>(ctx.db, `SELECT t.*, coalesce(o.active,0) AS active, coalesce(o.fulfilled,0) AS fulfilled
-    FROM tasks t LEFT JOIN task_occupancy o ON t.id=o.task
-    WHERE t.base_state='open' AND t.available_at <= ? AND t.id != ?
-      AND (t.slots=0 OR coalesce(o.active,0)+coalesce(o.fulfilled,0) < t.slots)
-      AND NOT EXISTS (SELECT 1 FROM controls WHERE scope IN ('pause:global','pause:kind:'||t.kind,'pause:task:'||t.id))`,
+    ${DISPATCHABLE_TASKS_SQL}`,
     iso(ctx.now()), UNSOLICITED);
 }
 
@@ -508,8 +507,9 @@ interface Candidate {
 }
 
 /** Eligible open tasks for `p`, best first (REQ-591 order), plus exclusion counts. Takes no lease. */
-function rankCandidates(ctx: Ctx, p: PersonRow, cap: Capability, fams: string[], automatic = false): { eligible: Candidate[]; reasons: Map<string, number> } {
-  const degraded = mode(ctx) === "degraded-no-leases" || busyQueue(ctx, p);
+function rankCandidates(ctx: Ctx, p: PersonRow, cap: Capability, fams: string[], automatic = false): { eligible: Candidate[]; reasons: Map<string, number>; restriction: QueueRestriction | null } {
+  const degraded = mode(ctx) === "degraded-no-leases";
+  const restriction = degraded ? null : busyQueue(ctx, p);
   const prob = probation(ctx, p).on;
   const newcomer = (get<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM leases WHERE holder = ? AND state = 'fulfilled'", p.id)?.n ?? 0) === 0;
   const newcomerTrack = String(ctx.policy.dispatch.newcomer_first_track ?? "general");
@@ -525,7 +525,7 @@ function rankCandidates(ctx: Ctx, p: PersonRow, cap: Capability, fams: string[],
   let eligible: Candidate[] = [];
   for (const t of dispatchableTasks(ctx)) {
     const review = isReviewKind(ctx, t.kind);
-    if (degraded && !review) continue;
+    if ((degraded || restriction) && !review) continue;
     if (declined.has(t.id)) {
       reasons.set("released-before", (reasons.get("released-before") ?? 0) + 1);
       continue;
@@ -558,28 +558,48 @@ function rankCandidates(ctx: Ctx, p: PersonRow, cap: Capability, fams: string[],
     || (a.review && b.review ? b.done - a.done : a.done - b.done)
     || a.t.id.localeCompare(b.t.id),
   );
-  return { eligible, reasons };
+  return { eligible, reasons, restriction };
 }
 
 /** Kinds suggested as a first task (ADR 0019): documentation and graph curation, when one is available. */
 export const FIRST_TASK_KINDS = ["explainer-module", "graph-curation"] as const;
 
+type FirstTask = { id: string; kind: string; title: string; synthetic: boolean };
+type TaskPreview =
+  | { status: "suggested" | "board-only"; task: FirstTask }
+  | { status: QueueRestriction | "paused" | "attention-required" | "limit-reached" | "restricted" | "preferences" | "no-match"; task: null };
+
 /**
- * Read-only peek for the sign-in result (ADR 0019): the task next-task would rank first for this person, preferring
- * FIRST_TASK_KINDS. Takes no lease, no randomness; null when nothing is eligible or the person can't lease now.
+ * Read-only first-task preview (ADR 0019). Use the saved profile, not a hypothetical
+ * automatic request. Keep account guidance coarse and never expose individual exclusions.
  */
-export function peekFirstTask(ctx: Ctx, p: PersonRow): { id: string; kind: string; title: string; synthetic: boolean } | null {
+export function firstTaskPreview(ctx: Ctx, p: PersonRow): TaskPreview {
   try {
     preflight(ctx, p, false);
     checkCooldown(ctx, p);
-    if (isConflicted(ctx, p)) return null;
-    const { eligible } = rankCandidates(ctx, p, capabilityOf(p, undefined), []);
+    if (isConflicted(ctx, p)) return { status: "restricted", task: null };
+    const { eligible, reasons, restriction } = rankCandidates(ctx, p, capabilityOf(p, undefined), []);
     const pick = eligible.find((c) => (FIRST_TASK_KINDS as readonly string[]).includes(c.t.kind)) ?? eligible[0];
-    return pick ? { id: pick.t.id, kind: pick.t.kind, title: taskDisplayTitle(pick.t), synthetic: pick.t.synthetic === 1 } : null;
+    if (!pick) {
+      if (restriction) return { status: restriction, task: null };
+      const preferences = reasons.has("track") || reasons.has("tools");
+      return { status: preferences ? "preferences" : "no-match", task: null };
+    }
+    const t = pick.t;
+    return {
+      status: t.synthetic === 1 ? "board-only" : "suggested",
+      task: { id: t.id, kind: t.kind, title: taskDisplayTitle(t), synthetic: t.synthetic === 1 },
+    };
   } catch (e) {
-    if (e instanceof ApiError) return null;
-    throw e;
+    if (!(e instanceof ApiError)) throw e;
+    const status = e.category;
+    if (status === "paused" || status === "attention-required" || status === "limit-reached") return { status, task: null };
+    return { status: "restricted", task: null };
   }
+}
+
+export function peekFirstTask(ctx: Ctx, p: PersonRow): FirstTask | null {
+  return firstTaskPreview(ctx, p).task;
 }
 
 export function nextTask(ctx: Ctx, person: number, body: Record<string, unknown>, requestId: string): Record<string, unknown> {
@@ -720,6 +740,19 @@ export function workPacket(ctx: Ctx, l: LeaseRow): Record<string, unknown> {
     heartbeat: { interval_minutes: ctx.policy.leases.heartbeat_interval_minutes, min_interval_minutes: ctx.policy.leases.heartbeat_min_interval_minutes },
     notes: notesFor(ctx, t.id, 0, boundary),
   };
+}
+
+export function latestEndedAssignment(ctx: Ctx, holder: number, now: Date) {
+  // One indexed lookup per state keeps an idle account's history bounded.
+  const recent = ["expired","released","fulfilled"].flatMap(state => {
+    const row = get<Pick<LeaseRow,"id"|"task"|"ended_at"|"state">>(ctx.db,
+      `SELECT id, task, ended_at, state FROM leases
+       WHERE holder = ? AND state = ? AND ended_at > ? AND ended_at <= ?
+       ORDER BY ended_at DESC, rowid DESC LIMIT 1`,
+      holder, state, iso(new Date(now.getTime() - 7 * DAY)), iso(now));
+    return row ? [row] : [];
+  });
+  return recent.sort((a,b) => b.ended_at!.localeCompare(a.ended_at!) || b.id.localeCompare(a.id))[0];
 }
 
 export function leasePublic(ctx: Ctx, l: LeaseRow, boundary?: string) {

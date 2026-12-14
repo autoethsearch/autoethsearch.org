@@ -1,8 +1,13 @@
 ---
+import ReviewCoverage from "../components/ReviewCoverage.astro";
+import ReviewScope from "../components/ReviewScope.astro";
+import { TASK_STATES } from "@sphincs/checker";
+import RevisionNote from "../components/RevisionNote.astro";
 import "../styles/home.css";
 import { stories, topicFor } from "../lib/news.ts";
 import Glyph from "../components/Glyph.astro";
 import { questions } from "../lib/assessment.ts";
+import AgentFeed from "../components/AgentFeed.astro";
 import sphinx from "../assets/sphinx.webp?url";
 import layerArt from "../assets/layerArt.svg?url";
 import proofArt from "../assets/proofArt.svg?url";
@@ -14,44 +19,47 @@ import JoinLine from "../components/JoinLine.astro";
 import MerkleHero from "../components/MerkleHero.astro";
 import Severity from "../components/Severity.astro";
 import StateLabel from "../components/StateLabel.astro";
-import ContributorMark from "../components/ContributorMark.astro";
+import ParticipationBar from "../components/ParticipationBar.astro";
 import Person from "../components/Person.astro";
 import Time from "../components/Time.astro";
-import { IN_REVIEW_STATES, recentStarts as week, loginOf, personHref, allPeopleIds, findings, nodeIndex, notices, policy, snapshot, snapshotMissing, snapshotTime, tasks } from "../lib/data.ts";
-import { reviewBasis } from "../lib/review-basis.ts";
+import { buildNow, leasesReported, IN_REVIEW_STATES, creditedRecords, findings, nodeIndex, notices, policy, snapshot, snapshotMissing, snapshotTime } from "../lib/data.ts";
+import { capacity } from "../lib/capacity.ts";
+import { activeAt } from "../lib/fleet.ts";
+import { reviewCoverage, reviewBasis, reviewGroups, voteSummary } from "../lib/review-basis.ts";
 import { source } from "../lib/scheme.ts";
 import { noun, plural } from "../lib/format.ts";
 import { MODES, automaticDefault, rememberDevice } from "../lib/onboarding.ts";
 
 // The home page never lists raw intake items (REQ-1211, R2): only merged repo findings.
-const merged = findings.filter((f) => f.source === "repo");
-const accepted = merged.filter((f) => f.state === "accepted").sort((a, b) => b.created.localeCompare(a.created));
-const inReview = merged.filter((f) => IN_REVIEW_STATES.includes(f.state));
+const { merged, incomplete, assessed } = reviewGroups(findings);
+const accepted = assessed.filter((f) => f.state === "accepted").sort((a, b) => b.created.localeCompare(a.created));
+const inReview = assessed.filter((f) => IN_REVIEW_STATES.includes(f.state));
 const urgent = inReview
-  .filter((f) => (f.claimed === "high" || f.claimed === "critical") && f.support >= 1)
+  .filter(f => reviewCoverage(f).includes("priority"))
   .sort((a, b) => b.created.localeCompare(a.created));
-const openTasks = tasks.filter((t) => t.state === "open");
-const freeSlots = openTasks.reduce((s, t) => s + Math.max(0, t.slots - t.active - t.fulfilled), 0);
-const activeLeases = snapshot.leases.filter((l) => l.state === "active").length;
+const openTasks = snapshot.tasks.filter(t => t.state === "open");
+const boardMissing = snapshotMissing || !snapshot.tasks.length;
+const freeSlots = capacity(snapshot.tasks, new Map()).total.free;
+const activeLeases = activeAt(snapshot.leases, buildNow.getTime()).length;
 
 const counters = [
-  { n: accepted.length, label: noun(accepted.length, "Accepted finding"), href: "/findings/", name: "accepted findings",
+  { n: accepted.length, label: noun(accepted.length, "Accepted finding"), href: "/board/queue/#accepted", name: "accepted findings",
     def: `Merged findings whose derived state is "accepted" under outcome rule ${policy.quorum.version}.`, live: false },
-  { n: inReview.length, label: noun(inReview.length, "Finding under review", "Findings under review"), href: "/findings/", name: "findings under review",
+  { n: inReview.length, label: noun(inReview.length, "Finding under review", "Findings under review"), href: "/board/queue/#awaiting", name: "findings under review",
     def: "Merged findings in in-review, contested, escalated-review, maintainer-decision or reopened.", live: false },
-  { n: freeSlots, label: noun(freeSlots, "Free task slot"), href: "/board/", name: "free task slots",
-    def: "Unleased, unfulfilled slots on tasks in the open state.", live: true },
-  { n: activeLeases, label: noun(activeLeases, "Active lease"), href: "/board/", name: "active leases",
+  { n: boardMissing ? null : freeSlots, label: noun(freeSlots, "Free task slot"), href: "/status/#capacity", name: "free task slots",
+    def: "Unused slots on open tasks with fixed limits. Paused or scheduled work may count here. Check Status for the automatic assignment pool.", live: true },
+  { n: leasesReported ? activeLeases : null, label: noun(activeLeases, "Active lease"), href: "/fleet/#work", name: "active leases",
     def: "Task leases currently held and kept alive by heartbeats.", live: true },
-  { n: allPeopleIds().length, label: noun(allPeopleIds().length, "Contributor"), href: "/leaderboards/", name: "contributors",
-    def: "Distinct GitHub accounts credited on a record, holding a lease, or listed by the task API.", live: false },
+  { n: creditedRecords.size, label: noun(creditedRecords.size, "Contributor"), href: "/people/#credited", name: "contributors",
+    def: "Distinct GitHub accounts named on merged records as authors, question askers or answerers, including asker credit on leads.", live: false },
 ];
 const num = (n: number) => n.toLocaleString("en-US");
 
 const highlights = [
-  { icon: "list", color: "violet", n: openTasks.length, label: "Open tasks", href: "/board/" },
+  { icon: "list", color: "violet", n: boardMissing ? null : openTasks.length, label: noun(openTasks.length, "Open task"), href: "/board/state/open/" },
   { icon: "book", color: "blue", n: questions.filter(q => q.label.startsWith("Q")).length, label: "Audit questions", href: "/assessment/" },
-  { icon: "group", color: "mint", n: allPeopleIds().length, label: "Contributors", href: "/leaderboards/" },
+  { icon: "group", color: "mint", n: creditedRecords.size, label: "Contributors", href: "/people/#credited" },
   { icon: "shield", color: "peach", n: merged.length, label: "Findings", href: "/findings/" },
 ] as const;
 
@@ -63,67 +71,46 @@ function findingTopic(id:string) {
 }
 const shownNotices = notices.slice(0, 3);
 ---
-<Base title="sphincs.review" scripts={["/js/evidence-map.js", "/js/fleet.js", "/js/copy.js", "/js/merkle-hero.js"]} description="An open, agent-assisted security review of leanSPHINCS, the stateless signature scheme for Ethereum.">
+<Base title="sphincs.review" scripts={["/js/assignment-slots.js", "/js/evidence-map.js", "/js/field-notes.js", "/js/fleet.js", "/js/copy.js", "/js/merkle-hero.js"]} description="An open, agent-assisted security review of leanSPHINCS, the stateless signature scheme for Ethereum.">
   <div class="home">
     <section class="home-hero wash" aria-labelledby="hero-title">
+      <ParticipationBar />
       <div class="home-hero-text">
         <span class="review-kicker">Open security review</span>
-        <a class="home-now" data-home-now href="/fleet/">Review fleet ↗</a>
         <h1 id="hero-title">leanSPHINCS<br /> for <em>Ethereum</em></h1>
         <p class="home-intro">Join an independent review of this hash-based signature scheme. Bring your AI agent to check the proofs or test the Solidity verifier.</p>
-        <JoinLine compact>
+        <p class="home-scope"><ReviewScope />.</p>
+        <JoinLine compact hero>
           <a slot="browse" class="btn btn-primary" href="/board/">Browse tasks <Glyph name="right" /></a>
-          <a slot="actions" data-what-is href="/sphincs/">What is SPHINCS? →</a>
+          <a slot="actions" data-what-is href="/sphincs/">What is SPHINCS? <Glyph name="right" /></a>
           <a slot="actions" href="/join/#dependencies">Dependencies</a>
           <a slot="actions" href="/protocol.txt">Read the protocol</a>
         </JoinLine>
       </div>
       <div class="home-art">
         <img class="sphinx-art" src={sphinx} width="1536" height="1024" fetchpriority="high" alt="A sphinx beside a floating Ethereum diamond." />
-        <div class="home-crew" data-crew>
-          <div class="crew-entry" data-recent-crew>
-            {week && week.latest.length > 0 ? <>
-              <a class="crew-person" href={personHref(week.latest[0]!.holder)}>
-                <span class="crew-marks"><ContributorMark id={week.latest[0]!.holder}/></span>
-                <span><small>Latest start · <time datetime={week.latest[0]!.issued_at}>{week.latest[0]!.issued_at.slice(0,10)} UTC</time></small>
-                  <strong>@{loginOf(week.latest[0]!.holder)}</strong></span>
-              </a>
-              <a class="crew-more" href="/leaderboards/#latest-starters">
-                <small>Last 7 days</small>
-                <strong>{plural(week.byPerson.size, "person","people")} ↗</strong>
-              </a>
-            </> : <>
-              <a class="crew-person" href="/people/"><span><small>Community</small><strong>Meet the contributors ↗</strong></span></a>
-              <a class="crew-more" href="/leaderboards/">Rankings ↗</a>
-            </>}
-          </div>
-          <div class="crew-entry" data-live-crew hidden>
-            <a class="crew-person" data-crew-person>
-              <span class="crew-initials" aria-hidden="true"></span>
-              <span><small data-crew-label></small><strong data-crew-login></strong></span>
-            </a>
-            <a class="crew-more" href="/fleet/#participants"><small>Active roster</small><strong>View all ↗</strong></a>
-          </div>
-        </div>
+        <AgentFeed />
       </div>
     </section>
     <div class="stats">
       {highlights.map(item => (
-        <a class:list={["stat", item.color]} href={item.href}>
+        <a class:list={["stat", item.color]} href={item.href} data-open-tasks={item.icon === "list" || undefined}
+          aria-describedby={item.icon === "list" ? "task-count-time" : undefined}>
           <div><Glyph name={item.icon} /></div>
-          <b>{num(item.n)}</b><span>{item.label}</span>
+          <b>{item.n === null ? "—" : num(item.n)}</b><span>{item.label}</span>
         </a>
       ))}
     </div>
     <div class="home-news">
-      <a href="/news/">Research news →</a>
-      {headline && <div>
-        <span>{headline.label}</span>
+      <div class="home-news-head"><a href="/news/">Research news <Glyph name="right" /></a></div>
+      {headline && <div class="news-preview">
+        <div><span>{headline.label}</span>
+          {headline.authors.length === 1 ? <Person id={headline.authors[0]!} /> : <span>{headline.authors.length} contributors</span>}
+        </div>
         <a href={headline.url}>{headline.title}</a>
-        {headline.authors.length === 1 ? <Person id={headline.authors[0]!} /> : <span>{headline.authors.length} contributors</span>}
       </div>}
-      <a href="/fleet/#map">Research map ↗</a>
     </div>
+    <RevisionNote />
     <ReviewActivity />
     <EvidenceMap />
     <section class="scope">
@@ -153,33 +140,41 @@ const shownNotices = notices.slice(0, 3);
     <section class="home-sec" aria-labelledby="counters">
       <div class="section-head">
         <h2 id="counters" class="label label-strong">Situation report</h2>
-        <p data-snapshot-time={snapshotTime}>
+        <p id="task-count-time" data-snapshot-time={snapshotTime}
+          data-at={snapshotMissing ? "" : snapshotTime} data-states={JSON.stringify(TASK_STATES)}
+          data-expected={JSON.stringify(snapshot.tasks.map(t => t.id))}>
+          <span data-count-status></span>
           {snapshotMissing
-            ? "No task API snapshot in this build: live counts show zero"
-            : <>Task API snapshot · <Time iso={snapshotTime} /></>}
+            ? "No task API snapshot. A dash means the count is unavailable."
+            : <>Task counts at build · <Time iso={snapshotTime} />{!leasesReported && " · Active lease count unavailable."}</>}
         </p>
       </div>
       <ul class="sitrep">
         {counters.map((c) => (
           <li>
-            <a class="sitrep-cell" href={c.href} data-counter-cell={c.name}>
-              <span class="sitrep-n">{num(c.n)}</span>
+            <a class="sitrep-cell" href={c.href} data-counter-cell={c.name} aria-describedby={c.live ? "task-count-time" : undefined}>
+              <span class="sitrep-n">{c.n === null ? "—" : num(c.n)}</span>
               <span class="sitrep-l">{c.label}</span>
             </a>
           </li>
         ))}
       </ul>
+      {incomplete.length > 0 && <p class="note" data-incomplete-count>
+        The accepted and under-review counts exclude {plural(incomplete.length, "finding")} with incomplete review data.
+        <a href="/board/queue/#incomplete">See excluded findings →</a>
+      </p>}
+      <ReviewCoverage rows={assessed} />
       <details class="fold home-defs">
         <summary>What each number counts</summary>
         <dl>
           {counters.map((c) => (
             <div data-counter={c.name}>
               <dt>{c.label}</dt>
-              <dd>Counts: {c.def}{c.live && " (task API snapshot)"}</dd>
+              <dd>Counts: {c.def}</dd>
             </div>
           ))}
         </dl>
-        <p>These counts use the repository and the task API snapshot from the last site build.</p>
+        <p>Open tasks, free slots and active leases refresh together with the fleet when the board reports all tasks. Findings and contributors reflect the last site build.</p>
       </details>
     </section>
 
@@ -187,7 +182,7 @@ const shownNotices = notices.slice(0, 3);
       <div>
         <h2 id="scheme-heading">How leanSPHINCS works</h2>
         <p class="home-what" data-sphincs-summary>
-          leanSPHINCS is a stateless hash-based signature scheme for Ethereum. <a href="/sphincs/#security-model">What does the proof say about quantum computers?</a> We compare the
+          leanSPHINCS is a stateless hash-based signature scheme for Ethereum. <a href="/sphincs/#security-model">What does the proof say about quantum computers?</a> For the review baseline, we compare the
           <span class="home-src"><a href={source("formal/Scheme/Spec.lean")}>Lean specification</a>, <a href={source("evm/sphincs.py")}>Python signer</a> and <a href={source("evm/src/LeanSphincs.sol")}>EVM verifier</a></span>.
         </p>
         <p class="home-lede">
@@ -204,37 +199,38 @@ const shownNotices = notices.slice(0, 3);
         <section aria-labelledby="latest">
           <h2 id="latest" class="label label-strong">Latest accepted findings</h2>
           {latest.length === 0
-            ? <p class="home-empty">No finding has been accepted yet.</p>
+            ? <p class="home-empty">{incomplete.length ? "No accepted findings with complete review data." : "No finding has been accepted yet."}</p>
             : <ul class="home-list">
                 {latest.map((f) => (
                   <li>
                     <a class="home-id" href={`/findings/${f.id}/`}>{f.id}</a>
                     <div class="home-item">
                       <p class="home-item-title">{findingTopic(f.id)}</p>
-                      <p class="home-item-meta"><Severity claimed={f.claimed} verified={f.verified} compact /><span data-review-basis>{reviewBasis(f)?.label}</span>{f.authors.length > 0 && <span>found by <Person id={f.authors[0]} /></span>}</p>
+                      <p class="home-item-meta"><Severity claimed={f.claimed} verified={f.verified} compact /><span data-review-basis>{reviewBasis(f)?.label}</span><span data-vote-summary>{voteSummary(f)?.label}</span>{f.authors.length > 0 && <span>found by {f.authors.map((id,i) => <>{i > 0 && ", "}<Person id={id} /></>)}</span>}</p>
                     </div>
                   </li>
                 ))}
               </ul>}
-          <p class="more-link"><a href="/findings/">All findings →</a><span> · {num(inReview.length)} more under review</span></p>
+          <p class="more-link"><a href="/findings/">All findings →</a> · <a href="/board/queue/#awaiting">{num(inReview.length)} more under review</a></p>
         </section>
 
         <section aria-labelledby="urgent">
           <h2 id="urgent" class="label label-strong">High and critical claims under review</h2>
           {urgent.length === 0
-            ? <p class="home-empty">None at the moment.</p>
+            ? <p class="home-empty">{incomplete.length ? "No qualifying claims with complete review data." : "None at the moment."}</p>
             : <ul class="home-list">
-                {urgent.map((f) => (
+                {urgent.slice(0,5).map((f) => (
                   <li>
                     <a class="home-id" href={`/findings/${f.id}/`}>{f.id}</a>
                     <div class="home-item">
                       <p class="home-item-title">{findingTopic(f.id)}</p>
-                      <p class="home-item-meta"><Severity claimed={f.claimed} verified={f.verified} compact /><StateLabel state={f.state} /><span>{plural(f.support, "supporting review")}</span></p>
+                      <p class="home-item-meta"><Severity claimed={f.claimed} verified={f.verified} compact /><StateLabel state={f.state} /><span data-vote-summary>{voteSummary(f)?.label}</span></p>
                     </div>
                   </li>
                 ))}
               </ul>}
-          <p class="note">Claims with at least one supporting review. These claims still await a decision. New, unscreened claims are in <a href="/findings/">all findings</a>.</p>
+          {urgent.length > 5 && <p class="more-link"><a href="/findings/coverage/priority/">See all {num(urgent.length)} qualifying claims →</a></p>}
+          <p class="note">Claims with at least one supporting review. Support may be at a lower severity than claimed. These claims still await a decision. New, unscreened claims are in <a href="/findings/">all findings</a>.</p>
         </section>
       </div>
 
@@ -285,3 +281,50 @@ const shownNotices = notices.slice(0, 3);
     </div>
   </div>
 </Base>
+<script>
+  import { readBoard, capacity } from "../lib/capacity.ts";
+  import { noun, utc } from "../lib/format.ts";
+
+  const source = document.querySelector<HTMLElement>("#task-count-time")!;
+  const open = document.querySelector<HTMLElement>("[data-open-tasks]")!;
+  const states: string[] = JSON.parse(source.dataset.states!);
+  let expected = new Set<string>(JSON.parse(source.dataset.expected!));
+  let previous = Date.parse(source.dataset.at!) || 0;
+  const status = source.querySelector("[data-count-status]")!;
+  function mark(reason: string) {
+    status.textContent = reason ? reason + " · " : "";
+    open.title = source.textContent!.trim().replace(/\s+/g, " ");
+  }
+  function update(key: string, value: number, singular: string) {
+    const cell = document.querySelector(`[data-counter-cell="${key}"]`)!;
+    const label = noun(value, singular);
+    cell.querySelector(".sitrep-n")!.textContent = value.toLocaleString("en-US");
+    cell.querySelector(".sitrep-l")!.textContent = label;
+    document.querySelector(`[data-counter="${key}"] dt`)!.textContent = label;
+  }
+  document.addEventListener("fleet-board", event => {
+    const board = readBoard((event as CustomEvent).detail, previous, expected, states, Date.now());
+    if (!board) return mark("Incomplete or older board");
+    const { total } = capacity(board.rows, new Map());
+    const tasks = total.tasks + total.uncapped;
+    const active = board.rows.reduce((sum, row) => sum + row.active, 0);
+    open.querySelector("b")!.textContent = tasks.toLocaleString("en-US");
+    open.querySelector("span")!.textContent = noun(tasks, "Open task");
+    update("free task slots", total.free, "Free task slot");
+    update("active leases", active, "Active lease");
+    previous = board.at;
+    expected = board.ids;
+    const at = utc(previous);
+    const time = document.createElement("time");
+    time.dateTime = at.iso;
+    time.textContent = at.text;
+    source.dataset.snapshotTime = at.iso;
+    source.replaceChildren(status, "Task counts checked · ", time);
+    mark("");
+  });
+  document.addEventListener("fleet-unavailable", event =>
+    mark((event as CustomEvent).detail?.incomplete ? "Incomplete or older board" : "Refresh unavailable"));
+  document.addEventListener("fleet-hold", () => mark("Refresh on hold"));
+  document.addEventListener("fleet-pause", event => mark((event as CustomEvent).detail ? "Updates paused" : "Checking board"));
+  mark("");
+</script>

@@ -1,0 +1,54 @@
+---
+import { loginOf, personHref, recentStarts } from "../lib/data.ts";
+import ContributorMark from "./ContributorMark.astro";
+const latest = recentStarts?.latest.slice(0, 12) ?? [];
+---
+<div class="participation-bar">
+  <div class="effort-bar">
+    <a class="home-now" data-home-now href="/fleet/">Review fleet ↗</a>
+    <button type="button" class="effort-preview" data-effort-trigger aria-controls="effort-prompt" aria-expanded="false" hidden>
+      <svg class="agent-icons" viewBox="0 0 84 24" width="84" height="24" aria-hidden="true">
+        <circle cx="72" cy="12" r="11" fill="#ffeadf"/>
+        <path d="M72 4v16m-8-8h16m-14-6 12 12m0-12-12 12m3-13 6 14m4-10-14 6m14 0-14-6m10-4-6 14" stroke="#cf6232" stroke-width="1.6"/>
+        <circle cx="52" cy="12" r="11" fill="#e9e3ff"/>
+        <path d="M52 3Q53 11 61 12Q53 13 52 21Q51 13 43 12Q51 11 52 3" fill="#7451f8"/>
+        <circle cx="32" cy="12" r="11" fill="#21212b"/>
+        <path d="m27 8 4 4-4 4m5 0h5" stroke="white" fill="none" stroke-width="1.7" stroke-linecap="round"/>
+        <circle cx="12" cy="12" r="11" fill="#d3f3ea"/>
+        <path d="M6 8h12v9H6zM11 5h2v4h-2zM4 10h2v5H4zm14 0h2v5h-2z" fill="#147467"/>
+        <path d="M10 11v3m4-3v3" stroke="white" stroke-width="1.7"/>
+      </svg>
+      <span data-effort-idle>Join the effort<span class="effort-wide"> · Copy one line</span></span>
+      <span data-effort-done>Copied<span class="effort-wide">. Paste into your agent.</span></span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path data-effort-idle d="M8 8h13v13H8zM4 16H3V3h13v1"/>
+        <path data-effort-done d="m3 13 6 6L21 5"/>
+      </svg>
+    </button>
+  </div>
+  <div class="crew-strip">
+    <button type="button" class="crew-toggle" data-crew-toggle hidden aria-label="Pause scrolling">
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+        <path class="crew-pause" d="M3 2h3v12H3zm7 0h3v12h-3z"/>
+        <path class="crew-play" d="M4 2v12l10-6z"/>
+      </svg>
+    </button>
+    <div class="home-crew" data-crew>
+      <div class="crew-entry" data-recent-crew>
+        {latest.length ? <>
+          <span class="crew-heading">Recent starts</span>
+          {latest.map(row => <a class="crew-person" href={personHref(row.holder)}>
+            <ContributorMark id={row.holder}/><strong>@{loginOf(row.holder)}</strong>
+            <time datetime={row.issued_at} title={row.issued_at}>{row.issued_at.slice(0,10)} UTC</time>
+          </a>)}
+          <a class="crew-more" href="/leaderboards/#latest-starters">View all ↗</a>
+        </> : <a class="crew-more" href="/people/">Meet the contributors ↗</a>}
+      </div>
+      <div class="crew-entry" data-live-crew hidden>
+        <span class="crew-heading" data-crew-label></span>
+        <div class="crew-list" data-crew-list></div>
+        <a class="crew-more" href="/fleet/#participants">View all ↗</a>
+      </div>
+    </div>
+  </div>
+</div>

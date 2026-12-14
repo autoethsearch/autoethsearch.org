@@ -1,13 +1,15 @@
 ---
+import ProfileDirectory from "./ProfileDirectory.astro";
 // The task board. On /board/ (no facet) it is one column of cards per task state: lib/board.ts caps each column
 // and a state with no tasks collapses to a one-line stub. On a facet page (kind, track or state) it is one compact
 // table instead of cards.
 import "../styles/pages-board.css";
-import Person from "./Person.astro";
+import TaskWorkLink from "./board/TaskWorkLink.astro";
+import BoardHolders from "./board/BoardHolders.astro";
 import Ref from "./Ref.astro";
 import StateLabel from "./StateLabel.astro";
 import Time from "./Time.astro";
-import { publishedProfiles, type TaskRow } from "../lib/data.ts";
+import { hasMoreProfiles, publishedProfiles, type TaskRow } from "../lib/data.ts";
 import { boardColumns, columnCap, slotText, type BoardFacet } from "../lib/board.ts";
 
 interface Props {
@@ -46,13 +48,13 @@ const heading = (state: string) => (state.charAt(0).toUpperCase() + state.slice(
         {rows.map((t) => (
           <tr data-task={t.id} data-group={t.state} data-local-slots={!t.live ? t.slots : undefined}>
             <td><Ref id={t.id} /></td>
-            <td class="bd-wide">{t.title}</td>
+            <td class="bd-wide">{t.title}<TaskWorkLink task={t} /></td>
             {facet !== "state" && <td><StateLabel state={t.state} /></td>}
             {facet !== "kind" && <td class="nowrap">{t.kind}</td>}
             {facet !== "track" && <td class="nowrap">{t.track}</td>}
             <td>{t.min_tier}</td>
             <td><span class="nowrap" data-slots>{slotText(t)}</span><strong data-state-change></strong></td>
-            <td data-holders>{t.holders.length > 0 ? t.holders.map((h, i) => <>{i > 0 && ", "}<Person id={h.id} /></>) : <span class="muted">Nobody</span>}</td>
+            <BoardHolders task={t} />
             <td>{t.data?.created ? <Time iso={String(t.data.created)} /> : <span class="muted">Not recorded</span>}</td>
           </tr>
         ))}
@@ -73,7 +75,8 @@ const heading = (state: string) => (state.charAt(0).toUpperCase() + state.slice(
               <li class="bd-card" data-task={t.id} data-group={t.state}>
                 <p class="bd-card-top"><Ref id={t.id} /> <span class="bd-card-slots" data-slots>{slotText(t)}</span></p>
                 <p class="bd-card-title">{t.title}</p>
-                <p class="bd-card-meta">{t.kind} · {t.track} · min {t.min_tier}<span data-holders>{t.holders.length > 0 && <> · held by {t.holders.map((h, i) => <>{i > 0 && ", "}<Person id={h.id} /></>)}</>}</span><strong data-state-change></strong></p>
+                <TaskWorkLink task={t} />
+                <p class="bd-card-meta">{t.kind} · {t.track} · min {t.min_tier}<BoardHolders task={t} compact /><strong data-state-change></strong></p>
               </li>
             ))}
           </ul>
@@ -92,3 +95,4 @@ const heading = (state: string) => (state.charAt(0).toUpperCase() + state.slice(
     )}
   </>
 )}
+{hasMoreProfiles && <ProfileDirectory />}

@@ -1,7 +1,8 @@
 ---
 import "../../styles/open-tasks.css";
+import { recordsByTask, pullsByTask, taskWorkLabel } from "../../lib/task-index.ts";
 import Glyph from "../Glyph.astro";
-import { hrefFor, snapshotMissing, snapshotTime, type TaskRow } from "../../lib/data.ts";
+import { hrefFor, snapshot, snapshotMissing, snapshotTime, type TaskRow } from "../../lib/data.ts";
 import Time from "../Time.astro";
 import { questions } from "../../lib/assessment.ts";
 
@@ -14,23 +15,41 @@ const groups: Record<string, string> = {
 const label = (id: string) => id.charAt(0).toUpperCase() + id.slice(1).replaceAll("-", " ");
 const kinds = [...new Set([...Object.keys(groups), ...rows.map(t => t.kind)])];
 const options = [
-  { id: "", name: "All open", count: rows.length },
-  ...kinds.map(id => ({ id, name: groups[id] ?? label(id), count: rows.filter(t => t.kind === id).length })).filter(k => k.count),
+  { id: "", name: "All open" },
+  ...kinds.map(id => ({ id, name: groups[id] ?? label(id) })),
 ];
-const tracks = [...new Set(rows.map(t => t.track))].sort();
 const headings = new Map(questions.map(q => [q.id, q.label.replace(/^Q(\d+)$/, "Audit question $1")]));
+const labeled = new Set(snapshot.taskLabels?.map(t => t.id));
+// The automatic pool can include tasks outside the published open group.
+// Keep only finder metadata here, never full lease or contributor records.
+const catalog = rows.map(t => ({
+  id:t.id, title:t.title, kind:t.kind, heading:headings.get(t.id) ?? label(t.kind),
+  track:t.data || labeled.has(t.id) ? t.track : "", tier:t.data || labeled.has(t.id) ? t.min_tier : "",
+  priority:t.priority, state:t.state, url:hrefFor(t.id),
+  records:t.data ? recordsByTask.get(t.id)?.length ?? 0 : -1,
+  submissions:!!t.data && pullsByTask.has(t.id), work:t.data && taskWorkLabel(t.id),
+  free:!t.live ? -1 : t.slots ? Math.max(0,t.slots - t.active - t.fulfilled) : null,
+  slots:t.slots,
+}));
+const tracks = [...new Set(catalog.map(t => t.track).filter(Boolean))].sort();
 ---
 {/* The full static board remains below, with the original state, holder and activity views. */}
-{rows.length > 0 && (
-  <section class="task-finder" aria-label="Find open tasks" hidden>
+
+  <section class="task-finder" data-catalog={JSON.stringify(catalog)} aria-label="Find open tasks" hidden>
     <div class="kind-buttons">
-      {options.map(o => <button type="button" data-kind={o.id} aria-pressed={o.id === ""}>{o.name} <span>{o.count}</span></button>)}
+      {options.map(o => <button type="button" data-kind={o.id} aria-pressed={o.id === ""}>{o.name} <span></span></button>)}
     </div>
     <select aria-label="Task category" class="kind-select">
-      {options.map(o => <option value={o.id}>{o.name} ({o.count})</option>)}
+      {options.map(o => <option value={o.id} data-name={o.name}>{o.name}</option>)}
     </select>
     <div class="task-controls">
       <label><Glyph name="search" /><input type="search" aria-label="Search tasks" placeholder="Search by title or task ID" /></label>
+      <select aria-label="Published work" class="work-select" aria-describedby="work-filter-help">
+        <option value="">Any work status</option>
+        <option value="records">With records</option>
+        <option value="empty">No records yet</option>
+        {rows.some(t => t.data && pullsByTask.has(t.id)) && <option value="open">Open submissions</option>}
+      </select>
       <select aria-label="Skill track" class="track-select">
         <option value="">All skill tracks</option>
         {tracks.map(t => <option value={t}>{label(t)}</option>)}
@@ -39,39 +58,40 @@ const headings = new Map(questions.map(q => [q.id, q.label.replace(/^Q(\d+)$/, "
         <option value="priority">Priority</option>
         <option value="id">Task ID</option>
         <option value="slots">Free slots</option>
+        <option value="records">Most records</option>
       </select>
+    </div>
+    <p class="note task-record-note" id="work-filter-help">Records are published findings, coverage notes and graveyard entries credited to a task on its baseline. Open submissions are separate. Tasks without a published definition are excluded from work filters.</p>
+    <div class="task-pool" hidden>
+      <label><input type="checkbox" aria-describedby="pool-info" autocomplete="off" /> Automatic assignment only</label>
+      <span class="note" id="pool-info"><span data-pool-time></span>
+        Includes newly open tasks. <a href="/join/#availability">Check service and account limits →</a></span>
     </div>
     <div class="task-sheet">
       <div class="task-columns task-key" aria-hidden="true">
         <span>Task</span><span>Skill track</span><span>Min. tier</span><span>Free slots</span>
       </div>
-      <div class="task-results">
-        {rows.map(t => {
-          const free = Math.max(0, t.slots - t.active - t.fulfilled);
-          const href = hrefFor(t.id);
-          return (
-            <a class="task-columns" href={href ?? "/api/v1/tasks/" + encodeURIComponent(t.id)}
-              data-open-task={t.id} data-title={t.title} data-kind={t.kind} data-track={t.track} data-priority={t.priority}
-              data-free={t.slots ? free : "Infinity"}>
-              <div>
-                <small>{t.id}　/　{headings.get(t.id) ?? label(t.kind)}</small>
-                <strong class="verbatim">{t.title.replace(/^(Q\d+|EVM \d+) · /, "")}</strong>
-                {!href && <span class="api-label">API details (JSON)</span>}
-              </div>
-              <span class="skill">{label(t.track)}</span>
-              <span><span class="sr-only">Minimum tier </span>{t.min_tier}</span>
-              <span><span class="sr-only">Free slots </span><span data-free-label>{t.slots ? free + " / " + t.slots : "Unlimited"}</span></span>
-              <Glyph name="up" />
-            </a>
-          );
-        })}
-      </div>
+      <template>
+        <a class="task-columns">
+          <div>
+            <small></small>
+            <strong class="verbatim"></strong>
+            <span class="task-work-label" data-pool-label hidden></span>
+            <span class="task-work-label" data-work-label hidden></span>
+            <span class="api-label" hidden>Live task details</span>
+          </div>
+          <span class="skill"></span>
+          <span><span class="sr-only">Minimum tier </span><span data-tier></span></span>
+          <span><span class="sr-only">Free slots </span><span data-free-label></span></span>
+          <Glyph name="up" />
+        </a>
+      </template>
+      <div class="task-results"></div>
     </div>
     <div class="task-pager">
-      <span>{snapshotMissing ? "Repository only" : <>Grouped <Time iso={snapshotTime} /> · <a href="#tasks-h">Refresh status</a></>}</span>
+      <span>{snapshotMissing ? "Repository grouping" : <>Grouped <Time iso={snapshotTime} /></>} · <a href="#tasks-h">Refresh status</a></span>
       <span role="status" aria-live="polite"></span>
       <button type="button" aria-label="Previous page">‹</button>
       <button type="button" aria-label="Next page">›</button>
     </div>
   </section>
-)}
