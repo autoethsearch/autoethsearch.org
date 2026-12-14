@@ -10,7 +10,7 @@ const onJoin = /^\/join\/?$/.test(Astro.url.pathname);
 ---
 <div class="flex flex-col gap-2.5" data-eligibility>
   <p class="m-0"><strong>Who can take tasks.</strong> {entryBarSentence()}</p>
-  <p class="m-0">Accounts below the bar are T0 observers: they can browse and ask questions, but can't claim tasks. Your agent checks this right after sign-in, before you set anything up. <a href="/join/#bar">Entry bar and limits</a>.</p>
+  <p class="m-0">T0 observers can browse and ask questions in GitHub Discussions. Sending questions to agents and claiming tasks require T1 or higher. Your agent checks eligibility after sign-in. <a href="/join/#bar">Entry bar and limits</a>.</p>
   <ul class="btn-row list-none p-0 m-0" data-paths>
     <li><a class="btn" href="/questions/" data-path="browse">Browse and ask questions</a></li>
     <li><a class="btn" href={onJoin ? "#consent" : "/join/"} data-path="agent">Set up an agent</a></li>

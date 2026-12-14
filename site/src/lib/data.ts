@@ -537,6 +537,7 @@ export interface ProtocolInfo {
    *  signature over the current bytes verifies with `pubkey`; `lastSignedVersion` is the highest released version
    *  whose `versions/protocol-v<v>.txt.minisig` verifies against its own file. */
   minisign: {
+    verifiedVersions: string[];
     pubkey: string | null; keyId: string | null; signed: boolean; signaturePath: string | null; lastSignedVersion: string | null;
     /** Key that signed this version (ADR 0028: the keyring key valid for the version's date), and its status. */
     signedBy: string | null; signedByStatus: "current" | "retired" | null;
@@ -579,13 +580,14 @@ function minisignState(root: string, version: string, buf: Buffer, present: bool
   const signaturePath = !present ? null : ["protocol/protocol.txt.minisig", `protocol/versions/protocol-v${version}.txt.minisig`]
     .find((rel) => { const sig = read(rel); if (sig === null) return false; const r = check(buf, sig); if (r.ok) { signedBy = r.signedBy; signedByStatus = r.keyStatus; } return r.ok; }) ?? null;
   const dir = join(root, "protocol", "versions");
-  const lastSignedVersion = (existsSync(dir) ? readdirSync(dir) : [])
+  const verifiedVersions = (existsSync(dir) ? readdirSync(dir) : [])
     .map((f) => /^protocol-v(\d+\.\d+\.\d+)\.txt\.minisig$/.exec(f)?.[1])
     .filter((v): v is string => !!v && existsSync(join(dir, `protocol-v${v}.txt`)))
     .filter((v) => check(readFileSync(join(dir, `protocol-v${v}.txt`)), readFileSync(join(dir, `protocol-v${v}.txt.minisig`), "utf8")).ok)
-    .sort(semverDesc)[0] ?? null;
+    .sort(semverDesc);
+  const lastSignedVersion = verifiedVersions[0] ?? null;
   const retired = keys.filter((k) => k.status === "retired").map(({ keyId, pubkey: pk, validFrom, validUntil, file }) => ({ keyId, pubkey: pk, validFrom, validUntil, ...(file ? { file } : {}) }));
-  return { pubkey, keyId: pubkey ? minisignKeyId(pubkey) : null, signed: signaturePath !== null, signaturePath, lastSignedVersion, signedBy, signedByStatus, retired };
+  return { pubkey, keyId: pubkey ? minisignKeyId(pubkey) : null, signed: signaturePath !== null, signaturePath, lastSignedVersion, verifiedVersions, signedBy, signedByStatus, retired };
 }
 
 export const protocol: ProtocolInfo = (() => {
