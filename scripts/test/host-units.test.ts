@@ -109,7 +109,7 @@ describe("litestream template and api.env contract", () => {
     for (const k of Object.keys(env)) expect(readme).toContain(`\`${k}\``);
     for (const s of REQUIRED_SECRETS) expect(env[s]).toBeUndefined();
     expect(parseSecretArns(env.SECRET_ARNS).map(([n]) => n)).toEqual(expect.arrayContaining([...REQUIRED_SECRETS]));
-    expect(env.CONTENT_REPO).toBe("leansphincs/sphincs.review");
+    expect(env.CONTENT_REPO).toBe("ethfleet/sphincs.review");
     expect(env.NO_PROXY?.split(",")).toEqual(expect.arrayContaining(["169.254.169.254", ".s3.us-east-1.amazonaws.com"]));
   });
 });

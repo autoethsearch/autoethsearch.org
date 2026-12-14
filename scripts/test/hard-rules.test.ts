@@ -4,7 +4,7 @@ import { FIRST_PARTY_REPOS, isFirstPartyRepo } from "../../checker/src/first-par
 
 it("keeps all leanSPHINCS targets read-only", () => {
   for (const f of ["AGENTS.md", "CONTRIBUTING.md", "GOVERNANCE.md", ".github/pull_request_template.md", "protocol/protocol.txt"]) {
-    expect(readFileSync(f,"utf8"), f).toContain("No writes outside the `leansphincs/sphincs.review` repository");
+    expect(readFileSync(f,"utf8"), f).toContain("No writes outside the `ethfleet/sphincs.review` repository");
   }
   expect(FIRST_PARTY_REPOS).toEqual([]);
   expect(isFirstPartyRepo("ethereum/lean-sphincs")).toBe(false);

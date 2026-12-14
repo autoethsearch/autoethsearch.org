@@ -37,7 +37,7 @@ export function readEnv<R extends string, O extends string = never>(
 
 export const REPO_RE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 /** Default for CONTENT_REPO / PLATFORM_REPO (owner decision; still configuration, ADR 0001). */
-export const DEFAULT_REPO = "leansphincs/sphincs.review";
+export const DEFAULT_REPO = "ethfleet/sphincs.review";
 
 /** `https://host[:port]` without path, or plain http only for loopback (local tests). */
 export function isHttpsOrigin(v: string): boolean {

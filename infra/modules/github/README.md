@@ -31,7 +31,7 @@ The `merge-queue` Lambda only enqueues PRs (ADR 5034), and `site-publish` never 
 **Prerequisites. Do these first. Rulesets M and B2 act on whatever the default branch is now.**
 
 0. [ ] Confirm `main` is the default branch before enabling rulesets.
-   - [ ] The team `maintainers` exists in `leansphincs` and has the CODEOWNERS (ADR 0010). `main.tf` looks it up.
+   - [ ] The team `maintainers` exists in `ethfleet` and has the CODEOWNERS (ADR 0010). `main.tf` looks it up.
    - [ ] `sphincs-review-bot` (with Merge queues: Read, `.github/apps/README.md`) and `sphincs-review-orchestrator`
      are installed on the repo. Their App IDs are `bot_app_id` and `orchestrator_app_id`.
    - [ ] The `site-current` release exists. The first `site` run creates it, and so does its `site-current` tag.
@@ -79,10 +79,10 @@ The `merge-queue` Lambda only enqueues PRs (ADR 5034), and `site-publish` never 
    shows all four B2 protections.
 
    ```sh
-   gh api repos/leansphincs/sphincs.review/rules/branches/gh-readonly-queue%2Fmain%2Fpr-1-example --jq '[.[].type]'
-   gh api repos/leansphincs/sphincs.review/rules/branches/orchestrator%2Fsched-20261210T13%2F1 --jq '[.[].ruleset_id]'
-   gh api repos/leansphincs/sphincs.review/rules/branches/orchestrator%2Fevent-20261210T130000%2F1 --jq '[.[].ruleset_id]'
-   gh api repos/leansphincs/sphincs.review/rules/branches/m%2Fexample --jq '[.[].type]'
+   gh api repos/ethfleet/sphincs.review/rules/branches/gh-readonly-queue%2Fmain%2Fpr-1-example --jq '[.[].type]'
+   gh api repos/ethfleet/sphincs.review/rules/branches/orchestrator%2Fsched-20261210T13%2F1 --jq '[.[].ruleset_id]'
+   gh api repos/ethfleet/sphincs.review/rules/branches/orchestrator%2Fevent-20261210T130000%2F1 --jq '[.[].ruleset_id]'
+   gh api repos/ethfleet/sphincs.review/rules/branches/m%2Fexample --jq '[.[].type]'
    ```
 5. [ ] **Ruleset `T1-protected-tags-protocol`** (tag): Active; bypass **team `maintainers` (always)**; include
    `refs/tags/protocol-v*`; Restrict creations, updates and deletions; Block force pushes.
@@ -93,14 +93,14 @@ The `merge-queue` Lambda only enqueues PRs (ADR 5034), and `site-publish` never 
 8. [ ] **Verify** (paste the output into the infra PR):
 
    ```sh
-   gh api repos/leansphincs/sphincs.review --jq '{default_branch, allow_squash_merge, allow_merge_commit, allow_rebase_merge, squash_merge_commit_title, squash_merge_commit_message}'
+   gh api repos/ethfleet/sphincs.review --jq '{default_branch, allow_squash_merge, allow_merge_commit, allow_rebase_merge, squash_merge_commit_title, squash_merge_commit_message}'
    # expect: "main", true, false, false, "PR_TITLE", "COMMIT_MESSAGES"
-   gh api repos/leansphincs/sphincs.review/rulesets --jq '.[] | [.id, .name, .target, .enforcement] | @tsv'
-   gh api repos/leansphincs/sphincs.review/rules/branches/main --jq '.[].type'
+   gh api repos/ethfleet/sphincs.review/rulesets --jq '.[] | [.id, .name, .target, .enforcement] | @tsv'
+   gh api repos/ethfleet/sphincs.review/rules/branches/main --jq '.[].type'
    # expect: deletion, non_fast_forward, pull_request, required_status_checks, merge_queue
-   gh api repos/leansphincs/sphincs.review/rules/branches/main --jq '.[] | select(.type=="required_status_checks") | .parameters.required_status_checks'
+   gh api repos/ethfleet/sphincs.review/rules/branches/main --jq '.[] | select(.type=="required_status_checks") | .parameters.required_status_checks'
    # Through validation expect both contexts, in either order: sphincs-gate (bot App ID), ci-merge-group (GitHub Actions App ID 15368).
-   gh api repos/leansphincs/sphincs.review/rules/branches/main --jq '.[] | select(.type=="merge_queue") | .parameters'
+   gh api repos/ethfleet/sphincs.review/rules/branches/main --jq '.[] | select(.type=="merge_queue") | .parameters'
    # expect: merge_method SQUASH, grouping_strategy ALLGREEN, max_entries_to_build 15, max_entries_to_merge 50,
    #         min_entries_to_merge 1, min_entries_to_merge_wait_minutes 15, check_response_timeout_minutes 60
    ```
@@ -117,12 +117,12 @@ rulesets don't depend on `main`, but apply T1-site-current only after the `site-
 
 ## Fork PR workflows (not in this module)
 
-In [Settings → Actions → General](https://github.com/leansphincs/sphincs.review/settings/actions), select
+In [Settings → Actions → General](https://github.com/ethfleet/sphincs.review/settings/actions), select
 **Require approval for first-time contributors who are new to GitHub** and save. If the option is locked,
 check the organisation or enterprise policy. Verify the repository setting:
 
 ```sh
-gh api repos/leansphincs/sphincs.review/actions/permissions/fork-pr-contributor-approval --jq .approval_policy
+gh api repos/ethfleet/sphincs.review/actions/permissions/fork-pr-contributor-approval --jq .approval_policy
 # Expected: first_time_contributors_new_to_github
 ```
 

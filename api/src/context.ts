@@ -87,9 +87,9 @@ export function defaultConfig(over: Partial<ApiConfig> = {}): ApiConfig {
   return {
     siteOrigin: "https://sphincs.review",
     apiBase: "https://sphincs.review/api/v1",
-    protocolVersion: "1.2.5",
+    protocolVersion: "1.2.6",
     adminHttpControls: false,
-    contentRepo: "leansphincs/sphincs.review",
+    contentRepo: "ethfleet/sphincs.review",
     exceptionTemplate: "eligibility-exception.yml",
     jobQuotaPerDay: 5, // 03 §2.3 B, Q-I4: 5 isolated-runner jobs per identity per UTC day (ADR 4005)
     maintainerFreshMinutes: 15,

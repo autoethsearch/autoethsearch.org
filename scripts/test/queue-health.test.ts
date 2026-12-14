@@ -114,7 +114,7 @@ describe("queue-health.sh", () => {
     expect(r.out).toContain("#1 PR #50 awaiting_checks, queued 3 min, ci-merge-group in_progress, sphincs-gate none");
     expect(r.out).toContain("OK: the queue is moving");
     // --branch given: the default branch is not looked up.
-    expect(s.calls().some((c) => c[1] === "repos/leansphincs/sphincs.review")).toBe(false);
+    expect(s.calls().some((c) => c[1] === "repos/ethfleet/sphincs.review")).toBe(false);
   });
 
   it("stalled: nothing merged for the threshold while the head has waited that long", () => {

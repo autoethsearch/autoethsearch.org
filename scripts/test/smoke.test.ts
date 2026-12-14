@@ -220,7 +220,7 @@ describe("smoke runner", () => {
     expect(p2.results.map(c => c.name)).toContain("GET /api/v1/auth/browser");
     expect(p2.results.filter((c) => !c.ok)).toEqual([]);
     expect(p2.manual.map((m) => m.criterion).join("\n")).toMatch(/trailers/);
-    expect(renderHuman(p2)).toMatch(/--signer-workflow leansphincs\/sphincs\.review\/\.github\/workflows\/site\.yml/);
+    expect(renderHuman(p2)).toMatch(/--signer-workflow ethfleet\/sphincs\.review\/\.github\/workflows\/site\.yml/);
     expect(renderHuman(p2)).not.toMatch(/base-missing/);
   });
 

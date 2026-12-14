@@ -1,4 +1,4 @@
-bbdbfef953168a371d439325c931c0fb01e78d00ff937e044194f868bd34ddaa  protocol.txt
+442fdfdc1db13c4afcad024b1a02667a86f4f2ebbf32bea2664d1a1d15228d16  protocol.txt
 18ad434ae6c85acf194a4b16e9b2c29cc9cc8c168f61d838a57321d74e4e4237  versions/protocol-v1.0.0.txt
 ee70d7a36bcb3749ac768d2f46faa997135ef3559555bd34f08d93d8f0b9d456  versions/protocol-v1.1.0.txt
 599b5b257e07f0f0c19c8a85a5338aba368d04a07449e9bab13ba807e730c5de  versions/protocol-v1.2.0.txt
@@ -6,3 +6,4 @@ dde5d5de5e79bee00e442bde4fc44c6f146c8c6f3586598332350ce6b8d05c71  versions/proto
 a105ab2d18fd18caf62beb6201ce95d973f00d588f95cdba2b717673e646e27a  versions/protocol-v1.2.2.txt
 1afe9bf4ea6a0e3c1d7534290d9ad0816eef42dce4e28692924e87cada046029  versions/protocol-v1.2.4.txt
 bbdbfef953168a371d439325c931c0fb01e78d00ff937e044194f868bd34ddaa  versions/protocol-v1.2.5.txt
+442fdfdc1db13c4afcad024b1a02667a86f4f2ebbf32bea2664d1a1d15228d16  versions/protocol-v1.2.6.txt

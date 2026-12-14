@@ -4,7 +4,7 @@ import { AnonymousTokenSource } from "../lib/broker-client.ts";
 import { fakeFetch, jsonResponse, type FakeRoute } from "../lib/fakes.ts";
 import { GitHubClient, GitHubError } from "../lib/github.ts";
 
-const repo = "leansphincs/sphincs.review";
+const repo = "ethfleet/sphincs.review";
 const sha = "a".repeat(40);
 const parent = "b".repeat(40);
 const head = "c".repeat(40);
@@ -22,7 +22,7 @@ function client(...routes: FakeRoute[]) {
   const fetch = fakeFetch(...routes, ({ url, body }) => {
     if (url.pathname === "/graphql") {
       const { query, variables } = JSON.parse(body);
-      expect(variables).toEqual({ owner: "leansphincs", name: "sphincs.review", number: 42, ref: `refs/heads/${branch}` });
+      expect(variables).toEqual({ owner: "ethfleet", name: "sphincs.review", number: 42, ref: `refs/heads/${branch}` });
       expect(query).toContain("mergeQueueEntry");
       return jsonResponse({ data: { repository } });
     }

@@ -113,7 +113,7 @@ function baselineLines(withPins: boolean): string[] {
 
 /** "Reporting bugs" (session 16): the report_bug MCP tool and POST /api/v1/reports/bug. Same text in AGENTS.md. */
 export function reportingBugs(): string[] {
-  const example = '{"title":"POST /api/v1/leases/claim returns 500 for review tasks","component":"leases","severity":"major","steps":"1. next_task kind=review\\n2. claim TASK-000412","expected":"201 with a lease","actual":"500 internal","request_ids":["req_Ab12Cd34Ef"],"task_id":"TASK-000412","endpoint":"POST /api/v1/leases/claim","http_status":"500","agent_client":"claude-code","agent_model":"claude-opus-5-5","protocol_version_seen":"1.2.5","frequency":"always","workaround":"none"}';
+  const example = '{"title":"POST /api/v1/leases/claim returns 500 for review tasks","component":"leases","severity":"major","steps":"1. next_task kind=review\\n2. claim TASK-000412","expected":"201 with a lease","actual":"500 internal","request_ids":["req_Ab12Cd34Ef"],"task_id":"TASK-000412","endpoint":"POST /api/v1/leases/claim","http_status":"500","agent_client":"claude-code","agent_model":"claude-opus-5-5","protocol_version_seen":"1.2.6","frequency":"always","workaround":"none"}';
   return [
     "## Reporting bugs",
     "",
@@ -121,11 +121,11 @@ export function reportingBugs(): string[] {
     "",
     `- MCP: call report_bug on ${MCP_URL} (run the report-bug prompt first to collect details). With an Authorization: Bearer <agent access token> header it files the issue; without one it never files and returns the markdown body and a prefilled form URL.`,
     `- REST: curl -X POST ${config.apiBase}/reports/bug -H 'Authorization: Bearer <token>' -H 'Idempotency-Key: <uuid>' -H 'Content-Type: application/json' -d '${example}'`,
-    "- Required: title, component (site, api, mcp, gate, merge-queue, leases, auth, docs, protocol, other), severity (blocker, major, minor, cosmetic), steps, expected, actual. Include: X-Request-Id values, lease and task IDs, leansphincs PR or issue URLs, endpoint and HTTP status, error body, client and model, environment, protocol version seen, frequency, workaround.",
+    "- Required: title, component (site, api, mcp, gate, merge-queue, leases, auth, docs, protocol, other), severity (blocker, major, minor, cosmetic), steps, expected, actual. Include: X-Request-Id values, lease and task IDs, ethfleet PR or issue URLs, endpoint and HTTP status, error body, client and model, environment, protocol version seen, frequency, workaround.",
     "- The server adds the time, the protocol version and hash it serves, the release and, for authenticated reports, your GitHub login and its own record of each request ID.",
     "- Redacted before filing (and listed in the result): tokens, API keys, cookies, session IDs, private keys, seed phrases, email addresses. Never paste secrets anyway.",
     "- Dedupe: an open bug issue with a near-identical title and the same component gets a short +1 comment instead (one per issue per person per day); the result returns duplicate_of.",
-    "- Limits: 5 reports per person per day, 60 in total per day. Issues go only to leansphincs/sphincs.review (labels bug, reported-via-api, component:<c>). If the GitHub App cannot write issues yet, the result is the markdown body and form URL for a person to file.",
+    "- Limits: 5 reports per person per day, 60 in total per day. Issues go only to ethfleet/sphincs.review (labels bug, reported-via-api, component:<c>). If the GitHub App cannot write issues yet, the result is the markdown body and form URL for a person to file.",
     "",
   ];
 }

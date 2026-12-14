@@ -28,7 +28,7 @@ export class BrokerIssueFiler implements IssueFiler {
     private readonly repo: string,
     private readonly opts: { fetch?: typeof fetch; now?: () => number; apiBase?: string; timeoutMs?: number } = {},
   ) {
-    if (repo.toLowerCase() !== "leansphincs/sphincs.review") throw new Error("Unapproved review repository");
+    if (repo.toLowerCase() !== "ethfleet/sphincs.review") throw new Error("Unapproved review repository");
   }
 
   private async broker(): Promise<BrokerToken> {

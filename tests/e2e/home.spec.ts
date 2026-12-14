@@ -57,7 +57,7 @@ test("the home page shows no protocol version, hash or signing key: those are on
   await page.goto("/");
   const pointer = page.locator("[data-join-integrity]");
   expect(await pointer.locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual([
-    "/status/", "/join/#proto", "https://github.com/leansphincs/sphincs.review/blob/main/protocol/protocol.txt", "/join/",
+    "/status/", "/join/#proto", "https://github.com/ethfleet/sphincs.review/blob/main/protocol/protocol.txt", "/join/",
   ]);
   // textContent, so the closed fold under the join box is read too.
   const text = (await page.locator("body").textContent()) ?? "";

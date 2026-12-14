@@ -17,9 +17,9 @@ who=$(read_api user 'select(.type == "User" and (.id | type) == "number" and .id
   | .login + " " + (.id | tostring)') || stop "cannot verify gh user"
 user_id=${who##* }
 [ "$who" = "$login $user_id" ] || stop "gh and SPHINCS accounts differ"
-base=leansphincs/sphincs.review
+base=ethfleet/sphincs.review
 safe=$(read_api "repos/$base" '
-  .id == 1494257570 and .full_name == "leansphincs/sphincs.review"
+  .id == 1494257570 and .full_name == "ethfleet/sphincs.review"
   and .fork == false and (.permissions.admin | type) == "boolean"') ||
   stop "cannot verify upstream"
 [ "$safe" = true ] || stop "unexpected upstream or unknown permissions"
@@ -28,7 +28,7 @@ actual=$(read_api "repos/$fork" '
   select(.fork == true and .owner.type == "User" and
     .permissions.push == true and (.id | type) == "number" and
     .id > 0 and .id != 1494257570 and .parent.id == 1494257570 and
-    .parent.full_name == "leansphincs/sphincs.review")
+    .parent.full_name == "ethfleet/sphincs.review")
   | [.owner.login, .owner.id, .full_name, .id] | map(tostring) | join(" ")') ||
   stop "cannot verify fork"
 fork_id=${actual##* }
@@ -49,7 +49,7 @@ if [ "$#" = 5 ]; then
   case "$5" in ''|0*|*[!0-9]*) stop "invalid PR number";; esac
   match=$(read_api "repos/$base/pulls/$5" '
     select(.state == "open" and .base.repo.id == 1494257570 and
-      .base.repo.full_name == "leansphincs/sphincs.review" and .base.ref == "main")
+      .base.repo.full_name == "ethfleet/sphincs.review" and .base.ref == "main")
     | [.number, .user.login, .user.id, .head.repo.full_name, .head.repo.id, .head.ref, .head.sha]
     | map(tostring) | join(" ")') || stop "cannot verify PR"
   [ "$match" = "$5 $login $user_id $fork $fork_id $3 $sha" ] ||

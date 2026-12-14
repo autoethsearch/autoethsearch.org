@@ -24,7 +24,7 @@ function clientFor(env: TestEnv): TaskApiClient {
 
 function port(env: TestEnv, maintainers: number[] = []) {
   const trusted = { sha: "x", policy, governance: { maintainers: maintainers.map((id) => ({ id, login: `m${id}` })), badges: [], exceptions: [], conflicts: [] } } as unknown as TrustedConfig;
-  return makeTaskApiPort(clientFor(env), { repo: "leansphincs/sphincs.review" } as GitHubClient, new PeopleCache(), trusted, { delivery: "d-1" } as NormalizedEvent);
+  return makeTaskApiPort(clientFor(env), { repo: "ethfleet/sphincs.review" } as GitHubClient, new PeopleCache(), trusted, { delivery: "d-1" } as NormalizedEvent);
 }
 
 async function person(env: TestEnv, id: number, login: string): Promise<string> {

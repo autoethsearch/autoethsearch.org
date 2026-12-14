@@ -25,6 +25,7 @@ describe("task API on the real repo", () => {
       ["1.2.2", "a105ab2d18fd18caf62beb6201ce95d973f00d588f95cdba2b717673e646e27a"],
       ["1.2.4", "1afe9bf4ea6a0e3c1d7534290d9ad0816eef42dce4e28692924e87cada046029"],
       ["1.2.5", "bbdbfef953168a371d439325c931c0fb01e78d00ff937e044194f868bd34ddaa"],
+      ["1.2.6", "442fdfdc1db13c4afcad024b1a02667a86f4f2ebbf32bea2664d1a1d15228d16"],
     ] as const) {
       const file = join(REAL_ROOT, "protocol", "versions", `protocol-v${version}.txt`);
       const text = readFileSync(file, "utf8");
@@ -35,7 +36,7 @@ describe("task API on the real repo", () => {
       expect(release).toMatchObject({
         version, text, sha256: digest, minisign_signature: signature, minisign_key_id: "E887642C38DEAB25",
       });
-      if (version === "1.2.5") {
+      if (version === "1.2.6") {
         expect(readFileSync(join(REAL_ROOT, "protocol", "protocol.txt.minisig"), "utf8")).toBe(signature);
         expect(await (await env.req("GET", "/api/v1/protocol/latest")).json()).toEqual(release);
       }
@@ -51,7 +52,7 @@ describe("task API on the real repo", () => {
     const status = (await (await env.req("GET", "/api/v1/status")).json()) as { protocol: { version: string; sha256: string } };
     const sha = createHash("sha256").update(readFileSync(join(REAL_ROOT, "protocol", "protocol.txt"))).digest("hex");
     expect(status.protocol.sha256).toBe(sha);
-    expect(status.protocol.version).toBe("1.2.5");
+    expect(status.protocol.version).toBe("1.2.6");
     const current = await (await env.req("GET", "/api/v1/protocol/latest")).json();
     expect(current).toMatchObject({version:status.protocol.version, sha256:sha, minisign_signature:null});
     expect((await env.req("GET", "/api/v1/protocol/0.1.0")).status).toBe(404);

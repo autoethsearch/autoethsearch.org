@@ -11,7 +11,7 @@ import { READER_SYSTEM } from "../orchestrator/reader.ts";
 import type { IntakeItem, PassInputs } from "../orchestrator/types.ts";
 
 const ENV = {
-  ORCHESTRATOR_ENABLED: "true", BUDGET_TABLE: "t", CONTENT_REPO: "leansphincs/sphincs.review", PLATFORM_REPO: "leansphincs/sphincs.review",
+  ORCHESTRATOR_ENABLED: "true", BUDGET_TABLE: "t", CONTENT_REPO: "ethfleet/sphincs.review", PLATFORM_REPO: "ethfleet/sphincs.review",
   TASK_API_BASE: "https://sphincs.review", INTERNAL_HMAC_SECRET_ARN: "arn:x", BROKER_FUNCTION_NAME: "broker-orchestrator", AWS_REGION: "us-east-1",
 };
 const NOW = new Date("2026-12-10T13:00:05Z");

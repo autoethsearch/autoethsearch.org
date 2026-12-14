@@ -14,7 +14,7 @@
 # QUEUE_HEALTH_NOW (epoch seconds) replaces the clock in tests. Needs `gh` (any login that can read the repo) and `jq`.
 set -euo pipefail
 
-REPO="${GH_REPO:-leansphincs/sphincs.review}"
+REPO="${GH_REPO:-ethfleet/sphincs.review}"
 BRANCH=""
 JSON=0
 GATE="${SPHINCS_GATE_CHECK:-sphincs-gate}"

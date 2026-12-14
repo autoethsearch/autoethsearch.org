@@ -77,12 +77,12 @@ describe("scripts/maintainer/enqueue-pr.sh", () => {
 
   it("approved + gate green + head matches: runs enqueuePullRequest pinned to the head oid", () => {
     const s = sandbox();
-    const r = s.run(["51", "--repo", "leansphincs/sphincs.review", "--sha", HEAD]);
+    const r = s.run(["51", "--repo", "ethfleet/sphincs.review", "--sha", HEAD]);
     expect(r.code, r.err).toBe(0);
     expect(r.out).toMatch(/approved by maint, sphincs-gate success/);
     expect(r.out).toMatch(/enqueued: PR #51 at merge queue position 2 \(QUEUED\)/);
-    expect(r.calls[0]!.slice(0, 5)).toEqual(["pr", "view", "51", "--repo", "leansphincs/sphincs.review"]);
-    expect(r.calls.some((c) => c[1] === `repos/leansphincs/sphincs.review/commits/${HEAD}/check-runs?check_name=sphincs-gate&per_page=100`)).toBe(true);
+    expect(r.calls[0]!.slice(0, 5)).toEqual(["pr", "view", "51", "--repo", "ethfleet/sphincs.review"]);
+    expect(r.calls.some((c) => c[1] === `repos/ethfleet/sphincs.review/commits/${HEAD}/check-runs?check_name=sphincs-gate&per_page=100`)).toBe(true);
     const g = graphqlCalls(r.calls);
     expect(g).toHaveLength(1);
     expect(g[0]!.find((a) => a.startsWith("query="))).toMatch(/enqueuePullRequest\(input: \{pullRequestId: \$id, expectedHeadOid: \$oid\}\)/);
@@ -131,10 +131,10 @@ describe("scripts/maintainer/enqueue-pr.sh", () => {
     for (const repo of ["example/other", "ethereum/lean-sphincs", "alice/sphincs.review"]) {
       const o = sandbox().run(["51", "--repo", repo]); // protocol F4, ADR 0018
       expect(o.code).toBe(1);
-      expect(o.err).toMatch(/outside the leansphincs\/sphincs\.review repository/);
+      expect(o.err).toMatch(/outside the ethfleet\/sphincs\.review repository/);
       expect(o.calls).toEqual([]);
     }
-    expect(sandbox().run(["51", "--repo", "leansphincs/sphincs.review", "--sha", "0".repeat(40)]).err).not.toMatch(/outside the leansphincs/);
+    expect(sandbox().run(["51", "--repo", "ethfleet/sphincs.review", "--sha", "0".repeat(40)]).err).not.toMatch(/outside the ethfleet/);
     expect(sandbox().run(["51", "--sha", "abc"]).code).toBe(1);
     const f = sandbox({ graphqlFail: true }).run(["51"]);
     expect(f.code).toBe(1);

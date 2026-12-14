@@ -7,7 +7,7 @@ on:
 permissions: {}
 jobs:
   check-pages:
-    if: github.repository == 'leansphincs/sphincs.review' && github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || vars.SITE_TARGET == 'aws')
+    if: github.repository == 'ethfleet/sphincs.review' && github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || vars.SITE_TARGET == 'aws')
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions: {}
