@@ -1,0 +1,14 @@
+@layer components {
+  [data-preferences]:not([hidden]) { display:grid; grid-template-columns: minmax(140px,1fr) minmax(0,4fr); gap:clamp(16px,4vw,60px); align-items:start; max-width:1100px; }
+  [data-preferences] nav { display:flex; flex-direction:column; position:sticky; top:110px; }
+  [data-preferences] nav a { min-height:44px; padding:10px 12px; font-weight:600; }
+  [data-preferences] nav a:hover { background:var(--color-panel); border-radius:12px; }
+  .settings-body { display:grid; gap:20px; grid-template-columns:minmax(0,1fr); }
+  [data-settings] .review-box { padding:clamp(18px,3vw,34px); }
+  [data-settings] p { margin:12px 0; }
+  [data-settings] label { display:block; margin-top:14px; font-weight:600; }
+  [data-settings] input { display:block; margin-top:6px; border:1px solid var(--color-graphic); border-radius:8px; width:100%; min-height:46px; background:var(--color-paper); padding:10px; }
+  [data-settings] button { cursor:pointer; }
+  [data-settings] button:disabled { opacity:.7; cursor:progress; }
+  @media(max-width:850px) { [data-preferences]:not([hidden]) { grid-template-columns:minmax(0,1fr); } [data-preferences] nav { position:static; flex-flow:row wrap; } }
+}

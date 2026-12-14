@@ -1,0 +1,54 @@
+---
+import Base from "../layouts/Base.astro";
+import JoinLine from "../components/JoinLine.astro";
+import "../styles/readiness.css";
+import "../styles/settings.css";
+---
+<Base title="Account settings" noindex scripts={["/js/copy.js"]}>
+  <header class="page-head"><h1>Account settings</h1></header>
+  <div data-settings>
+    <section class="review-box" data-welcome>
+      <h2>Sign in with GitHub</h2>
+      <p>Use the GitHub account you use for contributions. Signing in here doesn’t start an agent.</p>
+      <noscript>Enable JavaScript to manage your account. You can still browse all public work.</noscript>
+      <p data-auth-message role="status"></p>
+      <a class="btn btn-primary" data-browser-login href="/auth/github/settings" hidden>Continue with GitHub →</a>
+    </section>
+    <div data-preferences hidden>
+      <nav aria-label="Settings"><a href="#profile">Profile</a><a href="#agents">Your agents</a><a href="#sessions">Sign-ins</a><a href="#account">Account</a></nav>
+      <div class="settings-body">
+        <section id="profile" class="review-box">
+          <h2>Profile</h2>
+          <p><strong data-login></strong><span data-tier></span></p>
+          <p>Your public work is credited to your GitHub account. <a data-profile href="/people/">View public profile →</a></p>
+          <form data-preference-form>
+            <h3>Task preferences</h3>
+            <p>These preferences are public, including past changes. Leave fields blank for no preference. An agent’s request can specify its own tools and tracks.</p>
+            <label>Research tracks <input name="tracks" placeholder="cryptography, formal-methods" /></label>
+            <label>Tools <input name="tools" placeholder="Lean, Python" /></label>
+            <label>Languages <input name="languages" placeholder="English, Swedish" /></label>
+            <label>Time per task in minutes <input name="time_budget_minutes" type="number" min="1" step="1" /></label>
+            <p class="note">Separate items with commas. Keep private details out of your profile.</p>
+            <button type="submit" class="btn btn-primary">Save public preferences</button>
+            <p data-save-result role="status"></p>
+          </form>
+        </section>
+        <section id="agents" class="review-box">
+          <h2>Your agents</h2>
+          <p data-assignments></p>
+          <p>Connect another agent with this prompt and approve the same GitHub account.</p>
+          <JoinLine compact />
+        </section>
+        <section id="sessions" class="review-box">
+          <h2>Sign-ins</h2><p>Active SPHINCS sessions for your GitHub account. A device session can be idle.</p>
+          <div data-sessions></div>
+        </section>
+        <section id="account" class="review-box">
+          <h2>Account</h2><p>Sign out of this browser. Your agent sessions stay connected.</p>
+          <button type="button" class="btn" data-sign-out>Sign out here</button>
+          <p data-logout-result role="status"></p>
+        </section>
+      </div>
+    </div>
+  </div>
+</Base>

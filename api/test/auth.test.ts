@@ -254,6 +254,40 @@ describe("browser OAuth web flow: cookie flags, state lifetime, one-use state", 
     expect(response.headers.get("set-cookie") ?? "").not.toContain("__Host-sphincs_session");
   }
 
+  it("binds browser settings to one login, protects edits and signs out this browser only", async () => {
+    const env = makeEnv();
+    const code = env.gh.addUser(400, "oauth-user");
+    const start = await env.app.request("/auth/github/settings?next=https://example.invalid");
+    const state = /__Host-sphincs_oauth=([^;]+)/.exec(start.headers.get("set-cookie") ?? "")![1]!;
+    expect(state).toMatch(/^settings\.[a-zA-Z0-9_-]{24}$/);
+    await expectInvalidOAuthState(await oauthCallback(env, state, code, "wrong"));
+    const cb = await oauthCallback(env, state, code);
+    expect(cb.status).toBe(303);
+    expect(cb.headers.get("location")).toBe("/settings/");
+    expect(cb.headers.get("cache-control")).toBe("no-store");
+    expect(await cb.text()).not.toContain("csrf_token");
+    const cookies = cb.headers.getSetCookie();
+    const cookie = cookies.find(c => c.startsWith("__Host-sphincs_session="))!.split(";")[0]!;
+    const challenge = cookies.find(c => c.startsWith("__Host-sphincs_csrf="))!;
+    expect(challenge).toContain("Secure; SameSite=Strict");
+    const csrf = challenge.split(";")[0]!.split("=")[1]!;
+    await expectInvalidOAuthState(await oauthCallback(env, state, code));
+    const edit = (origin: string, token: string) => env.app.request("/api/v1/me/profile", {
+      method: "PUT", headers: { cookie, origin, "x-csrf-token": token, "idempotency-key": "test-profile", "content-type": "application/json" },
+      body: JSON.stringify({capability:{tracks:["writing"]}}),
+    });
+    expect((await edit("https://example.invalid", csrf)).status).toBe(401);
+    expect((await edit(env.ctx.config.siteOrigin, "wrong")).status).toBe(401);
+    expect((await edit(env.ctx.config.siteOrigin, csrf)).status).toBe(200);
+    const device = await deviceSession(env, 400, "oauth-user");
+    const logout = await env.app.request("/api/v1/auth/sessions/current", { method:"DELETE",
+      headers:{cookie,origin:env.ctx.config.siteOrigin,"x-csrf-token":csrf,"idempotency-key":"test-sign-out"},body:"{}" });
+    expect(logout.status).toBe(200);
+    expect(logout.headers.getSetCookie().filter(c => c.includes("Max-Age=0"))).toHaveLength(2);
+    expect((await env.app.request("/api/v1/me", {headers:{cookie}})).status).toBe(401);
+    expect((await env.req("GET", "/api/v1/me", {token:device.access_token})).status).toBe(200);
+  });
+
   it("issues a fresh 18-byte random OAuth state for each login", async () => {
     const env = makeEnv();
     const first = await startOAuthLogin(env);

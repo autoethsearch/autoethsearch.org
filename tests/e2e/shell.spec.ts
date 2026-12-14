@@ -42,7 +42,8 @@ test("header: brand, exactly six entries in order, one theme button and a compac
     await expect(brand).toHaveAttribute("href", "/");
     await expect(brand).toHaveCSS("font-weight", "700");
     expect(await brand.evaluate((el) => getComputedStyle(el).fontFamily)).toContain("DM Sans");
-    await expect(header.locator("a")).toHaveCount(8);
+    await expect(header.locator("a")).toHaveCount(11);
+    await expect(header.locator("[data-sign-in]")).toHaveAttribute("href", "/settings/");
     await expect(header.locator(".source-link")).toHaveAttribute("href", "https://github.com/leansphincs/sphincs.review");
     await expect(header.locator(".nav-toggle")).toBeHidden();
     await expect(header.locator("[data-theme-toggle]")).toHaveCount(1);
