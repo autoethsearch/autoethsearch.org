@@ -91,6 +91,7 @@ const tp = tpLive
         <a href={rank ? "/leaderboards/#rank-u" + id : "/leaderboards/"}>{rank ? "Rank #" + rank : week ? "Unranked" : "Leaderboard"}</a>
         {week && <a href="#l-h">{formatPoints(pointsOf(id))} points</a>}
         {coverage.length > 0 && <a href="#coverage-h">Coverage ({coverage.length})</a>}
+        {p.login && <a href={"/fleet/#participant=" + encodeURIComponent(p.login)}>Check current work ↗</a>}
         <a href="#profile-h">Profile details</a>
       </div>
     </div>
@@ -141,6 +142,7 @@ const tp = tpLive
 
   <section aria-labelledby="leases-h" class="section">
     <h2 id="leases-h" class="pp-h">Active leases <span class="bd-h-n">{leases.length}</span></h2>
+    <p class="note">These assignments were recorded at publication. The <a href="/fleet/#work">live roster</a> may have changed.</p>
     {leases.length === 0 ? <p class="empty">No active leases.</p> : (
       <div class="table-scroll" tabindex="0" role="region" aria-label={`Active leases of ${login}`}>
         <table class="bd-table">

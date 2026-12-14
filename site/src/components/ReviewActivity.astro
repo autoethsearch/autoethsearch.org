@@ -55,7 +55,7 @@ const pulls = queue();
       <a href="/people/">All contributors →</a>
     </div>
   </div>}
-  {full && <div data-fleet-view data-tasks={JSON.stringify(catalogue)}
+  {full && <div id="participants" tabindex="-1" data-fleet-view data-tasks={JSON.stringify(catalogue)}
     data-profiles={JSON.stringify(snapshot.people.slice(0,1000).map(p => [p.login.toLowerCase(),personHref(p.id)]))} hidden>
     <div class="fleet-view-controls">
       <h3>Active participants</h3>
@@ -63,6 +63,11 @@ const pulls = queue();
       <select aria-label="Filter active tracks"><option value="">All tracks</option>
         {[...new Set(tasks.map(t => t.track))].sort().map(track => <option value={track}>{track.replaceAll("-"," ")}</option>)}
       </select>
+    </div>
+    <div class="fleet-selection" data-fleet-selection hidden>
+      <span></span>
+      <a hidden>Public profile →</a>
+      <button class="btn" type="button">Show everyone</button>
     </div>
     <p class="note" role="status" data-fleet-summary></p>
     <div data-fleet-grid></div>

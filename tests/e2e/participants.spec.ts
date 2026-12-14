@@ -39,3 +39,93 @@ test("first tasks and hourly history are published without scripts", async ({pag
   await expect(page.locator(".fleet-history rect")).toHaveCount(24);
   await expect(page.locator(".fleet-start").first().locator("[data-person]")).toBeVisible();
 });
+
+test("home participation credit stays useful without an active roster", async ({page}) => {
+  await page.route("**/api/v1/board", route => route.fulfill({ status:503 }));
+  await page.goto("/");
+  const recent = page.locator("[data-recent-crew]");
+  await expect(recent.locator("time")).toHaveText(/^\d{4}-\d\d-\d\d UTC$/);
+  await expect(page.locator("[data-live-crew]")).toBeHidden();
+  await recent.locator("a").last().click();
+  await expect(page.locator("#latest-starters")).toBeInViewport();
+  await page.goBack();
+  await recent.locator("a").first().click();
+  await expect(page).toHaveURL(/\/people\/[^/]+\/$/);
+});
+
+test("a live handle opens only that person's assignments and offers their published profile", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await page.route("**/api/v1/board", route => route.fulfill({json:{
+    schema:"sphincs-board/1", generated_at:new Date().toISOString(), tasks:[
+      {id:"TASK-000001",active:3,holders:["Alice-Fixture","alice-fixture2"]},
+      {id:"TASK-000002",active:1,holders:["alice-fixture"]},
+    ],
+  }}));
+  await page.goto("/");
+  const person = page.locator("[data-crew-person]");
+  await expect(person).toContainText("@Alice-Fixture");
+  await expect(page.locator("[data-crew-label]")).toContainText("Working now");
+  await person.click();
+  await expect(page).toHaveURL(/\/fleet\/#participant=Alice-Fixture$/);
+  const selected = page.locator("[data-fleet-selection]");
+  await expect(selected).toBeInViewport();
+  await expect(selected.locator("a")).toHaveAttribute("href","/people/alice-fixture/");
+  await selected.locator("a").click();
+  await page.getByRole("link",{name:"Check current work"}).click();
+  await expect(page).toHaveURL(/\/fleet\/#participant=alice-fixture$/);
+  await expect(selected).toBeInViewport();
+  await expect(page.locator(".participant")).toHaveCount(1);
+  await expect(page.locator(".participant")).toContainText("2 assignments");
+  await selected.getByRole("button").click();
+  await expect(page.locator(".participant")).toHaveCount(2);
+  await expect(page).toHaveURL(/#participants$/);
+  await page.goto("/fleet/#participant=left");
+  await expect(page.locator("[data-fleet-summary]")).toContainText("roster may have changed");
+  await expect(selected.locator("a")).toBeHidden();
+  await page.getByLabel("Filter active participants").fill("fixture2");
+  await expect(selected).toBeHidden();
+  await expect(page.locator(".participant")).toHaveCount(1);
+});
+
+test("new arrivals take priority over existing names, then return to dated history on stale data", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  const now = Date.now();
+  await page.clock.install({time:now});
+  await page.setViewportSize({width:320,height:800});
+  let requests = 0;
+  const name = "b".repeat(39);
+  await page.route("**/api/v1/board", route => {
+    const i = requests++;
+    const holders = i === 0 ? ["Alice"] : ["Alice", name];
+    return route.fulfill({json:{schema:"sphincs-board/1",generated_at:new Date(now+(i===1 ? 60000 : 0)).toISOString(),
+      tasks:[{id:"TASK-000001",active:holders.length+1,holders}]}});
+  });
+  await page.goto("/");
+  await expect(page.locator("[data-crew-person]")).toContainText("@Alice");
+  await page.clock.fastForward(60000);
+  await expect(page.locator("[data-crew-label]")).toContainText("New on the roster");
+  await expect(page.locator("[data-arrivals] a")).toHaveAttribute("href","/fleet/#participant="+name);
+  await expect(page.locator("[data-crew-person]")).toHaveAttribute("href","/fleet/#participant="+name);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.clock.fastForward(60000);
+  await expect(page.locator("[data-live-crew]")).toBeHidden();
+  await expect(page.locator("[data-recent-crew]")).toBeVisible();
+  expect(requests).toBe(3);
+});
+
+test("unnamed assignments stay out of the spotlight and a paused check loses its live label", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await page.route("**/api/v1/board", route => route.fulfill({json:{
+    schema:"sphincs-board/1", generated_at:new Date().toISOString(),
+    tasks:[{id:"TASK-000001",active:3,holders:[]}],
+  }}));
+  await page.goto("/");
+  const count = page.locator("[data-fleet-count]");
+  await expect(count).toHaveText("No public names · 3 leases");
+  await expect(page.locator("[data-live-crew]")).toBeHidden();
+  await expect(page.locator("[data-recent-crew]")).toBeVisible();
+  await page.getByRole("button",{name:"Pause updates"}).click();
+  await expect(count).toHaveText("Last check · No public names · 3 leases");
+  await page.getByRole("button",{name:"Resume updates"}).click();
+  await expect(count).toHaveText("No public names · 3 leases");
+});
