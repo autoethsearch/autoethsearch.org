@@ -1,11 +1,15 @@
-version: rates-10
+version: rates-11
 public_reads_per_minute: 120
 public_burst: 30
 contributor_mutations_per_minute: 30
 next_task_min_interval_seconds: 10
 heartbeat_min_interval_seconds: 300
 signin_start_per_hour_per_address: 30
+# Earlier API builds treat the hourly number as the burst size too. Keep
+# their safe value until a build with separate burst controls is installed.
 signin_start_global_per_hour: 300
+device_start_sustained_per_hour: 30000
+device_start_burst: 60
 oauth_start_per_minute_per_address: 10
 internal_per_minute_per_address: 600
 orchestrator_mutations_per_run: 100

@@ -12,7 +12,7 @@ import {
 import { makeCtx, type Ctx, type Deps } from "./context.ts";
 import { get, run } from "./db.ts";
 import {
-  attention, claimTask, extend, heartbeat, leasePublic, leaseRow, linkSubmission, nextTask, postNote, release, reserveIds, sweep, type LeaseRow,
+  attention, claimTask, extend, heartbeat, leasePublic, leaseRow, linkSubmission, nextTask, postNote, release, reserveIds, settleRequest, sweep, type LeaseRow,
 } from "./leases.ts";
 import {
   acceptAnswer, approveRunner, confirmHuman, consumeQuota, control, listControls, handleEvent, me, myLedger, reassign, recordDelivery, report, revoke, updateProfile,
@@ -64,6 +64,7 @@ export function createApp(deps: Deps): App {
   const ctx = makeCtx(deps);
   importRepo(ctx, "startup", "system:import");
   const limiter = new RateLimiter();
+  const deviceStarts = new RateLimiter();
   const cache = new Map<string, { at: number; status: number; body: string }>();
   const getRates = () => ctx.policy.rates as unknown as Record<string, number>;
   const app = new Hono<Env>();
@@ -363,9 +364,14 @@ export function createApp(deps: Deps): App {
     await json(c);
     const r = getRates();
     const a = addrKey(c);
-    // Check global cap before allocating a per-address bucket.
-    limiter.take("signin:global", r.signin_start_global_per_hour ?? 300, (r.signin_start_global_per_hour ?? 300) / 3_600_000, nowMs(), "sign-in-start-global");
-    limiter.take(`signin:${a}`, r.signin_start_per_hour_per_address ?? 30, (r.signin_start_per_hour_per_address ?? 30) / 3_600_000, nowMs(), "sign-in-start-per-address");
+    // Keep global admission independent of per-address cache eviction.
+    // Repeated denials for a single address must not drain the global pool.
+    const sustained = r.device_start_sustained_per_hour ?? r.signin_start_global_per_hour ?? 300;
+    const now = nowMs();
+    const perAddress = r.signin_start_per_hour_per_address ?? 30;
+    limiter.take(`signin:${a}`, perAddress, perAddress / 3_600_000, now, "sign-in-start-per-address", () => {
+      deviceStarts.take("global", r.device_start_burst ?? Math.min(300, sustained), sustained / 3_600_000, now, "sign-in-start-global");
+    });
     return c.json(await deviceStart(ctx, c.get("requestId")));
   });
   app.post("/api/v1/auth/device/poll", async (c) => {
@@ -447,22 +453,23 @@ export function createApp(deps: Deps): App {
   // ---- leasing -------------------------------------------------------------------------------------
   app.post("/api/v1/leases/next", (c) => mutate(c, (a, b) => {
     limiter.interval(`next:${a.person}`, personLimit(a.person, "next_task_min_interval_seconds", getRates().next_task_min_interval_seconds ?? 10) * 1000, nowMs(), "next-task-interval");
-    sweep(ctx);
+    settleRequest(ctx, { holder: a.person }, c.get("requestId"));
     return nextTask(ctx, a.person, b, c.get("requestId"));
   }));
   app.post("/api/v1/leases/claim", (c) => mutate(c, (a, b) => {
-    sweep(ctx);
+    const task = b.task ?? b.task_id;
+    settleRequest(ctx, { holder: a.person, ...(typeof task === "string" ? { task } : {}) }, c.get("requestId"));
     return claimTask(ctx, a.person, b, c.get("requestId"));
   }));
   app.post("/api/v1/leases/:id/heartbeat", (c) => mutate(c, (a, b) => {
-    sweep(ctx);
+    settleRequest(ctx, { lease: c.req.param("id") }, c.get("requestId"));
     return heartbeat(ctx, a.person, c.req.param("id"), b, c.get("requestId"));
   }));
   app.post("/api/v1/leases/:id/extend", (c) => mutate(c, (a, b) => extend(ctx, a.person, c.req.param("id"), b, c.get("requestId"))));
   app.post("/api/v1/leases/:id/notes", (c) => mutate(c, (a, b) => postNote(ctx, a.person, c.req.param("id"), b, c.get("requestId"))));
   app.post("/api/v1/leases/:id/release", (c) => mutate(c, (a, b) => release(ctx, a.person, c.req.param("id"), b, c.get("requestId"))));
   app.post("/api/v1/leases/:id/submissions", (c) => mutate(c, (a, b) => {
-    sweep(ctx);
+    settleRequest(ctx, { lease: c.req.param("id") }, c.get("requestId"));
     const l = leaseRow(ctx, c.req.param("id"));
     if (!l || l.holder !== a.person) throw new ApiError("invalid-input", "not-found: lease", undefined, 404);
     return linkSubmission(ctx, `u${a.person}`, l, b, c.get("requestId"));
@@ -528,7 +535,8 @@ export function createApp(deps: Deps): App {
   });
   app.get("/internal/leases/verify", (c) => {
     verifyHmac(ctx, hmacHeaders(c), "", { dedupe: false });
-    sweep(ctx);
+    const lease = c.req.query("lease");
+    if (lease) settleRequest(ctx, { lease }, c.get("requestId"));
     return c.json(verifyLease(ctx, { lease: c.req.query("lease"), holder: c.req.query("holder"), finding: c.req.query("finding") }));
   });
   // hygiene approval gate (REQ-755, REQ-813): tier + involvement per approver. Read-only, so no delivery dedupe.

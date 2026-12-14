@@ -184,6 +184,30 @@ const MIGRATIONS: string[] = [
    CREATE INDEX intake_pr ON intake(pr);
    CREATE INDEX auto_review_jobs_day ON auto_review_jobs(day) WHERE day IS NOT NULL;
    CREATE INDEX auto_review_jobs_month ON auto_review_jobs(month) WHERE month IS NOT NULL;`,
+  `CREATE INDEX leases_expiring ON leases(expires_at) WHERE state = 'active';
+   CREATE INDEX leases_deadline ON leases(hard_deadline) WHERE state = 'active';
+   CREATE INDEX leases_age ON leases(issued_at) WHERE state = 'active';
+   CREATE INDEX leases_holder_task ON leases(holder, task, state);
+   CREATE INDEX prs_active ON prs(state, author) WHERE state = 'open';
+   -- This is a derived index only. Authoritative slot assignment still reads leases under BEGIN IMMEDIATE.
+   CREATE TABLE task_occupancy (
+     task TEXT PRIMARY KEY, active INTEGER NOT NULL CHECK(active >= 0),
+     fulfilled INTEGER NOT NULL CHECK(fulfilled >= 0)
+   );
+   INSERT INTO task_occupancy
+     SELECT task, SUM(state='active'), SUM(state='fulfilled') FROM leases GROUP BY task;
+   CREATE TRIGGER lease_added AFTER INSERT ON leases BEGIN
+     INSERT INTO task_occupancy VALUES(NEW.task, NEW.state='active', NEW.state='fulfilled')
+     ON CONFLICT(task) DO UPDATE SET active=active+excluded.active, fulfilled=fulfilled+excluded.fulfilled;
+   END;
+   CREATE TRIGGER lease_removed AFTER DELETE ON leases BEGIN
+     UPDATE task_occupancy SET active=active-(OLD.state='active'), fulfilled=fulfilled-(OLD.state='fulfilled') WHERE task=OLD.task;
+   END;
+   CREATE TRIGGER lease_changed AFTER UPDATE OF state, task ON leases BEGIN
+     UPDATE task_occupancy SET active=active-(OLD.state='active'), fulfilled=fulfilled-(OLD.state='fulfilled') WHERE task=OLD.task;
+     INSERT INTO task_occupancy VALUES(NEW.task, NEW.state='active', NEW.state='fulfilled')
+     ON CONFLICT(task) DO UPDATE SET active=active+excluded.active, fulfilled=fulfilled+excluded.fulfilled;
+   END;`,
 ];
 
 export function openDb(path = ":memory:"): Db {

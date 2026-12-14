@@ -91,9 +91,9 @@ const policyWith = (dispatch: Record<string, unknown>): Policy => {
   return p;
 };
 
-describe("the repository policy (dispatch-5)", () => {
+describe("the repository policy (dispatch-6)", () => {
   it("keeps capacity for additional answers and does not re-offer after already-reported, premise-doubtful or out-of-scope", () => {
-    expect(POLICY.dispatch).toMatchObject({ version: "dispatch-5", task_slots: 100, answered_retire_after: 100, no_reoffer_release_reasons: ["already-reported", "premise-doubtful", "out-of-scope"] });
+    expect(POLICY.dispatch).toMatchObject({ version: "dispatch-6", task_slots: 100, answered_retire_after: 100, no_reoffer_release_reasons: ["already-reported", "premise-doubtful", "out-of-scope"] });
   });
 });
 
