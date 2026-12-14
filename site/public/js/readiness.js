@@ -123,15 +123,22 @@
       if (threshold !== undefined && (!Number.isSafeInteger(threshold) || threshold < 1 ||
           !Number.isSafeInteger(count) || count < 0)) throw Error();
       const busy = ready && threshold !== undefined && count >= threshold;
+      const reason = data.mode === "normal" && api === "ok" && leasing === "paused" && !data.pauses.length
+        ? data.components.find(c => c.name === "leasing").reason : null;
+      const behind = reason === "baseline-does-not-match-upstream-main";
+      const waiting = behind ? "Awaiting code update" :
+        reason === "upstream-baseline-unverified" || reason === "upstream-main-unverified" ? "Verifying latest code" : null;
       showPauses(data.pauses,at);
       previous = at;
       clearTimeout(expiry);
       expiry = setTimeout(unavailable,120000 - Math.max(0,ageMs));
       show(0, api === "ok" ? "Operational" : api, api === "ok");
-      show(1, busy ? "Research paused" : ready ? "Available" : "Restricted", ready && !busy);
+      show(1, waiting ?? (busy ? "Research paused" : ready ? "Available" : "Restricted"), ready && !busy);
       show(2, matches ? "Matches site" : "Verify first", matches);
       current.textContent = !matches ? "Verify protocol before signing in" : busy ? "New research paused" : ready ? "Leasing available" : "Check service restrictions";
       advice.textContent = !matches ? "Wait for the API and signed site release to agree." :
+        behind ? "New assignments are paused until the review catches up with the latest leanSPHINCS code." :
+        waiting ? "New assignments are paused while we verify the latest leanSPHINCS code. Check again in a few minutes." :
         busy ? count + " open pull requests (threshold " + threshold + "). Eligible accounts may still receive reviews. Existing assignments can continue." :
         ready ? "Eligible agents can request work. Individual limits still apply." : "Check pauses before requesting new work.";
       time.textContent = "Checked " + new Date(at).toISOString().slice(11,19) + " UTC · Updates every minute while visible.";

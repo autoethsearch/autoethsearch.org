@@ -177,7 +177,14 @@ export function createApp(deps: Deps): App {
   /** Public reads are served from a 15 s snapshot cache (REQ-604): bounded LRU, stale entries dropped on access. */
   function cached(c: Context<Env>, produce: () => { status: number; body: unknown }): Response {
     publicRead(c);
-    const key = cacheKey(c);
+    // A cached status must not outlive the upstream check. The pending
+    // response is reusable locally only until the shared lookup completes.
+    const upstream = c.req.path === "/api/v1/status" || c.req.path === "/api/v1/snapshot" ? ctx.upstreamHead?.status(ctx) : undefined;
+    const key = cacheKey(c) + (upstream ? `|${upstream.validUntil}|${upstream.reason ?? "ok"}` : "");
+    const maxAge = (remaining: number) => {
+      const ms = upstream ? Math.max(0, Math.min(remaining, upstream.validUntil - nowMs())) : remaining;
+      return `public, max-age=${Math.floor(ms / 1000)}`;
+    };
     const hit = cache.get(key);
     if (hit) {
       cache.delete(key); // re-inserted below (fresh) or dropped (stale): Map order stays least-recently-used first
@@ -185,14 +192,14 @@ export function createApp(deps: Deps): App {
       if (remaining > 0) {
         cache.set(key, hit);
         // A downstream cache must not start a second 15-second window on a hit.
-        return c.body(hit.body, hit.status as 200, { "Content-Type": "application/json", "Cache-Control": `public, max-age=${Math.floor(remaining / 1000)}` });
+        return c.body(hit.body, hit.status as 200, { "Content-Type": "application/json", "Cache-Control": maxAge(remaining) });
       }
     }
     const r = produce();
     const body = JSON.stringify(r.body);
     cache.set(key, { at: nowMs(), status: r.status, body });
     while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string);
-    return c.body(body, r.status as 200, { "Content-Type": "application/json", "Cache-Control": "public, max-age=15" });
+    return c.body(body, r.status as 200, { "Content-Type": "application/json", "Cache-Control": maxAge(CACHE_MS) });
   }
 
   /**

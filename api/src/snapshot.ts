@@ -9,7 +9,7 @@ import { mode, pauses } from "./controls.ts";
 import { all, get, run, tx } from "./db.ts";
 import { leasePublic, type LeaseRow } from "./leases.ts";
 import { publicPerson, type PersonRow } from "./people.ts";
-import { ANSWERED_RETIRED, ANSWER_REVERTED, bumpCounter, closedEscalations, ESCALATION_SUFFIX, importRepo, taskPublic, type TaskRow } from "./tasks.ts";
+import { ANSWERED_RETIRED, ANSWER_REVERTED, QUESTION_BASELINE_CHANGED, bumpCounter, closedEscalations, ESCALATION_SUFFIX, importRepo, taskPublic, type TaskRow } from "./tasks.ts";
 import { FOCUS_SUFFIX, QUESTION_OP, QUESTION_SUFFIX, restoreAskTask, restoreSecondLook, snapshotSection } from "./implementers.ts";
 import { questionViews } from "./questions.ts";
 import { canonical, iso, parseIdNumber, parseJson, sha256 } from "./util.ts";
@@ -72,6 +72,7 @@ export function lastSignedProtocolVersion(ctx: Ctx): string | null {
 export function statusObject(ctx: Ctx): ApiSnapshot["status"] {
   const now = iso(ctx.now());
   const m = mode(ctx);
+  const reason = ctx.upstreamHead?.status(ctx).reason;
   const latest = get<{ data: string }>(ctx.db, "SELECT data FROM orchestrator_runs ORDER BY at DESC, rowid DESC LIMIT 1");
   const report = parseJson<ApiSnapshot["orchestrator_runs"][number] | undefined>(latest?.data, undefined);
   const proto = protocolInfo(ctx, "latest");
@@ -80,7 +81,8 @@ export function statusObject(ctx: Ctx): ApiSnapshot["status"] {
     generated_at: now,
     components: [
       { name: "task-api", state: m === "normal" ? "ok" : m === "paused" ? "paused" : "degraded" },
-      { name: "leasing", state: m === "paused" ? "paused" : m === "degraded-no-leases" ? "degraded" : "ok" },
+      { name: "leasing", state: reason || m === "paused" ? "paused" : m === "degraded-no-leases" ? "degraded" : "ok",
+        ...(reason ? { reason } : {}) },
     ],
     mode: m,
     pauses: pauses(ctx),
@@ -375,6 +377,13 @@ export function rebuildFromAudit(ctx: Ctx, entries: AuditEntry[]): { ok: boolean
           run(db, "UPDATE tasks SET flagged = 1 WHERE id = ?", e.object);
           break;
         case "task.state":
+          // Older question synthesis events omit the original baseline. The first
+          // import archiving the question records it even for those legacy tasks.
+          if (e.reason === QUESTION_BASELINE_CHANGED && typeof d.baseline === "string") {
+            run(db, "UPDATE tasks SET baseline = ?, base_state = 'stale-baseline' WHERE id = ? AND synthetic = 1 AND kind = 'lead-research'",
+              d.baseline, moved.get(e.object) ?? e.object);
+            break;
+          }
           // Only the moves that depend on lease history the rebuild's import cannot see (ADR 0037 amendment,
           // dispatch-3): an answered question retired, or reopened when its answer left main.
           if (e.reason !== ANSWERED_RETIRED && e.reason !== ANSWER_REVERTED) continue;

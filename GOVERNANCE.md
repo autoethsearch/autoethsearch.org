@@ -198,7 +198,11 @@ Suspension is appealable like any other decision ([Appeals](#appeals-req-5103)).
 
 Policy, protocol, templates and governance files require a maintainer platform PR. With `maintainer_development`
 enabled on main, a rostered maintainer’s verified signature on their own platform PR satisfies the maintainer
-requirement without another approval. The gate records the exception. Baseline changes retain independent review. Task and lead definitions need a human maintainer approval or two independent T3 approvals
+requirement without another approval. The gate records the exception. A signed automatic baseline update may also proceed without another approval
+when the gate reproduces the entire change from trusted main and current upstream Git metadata. This covers the
+new pins, corresponding seed tasks and graph records, baseline pointer and README link. See the
+[automatic update checks](ops/maintainer-pilot.md#automatic-baseline-updates). Other baseline changes retain
+independent review. Outside that generated set, task and lead definitions need a human maintainer approval or two independent T3 approvals
 (REQ-755). While the launch switch `launch_open_tiers` in `policy/tiers.yaml` is on, two independent approvals from
 tier T2 or above are enough (owner decision 2026-12-12, ADR 0032). The author of a pull request never counts. Rule changes that affect derived state trigger recomputation, published in the feed with old and new
 rule versions (REQ-312).

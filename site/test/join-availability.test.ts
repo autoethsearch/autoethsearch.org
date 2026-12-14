@@ -73,3 +73,14 @@ it("explains selective and global pauses and never advertises capacity from an o
   expect(joinAvailability(healthy,board(open),release,now,now+1)).toContain("status unavailable");
   expect(joinAvailability(healthy,board(open),release,now+120000)).toContain("status unavailable");
 });
+
+it("explains why new tasks are on hold without echoing unknown service messages", () => {
+  const check = (reason:string) => joinAvailability({...healthy,components:[
+    healthy.components[0],{name:"leasing",state:"paused",reason},
+  ]},board(open),release,now);
+  expect(check("baseline-does-not-match-upstream-main")).toContain("catches up");
+  for (const reason of ["upstream-main-unverified","upstream-baseline-unverified"]) {
+    expect(check(reason)).toContain("verify the latest leanSPHINCS code");
+  }
+  expect(check("untrusted")).toContain("Service restrictions");
+});

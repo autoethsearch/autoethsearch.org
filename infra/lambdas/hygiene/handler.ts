@@ -9,6 +9,7 @@ import { parseBranch, type CommitInput, type PrFile, type PrForm } from "../../.
 import type { TaskKind, Tier } from "../../../checker/src/model.ts";
 import { BudgetExhaustedError } from "../lib/github.ts";
 import type { NormalizedEvent } from "../webhook-ingest/core.ts";
+import { candidateShape } from "./baseline.ts";
 import { OPEN_PR_LIMIT_LABEL, evaluateGate, waitsOnOthers, type Approval, type GateDecision, type LeaseVerification } from "./gate.ts";
 
 export const CHECK_NAME = "sphincs-gate";
@@ -39,6 +40,7 @@ export interface GithubPort {
   /** PRs for a head SHA in a merge_group batch. */
   prsForMergeGroup(headSha: string): Promise<number[]>;
   signedMaintainerHead?(pr: PrDetails): Promise<boolean>;
+  expectedBaseline?(pr: PrDetails, contents: Record<string, string>): Promise<Map<string, string> | undefined>;
   isMaintainer(userId: number): Promise<boolean>;
   postCheckRun(run: { name: string; head_sha: string; external_id: string; conclusion: "success" | "failure"; output: { title: string; summary: string } }): Promise<void>;
   setLabels(number: number, change: { add: string[]; remove: string[] }): Promise<void>;
@@ -224,7 +226,7 @@ export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "mer
   const changed = files.filter((f) => f.status !== "removed");
   const contents: Record<string, string> = {};
   for (const f of changed) {
-    if (!TEXT.test(f.path)) continue;
+    if (!TEXT.test(f.path) && f.path !== "baseline/CURRENT") continue;
     const t = await gh.readFile(pr.head_sha, f.path);
     if (t !== undefined) contents[f.path] = t;
   }
@@ -237,8 +239,11 @@ export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "mer
     && !authorUnverified && pr.sameRepository === true && parseBranch(pr.head_ref)?.kind === "maintainer"
     && commits.length === 1 && commits[0]?.sha === pr.head_sha && files.length === pr.changed_files
     && (await gh.signedMaintainerHead?.(pr)) === true;
+  const expectedBaseline = verifiedDevelopmentHead && candidateShape(pr.head_ref, files)
+    && !approvals.some(a => a.maintainer && !a.involved && a.user_id !== pr.author_id)
+    ? await gh.expectedBaseline?.(pr, contents) : undefined;
   const decision = evaluateGate({
-    verifiedDevelopmentHead,
+    verifiedDevelopmentHead, expectedBaseline,
     event,
     pr: { number, head_sha: pr.head_sha, branch: pr.head_ref, title: pr.title, body, author_id: pr.author_id, author_login: pr.author_login },
     commits, files, filesIncomplete: pr.changed_files === undefined || files.length < pr.changed_files,

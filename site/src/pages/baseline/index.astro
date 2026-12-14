@@ -147,6 +147,6 @@ const current = repo.baselineCurrent;
   <section class="section" aria-labelledby="drift-h">
     <h2 id="drift-h">Upstream drift</h2>
     <p>The <a href="/sphincs/changes/">change to 20-byte hashes</a> affects the specification, proofs, signer, Solidity verifier and test vectors. R1 evidence requires a separate check against the new revision.</p>
-    <p>Maintainers can compare every pin with the current branch using the read-only drift check. Changes to the baseline require a reviewed pull request.</p>
+    <p>We check for updates every 15 minutes. When leanSPHINCS changes, a signed pull request updates the source versions and review tasks. Automated checks verify the change before it merges. New assignments wait until the review matches the latest code.</p>
   </section>
 </Base>

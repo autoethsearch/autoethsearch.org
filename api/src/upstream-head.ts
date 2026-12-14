@@ -1,5 +1,5 @@
-// Keep the GitHub request outside SQLite and before the request's idempotency
-// lookup. Only new issuance checks the result, so retries can still replay a receipt.
+// Assignment preflight and public status share one lookup outside SQLite.
+// Only new issuance enforces the result, so retries can still replay a receipt.
 import { mainPinCommit } from "@sphincs/checker";
 import type { Ctx } from "./context.ts";
 import { ApiError } from "./util.ts";
@@ -38,25 +38,42 @@ export class UpstreamHead {
 
   async prepare(method: string, path: string, now: number): Promise<void> {
     if (method !== "POST" || (path !== "/api/v1/leases/next" && path !== "/api/v1/leases/claim")) return;
+    await this.refresh(now);
+  }
+
+  private refresh(now: number): Promise<void> | undefined {
     if (this.fresh(now)) return;
     this.pending ??= this.lookup().then(sha => {
       this.cached = { sha, at: now };
       this.pending = undefined;
     });
-    await this.pending;
+    return this.pending;
+  }
+
+  // A status read never waits for GitHub. Missing or expired evidence is
+  // unavailable until the shared check completes, even after a prior match.
+  status(ctx: Ctx) {
+    const now = ctx.now().getTime();
+    const reason = this.reason(ctx, now);
+    if (reason === "upstream-main-unverified") void this.refresh(now);
+    return { reason, validUntil: this.cached && this.fresh(now) ? this.cached.at + TTL : 0 };
   }
 
   // Read the active import at issuance time, never from a client or a previously
   // cached baseline. A content sync may have replaced the repo during the lookup.
-  assertCurrent(ctx: Ctx): void {
+  private reason(ctx: Ctx, now: number) {
     const repo = ctx.repo;
     const pinned = repo && mainPinCommit(repo.baselineCurrent,
       repo.pins.filter(p => p.data.baseline === repo.baselineCurrent).map(p => p.data));
-    if (!pinned) {
-      throw new ApiError("unavailable", "upstream-baseline-unverified", TTL / 1000);
-    }
+    if (!pinned) return "upstream-baseline-unverified";
     const sha = this.cached?.sha;
-    if (!sha || !this.fresh(ctx.now().getTime())) throw new ApiError("unavailable", "upstream-main-unverified", TTL / 1000);
-    if (pinned !== sha) throw new ApiError("unavailable", "baseline-does-not-match-upstream-main", TTL / 1000);
+    if (!sha || !this.fresh(now)) return "upstream-main-unverified";
+    if (pinned !== sha) return "baseline-does-not-match-upstream-main";
+    return undefined;
+  }
+
+  assertCurrent(ctx: Ctx): void {
+    const reason = this.reason(ctx, ctx.now().getTime());
+    if (reason) throw new ApiError("unavailable", reason, TTL / 1000);
   }
 }

@@ -13,9 +13,25 @@ All platform paths qualify, including the API, infrastructure, workflows and the
 each trusted maintainer the ability to change production code and review policy without another reviewer.
 Keep the main roster and project branch permissions current when maintainers leave.
 
-Research submissions, decisions, proofs, tasks, leads, baseline changes and mixed PRs retain ordinary rules.
+Research submissions, decisions, proofs and leads retain ordinary rules. The only exception for tasks and baseline changes is the generated update below.
 The gate also keeps normal review when evidence is unavailable or stale. Existing checks on trailers, paths,
 the merged tree and CI remain. Protocol release signatures are separate.
+
+## Automatic baseline updates
+
+The worker checks the public main branch of ethereum/lean-sphincs every 15 minutes. It runs
+`bash scripts/ops/propose-baseline.sh --auto` from a fixed, verified checkout. Use `--check` for a dry run or
+`--publish` to stop after opening a ready PR. The worker never runs upstream code.
+
+For a signed `m/upstream-<12 hex digits>` PR, the hygiene Lambda independently regenerates the proposed
+baseline, graph subjects and seed tasks from trusted main and public Git metadata. Only a complete match
+qualifies for the exception. A manual change, extra path, missing file or unavailable metadata keeps the usual
+approval rules. The exception grants no vote on findings. Disable `maintainer_development` to turn it off.
+
+The worker checks CI, infrastructure and sphincs-gate before requesting the protected merge queue for the exact
+signed commit. The queue checks the proposal again. If upstream changes again, the next run proposes the newer
+revision. A new unclassified upstream path, a failed check, or a closed proposal for the same revision needs
+investigation. New assignments wait until the API verifies that the active review matches upstream.
 
 ## Rollout
 

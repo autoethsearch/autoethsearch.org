@@ -338,7 +338,7 @@ export function ensureSynthetic(ctx: Ctx, input: SynthSpec, requestId: string, a
     state, spec.subject, spec.round, JSON.stringify(spec.authors), spec.severity, available, iso(now));
   appendAudit(ctx.db, {
     at: iso(now), actor, op: "task.synthesize", object: id, prior_state: null, new_state: state, request_id: requestId,
-    reason: `${spec.kind} for ${spec.subject} round ${spec.round}`, data: { kind: spec.kind, subject: spec.subject, round: spec.round, slots: spec.slots, available_at: available },
+    reason: `${spec.kind} for ${spec.subject} round ${spec.round}`, data: { kind: spec.kind, subject: spec.subject, round: spec.round, slots: spec.slots, available_at: available, baseline: spec.baseline },
   });
   return true;
 }
@@ -427,6 +427,16 @@ export function importRepo(ctx: Ctx, requestId: string, actor = "system:import",
       res.changed++;
     }
     res.synthesized += synthesize(ctx, repo, requestId, actor);
+    // Standalone questions and implementer focus tasks have no file to re-import. Keep
+    // them on the revision they asked about, including answered tasks that could reopen.
+    for (const t of all<Pick<TaskRow, "id" | "baseline" | "base_state">>(ctx.db,
+      `SELECT id, baseline, base_state FROM tasks WHERE synthetic = 1 AND kind = 'lead-research'
+       AND base_state IN ('open', 'done') AND baseline <> ? ORDER BY id`, repo.baselineCurrent)) {
+      run(ctx.db, "UPDATE tasks SET base_state = 'stale-baseline' WHERE id = ?", t.id);
+      appendAudit(ctx.db, { at: now, actor, op: "task.state", object: t.id, prior_state: t.base_state,
+        new_state: "stale-baseline", request_id: requestId, reason: QUESTION_BASELINE_CHANGED, data: { baseline: t.baseline } });
+      res.changed++;
+    }
     settleAnsweredTasks(ctx, requestId, actor);
     // Standalone questions and implementer requests may predate this policy
     // and are not necessarily re-synthesized during a repository import.
@@ -622,6 +632,7 @@ export const ANSWERABLE_KINDS: readonly string[] = ["lead-research"];
 export const ANSWERED_RETIRED = "answered-retired";
 /** Audit reason (`task.state`, done → open) of a retired answered task whose answer is no longer on `main`. */
 export const ANSWER_REVERTED = "answer-reverted";
+export const QUESTION_BASELINE_CHANGED = "question-baseline-changed";
 /** Default for `dispatch.answered_retire_after`. */
 export const ANSWERED_RETIRE_AFTER_DEFAULT = 2;
 

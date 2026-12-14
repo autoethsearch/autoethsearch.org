@@ -2,6 +2,7 @@
 // 755, 1211, 1218; 03 §2.3 D–E). Pure decision logic: GitHub and Task API access are injected by the handler.
 // The check-run output carries only structured fields generated here (REQ-577) — never free text from the PR.
 import { checkPr, type CommitInput, type PrFile, type PrForm } from "../../../checker/src/pr.ts";
+import { candidateShape } from "./baseline.ts";
 import { parseFrontMatter } from "../../../checker/src/frontmatter.ts";
 import { SEQ_ID } from "../../../checker/src/ids.ts";
 import { checkFollowUpCap, checkFollowUpCreated } from "../../../checker/src/follow-ups.ts";
@@ -57,6 +58,8 @@ export interface GateInput {
   /** Schema/link issues from `validate` on the merged tree, restricted to changed paths. */
   treeIssues: Issue[];
   verifiedDevelopmentHead?: boolean;
+  /** Trusted reconstruction of the complete scheduler diff, never supplied by the PR. */
+  expectedBaseline?: ReadonlyMap<string, string>;
   sameRepository?: boolean;
   authorFork?: boolean;
   /** GitHub bot user ID, distinct from the App and installation IDs. */
@@ -254,7 +257,17 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
     reasons.add("orchestrator-identity");
     notes.push("Orchestrator proposals require a verified orchestrator bot author and a head in this repository.");
   }
-  if (r.approvalGated) {
+  const signedMaintainer = policy.paths.maintainer_development === true && input.verifiedDevelopmentHead === true
+    && input.author.maintainer && !input.author.unverified && input.sameRepository === true
+    && kind === "maintainer" && !input.filesIncomplete;
+  // Only an exact reconstruction of the scheduler's diff replaces the two
+  // review requirements. All other validation and queue checks still apply.
+  const expected = input.expectedBaseline;
+  const baseline = signedMaintainer && expected?.size === input.files.length
+    && candidateShape(input.pr.branch, input.files) && input.commits.length === 1 && input.commits[0]?.sha === input.pr.head_sha
+    && input.files.every(f => expected.has(f.path) && expected.get(f.path) === input.contents[f.path]);
+  if (baseline) notes.push("maintainer-baseline-advance");
+  if (r.approvalGated && !baseline) {
     const humans = input.approvals.filter((a) => a.user_id !== input.pr.author_id && !a.involved);
     // Owner decision 2026-12-12 (ADR 0032 amendment): while `launch_open_tiers` is on, two uninvolved approvals
     // from T2 or above suffice; with the switch off the rule is two uninvolved T3 again.
@@ -262,12 +275,10 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
     const ok = humans.some((a) => a.maintainer) || humans.filter((a) => peerTiers.has(a.tier)).length >= 2;
     if (!ok) reasons.add("approval-required");
   }
-  if (r.platform && !input.approvals.some((a) => a.maintainer && a.user_id !== input.pr.author_id)) {
+  if (r.platform && !baseline && !input.approvals.some((a) => a.maintainer && a.user_id !== input.pr.author_id)) {
     // Platform development can proceed without a second maintainer. Never count the author
     // as a reviewer. Classify both sides of renames and keep research decisions independent.
-    const development = policy.paths.maintainer_development === true && input.verifiedDevelopmentHead === true
-      && input.author.maintainer && !input.author.unverified && input.sameRepository === true
-      && kind === "maintainer" && !input.filesIncomplete && !r.approvalGated && r.paths.content.length === 0
+    const development = signedMaintainer && !r.approvalGated && r.paths.content.length === 0
       && r.paths.platform.length > 0 && !r.paths.platform.some(path => /^(?:decisions|findings|proofs)\//.test(path));
     if (development) notes.push("maintainer-development");
     else reasons.add("platform-approval-required");

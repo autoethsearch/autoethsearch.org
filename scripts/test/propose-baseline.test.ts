@@ -36,19 +36,24 @@ gh() {
     *"/git/ref/heads/main "*) echo "$sha" ;;
     *"/pulls?"*) [[ $list != error ]] || return 42; echo "$list" ;;
     *"/pulls/7") echo "$pull" ;;
+    *"/check-runs?"*) echo "$runs" ;;
+    "api graphql "*) echo "ENQUEUED $*" >&2 ;;
+
     "pr create "*) echo CREATED >&2; echo https://github.com/ethfleet/sphincs.review/pull/7 ;;
     "pr ready -R ethfleet/sphincs.review 7") echo READY >&2 ;;
     *) echo "Unexpected gh $*" >&2; exit 89 ;;
   esac
 }
-source "$1" --publish
+sleep() { :; }
+source "$1" "$mode"
 `;
 const remote = "c".repeat(40);
 const draft = {number:7, state:"open", draft:true, base:{ref:"main"},
   head:{repo:{id:1494257570}, ref:"m/upstream-aaaaaaaaaaaa", sha:remote}};
-function run(list:object[]|"error", tree = "checked", pull = draft) {
+function run(list:object[]|"error", tree = "checked", pull = draft, runs?:object) {
   return spawnSync("bash", ["-c", stubs, "fixture",script], { encoding:"utf8",
     env:{ PATH:"/usr/bin:/bin", sha:"a".repeat(40), base:"b".repeat(40), remote, tree,
+      mode:runs ? "--auto" : "--publish", runs:JSON.stringify(runs),
       list:list === "error" ? list : JSON.stringify(list), pull:JSON.stringify(pull) } });
 }
 it("does not suppress a failed lookup or silently reuse a closed proposal", () => {
@@ -69,4 +74,27 @@ it("refuses a changed branch tree or a replaced pull request head", () => {
   const changed = run([draft],"checked",{...draft,head:{...draft.head,sha:"d".repeat(40)}});
   expect(changed.stderr).toContain("changed before");
   expect(changed.status).not.toBe(0);
+});
+const verified = {...draft, draft:false, commits:1, node_id:"PR_fixture", base:{ref:"main",sha:"b".repeat(40)}};
+const green = ["check","infra","sphincs-gate"].map(name => ({
+  name, conclusion:"success", app:{id:name === "sphincs-gate" ? 6187302 : 15368},
+}));
+function auto(checks = green, pull = verified) {
+  return run([verified],"checked",pull,{total_count:checks.length,check_runs:checks});
+}
+it("queues only a regenerated signed head with complete checks from the expected apps", () => {
+  const ok = auto();
+  expect(ok.status,ok.stderr).toBe(0);
+  expect(ok.stderr).toContain("ENQUEUED");
+  expect(ok.stderr).toContain("expectedHeadOid:$sha");
+  expect(ok.stderr).toContain("sha="+remote);
+  const spoof = green.map(check => ({...check,app:{id:99}}));
+  expect(auto(spoof).stdout).toContain("Checks pending");
+  expect(auto(green.slice(1)).stderr).not.toContain("ENQUEUED");
+  const failed = auto(green.map(check => ({...check,conclusion:"failure"})));
+  expect(failed.status).not.toBe(0);
+  expect(failed.stderr).not.toContain("ENQUEUED");
+  const replaced = auto(green,{...verified,head:{...verified.head,sha:"d".repeat(40)}});
+  expect(replaced.status).not.toBe(0);
+  expect(replaced.stderr).not.toContain("ENQUEUED");
 });

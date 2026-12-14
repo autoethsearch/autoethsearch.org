@@ -17,9 +17,10 @@ import type { GovernanceRoster, Tier } from "../../../checker/src/model.ts";
 import type { CommitInput, PrFile } from "../../../checker/src/pr.ts";
 import type { GitHubClient, GhPull } from "../lib/github.ts";
 import { TaskApiError, type TaskApiClient } from "../lib/task-api.ts";
-import { realSleep, type Sleep } from "../lib/ports.ts";
+import { realSleep, type FetchLike, type Sleep } from "../lib/ports.ts";
 import { extractTarGz, type TarLimits } from "../lib/tar.ts";
 import type { NormalizedEvent } from "../webhook-ingest/core.ts";
+import { expectedBaseline } from "./baseline.ts";
 import { signedMaintainerHead } from "./development.ts";
 import type { GithubPort, PrDetails, TaskApiPort } from "./handler.ts";
 
@@ -233,7 +234,7 @@ export function keepTreeIssues(issues: Issue[], paths: string[]): Issue[] {
 /** Extra attempts for a check-run post that failed without an HTTP response. */
 export const POST_NETWORK_RETRIES = 3;
 
-export function makeGithubPort(gh: GitHubClient, trees: HeadTrees, trusted: TrustedConfig, event: NormalizedEvent): GithubPort {
+export function makeGithubPort(gh: GitHubClient, trees: HeadTrees, trusted: TrustedConfig, event: NormalizedEvent, read: FetchLike = fetch): GithubPort {
   const pulls = new Map<number, Promise<GhPull>>();
   const pull = (n: number) => {
     let p = pulls.get(n);
@@ -302,6 +303,7 @@ export function makeGithubPort(gh: GitHubClient, trees: HeadTrees, trusted: Trus
       return [...nums].sort((a, b) => a - b);
     },
     signedMaintainerHead: pr => signedMaintainerHead(gh, trusted, pr),
+    expectedBaseline: (pr, contents) => expectedBaseline(gh, trees, trusted.sha, pr, contents, read),
     async isMaintainer(userId) {
       return maintainers.has(userId);
     },
