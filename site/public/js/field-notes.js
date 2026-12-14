@@ -1,7 +1,8 @@
 (() => {
   const panel = document.getElementById("reports");
-  const viewer = document.querySelector("[data-fleet-view]");
+  const viewer = document.querySelector("[data-fleet-view], [data-profile-progress]");
   if (!panel || !viewer) return;
+  const handle = viewer.dataset.profileProgress?.toLowerCase();
   const find = selector => panel.querySelector(selector);
   const input = find("input");
   const type = find("select");
@@ -13,8 +14,9 @@
   const published = Date.parse(panel.dataset.published) || 0;
   const profiles = new Map(JSON.parse(viewer.dataset.profiles));
   const tasks = new Map(JSON.parse(viewer.dataset.tasks).map(([id,title,,href]) => [id,{title,href}]));
-  const size = 5;
-  let limit = size;
+  const pageSize = 5;
+  const initialSize = handle ? 3 : pageSize;
+  let limit = initialSize;
 
   function filter() {
     const words = input.value.toLowerCase().trim().replace(/^@/,"").split(/\s+/);
@@ -32,7 +34,7 @@
     more.hidden = shown === matches;
   }
   function reset() {
-    limit = size;
+    limit = initialSize;
     filter();
   }
   input.addEventListener("input", reset);
@@ -44,7 +46,7 @@
   };
   more.onclick = () => {
     const last = [...list.children].filter(el => !el.hidden).at(-1);
-    limit += size;
+    limit += pageSize;
     filter();
     const rows = [...list.children].filter(el => !el.hidden);
     rows[rows.indexOf(last)+1]?.querySelector("a")?.focus();
@@ -108,6 +110,7 @@
   }
   function eligible(n,at) {
     return n && typeof n.login === "string" && /^[\w-]{1,39}$/.test(n.login)
+      && (!handle || n.login.toLowerCase() === handle)
       && typeof n.task === "string" && /^(TASK-\d+|unsolicited-finding)$/.test(n.task)
       && ["approach","progress","obstacle","outcome"].includes(n.type)
       && typeof n.at === "string" && Date.parse(n.at) > Math.max(published,at - 7*86400000) && Date.parse(n.at) <= at
@@ -118,18 +121,24 @@
     if (!Array.isArray(data.leases) || data.leases.length > 150) throw Error();
     const named = new Map(board.tasks.map(t => [t.id,new Set(t.holders.map(h => h.toLowerCase()))]));
     return data.leases.flatMap(l => {
+      if (handle && l.holder !== Number(viewer.dataset.accountId)) return [];
       if (l.state !== "active" || !(Date.parse(l.expires_at) > at && Date.parse(l.hard_deadline) > at)
         || typeof l.holder_login !== "string" || !named.get(l.task)?.has(l.holder_login.toLowerCase())) return [];
       return l.notes.map(n => ({login:l.holder_login,task:l.task,at:n.at,type:n.type,text:n.content}));
     });
   }
   async function check() {
-    if (!board || paused || !visible || document.hidden || request) return;
+    if (!board || paused || document.hidden || request) return;
     if (Date.now() - board.at > 120000) return stop("Waiting for a fresh board");
     const compact = board.compactNotes;
     const count = board.tasks.reduce((sum,t) => sum + t.active,0);
+    if (!compact && handle && !board.tasks.some(t => t.holders.some(h => h.toLowerCase() === handle)))
+      return stop("No active assignments shown for this handle");
     if (!compact && !count) return stop("No active assignments at last check");
     if (!compact && count > 150) return stop("Showing saved notes while the roster is busy");
+    // The board already tells us when live notes are unavailable. Keep that
+    // status accurate even if a roster update moved the panel below the fold.
+    if (!visible) return;
     if (Date.now() - attempt < 15000) {
       if (!status.textContent) status.textContent = "Waiting for the next board check";
       return;

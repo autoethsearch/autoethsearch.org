@@ -2,6 +2,7 @@
 import "../../styles/pages-board.css";
 import "../../styles/contributors.css";
 import ContributorMark from "../../components/ContributorMark.astro";
+import ProfileProgress from "../../components/ProfileProgress.astro";
 import StartChart from "../../components/StartChart.astro";
 // /people/<login>/ person pages and /people/u<id>/ stable redirects (static meta-refresh, no JS).
 import type { GetStaticPaths } from "astro";
@@ -69,6 +70,7 @@ const tp = tpLive
     <head>
       <meta charset="utf-8" />
       <title>Redirecting to {login}</title>
+      <script is:inline src="/js/profile-link.js" data-next={redirect}></script>
       <meta http-equiv="refresh" content={`0; url=${redirect}`} />
       <meta name="robots" content="noindex" />
       <link rel="canonical" href={redirect} />
@@ -78,7 +80,7 @@ const tp = tpLive
     </body>
   </html>
 ) : (
-<Base title={`${login} (person)`} scripts={p.login ? ["/js/fleet.js"] : []}>
+<Base title={`${login} (person)`} scripts={p.login ? ["/js/field-notes.js", "/js/fleet.js"] : []}>
   <div class="person-hero">
     <div>
       <div class="person-heading">
@@ -99,6 +101,7 @@ const tp = tpLive
     </div>
     {week && <StartChart dates={week.dates} days={activity?.days ?? week.dates.map(() => 0)} timestamp={snapshotTime}/>}
   </div>
+  {p.login && <ProfileProgress id={id} login={p.login} />}
   {activity && <details class="weekly-work">
     <summary>Recent task starts ({activity.starts.length})</summary>
     <p class="note">These are assignments from the seven days shown above. A fulfilled lease records a submission. It doesn’t establish a verified result.</p>

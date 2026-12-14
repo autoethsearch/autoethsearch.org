@@ -1,8 +1,138 @@
 (() => {
   const participant = login => "/fleet/#participant=" + encodeURIComponent(login);
+  async function readBoard(previous, signal) {
+    const response = await fetch("/api/v1/board", { credentials:"omit", redirect:"error", signal });
+    if (!response.ok) throw Error();
+    const board = await response.json();
+    const at = Date.parse(board.generated_at);
+    if (board.schema !== "sphincs-board/1" || !Number.isFinite(at) || at < previous ||
+      Date.now() - at > 120000 || at > Date.now() + 60000 || !Array.isArray(board.tasks) || !board.tasks.length) throw Error();
+    const tasks = new Set();
+    for (const t of board.tasks) {
+      if (typeof t.id !== "string" || !/^(?:TASK-\d+|unsolicited-finding)$/.test(t.id) || tasks.has(t.id) || !Number.isSafeInteger(t.active) ||
+        t.active < 0 || !Array.isArray(t.holders) || t.holders.length > t.active) throw Error();
+      tasks.add(t.id);
+      for (const login of t.holders) {
+        if (typeof login !== "string" || !/^[\w-]{1,39}$/.test(login)) throw Error();
+      }
+    }
+    return {tasks:board.tasks,at,compactNotes:board.field_notes === true};
+  }
+
+  // Poll only while expanded. Filter the shared board locally.
+  function followProfile(panel) {
+    const handle = panel.dataset.profileProgress.toLowerCase();
+    const catalogue = new Map(JSON.parse(panel.dataset.tasks).map(([id,title,,href,map]) => [id,{title,href,map}]));
+    const status = panel.querySelector("[data-watch-status]");
+    const button = panel.querySelector("[data-watch-pause]");
+    const list = panel.querySelector("[data-watch-list]");
+    const more = panel.querySelector("[data-watch-more]");
+    let previous = 0, paused = false, request, shown;
+    let limit = 6;
+    function page() {
+      [...list.children].forEach((card, i) => { card.hidden = i >= limit; });
+      const remaining = list.childElementCount - limit;
+      more.hidden = remaining <= 0;
+      if (!more.hidden) more.textContent = "Show more assignments · " + remaining + " left";
+    }
+    more.onclick = () => {
+      const first = list.children[limit];
+      limit += 6;
+      page();
+      if (first) {
+        first.tabIndex = -1;
+        (first.querySelector("a") ?? first).focus();
+      }
+    };
+    const readingProfile = () => list.contains(document.activeElement) || more === document.activeElement;
+    const time = () => new Date(previous).toISOString().slice(0,19).replace("T"," ") + " UTC";
+    function describe(reason) {
+      status.textContent = reason + (previous ? " · Last check " + time() : "");
+    }
+    function render(board) {
+      const tasks = board.tasks.filter(t => t.holders.some(login => login.toLowerCase() === handle));
+      const key = tasks.map(t => t.id).join(",");
+      if (key !== shown) {
+        const cards = tasks.map(({id}) => {
+          const info = catalogue.get(id);
+          const card = document.createElement("div");
+          const code = document.createElement("small");
+          code.textContent = id;
+          const label = document.createElement(info?.href ? "a" : "strong");
+          label.textContent = info?.title ?? "Awaiting publication";
+          if (info?.href) label.href = info.href;
+          card.append(code,label);
+          if (info?.map) {
+            const map = document.createElement("a");
+            map.href = info.map;
+            map.textContent = "View on map →";
+            card.append(map);
+          }
+          return card;
+        });
+        list.replaceChildren(...cards);
+        page();
+        shown = key;
+      }
+      previous = board.at;
+      const count = tasks.length;
+      const message = count ? count + (count === 1 ? " active assignment" : " active assignments") : "No public assignments shown";
+      status.textContent = message + " · Checked " + time();
+    }
+    async function check() {
+      if (!panel.open || document.hidden || paused || request) return;
+      if (readingProfile()) return describe("Refresh on hold while reading");
+      if (!previous) status.textContent = "Checking the board…";
+      const controller = new AbortController();
+      request = controller;
+      const timer = setTimeout(() => controller.abort(),8000);
+      try {
+        const board = await readBoard(previous,controller.signal);
+        if (request !== controller) return;
+        if (readingProfile()) return describe("Refresh on hold while reading");
+        render(board);
+        document.dispatchEvent(new CustomEvent("fleet-board",{detail:board}));
+      } catch {
+        if (request !== controller) return;
+        describe("Board unavailable · Retrying in a minute");
+        document.dispatchEvent(new Event("fleet-unavailable"));
+      } finally {
+        clearTimeout(timer);
+        if (request === controller) request = null;
+      }
+    }
+    function sync() {
+      const stop = paused || !panel.open || document.hidden;
+      if (stop) {
+        request?.abort();
+        request = null;
+        describe(paused ? "Updates paused" : "Waiting for the board");
+      }
+      document.dispatchEvent(new CustomEvent("fleet-pause",{detail:stop}));
+      if (!stop) check();
+    }
+    button.onclick = () => {
+      paused = !paused;
+      button.textContent = paused ? "Resume updates" : "Pause updates";
+      sync();
+    };
+    panel.querySelector(".profile-watch").hidden = false;
+    panel.addEventListener("toggle",sync);
+    document.addEventListener("visibilitychange",sync);
+    if (panel.open) sync();
+    setInterval(check,60000);
+    function openProgress() {
+      if (location.hash === "#progress") panel.open = true;
+    }
+    window.addEventListener("hashchange",openProgress);
+    openProgress();
+  }
+
   const shortcut = document.querySelector("[data-person-work]");
   if (shortcut) {
     // The static link targets the published assignments on this very profile.
+    const progress = document.querySelector("[data-profile-progress]");
+    if (progress) followProfile(progress);
     shortcut.href = participant(shortcut.dataset.personWork);
     shortcut.textContent = "Check current work ↗";
     return;
@@ -267,23 +397,15 @@
     checking = true;
     if (retry) retry.disabled = true;
     try {
-      const response = await fetch("/api/v1/board", { credentials:"omit", redirect:"error", signal:AbortSignal.timeout(8000) });
-      if (!response.ok) throw Error();
-      const board = await response.json();
-      const at = Date.parse(board.generated_at);
-      if (board.schema !== "sphincs-board/1" || !Number.isFinite(at) || at < previous ||
-        Date.now() - at > 120000 || at > Date.now() + 60000 || !Array.isArray(board.tasks) || !board.tasks.length) throw Error();
-      const users = new Map(), tasks = new Set(), rows = [];
+      const board = await readBoard(previous,AbortSignal.timeout(8000));
+      const at = board.at;
+      const users = new Map(), rows = [];
       let active = 0, hidden = 0;
       for (const t of board.tasks) {
-        if (typeof t.id !== "string" || !/^(?:TASK-\d+|unsolicited-finding)$/.test(t.id) || tasks.has(t.id) || !Number.isSafeInteger(t.active) ||
-          t.active < 0 || !Array.isArray(t.holders) || t.holders.length > t.active) throw Error();
-        tasks.add(t.id);
         active += t.active;
         hidden += t.active - t.holders.length;
         const task = catalogue.get(t.id) || {id:t.id,title:t.id,track:""};
         for (const login of t.holders) {
-          if (typeof login !== "string" || !/^[\w-]{1,39}$/.test(login)) throw Error();
           const key = login.toLowerCase();
           if (!users.has(key)) users.set(key,{login,tasks:[]});
           if (viewer) users.get(key).tasks.push(task);
@@ -304,7 +426,7 @@
         : users.size + " active account" + (users.size === 1 ? "" : "s")) + " ↗";
       previous = at;
       unlisted = hidden;
-      document.dispatchEvent(new CustomEvent("fleet-board", {detail:{tasks:board.tasks,at,compactNotes:board.field_notes === true}}));
+      document.dispatchEvent(new CustomEvent("fleet-board", {detail:board}));
       if (viewer) {
         people = [...users.values()].sort((a,b) => a.login.localeCompare(b.login));
         const initial = viewer.hidden;

@@ -36,6 +36,11 @@
       for (const el of document.querySelectorAll("[data-profile]")) el.href = href;
       if (settings) {
         find("[data-preferences] [data-profile]").hidden = false;
+        const progress = find("[data-follow-progress]");
+        if (progress) {
+          progress.href = href + "#progress";
+          progress.hidden = false;
+        }
         find("[data-profile-status]").textContent = "";
       }
     } catch {
@@ -58,6 +63,11 @@
     if (settings) {
       find("[data-preferences]").hidden = true;
       find("[data-preferences] [data-profile]").hidden = true;
+      const progress = find("[data-follow-progress]");
+      if (progress) {
+        progress.hidden = true;
+        progress.removeAttribute("href");
+      }
       find("[data-profile-status]").textContent = "";
       find("[data-welcome]").hidden = false;
       find("[data-preference-form]").reset();

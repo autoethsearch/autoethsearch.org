@@ -94,6 +94,7 @@ test("settings and the Task API share a browser session without signing out devi
       await expect(page).toHaveURL(settings);
       await expect(page.locator("[data-preferences] [data-login]")).toHaveText("@" + user);
       await expect(page.locator("[data-preferences] [data-profile]")).toHaveAttribute("href","/people/u9000001/");
+      await expect(page.locator("[data-follow-progress]")).toHaveAttribute("href","/people/u9000001/#progress");
       await expect(page.locator("[data-sessions]")).toContainText("This browser");
       await expect(page.locator("[data-sessions]")).toContainText("device");
     };
