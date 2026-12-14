@@ -1,15 +1,16 @@
-// Operator-run upstream drift check (02 §7.2, §7.3; protocol F4). Read-only.
+// Upstream drift check (02 §7.2, §7.3; protocol F4). Read-only.
 //
 // Compares every pin of the current baseline (`baseline/CURRENT`) with its repository's branch head and, where the pin
 // names one, with the head of an upstream pull request. Writes `ops/drift/<date>.md` and `.json` and opens nothing.
-// It is run by the operator from the admin side with a read-only GitHub token, never by agents, and it never posts,
-// comments, labels or opens anything anywhere: every GitHub call goes through `assertReadOnly` (GET `gh api` only).
+// The scheduled --check-main mode reads only the canonical branch ref and writes no reports.
+// All GitHub calls go through `assertReadOnly` (GET `gh api` only).
 //
-// Usage: bun scripts/ops/upstream-drift.ts [--root <repo>] [--out <dir>] [--date YYYY-MM-DD]
+// Usage: bun scripts/ops/upstream-drift.ts [--root <repo>] [--check-main | --out <dir> --date YYYY-MM-DD]
 // Exit: 0 no drift, 2 drift found, 1 error.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { mainPinCommit } from "../../checker/src/pins.ts";
 import { parseFrontMatter } from "../../checker/src/frontmatter.ts";
 
 /** Runs `gh` with the given argv and returns stdout. Injected so tests can stub GitHub. */
@@ -44,6 +45,9 @@ export const realGh: GhRunner = (args) => {
 };
 
 export interface Pin {
+  key?: string;
+  baseline?: string;
+  spec_commit?: string;
   id: string;
   repo: string;
   commit: string;
@@ -103,6 +107,9 @@ export function loadPins(root: string): { baseline: string; pins: Pin[] } {
     const d = data as Record<string, unknown>;
     pins.push({
       id: String(d.id),
+      key: typeof d.key === "string" ? d.key : undefined,
+      baseline: typeof d.baseline === "string" ? d.baseline : undefined,
+      spec_commit: typeof d.spec_commit === "string" ? d.spec_commit : undefined,
       repo: String(d.repo),
       commit: String(d.commit),
       object_format: typeof d.object_format === "string" ? d.object_format : undefined,
@@ -211,6 +218,24 @@ export function writeReport(r: DriftReport, outDir: string): { md: string; json:
   return { md, json: js };
 }
 
+// CI watches a fixed public ref. Pin metadata never selects the request destination.
+// One read keeps all review areas on the same snapshot, even during an upstream push.
+function checkMain(root: string, gh: GhRunner, log: (s: string) => void): number {
+  const repo = "ethereum/lean-sphincs";
+  const { baseline, pins } = loadPins(root);
+  const pinned = mainPinCommit(baseline, pins);
+  if (!pinned) throw new Error("Missing or inconsistent main pins");
+  const ref = json<{ ref: string; object: { type: string; sha: string } }>(gh, `repos/${repo}/git/ref/heads/main`);
+  if (ref.ref !== "refs/heads/main" || ref.object?.type !== "commit" || typeof ref.object.sha !== "string" || !/^[a-f0-9]{40}$/.test(ref.object.sha)) {
+    throw new Error("Invalid upstream main ref");
+  }
+  const head = ref.object.sha;
+  log(`${baseline} · ${repo} main ${head} · ${pinned === head ? pins.length : 0} of ${pins.length} pins current`);
+  if (pinned === head) return 0;
+  log(`::error title=Review baseline differs from upstream main::${baseline} pins ${pinned}. ${repo} main is ${head}. Review the changes and propose a new baseline through the normal PR process.`);
+  return 2;
+}
+
 export function main(argv: string[], gh: GhRunner = realGh, log: (s: string) => void = console.log): number {
   const opt = (name: string) => {
     const i = argv.indexOf(name);
@@ -218,6 +243,7 @@ export function main(argv: string[], gh: GhRunner = realGh, log: (s: string) => 
   };
   try {
     const root = resolve(opt("--root") ?? join(import.meta.dirname, "..", ".."));
+    if (argv.includes("--check-main")) return checkMain(root, gh, log);
     const date = opt("--date") ?? new Date().toISOString().slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`--date ${date} is not YYYY-MM-DD`);
     const out = resolve(opt("--out") ?? join(root, "ops", "drift"));
@@ -228,7 +254,9 @@ export function main(argv: string[], gh: GhRunner = realGh, log: (s: string) => 
     if (report.pins.some((p) => p.error)) return 1;
     return report.drift > 0 ? 2 : 0;
   } catch (e) {
-    log(`upstream-drift: ${(e as Error).message}`);
+    // Never echo remote error text into a workflow command.
+    if (argv.includes("--check-main")) log("::error title=Upstream check unavailable::Could not verify the current baseline against ethereum/lean-sphincs main. Check the pins and retry.");
+    else log(`upstream-drift: ${(e as Error).message}`);
     return 1;
   }
 }

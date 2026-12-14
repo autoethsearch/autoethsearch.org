@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { MAIN_PIN_KEYS } from "../../checker/src/pins.ts";
 import { assertReadOnly, buildReport, type DriftReport, type GhRunner, main, matchesPinPath, ReadOnlyViolation, realGh, writeReport } from "../ops/upstream-drift.ts";
 
 const writeReportTo = (root: string, r: DriftReport) => writeReport(r, join(root, "out")).md;
@@ -207,5 +208,67 @@ describe("read-only guard (protocol F4)", () => {
     } finally {
       process.env.PATH = old;
     }
+  });
+});
+
+describe("scheduled upstream main check", () => {
+  function complete() {
+    const root = mkdtempSync(join(tmpdir(), "drift-main-"));
+    roots.push(root);
+    mkdirSync(join(root, "baseline", "R9"), {recursive:true});
+    writeFileSync(join(root, "baseline", "CURRENT"), "R9\n");
+    for (const key of MAIN_PIN_KEYS) {
+      const id = "PIN-R9-" + key;
+      writeFileSync(join(root,"baseline","R9",id+".md"), pinFile(id, {key, baseline:"R9", repo:"ethereum/lean-sphincs",
+        commit:SPEC, spec_commit:SPEC, branch:"main"}, {}));
+    }
+    return root;
+  }
+  const args = (root: string) => ["--root", root, "--check-main"];
+  const response = (sha: string) => JSON.stringify({ ref: "refs/heads/main", object: { type: "commit", sha } });
+
+  it("uses one fixed GET for all active upstream pins, detects any changed pin and writes nothing", () => {
+    const root = complete();
+    const path = join(root, "baseline", "R9", "PIN-R9-model.md");
+    const calls: string[][] = [];
+    const read: GhRunner = argv => { calls.push(argv); return response(SPEC); };
+    const log: string[] = [];
+    const before = readFileSync(join(root, "baseline", "CURRENT"), "utf8");
+    expect(main(args(root), read, line => log.push(line))).toBe(0);
+    const pin = pinFile("PIN-R9-model", { key:"model",baseline:"R9",spec_commit:DRAFT,repo: "ethereum/lean-sphincs", commit: DRAFT, branch: "main" }, {});
+    writeFileSync(path, pin);
+    expect(main(args(root), read, line => log.push(line))).toBe(1);
+    const get = ["api", "-X", "GET", "repos/ethereum/lean-sphincs/git/ref/heads/main"];
+    expect(calls).toEqual([get]);
+    expect(log.at(-1)).toContain("::error");
+    expect(log.at(-1)).toContain("unavailable");
+    expect(readFileSync(path, "utf8")).toBe(pin);
+    expect(readFileSync(join(root, "baseline", "CURRENT"), "utf8")).toBe(before);
+    expect(existsSync(join(root, "ops"))).toBe(false);
+  });
+
+  it("distinguishes upstream movement from an unavailable or malformed ref", () => {
+    const root = complete();
+    const lines: string[] = [];
+    const run = (gh: GhRunner) => main(args(root), gh, s => lines.push(s));
+    expect(run(() => response(SPEC_HEAD))).toBe(2);
+    expect(run(() => response("invalid"))).toBe(1);
+    expect(run(() => response(SPEC).replace("heads/main", "heads/other"))).toBe(1);
+    expect(run(() => response(SPEC).replace("commit", "tag"))).toBe(1);
+    expect(run(() => { throw new Error("remote error text"); })).toBe(1);
+    expect(lines.join("\n")).not.toContain("remote error text");
+    expect(lines.at(-1)).toContain("unavailable");
+  });
+
+  it("fails closed when the active baseline has no usable main pins", () => {
+    const root = complete();
+    const path = join(root, "baseline", "R9", "PIN-R9-spec.md");
+    writeFileSync(path, pinFile("PIN-R9-spec", { repo: "ethereum/lean-sphincs", commit: SPEC, branch: "other" }, {}));
+    let calls = 0;
+    const run = () => main(args(root), () => { calls++; return response(SPEC); }, () => {});
+    expect(run()).toBe(1);
+    rmSync(path);
+    expect(run()).toBe(1);
+    expect(calls).toBe(0);
   });
 });

@@ -121,6 +121,17 @@ describe("follow-up auto tasks (ADR 0033)", () => {
     expect(get<{ base_state: string }>(env.ctx.db, "SELECT base_state FROM tasks WHERE id = ?", rows[0]!.id)?.base_state).toBe("done");
   });
 
+  it("archives follow-ups with a historical source without changing their original baseline", () => {
+    const env = makeEnv({ root: CONTENT, policy: autoTaskOn() });
+    const repo = withFollowUp(loadRepo(CONTENT), "How are repeated signing requests counted?");
+    importRepo(env.ctx, "old", "system:import", repo);
+    const id = get<{ id: string }>(env.ctx.db, "SELECT id FROM tasks WHERE subject = 'LEAD-auto-FND-000004-1'")!.id;
+    importRepo(env.ctx, "new", "system:import", { ...repo, baselineCurrent: "R1" });
+    expect(taskRow(env.ctx, id)).toMatchObject({ baseline: "R0", base_state: "stale-baseline" });
+    importRepo(env.ctx, "rollback", "system:import", repo);
+    expect(taskRow(env.ctx, id)).toMatchObject({ baseline: "R0", base_state: "open" });
+  });
+
   it("an explicit pause closes existing synthetic follow-up tasks on import", () => {
     const env = makeEnv({ root: CONTENT, policy: autoTaskOn() });
     const repo = withFollowUp(loadRepo(CONTENT), "How are repeated signing requests counted?");

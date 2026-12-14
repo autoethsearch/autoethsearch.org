@@ -45,8 +45,9 @@ describe("task API on the real repo", () => {
 
   it("imports the Day-1 seed pack with ≥60 slots and publishes the protocol hash", async () => {
     const env = makeEnv({ root: REAL_ROOT });
-    const t = (await (await env.req("GET", "/api/v1/tasks")).json()) as { tasks: { id: string; slots: number; kind: string }[] };
-    const seed = t.tasks.filter((x) => /^TASK-\d{6}$/.test(x.id));
+    const t = (await (await env.req("GET", "/api/v1/tasks?state=open")).json()) as { tasks: { slots: number; synthetic: boolean; baseline: string }[] };
+    const seed = t.tasks.filter((x) => !x.synthetic);
+    expect(seed.every(x => x.baseline === env.ctx.repo!.baselineCurrent)).toBe(true);
     expect(seed.length).toBeGreaterThanOrEqual(20);
     expect(seed.reduce((a, x) => a + x.slots, 0)).toBeGreaterThanOrEqual(60);
     const status = (await (await env.req("GET", "/api/v1/status")).json()) as { protocol: { version: string; sha256: string } };
@@ -66,8 +67,12 @@ describe("task API on the real repo", () => {
     await env.req("PUT", "/api/v1/me/profile", { token: tok, body: { capability: { tracks: ["general"], tools: [] } } });
     const r = await env.req("POST", "/api/v1/leases/next", { token: tok, body: { agent: AGENT } });
     expect(r.status).toBe(200);
-    const j = (await r.json()) as { lease: { id: string; task: string }; packet: Record<string, unknown> };
+    const j = (await r.json()) as { lease: { id: string; task: string }; task: {baseline:string; pins:string[]} };
     expect(j.lease.task).toMatch(/^TASK-\d{6}$/);
+    const baseline = readFileSync(join(REAL_ROOT, "baseline/CURRENT"), "utf8").trim();
+    expect(j.task.baseline).toBe(baseline);
+    expect(j.task.pins.length).toBeGreaterThan(0);
+    for (const id of j.task.pins) expect(id.startsWith(`PIN-${baseline}-`)).toBe(true);
     const hasEnvelope = JSON.stringify(j).includes("UNTRUSTED_");
     expect(hasEnvelope).toBe(true);
   });
@@ -75,7 +80,6 @@ describe("task API on the real repo", () => {
 
 describe("work packet templates", () => {
   it("every task kind's template file exists (REQ-574)", async () => {
-    const { existsSync } = await import("node:fs");
     const { TASK_KINDS } = await import("@sphincs/checker");
     for (const k of TASK_KINDS) expect(existsSync(join(REAL_ROOT, "protocol", "templates", `${k}.md`)), k).toBe(true);
   });

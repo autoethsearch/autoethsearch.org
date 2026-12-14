@@ -129,14 +129,20 @@ describe("MCP tools on the real repo", () => {
   it("status, baseline and the reference lane", async () => {
     const s = (await call(env, "status")).data as { protocol: { version: string }; baseline: { current: string }; counts: Record<string, number> };
     expect(s.protocol.version).toBe("1.2.6");
-    expect(s.baseline.current).toBe("R1");
+    const current = readFileSync(join(REAL_ROOT, "baseline/CURRENT"), "utf8").trim();
+    expect(s.baseline.current).toBe(current);
     expect(s.counts.finding ?? 0).toBe([...corpus(env.ctx).entries.values()].filter(e => e.kind === "finding").length);
     const b = (await call(env, "baseline", { lane: "reference" })).data as { pins: { id: string; reference: { spec_commit: string | null; commits_behind_canonical: number | null } }[]; spec_version_map: { chain: unknown[] } };
-    const node = b.pins.find((p) => p.id === "PIN-R1-evm");
-    expect(node?.reference.spec_commit).toBe("a6d1db60a25539857124079b45ddc0c08d9fca65");
+    const node = b.pins.find((p) => p.id === `PIN-${current}-evm`);
+    const spec = env.ctx.repo!.pins.find(p => p.data.id === `PIN-${current}-spec`)!.data;
+    expect(node?.reference.spec_commit).toBe(spec.commit);
+    const prior = (await call(env, "baseline", { baseline: "R1", lane: "reference" })).data as typeof b;
+    expect(prior.pins.find((p) => p.id === "PIN-R1-evm")?.reference).toMatchObject({
+      spec_commit: "a6d1db60a25539857124079b45ddc0c08d9fca65", commits_behind_canonical: 0,
+    });
     expect(node?.reference.commits_behind_canonical).toBe(0);
     expect(b.spec_version_map.chain.length).toBe(1);
-    expect((await call(env, "baseline", { baseline: "R9" })).error?.code).toBe(-32602);
+    expect((await call(env, "baseline", { baseline: "R999" })).error?.code).toBe(-32602);
   });
 
   it("context_pack bundles spec, prior work, gaps and reference drift", async () => {

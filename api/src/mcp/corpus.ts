@@ -8,7 +8,7 @@ import {
   deriveAll, deriveFollowUps, defaultContext, tokens, type DerivedLead, type FindingOutcome, type Link, type PinRef, type RepoContent,
 } from "@sphincs/checker";
 import type { Ctx } from "../context.ts";
-import { get } from "../db.ts";
+import { all, get } from "../db.ts";
 import { escalationClosedLookup } from "../tasks.ts";
 
 /** Kinds the MCP tools filter on. `node` covers the curated graph (SPC, CON, COD, IMP, QST, EXP, PRF, TVS, ADP). */
@@ -45,7 +45,7 @@ export interface Entry {
 export interface SpecVersions {
   baseline: string;
   repo: string;
-  chain: { commit: string; date: string; subject?: string; label: string; used_by: string[]; commits_to_next: number | null; commits_behind_r1?: number }[];
+  chain: { commit: string; date: string; subject?: string; label: string; used_by: string[]; commits_to_next: number | null; commits_behind_canonical?: number; commits_behind_r1?: number }[];
   fingerprint_change?: string;
 }
 
@@ -198,10 +198,14 @@ function build(ctx: Ctx, repo: RepoContent): Corpus {
       facts: { task: d.task, lease: d.lease, findings: fnd },
     }));
   }
+  // The importer checks pin availability and the current baseline. Front matter alone
+  // would advertise archived task definitions as open in search and context packs.
+  const states = new Map(all<{id:string; base_state:string}>(ctx.db,
+    "SELECT id, base_state FROM tasks WHERE synthetic = 0").map(t => [t.id, t.base_state]));
   for (const t of repo.tasks) {
     const d = t.data as unknown as Record<string, unknown>;
     put(mk({
-      id: String(d.id), kind: "task", type: "task", path: t.path, ...common(d), state: d.retired ? "retired" : d.paused ? "paused" : "open",
+      id: String(d.id), kind: "task", type: "task", path: t.path, ...common(d), state: states.get(t.data.id) ?? "retired",
       trusted: d.scope_author_maintainer === true,
       text: { title: str(d.title), summary: str(d.summary), scope: str(d.scope), deliverable: str(d.deliverable) },
       facts: { task_kind: d.kind, min_tier: d.min_tier, skill_track: d.skill_track, slots: d.slots, priority: d.priority, source: d.source, points_basis: d.points_basis, parent: d.parent ?? null },

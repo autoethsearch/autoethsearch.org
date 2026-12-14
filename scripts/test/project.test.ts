@@ -17,8 +17,8 @@ it("keeps the active protocol, versioned copy and public checksums in sync", () 
   expect(read("README.md")).toContain(hash);
 });
 
-it("ties the original leanSPHINCS review targets to one upstream revision", () => {
-  const root = "baseline/R1";
+it.each([...new Set(["R1", read("baseline/CURRENT").trim()])])("ties %s targets to one upstream revision", baseline => {
+  const root = "baseline/" + baseline;
   const pins = readdirSync(root).filter(f => f.startsWith("PIN-")).map(f => parseFrontMatter(read(`${root}/${f}`)).data);
   const [revision] = JSON.parse(read(`${root}/spec-versions.json`)).chain;
   expect(pins.map(p => p.id).sort()).toEqual([...revision.used_by].sort());
