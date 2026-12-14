@@ -121,3 +121,35 @@ test("oversized responses preserve the saved list and resume fetches again", asy
   await panel.getByRole("button",{name:"Show 1 new note"}).click();
   await expect(panel.locator("blockquote").first()).toHaveText("recovered");
 });
+
+test("roster layout changes do not discard an in-flight batch or poll while out of view", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await setup(page,true);
+  let deliver!: () => void;
+  const delayed = new Promise<void>(resolve => { deliver = resolve; });
+  let reads = 0;
+  await page.route("**/api/v1/field-notes", async route => {
+    reads++;
+    await delayed;
+    await route.fulfill({ json:{
+      schema:"sphincs-field-notes/1", generated_at:at(), notes:[{
+        type:"progress",login:"alice-fixture",task:"TASK-000001",text:"first batch",at:at(),
+      }],
+    }});
+  });
+  await page.goto("/fleet/#reports");
+  const panel = page.locator("#reports");
+  await panel.evaluate(el => el.scrollIntoView());
+  await expect.poll(()=>reads).toBe(1);
+  // A roster arriving above the notes can push them out of view before the response.
+  await page.evaluate(() => window.scrollTo({top:0,behavior:"instant"}));
+  await expect(panel).not.toBeInViewport();
+  await page.clock.fastForward(500);
+  deliver();
+  await expect(panel.locator("[data-new-notes]")).toHaveText("Show 1 new note");
+  await page.clock.fastForward(60000);
+  expect(reads).toBe(1);
+  await panel.evaluate(el => el.scrollIntoView());
+  await panel.getByRole("button",{name:"Show 1 new note"}).click();
+  await expect(panel.locator("blockquote").first()).toHaveText("first batch");
+});

@@ -160,7 +160,7 @@
       const notes = (compact ? data.notes : activeNotes(data,at))
         .filter(n => eligible(n,at)).sort((a,b) => Date.parse(b.at)-Date.parse(a.at))
         .slice(0,20).map(n => ({...n,text:[...n.text].slice(0,500).join("")}));
-      if (controller.signal.aborted || request !== controller || paused || document.hidden || !visible) return;
+      if (controller.signal.aborted || request !== controller || paused || document.hidden) return;
       previous = at;
       offer(notes);
       status.textContent = (compact ? "Notes" : "Active assignments") + " checked " + new Date(at).toISOString().slice(11,19) + " UTC";
@@ -182,7 +182,8 @@
   document.addEventListener("visibilitychange", () => { if (document.hidden) stop(""); });
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
+    // A roster update can move this panel below the fold. Finish the current
+    // batch, but start no new requests until the reader returns.
     if (visible) check();
-    else stop("");
   }).observe(panel);
 })();
