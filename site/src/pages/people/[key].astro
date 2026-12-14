@@ -15,6 +15,7 @@ import {
   agentsOf, allPeopleIds, findings, formatPoints, nodeIndex, personInfo, pointsOf, repo, reviewMatch, snapshot, snapshotTime,
   recentStarts as week, overallRanks, taskTitles, hrefFor,
 } from "../../lib/data.ts";
+import { authorRecords, authorMapUrl } from "../../lib/map-records.ts";
 import { githubUser, repoUrl } from "../../lib/config.ts";
 const issueUrl = (n: number) => `${repoUrl()}/issues/${n}`;
 
@@ -91,6 +92,7 @@ const tp = tpLive
         <a href={rank ? "/leaderboards/#rank-u" + id : "/leaderboards/"}>{rank ? "Rank #" + rank : week ? "Unranked" : "Leaderboard"}</a>
         {week && <a href="#l-h">{formatPoints(pointsOf(id))} points</a>}
         {coverage.length > 0 && <a href="#coverage-h">Coverage ({coverage.length})</a>}
+        {authorRecords.has(id) && <a href={authorMapUrl(id)} data-person-map>See work on the map →</a>}
         {p.login && <a href="#leases-h" data-person-work={p.login}>Published assignments ↓</a>}
         <a href="#profile-h">Profile details</a>
       </div>

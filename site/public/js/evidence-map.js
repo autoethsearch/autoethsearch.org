@@ -2,7 +2,7 @@
   const atlas = document.querySelector("[data-atlas]");
   if (!atlas) return;
   const svg = atlas.querySelector("svg");
-  const picker = atlas.querySelector("select");
+  const picker = atlas.querySelector("#map-picker");
   const details = atlas.querySelectorAll("[data-detail]");
   const nodes = [...svg.querySelectorAll("[data-node]")];
   const edges = [...svg.querySelectorAll("path[data-from]")];
@@ -202,15 +202,16 @@
   // shares one board response across the roster, notes and map.
   const activity = atlas.querySelector("[data-map-activity]");
   const jumps = atlas.querySelectorAll("[data-map-jump]");
+  function zoomToNode(index) {
+    clearSearch();
+    select(index);
+    move(0,0,2.4/scale);
+    centerSelection();
+    space.focus({preventScroll:true});
+    space.scrollIntoView({block:"center"});
+  }
   for (const jump of jumps) {
-    jump.addEventListener("click", () => {
-      clearSearch();
-      select(Number(jump.dataset.mapJump));
-      move(0,0,2.4/scale);
-      centerSelection();
-      space.focus({preventScroll:true});
-      space.scrollIntoView({block:"center"});
-    });
+    jump.addEventListener("click", () => zoomToNode(Number(jump.dataset.mapJump)));
   }
   let expiry;
   function showActivity(tasks, at, message) {
@@ -453,6 +454,88 @@
     centerSelection();
     const file = nodes.findIndex((_,i) => i >= offset && focusKey(i) === params.get("file"));
     if (initial < offset && file >= offset) inspect(edgeFor(initial,file));
+  }
+  // Overlay public authorship independently of the live roster and topic
+  // selection. Only a record's own credited task and exact citations qualify.
+  const template = atlas.querySelector("template[data-map-authors]");
+  if (template && template.content.querySelectorAll("option").length > 1) {
+    const panel = template.content.firstElementChild.cloneNode(true);
+    const publications = JSON.parse(template.dataset.publications);
+    const person = panel.querySelector("#map-author");
+    const records = panel.querySelector("[data-publication]");
+    const view = panel.querySelector("[data-author-view]");
+    const profile = panel.querySelector("[data-profile-link]");
+    const share = panel.querySelector("[data-author-share]");
+    const summary = panel.querySelector(".authors-summary");
+    const jump = panel.querySelector("[data-author-jump]");
+    const clear = panel.querySelector("[data-author-clear]");
+    template.replaceWith(panel);
+    const message = panel.querySelector("[data-author-message]");
+    let list = [];
+    function render(reset) {
+      message.hidden = true;
+      const current = list.find(r => r.id === records.value);
+      const marked = new Set((current ? [current] : list).flatMap(r => r.nodes));
+      nodes.forEach((node,i) => node.classList.toggle("authored",marked.has(i)));
+      view.hidden = records.hidden = share.hidden = clear.hidden = !list.length;
+      if (!list.length) return;
+      const chosen = person.selectedOptions[0];
+      const url = new URL(chosen.dataset.link,location.origin);
+      if (current) url.searchParams.set("record",current.id);
+      share.href = url.href;
+      const indices = [...marked].sort((a,b) => a-b);
+      const questions = indices.filter(i => i < offset).length;
+      const files = indices.length - questions;
+      const count = questions + (questions === 1 ? " credited question" : " credited questions") +
+        " · " + files + (files === 1 ? " cited file" : " cited files");
+      summary.textContent = count + " ";
+      if (current) {
+        const link = document.createElement("a");
+        link.href = current.href;
+        link.textContent = "Read " + current.id + " →";
+        summary.append(link);
+      }
+      jump.replaceChildren(new Option("Zoom to a highlighted item…",""));
+      for (const i of indices) jump.add(new Option(picker.options[i].text, String(i)));
+      if (reset) {
+        clearSearch();
+        select(indices[0]);
+        move(0,0,0);
+      }
+    }
+    function choose(requested,reset=true) {
+      const chosen = person.selectedOptions[0];
+      list = chosen.dataset.indices ? chosen.dataset.indices.split(",").map(i => publications[i]) : [];
+      profile.href = chosen.dataset.profile || "/people/";
+      profile.textContent = list.length ? "Profile ↗" : "All contributors →";
+      records.replaceChildren(new Option("All mapped records (" + list.length + ")",""));
+      for (const row of list) records.add(new Option(row.date + " · " + row.id + " · " + row.title,row.id));
+      if (list.some(row => row.id === requested)) records.value = requested;
+      render(reset);
+    }
+    person.addEventListener("change", () => choose());
+    records.addEventListener("change", () => render(true));
+    jump.addEventListener("change", () => {
+      if (!jump.value) return;
+      const index = Number(jump.value);
+      jump.value = "";
+      zoomToNode(index);
+    });
+    clear.addEventListener("click", () => {
+      person.value = "";
+      choose();
+      person.focus();
+    });
+    const requested = params.get("author");
+    person.value = requested || "";
+    if (person.selectedIndex < 0) person.value = "";
+    const record = params.get("record");
+    choose(record,initial < 0);
+    if ((requested && !person.value) || (record && !records.value)) {
+      message.textContent = list.length ? "This record isn’t mapped to that contributor. Showing all their mapped work." :
+        "This contributor link is unavailable in the published map.";
+      message.hidden = false;
+    }
   }
   atlas.querySelector(".note").hidden = false;
 })();

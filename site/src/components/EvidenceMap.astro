@@ -4,6 +4,7 @@ import { answers } from "../lib/assessment.ts";
 import { hrefFor } from "../lib/data.ts";
 import { source } from "../lib/scheme.ts";
 
+import MapContributors from "./MapContributors.astro";
 import MapRecords from "./MapRecords.astro";
 import { connectionRecords, mapTopics, mapFiles as files, recordsFor } from "../lib/map-records.ts";
 
@@ -55,6 +56,8 @@ const creditByPair = new Map(credited.map(c => [
     </div>
     <a href="/fleet/#participants">Full roster →</a>
   </div>
+  <MapContributors />
+  <noscript><p>Enable JavaScript to highlight individual contributions on the map. <a href="/people/">Browse public profiles and records →</a></p></noscript>
   <div class="atlas-frame" hidden>
     <div class="atlas-space" role="region" aria-label="Map controls. Use the arrow keys to pan, plus and minus to zoom and Escape to reset." tabindex="0">
       <svg viewBox="-270 -270 540 540" aria-hidden="true">
@@ -65,9 +68,9 @@ const creditByPair = new Map(credited.map(c => [
         {connections.map(c => <path id={c.key} data-credit={c.records.length || undefined} class={c.group} data-from={c.i} data-to={c.j} d={c.path}/>)}
         {connections.map(c => <path class="atlas-hit" data-hit={c.key} d={c.path}/>)}
         {topics.map((q,i) => <g data-node={i} data-topic={q.id} data-records={recordsFor(q.id).length || undefined} class={q.group} transform={`translate(${outer(i).x} ${outer(i).y})`}>
-          <title>{q.title}</title><circle class="active-ring" r="22"/><circle r="17"/><text dy=".35em">{q.short}</text></g>)}
+          <title>{q.title}</title><polygon class="author-marker" points="0,-27 24,-14 24,14 0,27 -24,14 -24,-14"/><circle class="active-ring" r="22"/><circle r="17"/><text dy=".35em">{q.short}</text></g>)}
         {files.map((file,j) => <g class={domains[j]} data-node={topics.length+j} data-records={recordsFor(file).length || undefined} transform={`translate(${inner(j).x} ${inner(j).y})`}>
-          <title>{file}</title><circle r="10" fill="transparent"/><circle class="pin" r="5"/>
+          <title>{file}</title><polygon class="author-marker" points="0,-10 9,-5 9,5 0,10 -9,5 -9,-5"/><circle r="10" fill="transparent"/><circle class="pin" r="5"/>
           <text class="file-label" y="-8">{file.split("/").pop()}</text></g>)}
       </svg>
       <div class="atlas-tools">
@@ -146,5 +149,5 @@ const creditByPair = new Map(credited.map(c => [
       </div>
     </div>
   </div>
-  <p class="note" hidden>Select a line or choose Trace beside a linked item to see why it connects. A dashed ring marks active assignments at the last board check. Choose a group, pinch or double-click to zoom in. Shift and double-click to zoom out. Drag to move or use the arrow keys, + and −. Expand the map to zoom with the scroll wheel. A shared file doesn’t establish a conclusion.</p>
+  <p class="note" hidden>Select a line or choose Trace beside a linked item to see why it connects. Gold hexagons show a contributor’s credited questions and cited files. A dashed ring marks active assignments at the last board check. Choose a group, pinch or double-click to zoom in. Shift and double-click to zoom out. Drag to move or use the arrow keys, + and −. Expand the map to zoom with the scroll wheel. A shared file doesn’t establish a conclusion.</p>
 </section>

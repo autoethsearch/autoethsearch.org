@@ -1,0 +1,35 @@
+---
+import { loginOf, personHref, hrefFor } from "../lib/data.ts";
+import { authorRecords, focusesFor, mappedRecords, mapFiles, mapTopics, authorMapUrl } from "../lib/map-records.ts";
+
+const authors = [...authorRecords.keys()].sort((a,b) => loginOf(a).localeCompare(loginOf(b)) || a-b);
+const keys = [...mapTopics.map(t => t.id),...mapFiles];
+// Store each publication once, including work with multiple authors.
+const records = mappedRecords.map(n => ({
+  id:n.id, href:hrefFor(n.id), date:n.created, title:n.title,
+  nodes:focusesFor(n.id).map(key => keys.indexOf(key)),
+}));
+---
+<template data-map-authors data-publications={JSON.stringify(records)}>
+  <div class="atlas-authors">
+    <div class="authors-row">
+      <label for="map-author">Published work by contributor</label>
+      <select id="map-author">
+        <option value="">Choose a contributor</option>
+        {authors.map(id => <option value={"u"+id} data-profile={personHref(id)} data-link={authorMapUrl(id)}
+          data-indices={authorRecords.get(id)!.join(",")}>{loginOf(id)}</option>)}
+      </select>
+      <select data-publication hidden aria-label="Highlight a published record"></select>
+      <div class="author-links">
+        <a href="/people/" data-profile-link>All contributors →</a>
+        <a data-author-share hidden>Link to view</a>
+        <button type="button" data-author-clear hidden>Clear</button>
+      </div>
+    </div>
+    <p role="status" data-author-message hidden></p>
+    <div class="authors-row" data-author-view hidden>
+      <div role="status" class="authors-summary"></div>
+      <select data-author-jump aria-label="Zoom to a highlighted question or file"></select>
+    </div>
+  </div>
+</template>
