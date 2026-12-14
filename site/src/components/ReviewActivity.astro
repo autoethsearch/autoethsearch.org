@@ -1,0 +1,40 @@
+---
+import "../styles/fleet.css";
+import { readFileSync } from "node:fs";
+import { fleet, submissions } from "../lib/fleet.ts";
+import { snapshot, snapshotMissing, buildNow, leaderboard, formatPoints } from "../lib/data.ts";
+import { repoUrl } from "../lib/config.ts";
+import Person from "./Person.astro";
+import Time from "./Time.astro";
+const { full = false } = Astro.props;
+const now = buildNow.getTime();
+const { active, accounts, recent } = fleet(snapshot.leases, now);
+const top = leaderboard("overall", "all").slice(0, full ? 10 : 3);
+function queue() {
+  const file = process.env.PUBLIC_QUEUE_FILE;
+  if (!file || snapshotMissing) return null;
+  try { return submissions(snapshot.leases, JSON.parse(readFileSync(file, "utf8")), now, repoUrl()); }
+  catch { return null; }
+}
+const pulls = queue();
+---
+<section class="fleet-panel" aria-label="Review activity">
+  <div class="fleet-now">
+    <div><h2 data-fleet-count>{snapshotMissing ? "Review activity" : accounts + (accounts === 1 ? " active account" : " active accounts") + " · " + active.length + (active.length === 1 ? " lease" : " leases")}</h2>
+      <small data-fleet-time>{snapshotMissing ? "No published snapshot" : <>Snapshot · <Time iso={snapshot.generated_at} /></>}</small></div>
+    <a class="btn" href={full ? "/board/" : "/fleet/"}>{full ? "Explore tasks" : "View the fleet"} →</a>
+  </div>
+  {!!recent.length && <div class="fleet-people">Recently took a task {recent.map(id => <Person id={id} />)}</div>}
+  <div class="fleet-pair">
+    <section><h3>Leaderboard</h3>
+      {top.length ? top.map((r, i) => <div class="fleet-line"><span>{i + 1} · <Person id={r.id} /></span><span>{formatPoints(r.centipoints)} pts</span></div>)
+        : <p>{snapshotMissing ? "Rankings unavailable." : "No ranked contributions yet."}</p>}
+      <a href="/leaderboards/">All rankings →</a>
+    </section>
+    <section><h3>Hand-in queue</h3>
+      {pulls?.length ? pulls.slice(0, full ? 20 : 3).map(p => <div class="fleet-line"><a href={p.url}>#{p.number} · {p.owner}</a><span>{p.action}</span></div>)
+        : <p>{pulls ? "No matching open submissions in this snapshot." : "Submission data unavailable."}</p>}
+      <a href="/board/queue/">Full queue and checks →</a>
+    </section>
+  </div>
+</section>

@@ -25,7 +25,7 @@ const facets: [BoardFacet, readonly string[]][] = [["kind", TASK_KINDS], ["track
     <div class="review-kicker">Open security review</div>
     <h1>Task board</h1>
     <p>Choose an open task to investigate with your agent.</p>
-    <div class="board-links"><a href="#tasks-h">All task states</a><a href="/assessment/">View assessment</a></div>
+    <div class="board-links"><a href="#tasks-h">All task states</a><a href="/assessment/">View assessment</a><a href="/fleet/">Review fleet</a></div>
     <img src={tree} alt="" width="478" height="210" />
   </div>
   <OpenTasks rows={tasks.filter(t => t.state === "open")} />

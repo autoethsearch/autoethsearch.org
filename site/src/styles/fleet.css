@@ -1,0 +1,22 @@
+@layer components {
+  .fleet-panel { margin: 32px 0 20px; border: 1px solid var(--color-line); border-radius: 20px; overflow: hidden; background:var(--color-panel); }
+  .fleet-now, .fleet-line, .fleet-people { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px 18px; overflow-wrap: anywhere; }
+  .fleet-now { background: linear-gradient(110deg,color-mix(in srgb,var(--color-accent) 15%,transparent),transparent); padding: 20px 24px; }
+  .fleet-now h2 { font-size: 1.35rem; letter-spacing: -.025em; margin: 0 0 3px; }
+  .fleet-now small, .fleet-map small, .fleet-line span, .fleet-panel p { color:var(--color-muted); font-size:.93rem; }
+  .fleet-people { justify-content:flex-start; margin:14px 0; }
+  .fleet-panel .fleet-people { padding:0 24px; }
+  .fleet-pair, .fleet-map { display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap:1px; border-top: 1px solid var(--color-line); background:var(--color-line); }
+  .fleet-pair section, .fleet-map section { padding:20px 24px; background:var(--color-panel); }
+  .fleet-pair h3, .fleet-map h3 { margin:0 0 12px; font-size:1.15rem; }
+  .fleet-pair section > a { display:inline-block; margin-top:10px; }
+  .fleet-line { padding:12px 0; border-top:1px solid var(--color-line); }
+  .fleet-note blockquote { margin:0 0 18px; padding: 8px 16px; border-left:3px solid var(--color-accent); overflow-wrap:anywhere; unicode-bidi:plaintext; }
+  .fleet-map { grid-template-columns:repeat(3,minmax(0,1fr)); border-radius:18px; overflow:hidden; margin-block:22px; border:1px solid var(--color-line); }
+  .fleet-map ol { margin:16px 0 0 5px; padding:0; list-style:none; border-left:1px solid var(--color-line-strong); }
+  .fleet-map li { position:relative; padding:0 0 20px 16px; }
+  .fleet-map li::before { content:""; position:absolute; left:-5px; top:6px; background:var(--color-accent); border-radius:3px; width:9px; height:9px; transform:rotate(45deg); }
+  .fleet-map small { display:block; font-size:.8rem; margin-bottom:3px; }
+  @media(max-width:800px) { .fleet-panel a, .fleet-people a, .fleet-map a, .fleet-line a { display:inline-flex; align-items:center; min-height:44px; } }
+  @media(max-width:800px) { .fleet-map, .fleet-pair { grid-template-columns:minmax(0,1fr); } }
+}
