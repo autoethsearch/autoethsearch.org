@@ -13,6 +13,25 @@ Confirm that each [code owner](.github/CODEOWNERS) has at least Write on the rep
 maintainers team. Check the [roster](governance/maintainers.yaml) against GitHub numeric IDs. Team membership
 alone does not update the gate. It uses the roster on main, so a newly appointed maintainer can approve
 subsequent platform PRs only after the appointment lands. Authors cannot approve their own changes.
+
+### Merging a maintainer’s own platform PR
+
+With [development mode](ops/maintainer-pilot.md) enabled, a rostered maintainer can merge their own signed
+platform PR without a second approval. GitHub still requires a pull request and tests the combined changes
+in the [merge queue](https://github.com/leansphincs/sphincs.review/queue/main).
+
+1. Open a same-repository `m/<area>` PR with one signed commit and DCO sign-off. Verify that GitHub shows
+   the author as the signer. A draft can show `platform-approval-required` until you mark it ready.
+2. Check the latest `sphincs-gate` result for that exact commit. The `maintainer-development` note identifies
+   the exception. If review is still required, check the roster on main, changed paths, signature and any
+   requests for changes. Preserve review for research and mixed changes.
+3. After CI passes, add the PR to the merge queue. The record worker skips platform PRs. When using the API,
+   pass the verified head SHA as `expectedHeadOid`. GitHub merges after the queue checks pass.
+
+A successful website build publishes the static site. API and Lambda updates still require a separate deployment.
+
+### Finish GitHub setup
+
 Before deploying the new gate, synchronize the [label list](policy/labels.yaml), including `hygiene:open-pr-limit`.
 Keep the [founding appointments](governance/criteria.md) separate from the main platform rollout.
 
