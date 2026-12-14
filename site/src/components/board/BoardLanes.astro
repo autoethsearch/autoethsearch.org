@@ -1,0 +1,65 @@
+---
+import "../../styles/board-lanes.css";
+import { hrefFor, loginOf, personHref, snapshot, snapshotMissing, snapshotTime, tasks } from "../../lib/data.ts";
+import { labels, stories } from "../../lib/news.ts";
+import { mapTopics, mapUrl } from "../../lib/map-records.ts";
+
+// Only show records attributed to this task. A shared file citation isn't attribution.
+const leases = new Map(snapshot.leases.map(l => [l.id, l]));
+const milestones = stories.map(({node, date, kind, url}) => {
+  const task = kind === "graveyard" ? node.data.subject : node.data.task;
+  const lease = typeof node.data.lease === "string" ? leases.get(node.data.lease) : undefined;
+  const started = lease && lease.task === task && node.authors.includes(lease.holder) ? lease.issued_at : null;
+  const authors = node.authors.map(id => ({name: loginOf(id), url: personHref(id)}));
+  return {task, date, label: labels[kind], url, started, authors};
+});
+const records = new Map<string, typeof milestones>();
+for (const item of milestones) {
+  if (typeof item.task !== "string") continue;
+  if (!records.has(item.task)) records.set(item.task, []);
+  records.get(item.task)!.push(item);
+}
+const topics = new Set(mapTopics.filter(t => t.task).map(t => t.id));
+const stages = ["Available", "In progress", "Submitted"];
+const rows = tasks.map(t => ({
+  id: t.id, title: t.title, track: t.track, kind: t.kind, tier: t.min_tier,
+  state: t.state, slots: t.slots, active: t.active, fulfilled: t.fulfilled,
+  holders: t.holders.map(h => h.login), listed: t.live, url: hrefFor(t.id),
+  map: topics.has(t.id) ? mapUrl(t.id) : null, records: records.get(t.id) ?? [],
+}));
+---
+<nav id="lanes" aria-label="Task board views" hidden>
+  <a id="finder" href="#finder">Task finder</a>
+  <a href="#lanes">Live lanes</a>
+</nav>
+<section data-lane-view hidden aria-labelledby="lanes-heading" data-rows={JSON.stringify(rows)} data-as-of={snapshotMissing ? "" : snapshotTime}>
+  <header>
+    <div><h2 id="lanes-heading">Task progress</h2>
+      <p data-lane-time></p></div>
+    <button class="btn" type="button" data-pause-lanes hidden>Pause lanes</button>
+  </header>
+  <div class="lane-controls">
+    <label><span class="sr-only">Search task progress</span>
+      <input type="search" placeholder="Task, track or @person" aria-keyshortcuts="/" />
+      <kbd>/</kbd>
+    </label>
+    <span role="status" data-lane-total></span>
+    <button type="button" data-clear-lanes hidden>Clear</button>
+  </div>
+  <p class="note">Each lane counts tasks. A task with several slots can appear in more than one lane.
+    Open a card for contributors and published records. Submission alone doesn’t confirm a finding.</p>
+  <nav class="lane-jumps" aria-label="Jump to lane">
+    {stages.map(heading => <button type="button">{heading}<span></span></button>)}
+  </nav>
+  <div class="lane-grid">
+    {stages.map((heading,i) => (
+      <section data-lane={i} aria-labelledby={"lane-" + i}>
+        <h3 tabindex="-1" id={"lane-" + i}>{heading} <span></span></h3>
+        <div class="lane-cards"></div>
+        <button class="btn" type="button" hidden>Show more</button>
+      </section>
+    ))}
+  </div>
+  <p class="note">{snapshotMissing ? "Slot data unavailable." : "Slot counts refresh every minute while this page is visible."} Records update with the site.
+    <a href="/fleet/#week">Weekly task starts →</a></p>
+</section>

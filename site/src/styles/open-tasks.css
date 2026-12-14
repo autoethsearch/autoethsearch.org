@@ -3,7 +3,7 @@
 .board-banner h1 { margin: 15px 0 0; }
 .board-banner p { font-size: 18px; color: var(--color-muted); margin: 10px 0; }
 .board-banner img { position: absolute; width: min(39%,450px); top: 50%; right: 0; transform: translateY(-50%); }
-.board-banner + section { margin: 20px 0 48px; }
+.task-finder { margin: 20px 0 48px; }
 .kind-buttons, .task-pager { display: flex; flex-wrap: wrap; align-items: center; }
 .kind-buttons { gap: 0 30px; border-bottom: 1px solid var(--color-line); }
 .task-finder button { cursor: pointer; min-height: 44px; }
