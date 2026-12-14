@@ -31,3 +31,20 @@ test("expanded map retains the selection and names only public assignments on fr
   await expect(info).toBeHidden();
   await expect(map.locator("[data-detail]:visible h3")).toContainText("Equivalence");
 });
+
+test("map links reopen the selected question and reject unknown keys", async ({page,javaScriptEnabled}) => {
+  await page.goto("/assessment/");
+  const link = page.locator("#TASK-000102 a[href*='focus=']");
+  await expect(link).toHaveAttribute("href","/fleet/?focus=TASK-000102#map");
+  await link.click();
+  await expect(page.locator("#map")).toBeVisible();
+  if (!javaScriptEnabled) return;
+  const map = page.locator("[data-atlas]");
+  await expect(map.locator(".selected")).toHaveAttribute("data-topic","TASK-000102");
+  await expect(map.locator("[data-scale]")).toHaveText("240%");
+  await map.getByRole("searchbox").fill("TASK-000109");
+  await expect(map.locator("[data-detail]:visible [data-focus]")).toHaveAttribute("href","/fleet/?focus=TASK-000109#map");
+  await page.goto("/fleet/?focus=missing#map");
+  await expect(map.locator("[data-scale]")).toHaveText("100%");
+  await expect(map.locator(".selected")).toHaveAttribute("data-topic","TASK-000109");
+});

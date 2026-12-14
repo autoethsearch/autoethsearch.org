@@ -39,7 +39,9 @@ const maint = repo.governance.maintainers.find((m) => m.id === id);
 const conflicts = repo.governance.conflicts.filter((c) => c.id === id);
 const myFindings = findings.filter((f) => f.authors.includes(id));
 const myReviews = repo.findings.flatMap((b) => b.reviews.filter((r) => r.data.authors?.includes(id)).map((r) => ({ r, fid: b.finding.data.id })));
-const otherWork = [...nodeIndex.values()].filter((n) => n.authors.includes(id) && !/^(FND|REV)-/.test(n.id));
+const contributions = [...nodeIndex.values()].filter((n) => n.authors.includes(id) && !/^(FND|REV)-/.test(n.id));
+const coverage = contributions.filter(n => n.type === "coverage").sort((a,b) => b.created.localeCompare(a.created) || a.id.localeCompare(b.id));
+const otherWork = contributions.filter(n => n.type !== "coverage");
 const ledger = snapshot.ledger.filter((e) => e.person === id).sort((a, b) => b.seq - a.seq);
 const leases = snapshot.leases.filter((l) => l.holder === id && l.state === "active");
 const asked = [...nodeIndex.values()].filter((n) => n.data.asker === id);
@@ -72,6 +74,16 @@ const tp = tpLive
   <div class="page-head">
     <h1>{login}</h1>
   </div>
+  {coverage.length > 0 && <section aria-labelledby="coverage-h" class="section">
+    <h2 id="coverage-h" class="pp-h">Coverage notes <span class="bd-h-n">{coverage.length}</span></h2>
+    <p class="note">These notes document what was checked. They don’t establish a security conclusion.</p>
+    <ol class="pp-coverage">
+      {coverage.map(n => <li>
+        <a href={"/node/" + n.id + "/"}>{n.title}</a>
+        <small>{n.created} · <Ref id={String(n.data.task)} /></small>
+      </li>)}
+    </ol>
+  </section>}
   <dl class="kv pp-facts" data-person-facts>
     <div><dt>GitHub</dt><dd>{p.login ? <a href={githubUser(p.login)}>github.com/{p.login}</a> : "Login not known yet"}</dd></div>
     <div><dt>Numeric ID</dt><dd><span class="mono">{id}</span> (stable link: <a href={`/people/u${id}/`} class="mono">/people/u{id}/</a>)</dd></div>

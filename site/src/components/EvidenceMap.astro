@@ -1,16 +1,17 @@
 ---
 import "../styles/evidence-map.css";
-import { questions, answers } from "../lib/assessment.ts";
-import { hrefFor, tasks } from "../lib/data.ts";
+import { answers } from "../lib/assessment.ts";
+import { hrefFor } from "../lib/data.ts";
 import { source } from "../lib/scheme.ts";
 
-const topics = questions.map((q,i) => {
-  const task = tasks.find(t => t.id === q.id && t.data?.baseline === "R1");
-  const files = [...new Set(task?.data?.pins?.map(p => p.path))].filter(path => source(path) !== "/baseline/");
-  return { ...q, task, files, short: q.label.replace("Extension ", "X").replace("EVM ", "E"),
-    group: i < 5 ? "scheme" : i === 8 || i >= 11 ? "evm" : "proof" };
-});
-const files = [...new Set(topics.flatMap(t => t.files))].sort();
+import MapRecords from "./MapRecords.astro";
+import { mapTopics, mapFiles as files, recordsFor } from "../lib/map-records.ts";
+
+const topics = mapTopics.map((q,i) => ({
+  ...q, short: q.label.replace("Extension ", "X").replace("EVM ", "E"),
+  group: i < 5 ? "scheme" : i === 8 || i >= 11 ? "evm" : "proof",
+}));
+const recorded = [...topics.map(q => q.id),...files].filter(key => recordsFor(key).length).length;
 const clusters = [
   {group:"scheme", name:"Signing", x:-127, y:-76},
   {group:"proof", name:"Proofs", x:127, y:-76},
@@ -47,9 +48,9 @@ const inner = (j: number) => point(j,domains,43);
           const a = outer(i), b = inner(j);
           return <path class={q.group} data-from={i} data-to={j} d={`M${a.x} ${a.y} Q${(a.x+b.x)/2+15} ${(a.y+b.y)/2+12} ${b.x} ${b.y}`}/>;
         }))}
-        {topics.map((q,i) => <g data-node={i} data-topic={q.id} class={q.group} transform={`translate(${outer(i).x} ${outer(i).y})`}>
+        {topics.map((q,i) => <g data-node={i} data-topic={q.id} data-records={recordsFor(q.id).length || undefined} class={q.group} transform={`translate(${outer(i).x} ${outer(i).y})`}>
           <title>{q.title}</title><circle class="active-ring" r="22"/><circle r="17"/><text dy=".35em">{q.short}</text></g>)}
-        {files.map((file,j) => <g class={domains[j]} data-node={topics.length+j} transform={`translate(${inner(j).x} ${inner(j).y})`}>
+        {files.map((file,j) => <g class={domains[j]} data-node={topics.length+j} data-records={recordsFor(file).length || undefined} transform={`translate(${inner(j).x} ${inner(j).y})`}>
           <title>{file}</title><circle r="10" fill="transparent"/><circle class="pin" r="5"/>
           <text class="file-label" y="-8">{file.split("/").pop()}</text></g>)}
       </svg>
@@ -66,6 +67,7 @@ const inner = (j: number) => point(j,domains,43);
     </div>
     <div class="atlas-reader">
       <input type="search" aria-label="Search questions and files" placeholder="Search questions and files" />
+      {recorded > 0 && <label class="atlas-filter"><input type="checkbox" data-show-records /> Only topics and files with published work ({recorded})</label>}
       <label class="sr-only" for="map-picker">Question or source</label>
       <select id="map-picker">
         <optgroup label="Research questions">{topics.map(q => <option>{q.label} · {q.title}</option>)}</optgroup>
@@ -78,12 +80,14 @@ const inner = (j: number) => point(j,domains,43);
           <p data-current-task hidden></p>
           <a href={"/assessment/#"+q.id}>View evidence</a>
           {q.task && <> · <a href={hrefFor(q.id) ?? "/board/"}>{q.id}</a></>}
+          <MapRecords focus={q.id} />
           <h4>Linked files ({q.files.length})</h4>
           {q.files.map(f => <button type="button" data-go={topics.length+files.indexOf(f)}>{f}</button>)}
         </div>)}
         {files.map(f => <div data-detail hidden>
           <p class="label">Pinned source</p><h3>{f}</h3>
           <a href={source(f)}>Read this revision on GitHub ↗</a>
+          <MapRecords focus={f} />
           <h4>Related questions</h4>
           {topics.map((q,i) => q.files.includes(f) && <button type="button" data-go={i}>{q.short} · {q.title}</button>)}
         </div>)}

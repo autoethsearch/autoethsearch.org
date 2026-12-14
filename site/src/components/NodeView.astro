@@ -4,6 +4,7 @@
 // references, typed links and history. Used for graph nodes, tasks, pins, reviews, questions and leads.
 // Slots: "fields" adds header fields (<div><dt>…</dt><dd>…</dd></div>), "after-body" adds sections after the body.
 import "../styles/pages-b.css";
+import { focusesFor, mapUrl } from "../lib/map-records.ts";
 import Person from "./Person.astro";
 import Agent from "./Agent.astro";
 import Ref from "./Ref.astro";
@@ -22,13 +23,14 @@ import { fieldLabel, fitHeadings, isTimestamp } from "../lib/work.ts";
 interface Props { node: NodeEntry; /** Front-matter keys the page shows itself, left out of the facts. */ skip?: string[] }
 const { node, skip = [] } = Astro.props;
 const status = nodeStatus(node.id);
+const focuses = focusesFor(node.id);
 const canonical = hrefFor(node.id);
 const here = Astro.url.pathname.replace(/\/?$/, "/");
 // The graph-node view of a record that has a main page elsewhere (a finding, a lead) points to it.
 const mainPage = here.startsWith("/node/") && canonical && canonical !== here ? canonical : null;
 const task = tasks.find((t) => t.id === node.id);
 // The list a record of this type belongs to, linked from the "Type" field.
-const LIST_OF: Record<string, string> = { question: "/questions/", lead: "/leads/", graveyard: "/graveyard/", finding: "/findings/", task: "/board/" };
+const LIST_OF: Record<string, string> = { coverage: "/activity/coverage/", question: "/questions/", lead: "/leads/", graveyard: "/graveyard/", finding: "/findings/", task: "/board/" };
 const listHref = LIST_OF[node.type] ?? null;
 // Short front-matter fields that say what a record is about; shown in the header when the record has them.
 const HEADLINE: [key: string, label: string][] = [["subject", "About"], ["verdict", "Verdict"], ["kind", "Kind"], ["baseline", "Baseline"]];
@@ -62,6 +64,7 @@ const updated = typeof node.data.updated === "string" ? node.data.updated : "";
     {status && <div><dt>Status</dt><dd><StateLabel state={status} prefix="Status" /></dd></div>}
     {task && <div><dt>Task state</dt><dd><StateLabel state={task.state} prefix="Task state" /></dd></div>}
     {task && <div><dt>Slots</dt><dd>{task.active} of {task.slots} leased, {task.fulfilled} fulfilled</dd></div>}
+    {focuses.length > 0 && <div><dt>Research map</dt><dd>{focuses.map((key,i) => <>{i > 0 && " · "}<a href={mapUrl(key)}>{key}</a></>)}</dd></div>}
     <slot name="fields" />
     <div><dt>Type</dt><dd>{listHref ? <a href={listHref}>{node.type}</a> : node.type}{node.data.deprecated === true && <> <span class="tag tag-warn">deprecated</span></>}</dd></div>
     {headline.map((h) => <div data-field={h.key}><dt>{h.label}</dt><dd>{ID.test(h.value) && hrefFor(h.value) ? <Ref id={h.value} /> : <span class="mono">{h.value}</span>}</dd></div>)}

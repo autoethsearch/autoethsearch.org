@@ -35,17 +35,25 @@
     const button = event.target.closest("[data-go]");
     if (button) { select(Number(button.dataset.go), true); centerSelection(); }
   });
-  const search = atlas.querySelector("input");
+  const search = atlas.querySelector('input[type="search"]');
+  const recorded = atlas.querySelector("[data-show-records]");
   const readout = atlas.querySelector(".atlas-readout");
   const hint = atlas.querySelector(".atlas-hint");
   const space = atlas.querySelector(".atlas-space");
   function clearSearch() {
     search.value = "";
+    if (recorded) recorded.checked = false;
+    svg.classList.remove("with-records");
     for (const option of picker.options) option.hidden = false;
   }
-  search.addEventListener("input", () => {
+  function filter() {
     const term = search.value.toLowerCase().trim();
-    for (const option of picker.options) option.hidden = !option.text.toLowerCase().includes(term);
+    svg.classList.toggle("with-records", !!recorded?.checked);
+    for (const option of picker.options) {
+      const index = option.index;
+      const title = option.text + " " + details[index].querySelector("[data-focus]").dataset.focus;
+      option.hidden = !title.toLowerCase().includes(term) || !!recorded?.checked && !nodes[index].hasAttribute("data-records");
+    }
     const match = [...picker.options].findIndex(o => !o.hidden);
     if (match >= 0) { select(match); centerSelection(); }
     else {
@@ -56,7 +64,9 @@
       reader.prepend(empty);
     }
     empty.hidden = match >= 0;
-  });
+  }
+  search.addEventListener("input", filter);
+  recorded?.addEventListener("change", filter);
   const empty = document.createElement("p");
   empty.textContent = "No matches. Try Lean or EVM.";
   svg.addEventListener("pointerover", event => {
@@ -219,6 +229,13 @@
     svg.addEventListener(type, event => { if (pointers.delete(event.pointerId)) tap = null; });
   }
   atlas.querySelector(".atlas-frame").hidden = false;
-  select(8);
+  // Only accept exact keys already rendered by the build. No URL input becomes markup or a link.
+  const key = new URLSearchParams(location.search).get("focus");
+  const initial = [...details].findIndex(item => item.querySelector("[data-focus]").dataset.focus === key);
+  select(initial < 0 ? 8 : initial);
+  if (initial >= 0) {
+    move(0,0,2.4);
+    centerSelection();
+  }
   atlas.querySelector(".note").hidden = false;
 })();

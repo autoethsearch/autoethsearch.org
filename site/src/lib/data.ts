@@ -289,6 +289,7 @@ for (const b of repo.findings) {
 for (const r of repo.reviews) addNode(r, "review", r.data.subject ? [{ type: "reviews", target: r.data.subject }] : []);
 for (const d of repo.decisions) addNode(d, "decision", d.data.subject ? [{ type: "about", target: d.data.subject }] : []);
 for (const l of repo.leads) addNode(l, "lead", (l.data.source_questions ?? []).map((target) => ({ type: "derived-from", target })));
+for (const c of repo.coverage) addNode(c, "coverage", typeof c.data.task === "string" ? [{ type: "about", target: c.data.task }] : []);
 for (const g of repo.graveyard) addNode(g, "graveyard", g.data.subject ? [{ type: "about", target: g.data.subject }] : []);
 
 // ---------------------------------------------------------------- what a finding is about
@@ -797,6 +798,7 @@ export const OBJECT_TYPES: Record<string, string> = {
   leads: "Leads",
   graph: "Graph nodes",
   graveyard: "Graveyard",
+  coverage: "Coverage notes",
   notices: "Notices",
   other: "Other",
 };
@@ -809,6 +811,7 @@ export function objectTypeOf(id: string): string {
   if (id.startsWith("LSE-")) return "leases";
   if (id.startsWith("LEAD-")) return "leads";
   if (id.startsWith("GRV-")) return "graveyard";
+  if (id.startsWith("COV-")) return "coverage";
   if (id.startsWith("NTC-")) return "notices";
   if (/^(CON|SPC|COD|IMP|QST|EXP|PRF|TVS|ADP|PIN)-/.test(id)) return "graph";
   return "other";

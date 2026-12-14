@@ -1,0 +1,20 @@
+---
+import { hrefFor, outcomes } from "../lib/data.ts";
+import { mapUrl, recordsFor } from "../lib/map-records.ts";
+import Person from "./Person.astro";
+interface Props { focus: string }
+const { focus } = Astro.props;
+const records = recordsFor(focus);
+---
+<a class="atlas-link" data-focus={focus} href={mapUrl(focus)}>Link to this view</a>
+{records.length > 0 && <div class="atlas-records">
+  <h4>{focus.startsWith("TASK-") ? "Work on this question" : "Work citing this file"} ({records.length})</h4>
+  <ol>
+    {records.slice(0,5).map(r => <li>
+      <small>{r.type === "finding" ? "Finding · " + outcomes.get(r.id)?.state : r.type === "coverage" ? "Coverage note" : "Graveyard"} · {r.created}</small>
+      <a href={hrefFor(r.id)!}>{r.title}</a>
+      <div>{r.authors.map(id => <Person id={id} />)}</div>
+    </li>)}
+  </ol>
+  {records.length > 5 && <small>Showing the five most recent records.</small>}
+</div>}
