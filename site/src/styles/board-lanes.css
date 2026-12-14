@@ -1,0 +1,59 @@
+#lanes:not([hidden]) { display:flex; gap:4px; background:var(--color-panel); width:fit-content;
+  border:1px solid var(--color-line); border-radius:14px; padding:4px; margin:24px 0 16px; }
+#lanes a { display:flex; min-height:44px; align-items:center; padding:0 clamp(10px,2vw,20px); border-radius:10px;
+  color:var(--color-muted); font-weight:600; font-size:15px; text-decoration:none; }
+#lanes a[aria-current], #lanes a:hover { color:var(--color-accent-text); background:color-mix(in srgb,var(--color-accent) 15%,transparent); }
+[data-lane-view] { margin:20px 0 48px; overflow-wrap:anywhere; }
+[data-lane-view] header, .lane-controls, [data-lane] h3, .lane-cards summary small {
+  display:flex; justify-content:space-between; align-items:center; gap:10px; }
+[data-lane-view] header { flex-wrap:wrap; padding:22px; border-radius:18px 18px 0 0;
+  background:linear-gradient(115deg,#231849,#211d42 55%,#12363d); color:#fff; }
+[data-lane-view] header h2 { font-size:23px; color:#fff; margin:0; }
+[data-lane-view] header p { color:#d5cef2; font:500 13px/1.5 var(--font-mono); margin:4px 0 0; }
+[data-lane-view] header button { background:#312957; border:1px solid #968ec4; color:#fff; }
+[data-lane-view] button { cursor:pointer; min-height:44px; }
+.lane-controls { flex-wrap:wrap; padding:14px 20px; background:var(--color-panel); border:1px solid var(--color-line);
+  border-radius:0 0 18px 18px; color:var(--color-muted); font-size:14px; }
+.lane-controls label { display:flex; flex:1 1 270px; align-items:center; max-width:540px; min-width:0;
+  border:1px solid var(--color-line-strong); border-radius:10px; }
+.lane-controls input { border:0; flex:1; min-height:44px; font-size:16px; padding:0 12px; min-width:0; background:transparent; color:var(--color-ink); }
+.lane-controls input::placeholder { color:var(--color-muted); }
+.lane-controls kbd { border:1px solid var(--color-line); margin-right:12px; padding:1px 8px; border-radius:6px; }
+.lane-controls button { color:var(--color-accent-text); }
+.lane-grid { display:grid; gap:16px; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; margin:20px 0; }
+[data-lane] { --stage:var(--color-good); padding:14px; border:1px solid var(--color-line); border-radius:18px;
+  background:linear-gradient(color-mix(in srgb,var(--stage) 8%,transparent),transparent 380px); }
+[data-lane="1"] { --stage:var(--color-accent-text); }
+[data-lane="2"] { --stage:light-dark(#994324,#ffb59a); }
+[data-lane] h3 { margin:0 0 12px; font-size:17px; }
+[data-lane] h3::before { content:""; width:9px; height:9px; border-radius:50%; background:var(--stage);
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--stage) 12%,transparent); margin-left:6px; }
+[data-lane] h3 span { margin-left:auto; background:var(--color-panel); border-radius:8px; font:600 14px/1.7 var(--font-mono);
+  padding:0 9px; color:var(--stage); }
+[data-lane] button { width:100%; margin-top:12px; }
+.lane-cards { display:grid; gap:10px; color:var(--color-muted); font-size:14px; }
+.lane-cards details { background:var(--color-panel); border-radius:12px; border:1px solid var(--color-line); }
+.lane-cards details:hover, .lane-cards details[open] { border-color:var(--stage); }
+.lane-cards summary { list-style:none; padding:15px; border-radius:12px; cursor:pointer; }
+.lane-cards summary::-webkit-details-marker { display:none; }
+.lane-cards small { font:500 13px/1.5 var(--font-mono); }
+.lane-cards summary small { flex-wrap:wrap; gap:3px; }
+.lane-cards small span { color:var(--stage); }
+.lane-cards strong { display:block; font-size:16px; line-height:1.35; letter-spacing:-.02em; color:var(--color-ink); margin:7px 0; }
+.lane-cards summary > span { display:flex; justify-content:space-between; gap:10px; align-items:center; }
+.lane-cards summary > span::after { content:"+"; font:500 20px/1 var(--font-mono); color:var(--stage); }
+.lane-cards details[open] summary > span::after { content:"−"; }
+.lane-cards details div { border-top:1px solid var(--color-line); margin:0 15px; padding:10px 0; }
+.lane-cards details div div { margin:10px 0 0; padding:12px 0 0 10px; border-left:2px solid var(--stage); border-top:none; }
+.lane-cards p { margin:4px 0; }
+.lane-cards a { display:block; padding:5px 0; }
+.lane-jumps { display:none; }
+@media (max-width:860px) {
+  .lane-jumps { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; margin-top:12px; }
+  .lane-jumps button { font-size:13px; font-weight:550; border:1px solid var(--color-line); background:var(--color-panel); border-radius:10px; padding:6px 0; }
+  .lane-jumps span { display:block; font:600 16px/1.5 var(--font-mono); color:var(--color-accent-text); }
+  .lane-grid { grid-template-columns:minmax(0,1fr); }
+  [data-lane-view] header, .lane-controls { padding:14px; }
+  .lane-controls kbd { display:none; }
+  .lane-cards a { min-height:44px; padding-block:10px; }
+}

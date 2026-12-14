@@ -97,6 +97,7 @@ const pulls = queue();
       {pulls?.length ? pulls.slice(0, full ? 20 : 3).map(p => <div class="fleet-line"><a href={p.url}>#{p.number} · {p.owner}</a><span>{p.action}</span></div>)
         : <p>{pulls ? "No matching open submissions in this snapshot." : "Submission data unavailable."}</p>}
       <a href="/board/queue/">Full queue and checks →</a>
+      <p><a href="/board/#lanes">Live task lanes →</a></p>
     </section>
   </div>
 </section>

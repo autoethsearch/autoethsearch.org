@@ -1,0 +1,78 @@
+import { expect, test } from "@playwright/test";
+
+const now = Date.parse("2026-12-10T12:01:00Z");
+const base = [1, 2, 3].map(i => ({
+  id: "TASK-00000" + i, slots: 2, active: 0, fulfilled: 0, holders: [] as string[], state: "open",
+}));
+
+test("the original task board remains accessible with and without scripts", async ({page, javaScriptEnabled}) => {
+  await page.goto("/board/#lanes");
+  await expect(page.locator("[data-board]")).toBeVisible();
+  const panel = page.locator("[data-lane-view]");
+  if (!javaScriptEnabled) {
+    await expect(panel).toBeHidden();
+    await expect(page.locator("#lanes")).toBeHidden();
+    return;
+  }
+  await expect(panel).toBeVisible();
+  await page.locator("#finder").click();
+  await expect(panel).toBeHidden();
+  await expect(page.locator(".task-finder")).toBeVisible();
+  await page.goBack();
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("/");
+  await expect(panel.locator("input")).toBeFocused();
+  await panel.locator("input").fill("no matching task");
+  await expect(panel.locator("details")).toHaveCount(0);
+  await panel.getByText("Clear", {exact:true}).click();
+  await expect(panel.locator("details").first()).toBeVisible();
+});
+
+test("mobile lanes share one refresh and hold the last good reading while paused or expanded", async ({page, javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await page.setViewportSize({width:320, height:680});
+  await page.clock.install({time:now});
+  const busy = { ...base[0]!, slots:100, active:100, holders:Array.from({length:100}, (_,i) => "helper-" + i) };
+  let reads = 0;
+  await page.route("**/api/v1/board", route => {
+    const generated_at = new Date(now + reads++ * 60_000);
+    const task = reads === 1 ? busy : {...base[0]!, fulfilled:1, slots: reads === 2 ? 0 : 1};
+    const tasks = reads === 3 ? [task] : [task, ...base.slice(1)];
+    return route.fulfill({ json:{schema:"sphincs-board/1", generated_at, tasks} });
+  });
+  await page.goto("/board/#lanes");
+  const panel = page.locator("[data-lane-view]");
+  const available = panel.locator('[data-lane="0"]');
+  const progress = panel.locator('[data-lane="1"]');
+  const submitted = panel.locator('[data-lane="2"]');
+  await expect(progress).toContainText("100 leases");
+  await expect(available).not.toContainText(busy.id);
+  await panel.locator("input").fill("@HELPER-99");
+  await expect(panel.locator("[data-lane-total]")).toContainText("1 distinct task");
+  await panel.getByRole("button",{name:/In progress/}).click();
+  await expect(progress.locator("h3")).toBeFocused();
+  await progress.locator("summary").click();
+  await expect(progress.locator('a[href="/fleet/#participant=helper-99"]')).toBeVisible();
+  await page.clock.fastForward(60_000);
+  const control = panel.locator("[data-pause-lanes]");
+  await expect(control).toHaveText("Show latest");
+  await expect(progress.locator("summary")).toBeFocused();
+  await control.click();
+  await expect(progress.locator("details")).toHaveCount(0);
+  await panel.locator("input").fill(busy.id);
+  await expect(available).toContainText("Unlimited");
+  await expect(submitted).toContainText("1 submitted");
+  await expect(panel.locator("[data-lane-total]")).toContainText("1 distinct task");
+  await page.clock.fastForward(60_000);
+  await expect(panel).toContainText("Refresh delayed");
+  await expect(available).toContainText("Unlimited");
+  await control.click();
+  await page.clock.fastForward(60_000);
+  await expect(panel).not.toContainText("Refresh delayed");
+  await expect(available).toContainText("Unlimited");
+  await control.click();
+  await expect(available).not.toContainText(busy.id);
+  await expect(submitted).toContainText(busy.id);
+  expect(reads).toBe(4);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

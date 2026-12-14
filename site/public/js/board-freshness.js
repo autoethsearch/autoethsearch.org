@@ -107,6 +107,7 @@
     if (fulfilled) parts.push(fulfilled + " fulfilled");
     summary.textContent = parts.join(" · ");
     lastUpdate = at;
+    if (overview) document.dispatchEvent(new CustomEvent("board-slots", { detail: { tasks, at } }));
     const time = document.createElement("time");
     time.dateTime = new Date(at).toISOString();
     time.textContent = time.dateTime.slice(11, 16) + " UTC";
@@ -121,6 +122,7 @@
     await Promise.allSettled([
       notice.hidden && checkPublication(),
       slots && refreshSlots().catch(() => {
+        if (overview) document.dispatchEvent(new Event("board-delayed"));
         if (!slots.querySelector("time")) slots.textContent = " Showing snapshot availability.";
         else slots.replaceChildren(" Last slot update ", slots.querySelector("time"), ". Refresh delayed.");
       }),
