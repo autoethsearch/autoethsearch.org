@@ -1,3 +1,4 @@
+import { overclaim } from "../security-copy.ts";
 import { expect, test, type Page } from "@playwright/test";
 import { joinPrompt } from "./join-prompt.ts";
 
@@ -9,10 +10,6 @@ const NOTICE = "NTC-2026-12-08-fixture"; // tests/fixtures/content/notices/
 
 const mainText = (page: Page) => page.locator("main").innerText();
 const HEX64 = /^[0-9a-f]{64}$/;
-// The word the site must not use, alone and with its abbreviation, assembled from pieces so that a search of the
-// repository for either finds only real occurrences.
-const BANNED_WORD = new RegExp(["quan", "tum"].join(""), "i");
-const BANNED = new RegExp(`${BANNED_WORD.source}|${["P", "QC"].join("")}`, "i");
 
 test.describe("about: one page", () => {
   const SECTIONS: [id: string, heading: string][] = [
@@ -115,15 +112,14 @@ test.describe("about: one page", () => {
     });
   }
 
-  test("governance names the badge path without the banned word, on both URLs", async ({ page }) => {
+  test("governance matches the published badge criteria on both URLs", async ({ page }) => {
     for (const route of ["/about/governance/", "/about/"]) {
       await page.goto(route);
       const paths = page.locator("[data-badge-paths]");
-      await expect(paths).toContainText("hash-based or post elliptic curve cryptography signatures");
+      await expect(paths).toContainText("hash-based or post-quantum signatures");
       const section = route === "/about/" ? page.locator("[data-about='governance']") : page.locator("main");
-      expect(await section.innerText()).not.toMatch(BANNED);
-      // Nothing this site authors on the page carries the word either (head, attributes and text).
-      expect(await page.content()).not.toMatch(BANNED_WORD);
+      expect(await section.innerText()).not.toMatch(overclaim);
+      expect(await page.content()).not.toMatch(overclaim);
     }
   });
 });

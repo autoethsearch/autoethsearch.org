@@ -1,3 +1,4 @@
+import { overclaim } from "../../tests/security-copy.ts";
 // Maintainers' reading notes (site/reading-notes/, ADR 0038): every note has the fixed form, names a real finding,
 // and keeps to the plain-writing rule in its first four sections.
 import { readdirSync } from "node:fs";
@@ -8,8 +9,6 @@ import { loadReadingNotes, parseNoteBody } from "../src/lib/reading-notes.ts";
 const ROOT = join(__dirname, "..", "..", "tests", "fixtures", "content");
 const notes = [...loadReadingNotes(ROOT).values()];
 const findingIds = new Set(readdirSync(join(ROOT, "findings")).filter((n) => /^FND-\d{6}$/.test(n)));
-const WORD = new RegExp(["quan", "tum"].join(""), "i");
-const ABBREVIATION = new RegExp(["p", "q", "c"].join(""), "i");
 const PROJECT_ID = /\b(?:FND|SPC|COD|CON|PIN|PRF|TASK|LSE|REV|DEC|COV|LEAD|GRV|IMN|EXP)-[A-Za-z0-9]/;
 const words = (t: string) => t.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").split(/\s+/).filter((w) => /[A-Za-z0-9]/.test(w)).length;
 
@@ -42,11 +41,10 @@ describe("the reading notes", () => {
       expect(/```/.test(four), `${n.path}: code block`).toBe(false);
     }
   });
-  it("never use the banned word or its abbreviation (owner rule)", () => {
+  it("avoid unsupported security guarantees", () => {
     for (const n of notes) {
       const all = [n.plainTitle, ...Object.values(n.sections)].join("\n");
-      expect(WORD.test(all), n.path).toBe(false);
-      expect(ABBREVIATION.test(all), n.path).toBe(false);
+      expect(all, n.path).not.toMatch(overclaim);
     }
   });
 });

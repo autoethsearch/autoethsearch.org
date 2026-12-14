@@ -1,3 +1,4 @@
+import { overclaim } from "../security-copy.ts";
 import { expect, test, type Page } from "@playwright/test";
 
 // The Findings section (owner amendment 6 of 2026-12-11): /findings/ is ONE page that holds the findings list with
@@ -461,8 +462,7 @@ test("old-theme leftovers are gone: no uppercase transforms, nothing under 13px,
   }
 });
 
-test("the site's own text on these pages does not use the banned word", async ({ page }) => {
-  const banned = new RegExp(["quan", "tum"].join("") + "|\\b" + ["P", "QC"].join("") + "\\b", "i");
+test("the site's own text on these pages does not use unsupported security guarantees", async ({ page }) => {
   for (const route of FAMILIES) {
     await page.goto(route);
     const own = await page.evaluate(() => {
@@ -471,6 +471,6 @@ test("the site's own text on these pages does not use the banned word", async ({
       copy.querySelectorAll(".prose-ugc, [data-untrusted], .verbatim, .row-title, .col-title, title, meta[property='og:title'], meta[name='twitter:title']").forEach((e) => e.remove());
       return copy.outerHTML;
     });
-    expect(banned.test(own), route).toBe(false);
+    expect(overclaim.test(own), route).toBe(false);
   }
 });

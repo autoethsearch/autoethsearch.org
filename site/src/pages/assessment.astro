@@ -93,6 +93,7 @@ const preview = (r: typeof first) => [r.label, r.title, r.status, plural(r.recor
         <p class="note">{plural(items.size,"evidence record")} · {plural(reviewers,"independent reviewer")} · {plural(pending,"unresolved finding")}</p>
         <p><a href={mapUrl(id)}>Explore on the map →</a></p>
         <p><strong>{next}</strong>{task && <> · Task {task.state.replaceAll("-", " ")}{task.state === "open" && task.live && <> · {task.slots ? Math.max(0, task.slots - task.active - task.fulfilled) + " free slots" : "No slot limit"}</>}</>}</p>
+        {["TASK-000110", "TASK-000111"].includes(id) && <p><a href="/sphincs/#security-model">Compare the published bounds and their limits →</a></p>}
         {answer && <div>
           <p>{answer.conclusion}</p><p>Assumptions · {answer.assumptions}</p>
           <p>Remaining questions · {answer.remaining}</p>

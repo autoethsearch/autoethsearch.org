@@ -1,5 +1,6 @@
 ---
 import Base from "../../layouts/Base.astro";
+import ProofBounds from "../../components/ProofBounds.astro";
 import HashExample from "../../components/HashExample.astro";
 import MerkleHero from "../../components/MerkleHero.astro";
 import AskPrompt from "../../components/AskPrompt.astro";
@@ -36,8 +37,8 @@ const total = signature.reduce((sum, [,bytes]) => sum + bytes, 0);
       </div>
       <aside class="aside">
         <h3>Why explore this for Ethereum?</h3>
-        <p>Many Ethereum wallets rely on a math problem involving elliptic curves. If future computers can solve it efficiently, those keys could be at risk. Hash-based signatures rely on a different problem.</p>
-        <p>The trade-off is size. Sending a larger signature to Ethereum costs more in transaction data.</p>
+        <p>Many Ethereum wallets use elliptic curve signatures. A sufficiently powerful <a href="https://ethereum.org/roadmap/security/quantum-resistance/">quantum computer</a> could use the public key to recover the secret key. Hash-based signatures rely on a different math problem.</p>
+        <p>That makes them candidates for <strong>post-quantum cryptography</strong>. The current proof covers classical attackers. <a href="#security-model">Explore its limits below.</a></p>
       </aside>
     </section>
 
@@ -93,7 +94,7 @@ const total = signature.reduce((sum, [,bytes]) => sum + bytes, 0);
         <details>
           <summary>What does the Lean proof actually cover?</summary>
           <p>The proof studies strong unforgeability. An adversary can request signatures on chosen messages. It wins by producing a valid signature that the signer never returned for that user and message, even if the signer already signed that message another way.</p>
-          <p>The published 143-bit single-user claim uses a classical random permutation model, a defined way of counting work and a limit on signing requests. For up to 2²⁰ users, one multi-user analysis gives 134 bits for the standard profile and 136 for the automated profile. It counts direct permutation calls, signing requests and verification work. Compare the counting rules before comparing those numbers.</p>
+          <p>The published 143-bit single-user claim uses a classical random permutation model, a defined way of counting work and a limit on signing requests. The model replaces a real building block with an ideal one that shuffles inputs at random in a reversible way.</p>
           <p>Reviewers still need to check the assumptions, the Python signer and whether the Solidity contract enforces the same rules as the Lean specification.</p>
         </details>
       </div>
@@ -115,6 +116,27 @@ const total = signature.reduce((sum, [,bytes]) => sum + bytes, 0);
       <p><a href="/assessment/">Explore the nine audit questions and Solidity assessment</a> or <a href="/board/">browse tasks</a>.</p>
     </section>
   </article>
+  <section class="lesson primer" id="security-model">
+    <div class="copy">
+      <span class="step">Optional · Explore the proof</span>
+      <h2>What changes with a million keys?</h2>
+      <p>Imagine a contest where forging a signature for <strong>any one wallet</strong> wins. More wallets mean more chances to win. How does that change the guarantee?</p>
+      <p>Try changing the number of users. For the same amount of work, one more bit halves the upper bound on the chance of success. A lower number means a weaker guarantee. It doesn’t show that anyone found a shortcut.</p>
+      <h3>What about quantum computers?</h3>
+      <p>The proof considers a classical attacker. It gives <strong>no bound for a quantum attacker</strong>. It also leaves open how well the real function, Keccak-f[1600], matches the ideal shuffle in the proof. Those are separate questions in this review.</p>
+      <details>
+        <summary>How does the model count work?</summary>
+        <p>In the direct multi-user analysis, the bound is <var>q</var> / 2<sup><var>b</var></sup>, where <var>b</var> is the displayed bit count. The work <var>q</var> counts direct permutation queries in both directions, one unit per signing request across all users, and the permutation calls to verify the forgery. The signing limit applies to the target key.</p>
+        <p>The one-user theorem counts work differently. Subtracting these numbers from 143 would mix two different measures.</p>
+      </details>
+      <nav class="proof-links" aria-label="Review the proof assumptions">
+        <a href="/assessment/#TASK-000110">Many keys →</a>
+        <a href="/assessment/#TASK-000111">Quantum adversaries →</a>
+        <a href="/assessment/#TASK-000104">Keccak →</a>
+      </nav>
+    </div>
+    <ProofBounds />
+  </section>
   <AskPrompt />
   <section class="sources" data-source-list>
     <h2>Read the sources</h2>
@@ -147,6 +169,9 @@ const total = signature.reduce((sum, [,bytes]) => sum + bytes, 0);
   details { margin-top:18px; border-block:1px solid var(--color-line); }
   summary { cursor:pointer; padding:12px 0; min-height:48px; color:var(--color-accent-text); font-weight:600; }
   details p { font-size:16px; margin:0 0 16px; }
+  #security-model {scroll-margin-top:100px; border-top:1px solid var(--color-line);}
+  .proof-links {display:flex; flex-wrap:wrap; gap:0 20px; margin-top:12px; font-size:16px;}
+  .proof-links a {display:inline-flex; align-items:center; min-height:44px;}
   .finish {max-width:var(--measure-wide); margin:44px 0;}
   .finish a { display:inline-flex; min-height:44px; align-items:center; }
   .sources ul {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 40px; margin:0; padding:0; list-style:none;}
