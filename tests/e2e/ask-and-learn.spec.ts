@@ -63,7 +63,7 @@ test("primer demonstrates real hashes, a Merkle path and the byte total", async 
 test("the upstream guide links its revision and separates R1 from the Lean signing limits", async ({page}) => {
   await page.setViewportSize({width:320,height:680});
   await page.goto("/sphincs/");
-  const revision = "b8baf1bfaf5037632236cad4cb3479dfc36985fb";
+  const revision = "27c690a43fef4df2077002ab50bbbd0fd5c79f49";
   const urls = await page.locator("[data-source-list] a").evaluateAll(links => links.map(a => a.getAttribute("href")));
   expect(urls.length).toBeGreaterThan(6);
   expect(urls.every(url => url?.includes("/blob/" + revision + "/"))).toBe(true);
@@ -76,6 +76,9 @@ test("the upstream guide links its revision and separates R1 from the Lean signi
     "+19.9% from R1", "-61.6% from R1", "+4.2% from R1",
     "+19.1% from R1", "+10.8% from R1", "+10.1% from R1",
   ]);
+  await expect(page.getByRole("link", {name:"R2 Signing limits Source ↗"})).toHaveAttribute(
+    "href", `https://github.com/ethereum/lean-sphincs/blob/${revision}/formal/Scheme/Spec.lean`
+  );
   const limits = page.locator('section[aria-labelledby="limits"]');
   await expect(limits.locator("strong")).toHaveText(["130,687", "33,981,680"]);
   await expect(limits.getByRole("link", { name: "Lean specification" })).toHaveAttribute(

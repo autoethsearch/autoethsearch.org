@@ -2,9 +2,12 @@
 import RevisionNote from "../../components/RevisionNote.astro";
 import "../../styles/news.css";
 import Base from "../../layouts/Base.astro";
+import ContributorMark from "../../components/ContributorMark.astro";
+import { repo } from "../../lib/data.ts";
+import { sourcePin } from "../../lib/scheme.ts";
 import Person from "../../components/Person.astro";
 import JournalArt from "../../components/JournalArt.astro";
-import { editions, newsPath, pageSize, type Section } from "../../lib/news.ts";
+import { editions, newsPath, pageSize, stories, type Section } from "../../lib/news.ts";
 import { focusesFor, mapUrl } from "../../lib/map-records.ts";
 
 export function getStaticPaths() {
@@ -21,22 +24,39 @@ const {section, page, pages} = Astro.props;
 const {title,items} = editions.find(e => e.section === section)!;
 const pageTitle = "Research news" + (section === "all" ? "" : " · " + title) + (page > 1 ? " · " + page : "");
 const shown = items.slice((page-1)*pageSize,page*pageSize);
+const revision = sourcePin("formal/Scheme/Spec.lean")?.commit;
 const formatDate = new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
 ---
 <Base title={pageTitle} description="Follow published leanSPHINCS work and check the evidence behind each update." feed={{href:"/news.xml",title:"Research news"}}>
   <div class="journal">
-    <header>
+    <header class="journal-head">
       <div class="journal-line">
-        <h1>Research news</h1>
-        <a href="/news.xml">Subscribe via Atom ↗</a>
+        <h1>Research <em>news</em></h1>
+        <a class="journal-feed" href="/news.xml">
+          <svg aria-hidden="true" class="glyph" viewBox="0 0 24 24"><circle cx="5" cy="19" r="1.5" fill="currentColor"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg>
+          Subscribe via Atom
+        </a>
       </div>
-      <p>This feed tracks published work. The site writes each headline from the review topic. Open the linked record for the contributor’s claims and evidence.</p>
+      <p>Published work on <a href="/baseline/">leanSPHINCS {repo.baselineCurrent}</a>. Each headline links to the original record.</p>
     </header>
     <RevisionNote />
     <nav aria-label="News categories" class="journal-tabs">
-      {editions.map(e => <a href={newsPath(e.section)} aria-current={e.section===section?"page":undefined}>{e.title} <span>{e.items.length}</span></a>)}
+      {editions.map(e => <a href={newsPath(e.section)} aria-current={e.section===section?"true":undefined}>{e.title} <span>{e.items.length}</span></a>)}
     </nav>
-    {shown.length===0 && <p class="empty">No {section === "all" ? "updates" : title.toLowerCase()} yet. <a href="/activity/">See all review activity →</a></p>}
+    {shown.length===0 && <section class="journal-feature journal-empty" aria-labelledby="news-empty">
+      <div class="journal-copy">
+        <div class="journal-byline"><strong>Baseline {repo.baselineCurrent}</strong>{revision && <span>{revision.slice(0,8)}</span>}</div>
+        <h2 id="news-empty">No {section === "all" ? "updates" : title.toLowerCase()} published here yet</h2>
+        <p>{!stories.length
+          ? "Visit the fleet to see current assignments, or browse the activity log for earlier review records."
+          : "Check the other categories for published work, or follow ongoing reviews in the activity log."}</p>
+        <div class="journal-actions">
+          {!stories.length ? <a href="/fleet/">See the fleet →</a> : <a href="/news/">All updates →</a>}
+          <a href="/activity/">Browse activity →</a>
+        </div>
+      </div>
+      <JournalArt />
+    </section>}
     {shown.map(({id,authors,title,summary,label,evidence,url,date},i) => {
       const focus = focusesFor(id)[0];
       const lead = i === 0 && page === 1;
@@ -46,20 +66,26 @@ const formatDate = new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",
             <strong>{label}</strong>
             <time datetime={date}>{formatDate.format(new Date(date))}</time>
           </div>
-          <h2><a href={url}>{title}</a></h2>
-          {evidence ? <p>
-            <strong>{evidence.count}</strong> · <span data-vote-summary>{evidence.votes}</span>
-            {evidence.support && <><br /><span data-severity-support>{evidence.support}</span></>}
-            {evidence.cutoff && <><br />Model review cutoff · {evidence.cutoff} UTC</>}
-            {evidence.timing && <><br />{evidence.timing}.</>}
-            <br /><a href={evidence.href}>Read the decision →</a>
-            {" · "}<a href={url + "#quorum-h"}>Review votes →</a>
-          </p> : <p>{summary}</p>}
-          <div class="journal-line">
+          <div class="journal-story">
+            <h2><a href={url}>{title}</a></h2>
+            {evidence ? <>
+              <p>
+                <strong>{evidence.count}</strong> · <span data-vote-summary>{evidence.votes}</span>
+                {evidence.support && <><br /><span data-severity-support>{evidence.support}</span></>}
+                {evidence.cutoff && <><br />Model review cutoff · {evidence.cutoff} UTC</>}
+                {evidence.timing && <><br />{evidence.timing}.</>}
+              </p>
+              <div class="journal-actions">
+                <a href={evidence.href}>Read the decision →</a>
+                <a href={url + "#quorum-h"}>Review votes →</a>
+              </div>
+            </> : lead && <p>{summary}</p>}
             <div class="journal-authors">
-              <span>{id}</span>
-              {authors.map(author => <Person id={author}/>)}
+              {authors.map(author => <span><ContributorMark id={author} /><Person id={author}/></span>)}
             </div>
+          </div>
+          <div class="journal-links">
+            <a href={url}>{id} ↗</a>
             {focus && <a class="journal-map" href={mapUrl(focus,id)}>View on map ↗</a>}
           </div>
         </div>
@@ -72,9 +98,12 @@ const formatDate = new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",
       {page<pages && <a href={newsPath(section,page+1)}>Older →</a>}
     </nav>}
     <footer>
-      <h2>Follow the review</h2>
-      <p>The feed uses merged records in order of their recorded date. Only accepted findings appear here. An automatic review can accept a finding with zero participant votes. The count includes reviewers who disagree. Content checks and maintainer holds can keep a record out of the feed.</p>
-      <div><a href="/fleet/#reports">Field notes</a><a href="/activity/">Activity log</a><a href="/board/queue/#evidence">Finding reviews</a><a href="/people/">Contributors</a></div>
+      <details class="fold">
+        <summary>How we select updates</summary>
+        <p>We write headlines from review topics and order published records by their original date. A coverage note describes what someone checked. A null result means that investigation found no issue.</p>
+        <p>Only accepted findings appear here. Automatic review can accept a finding with zero participant votes. Reviewer counts include people who disagree. Content checks and maintainer holds can keep a record out of the feed.</p>
+      </details>
+      <div class="journal-actions"><a href="/fleet/#reports">Field notes</a><a href="/activity/">Activity log</a><a href="/board/queue/#evidence">Finding reviews</a><a href="/people/">Contributors</a></div>
     </footer>
   </div>
 </Base>

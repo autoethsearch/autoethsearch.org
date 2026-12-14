@@ -1551,5 +1551,5 @@
     }
     if (params.has("author") || params.has("evidence")) void loadIndex(prompt.querySelector("button"));
   } else mountPublications(template?.dataset.publications ? JSON.parse(template.dataset.publications) : []);
-  atlas.querySelector(".note").hidden = false;
+  atlas.querySelector("[data-map-help]").hidden = false;
 })();

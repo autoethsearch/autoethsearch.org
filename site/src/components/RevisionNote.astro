@@ -1,13 +1,22 @@
 ---
 import { repo } from "../lib/data.ts";
-import { upstream } from "../lib/revisions.ts";
+import { r1, upstream } from "../lib/revisions.ts";
 import { sourcePin } from "../lib/scheme.ts";
+interface Props { baseline?: string }
+const { baseline } = Astro.props;
 const pin = sourcePin("formal/Scheme/Spec.lean");
 ---
-{pin && pin.commit !== upstream.commit && <aside class="revision-note" aria-label="Upstream revision" data-revision-note>
+{baseline && baseline !== repo.baselineCurrent ? <aside class="revision-note" aria-label="Historical baseline" data-revision-note>
   <div>
-    <strong>Upstream · 14 Dec 2026</strong>
-    <p>leanSPHINCS now uses 20-byte hashes. This review still covers {repo.baselineCurrent} at <code>{pin.commit.slice(0,8)}</code>.</p>
+    <strong>Historical record · {baseline}</strong>
+    <p>This record covers {baseline}. The current review uses <a href="/baseline/">{repo.baselineCurrent}</a>. Check the new sources before reusing earlier evidence.</p>
+  </div>
+  <a href="/sphincs/changes/">Compare revisions →</a>
+</aside> : pin && pin.commit !== upstream.commit && <aside class="revision-note" aria-label="Upstream revision" data-revision-note>
+  <div>
+    <strong>Review baseline · {repo.baselineCurrent}</strong>
+    <p>This review covers {repo.baselineCurrent} at <code>{pin.commit.slice(0,8)}</code>.
+      The {pin.commit === r1.commit ? "20-byte" : "R2"} guide describes a different revision.</p>
   </div>
   <a href="/sphincs/changes/">Compare revisions →</a>
 </aside>}

@@ -10,7 +10,7 @@ export const r1 = {
 
 // Scheme/Spec.lean, Statements/Security.lean and evm/gas.json at this commit.
 export const upstream = {
-  commit: "b8baf1bfaf5037632236cad4cb3479dfc36985fb",
+  commit: "27c690a43fef4df2077002ab50bbbd0fd5c79f49",
   hash: 20, layers: [5, 5, 20], trees: 17, chains: 40, target: 375,
   message: 40, bits: 159, standard: 130687, automated: 33981680,
   calldata: 6980, calls: 900, gas: 91330,
@@ -22,7 +22,12 @@ export const upstreamSource = (path: string) => revisionSource(upstream, path);
 export function reviewContext(pin?: { id: string; commit: string }): string[] {
   if (!pin) return [];
   const active = `The review uses ${pin.id} at ethereum/lean-sphincs commit ${pin.commit} for formal/Scheme/Spec.lean.`;
-  if (pin.commit === upstream.commit) return [active, ""];
+  if (pin.commit === upstream.commit) return [
+    active,
+    `Profile.limit in formal/Scheme/Spec.lean allows ${upstream.standard} standard or ${upstream.automated} automated requests per key.`,
+    "R1 evidence is historical. Check it against the current pins before relying on it.",
+    "",
+  ];
   return [
     active,
     `The guide describes a separate upstream revision ${upstream.commit} (${upstream.hash}-byte hashes, ${signatureBytes(upstream)}-byte signatures). Evidence on the review pin does not establish results for this revision.`,

@@ -20,7 +20,13 @@ main:has(.wash) { padding-top: 0; }
 .site-main .tag { border-radius: 6px; }
 .site-main h1 { font-weight: 670; letter-spacing: -.045em; font-size: clamp(32px,3.8vw,52px); }
 .site-main h2:not(.label, .sr-only) { font-weight: 650; letter-spacing: -.035em; }
-.page-head h1::after { content: ""; display: block; width: 54px; height: 4px; border-radius: 4px; margin: 18px 0 22px; background: var(--color-accent); }
+/* Let the title and introductory text carry the hierarchy on interior pages. */
+.site-main .page-head { margin-block:clamp(16px, 2.2vw, 34px) clamp(24px, 3vw, 44px); }
+.page-head .lede { max-width:64ch; color:var(--color-muted); font-size:clamp(17px, 1.45vw, 20px); line-height:1.55; }
+.page-head > .eyebrow { color:var(--color-accent-text); margin-bottom:10px; }
+.site-main :is(.section, .prose) > h2 { text-wrap:balance; }
+.site-main .fold-box { border-radius:12px; }
+.site-main .fold-box > summary { color:var(--color-ink); font-weight:550; }
 .site-main .table-scroll { box-shadow: 0 0 0 1px var(--color-line); border-radius: 14px; background: var(--color-panel); }
 .site-main .table-scroll thead { background: color-mix(in srgb, var(--color-accent) 7%, var(--color-panel)); }
 .site-main .table-scroll tbody tr:hover > * { background: color-mix(in srgb, var(--color-accent) 4%, var(--color-panel)); }

@@ -471,6 +471,7 @@ test("return to an explicitly saved public ID without polling from Home or Join"
   await expect(link).toHaveAttribute("href","/fleet/progress/#account=888");
   await page.getByRole("button",{name:"Remove shortcut"}).click();
   await expect(link).toBeHidden();
+  await expect(page.locator('[data-join-box] a[href="/how/"]')).toBeFocused();
   await page.reload();
   await expect(link).toBeHidden();
 });

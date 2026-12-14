@@ -290,7 +290,7 @@ test("join help goes straight to the matching public roster without sending the 
     schema:"sphincs-board/1", generated_at:new Date().toISOString(),
     tasks:[{id:"TASK-000001",active:2,holders:["roster-test","roster-test-2"]}],
   }}));
-  for (const path of ["/", "/how/", "/join/"]) {
+  for (const path of ["/how/", "/join/"]) {
     await page.goto(path);
     if (path !== "/join/") {
       await page.locator("[data-join] summary").click();

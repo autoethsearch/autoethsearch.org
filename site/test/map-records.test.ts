@@ -13,6 +13,7 @@ vi.mock("../src/lib/data.ts", () => {
     entry("c3","coverage",{task:"TASK-000101",baseline:"R0",pins:[pin]}),
   ];
   return {
+    repo:{baselineCurrent:"R1"},
     activeBaselinePins: () => [{data:{id:pin.pin,repo:"ethereum/lean-sphincs",baseline:"R1",commit:"rev",paths:{[pin.path]:pin.blob}}}],
     tasks:[
       entry("TASK-000101","task",{pins:[pin]}),

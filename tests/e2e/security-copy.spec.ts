@@ -50,7 +50,7 @@ test("the upstream guide distinguishes the four classical bounds from open quest
   await expect(model).toContainText("Keccak-f[1600]");
   await expect(model.getByRole("radio").nth(1)).toBeChecked();
   const result = model.locator("[aria-live=polite]");
-  // Direct multi-user theorems in b8baf1bf formal/Statements/Security.lean.
+  // Direct multi-user theorems in 27c690a4 formal/Statements/Security.lean.
   for (const [i, users, std, auto] of [
     [0,"1,024",154,155], [1,"1,048,576",148,151], [2,"1,073,741,824",144,147], [3,"1,099,511,627,776",140,144],
   ] as const) {

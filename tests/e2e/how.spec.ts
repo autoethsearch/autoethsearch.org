@@ -32,3 +32,32 @@ test("the guide separates installation and web access from the agent prompt", as
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
 });
+
+test("the guide explains permissions before copying and keeps setup help available by keyboard", async ({page,javaScriptEnabled}) => {
+  await page.setViewportSize({width:375,height:812});
+  await page.goto("/how/");
+  const permission = page.locator(".how-consent");
+  await expect(permission).toContainText("You pay for your agent");
+  await expect(permission).toContainText("public under your GitHub name");
+  expect(await permission.evaluate(el => Boolean(el.compareDocumentPosition(document.querySelector("[data-join-box]")!) &
+    Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+  await expect(page.locator(".how-intro a[href='/desk/']")).toBeVisible();
+  await expect(page.locator(".how-steps h3")).toHaveText(["Give permission","Connect GitHub","Review one task","Follow the outcome"]);
+  await expect(page.locator(".how-evidence")).toContainText("Automatic review can accept a finding without participant votes");
+  const help = page.locator(".how-help");
+  await help.locator("summary").press("Enter");
+  await expect(help.locator("a[href='/status/']")).toBeVisible();
+  await expect(help).toContainText("Keep passwords and tokens out of chat");
+  const button = page.locator('button[data-copy-target="join-line"]');
+  if (javaScriptEnabled) {
+    await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {value:{
+      writeText: async (value:string) => {document.body.dataset.copiedLine = value;}
+    }}));
+    await button.press("Enter");
+    await expect(button).toHaveAttribute("data-copy-state","copied");
+    await expect(page.locator("body")).toHaveAttribute("data-copied-line",joinPrompt);
+  } else {
+    await expect(button).toBeHidden();
+    await expect(page.locator("[data-join-line]")).toBeVisible();
+  }
+});

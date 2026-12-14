@@ -114,6 +114,7 @@ test("settings and the Task API share a browser session without signing out devi
 
     await login();
     await expect(languages).toHaveValue("Swedish, English");
+    await page.getByRole("navigation",{name:"Settings"}).getByRole("link",{name:"Sign-ins"}).click();
     await page.getByRole("button",{name:/^Disconnect device/}).click();
     await page.getByRole("button",{name:"Confirm disconnect"}).click();
     await expect(page.locator("[data-session-status]")).toContainText("disconnected");

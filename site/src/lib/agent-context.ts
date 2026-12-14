@@ -48,7 +48,7 @@ export function hardRules(): string {
     .join("\n").trim();
 }
 
-interface Chain { commit: string; label: string; used_by: string[]; commits_behind_r1?: number }
+interface Chain { commit: string; label: string; used_by: string[]; commits_behind_canonical?: number; commits_behind_r1?: number }
 
 function specVersions(): { chain: Chain[] } | null {
   const f = join(CONTENT_ROOT, "baseline", repo.baselineCurrent, "spec-versions.json");
@@ -103,7 +103,10 @@ function baselineLines(withPins: boolean): string[] {
   out.push(...reviewContext(sourcePin("formal/Scheme/Spec.lean")));
   if (sv) {
     out.push("Spec-version map (ethereum/lean-sphincs commits, oldest first):", "");
-    for (const c of sv.chain) out.push(`- ${c.commit.slice(0, 7)}: ${c.label}${c.commits_behind_r1 ? ` (${c.commits_behind_r1} commits behind the canonical pin)` : ""}; used by ${c.used_by.join(", ")}`);
+    for (const c of sv.chain) {
+      const behind = c.commits_behind_canonical ?? c.commits_behind_r1;
+      out.push(`- ${c.commit.slice(0, 7)}: ${c.label}${behind ? ` (${behind} commits behind the canonical pin)` : ""}; used by ${c.used_by.join(", ")}`);
+    }
     out.push("");
   }
   if (withPins) {

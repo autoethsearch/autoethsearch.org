@@ -10,10 +10,12 @@ import { sourcePin } from "../../lib/scheme.ts";
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 // Only count explicit citations in committed tasks, once per task and pin.
-const citations = repo.tasks.filter(t => t.data.baseline === "R1").map(({data}) =>
+const current = repo.baselineCurrent;
+const activeSpec = sourcePin("formal/Scheme/Spec.lean");
+const citations = repo.tasks.filter(t => t.data.baseline === current).map(({data}) =>
   ({id:data.id, title:data.title, pins:new Set(pinIdsOf(data.pins))}));
-const groups = repo.pins.filter(({data}) => data.baseline === "R1" &&
-  data.repo === "ethereum/lean-sphincs" && data.commit === r1.commit)
+const groups = repo.pins.filter(({data}) => data.baseline === current &&
+  data.repo === "ethereum/lean-sphincs")
   .map(({data}) => ({pin:data, evidence:revisionEvidence(mapFiles.filter(path => sourcePin(path)?.id === data.id)), items:citations.filter(t => t.pins.has(data.id))}))
   .sort((a,b) => b.items.length - a.items.length || a.pin.id.localeCompare(b.pin.id));
 const citedTasks = new Set(groups.flatMap(g => g.items.map(t => t.id)));
@@ -44,6 +46,8 @@ const parameters: {
   ] },
   { label: "Security statements", source: "formal/Statements/Security.lean", rows: [
     ["Single-user bound", p => p.bits + " bits"],
+  ] },
+  { label: "Signing limits", source: "formal/Scheme/Spec.lean", rows: [
     ["Standard requests", p => fmt(p.standard), p => p.standard],
     ["Automated requests", p => fmt(p.automated), p => p.automated],
   ] },
@@ -57,15 +61,16 @@ const parameters: {
 <Base title="What changed in leanSPHINCS" description="Compare the R1 review with Ethereum’s 20-byte leanSPHINCS revision, from signature size to proof assumptions and EVM costs.">
   <article class="revision">
     <header class="page-head">
-      <div class="review-kicker">Upstream change · <time datetime="2026-12-14">14 December 2026</time></div>
+      <div class="review-kicker">Revision comparison · R1 to R2</div>
       <h1>leanSPHINCS moves to 20-byte hashes</h1>
-      <p class="lede">Ethereum’s <a href={repository + "/commit/" + upstream.commit}>revision {upstream.commit.slice(0,8)}</a>
+      <p class="lede">Compared with R1, <a href={repository + "/commit/" + upstream.commit}>R2 at {upstream.commit.slice(0,8)}</a>
         adds a FORS tree and two levels to the hypertree. Each signature grows by <strong>{fmt(bytes[1]! - bytes[0]!)} bytes</strong>.
         The standard profile also allows fewer signing requests per key.</p>
-      <p class="scope">The active review targets <a href="/baseline/">baseline {repo.baselineCurrent}</a>.
+      <p class="scope">The active review targets <a href="/baseline/">baseline {current}</a>{activeSpec && <> at <code>{activeSpec.commit.slice(0,8)}</code></>}.
+        {activeSpec && activeSpec.commit !== r1.commit && activeSpec.commit !== upstream.commit && <>This R1 to R2 comparison is historical. Check the current pins for {current}.</>}
         R1 findings, tasks and proof assessments describe <a href={repository + "/tree/" + r1.commit}>{r1.commit.slice(0,8)}</a>.
-        They do not establish results for this revision. The scheme remains under audit.
-        {groups.length > 0 && <a href="#review-tasks">Browse R1 tasks by source →</a>}</p>
+        They do not establish results for R2. The scheme remains under audit.
+        {groups.length > 0 && <a href="#review-tasks">Browse {current} tasks by source →</a>}</p>
     </header>
     <section aria-labelledby="size">
       <h2 id="size">Where the extra bytes go</h2>
@@ -74,7 +79,7 @@ const parameters: {
         {revisions.map((revision,i) => {
           const parts = signatureParts(revision);
           return <div class="size-row">
-            <div class="row-title"><strong>{i ? "Upstream · 20 bytes" : "R1 · 18 bytes"}</strong><b>{fmt(bytes[i]!)} B</b></div>
+            <div class="row-title"><strong>{i ? "R2 · 20 bytes" : "R1 · 18 bytes"}</strong><b>{fmt(bytes[i]!)} B</b></div>
             <svg viewBox={`0 0 ${bytes[1]} 40`} preserveAspectRatio="none" aria-hidden="true">
               {parts.map(([,width],j) => <rect x={parts.slice(0,j).reduce((x,p) => x+p[1],0)} width={width} height="40" />)}
             </svg>
@@ -91,14 +96,14 @@ const parameters: {
         <a href="#limits">What counts as a signing request? →</a></p>
       <div class="table-scroll" tabindex="0" role="region" aria-label="Parameters and costs">
       <table>
-        <caption class="sr-only">R1 and upstream leanSPHINCS parameters</caption>
-        <thead><tr><th scope="col">Parameter</th><th scope="col">R1</th><th scope="col">Upstream</th></tr></thead>
+        <caption class="sr-only">R1 and R2 leanSPHINCS parameters</caption>
+        <thead><tr><th scope="col">Parameter</th><th scope="col">R1</th><th scope="col">R2</th></tr></thead>
         {parameters.map(({label,source,rows}) => <tbody>
           <tr class="sources">
             <th scope="rowgroup">{label}</th>
             {revisions.map((revision,i) => <td>
               <a href={revisionSource(revision,source)}>
-                <span class="sr-only">{i ? "Upstream" : "R1"} {label} </span>Source ↗
+                <span class="sr-only">{i ? "R2" : "R1"} {label} </span>Source ↗
               </a>
             </td>)}
           </tr>
@@ -137,7 +142,7 @@ const parameters: {
         <summary>Why does calldata grow by {fmt(upstream.calldata - r1.calldata)} bytes?</summary>
         <p>Both calls include {calls[0]!.overhead} bytes for the selector, five argument words and the signature length.
           The signature fills whole 32-byte words, so the shorter padding offsets part of the increase.</p>
-        <ul>{calls.map((call,i) => <li><strong>{i ? "Upstream" : "R1"}</strong> · {fmt(call.signature)} signature bytes
+        <ul>{calls.map((call,i) => <li><strong>{i ? "R2" : "R1"}</strong> · {fmt(call.signature)} signature bytes
           + {call.padding} padding bytes + {call.overhead} fixed bytes = {fmt(call.total)} bytes</li>)}</ul>
       </details>
       <p>The <a href={upstreamSource("evm/gas.json")}>upstream gas report</a> covers execution on Cancun with a warm call.
@@ -148,27 +153,27 @@ const parameters: {
       <nav aria-label="Compare sources">
         <a href={repository + "/compare/" + r1.commit + "..." + upstream.commit}>Compare both commits ↗</a>
         <a href={upstreamSource("formal/SECURITYMODEL.md")}>Security model ↗</a>
-        <a href="/assessment/">R1 review conclusions →</a>
+        <a href="/assessment/">{current} review conclusions →</a>
       </nav>
     </section>
     {groups.length > 0 && <section aria-labelledby="review-tasks">
-      <h2 id="review-tasks">Which R1 tasks cite these sources?</h2>
-      <p><strong>{citedTasks.size} distinct tasks</strong> cite the R1 pins below. A task can cite several pins.
-        Counts include closed work and only direct citations. A citation alone cannot tell us whether the new parameters change a conclusion.</p>
-      <p data-revision-evidence><strong>{plural(citedRecords.size,"distinct public record")}</strong> {citedRecords.size === 1 ? "directly cites" : "directly cite"} mapped R1 files.
+      <h2 id="review-tasks">Which {current} tasks cite these sources?</h2>
+      <p><strong>{citedTasks.size} distinct tasks</strong> cite the {current} pins below. A task can cite several pins.
+        Counts include closed work and only direct citations. Each citation counts only for its own revision. {repo.pins.some(p => p.data.baseline !== current) && <a href="/baseline/#older-h">Earlier pins →</a>}</p>
+      <p data-revision-evidence><strong>{plural(citedRecords.size,"distinct public record")}</strong> {citedRecords.size === 1 ? "directly cites" : "directly cite"} mapped {current} files.
         This counts coverage notes, findings and graveyard entries once each across all pins.
-        A file with no citations may still have been reviewed. These records describe R1 only.</p>
+        A file with no citations may still have been reviewed. These records describe {current} only.</p>
       {groups.map(({pin,items,evidence}) => <details id={pin.id} class="pin-tasks" data-pin-tasks={pin.id}>
         <summary>{pin.title} <span>· {plural(items.length,"task")} · {plural(evidence.ids.size,"record")}</span></summary>
         <a href={hrefFor(pin.id)}>View {pin.id} and its pinned files →</a>
         {evidence.files.length > 0 && <div class="mapped-sources">
-          <h3>Explore R1 questions and citations by file</h3>
+          <h3>Explore {current} questions and citations by file</h3>
           {evidence.files.map(({path,records}) => <a href={mapUrl(path)} data-file-records={records.length}>
             {path}<span>{plural(records.length,"record")} · View on map →</span>
           </a>)}
         </div>}
         {evidence.recent.length > 0 && <>
-          <h3>Latest R1 records citing these files · {evidence.recent.length} of {evidence.ids.size}</h3>
+          <h3>Latest {current} records citing these files · {evidence.recent.length} of {evidence.ids.size}</h3>
           <ul class="recent-evidence">{evidence.recent.map(record => <li>
             <a href={hrefFor(record.id)} data-revision-record={record.id}>
               <span>{record.created.slice(0,10)} · {record.type} · {record.id}</span>

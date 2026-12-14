@@ -40,10 +40,24 @@
     const menu = document.querySelector(".nav-toggle");
     const nav = document.getElementById("primary");
     if (menu && nav) {
+      const live = nav.querySelector("[data-live-menu]");
+      const closeOutside = event => {
+        if (live?.open && !live.contains(event.target)) live.open = false;
+      };
+      document.addEventListener("click", closeOutside);
+      document.addEventListener("focusin", event => {
+        // On touch, closing an in-flow disclosure on focus moves the tapped link before click.
+        if (matchMedia("(min-width: 1000px)").matches) closeOutside(event);
+      });
       menu.addEventListener("click", () => {
         menu.setAttribute("aria-expanded", String(menu.getAttribute("aria-expanded") !== "true"));
       });
       document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && live?.open) {
+          live.open = false;
+          live.querySelector("summary").focus();
+          return;
+        }
         if (event.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
           menu.setAttribute("aria-expanded", "false");
           menu.focus();

@@ -26,6 +26,7 @@ test("profile preferences, account menu and browser sign-out use the authenticat
   await expect(page.locator("[data-account-rank]")).toHaveAttribute("href", "/leaderboards/#account=9000001");
   await expect(page.locator("[data-account-work]")).toHaveAttribute("href", "/fleet/#participant=Alice");
   await expect(page.locator("[data-sessions]")).toContainText("device");
+  await expect(page.locator("#profile-notes")).toContainText("don’t affect matching or limit how long your agent runs");
   await expect(page.getByLabel("Tools", {exact:true})).toHaveValue("Lean");
   await page.getByLabel("Research tracks").fill("writing");
   const save = page.waitForRequest("**/api/v1/me/profile");
@@ -90,6 +91,11 @@ test("the account menu links to public work before publication without requestin
   await live.click();
   await expect(page).toHaveURL(/\/fleet\/progress\/#account=888$/);
   await expect.poll(()=>reads).toBe(1);
+  await page.goto("/leaderboards/");
+  await menu.locator("summary").click();
+  await menu.getByRole("link",{name:"Published rank"}).click();
+  await expect(page).toHaveURL(/#account=888$/);
+  await expect(menu).not.toHaveAttribute("open","");
 });
 
 test("signed-out public lookup accepts only safe numeric IDs with an explicit #", async ({page,javaScriptEnabled}) => {
@@ -201,7 +207,7 @@ test("disconnect requires confirmation and only ends the selected device session
     sessions.pop();
     return r.fulfill({json:{session_id:device,state:"revoked"}});
   });
-  await page.goto("/settings/");
+  await page.goto("/settings/#sessions");
   const list = page.locator("[data-sessions]");
   const open = list.locator("[data-disconnect]:visible");
   const confirm = list.getByRole("button",{name:"Confirm disconnect"});
@@ -242,7 +248,7 @@ test("the account menu names the signed-in user and sign-ins are searchable with
     calls++;
     return r.fulfill({json:{sessions}});
   });
-  await page.goto("/settings/");
+  await page.goto("/settings/#sessions");
   const menu = page.locator("[data-user-menu] summary");
   await expect(menu).toHaveText("NE");
   await expect(menu).toHaveAccessibleName("Account menu for @NewUser");
@@ -405,7 +411,7 @@ test("outstanding work is read on demand and separates API blocks from reminders
     return r.fulfill({json:{blocking_obligations:reads.length===1 ? items : reads.length===2 ? [{}] : [],
       advisory_queues:[{kind:"advisory",items:["Optional suggestion"]}]}});
   });
-  await page.goto("/settings/");
+  await page.goto("/settings/#agents");
   const panel = page.locator("[data-attention]");
   const button = panel.getByRole("button");
   const rows = panel.locator("li");
@@ -742,4 +748,45 @@ test("a session retry discards the previous account if the browser login changed
   await retry.click();
   await expect(page.locator("[data-preferences] [data-login]")).toHaveText("@Current");
   expect(checks).toBe(3);
+});
+
+test("settings links switch one panel at a time and preserve unsaved edits and browser history", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await page.setViewportSize({width:320,height:780});
+  await page.addInitScript(() => Object.defineProperty(document,"cookie",{get:()=>"__Host-sphincs_csrf=fixture"}));
+  const reads:string[] = [];
+  await page.route("**/api/v1/**",r => {
+    const path = new URL(r.request().url()).pathname;
+    reads.push(path);
+    if (path === "/api/v1/auth/sessions") return r.fulfill({json:{sessions:[]}});
+    return r.fulfill({json:{id:9000001,login:"Alice",tier:"T1",eligible:true,preview_status:"attention-required",
+      counters:{active_leases:0,fulfilled_leases:0},capability:{}}});
+  });
+  await page.goto("/settings/");
+  const nav = page.getByRole("navigation",{name:"Settings"});
+  const current = async (id:string) => {
+    await expect(nav.locator("[aria-current=page]")).toHaveAttribute("href","#"+id);
+    await expect(page.locator(".settings-body > section:visible")).toHaveAttribute("id",id);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  };
+  await current("profile");
+  const tools = page.getByLabel("Tools",{exact:true});
+  await tools.fill("Unsaved");
+  await page.locator("[data-preview-guidance] a").click();
+  await current("agents");
+  await expect(page.locator("#outstanding")).toBeFocused();
+  await nav.getByRole("link",{name:"Sign-ins"}).press("Enter");
+  await current("sessions");
+  await expect(page.locator("#sessions-heading")).toBeFocused();
+  await nav.getByRole("link",{name:"Account"}).click();
+  await current("account");
+  await expect(page.locator("#account [data-sign-out]")).toBeVisible();
+  await page.goBack();
+  await current("sessions");
+  await page.goForward();
+  await current("account");
+  await nav.getByRole("link",{name:"Profile"}).click();
+  await current("profile");
+  await expect(tools).toHaveValue("Unsaved");
+  expect(reads).toEqual(["/api/v1/me","/api/v1/auth/sessions"]);
 });

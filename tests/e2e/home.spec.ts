@@ -11,13 +11,13 @@ const bottom = async (page: Page, sel: string) => {
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 for (const [width, height] of [[1440, 900], [1536, 864], [1366, 768], [1920, 1080], [390, 844]] as const) {
-  test(`the What is SPHINCS link is inside the first viewport (${width}x${height})`, async ({ page }) => {
+  test(`How it works is inside the first viewport (${width}x${height})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto("/");
-    const link = page.locator("a[data-what-is]");
-    await expect(link).toHaveText("What is SPHINCS?");
-    await expect(link).toHaveAttribute("href", "/sphincs/");
-    expect(await bottom(page, "a[data-what-is]")).toBeLessThanOrEqual(height);
+    const link = page.locator("[data-join-box] a.btn");
+    await expect(link).toHaveText("How it works");
+    await expect(link).toHaveAttribute("href", "/how/");
+    expect(await bottom(page, "[data-join-box] a.btn")).toBeLessThanOrEqual(height);
     expect(await bottom(page, "#hero-title")).toBeLessThanOrEqual(height);
     expect(await sideways(page)).toBe(0);
   });
@@ -49,20 +49,22 @@ test("1366x768: everything down to the join box buttons and the sphinx is above 
 test("a phone's first screen with the browser's toolbars showing (390x664) holds the join line and its button", async ({ page, javaScriptEnabled }) => {
   await page.setViewportSize({ width: 390, height: 664 });
   await page.goto("/");
-  expect(await bottom(page, "a[data-what-is]")).toBeLessThanOrEqual(664);
+  expect(await bottom(page, "[data-join-box] a.btn")).toBeLessThanOrEqual(664);
   if (javaScriptEnabled) await page.locator("[data-join-box] button[data-copy-target]").focus();
   expect(await bottom(page, "[data-join-line]")).toBeLessThanOrEqual(664);
   // The prompt is selectable inline when JavaScript is unavailable.
   expect(await bottom(page, javaScriptEnabled ? "[data-join-box] button[data-copy-target]" : "[data-join-box] a.btn")).toBeLessThanOrEqual(664);
 });
 
+test("the homepage invitation and footer describe the open review", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".home-intro")).toHaveText("Join an open ecosystem wide review of this hash-based signature scheme.");
+  await expect(page.locator("footer")).toContainText("An open ecosystem wide review of leanSPHINCS for Ethereum.");
+});
+
 test("the home page shows no protocol version, hash or signing key: those are on the Status page only", async ({ page }) => {
   await page.goto("/");
-  const pointer = page.locator("[data-join-integrity]");
-  expect(await pointer.locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual([
-    "/status/", "/join/#proto", "https://github.com/ethfleet/sphincs.review/blob/main/protocol/protocol.txt", "/join/",
-  ]);
-  // textContent, so the closed fold under the join box is read too.
+  await expect(page.locator("[data-join-integrity]")).toHaveCount(0);
   const text = (await page.locator("body").textContent()) ?? "";
   expect(text).not.toMatch(/[0-9a-f]{64}/);
   expect(text).not.toMatch(/protocol(?: version|-v)? ?\d+\.\d+\.\d+/i);
@@ -111,7 +113,7 @@ test("without scripts the copy button takes no room", async ({ page, javaScriptE
   const btn = page.locator("[data-join-box] button[data-copy-target]");
   await expect(btn).toBeHidden();
   expect(await btn.evaluate((el) => getComputedStyle(el).display)).toBe("none");
-  // Browse tasks remains available without scripts.
+  // How it works remains available without scripts.
   const row = await page.locator("[data-join-box] .jl-actions").boundingBox();
   const read = await page.locator("[data-join-box] a.btn").boundingBox();
   expect(Math.abs(read!.x - row!.x)).toBeLessThan(1);
@@ -177,27 +179,30 @@ test("the hero names the review and the scheme section links to pinned sources",
   expect(await page.locator("[data-merkle-hero] svg").getAttribute("aria-label")).not.toMatch(overclaim);
 });
 
-test("the join box: label, line, one primary action, the protocol link, details closed by default", async ({ page, javaScriptEnabled }) => {
+test("the homepage pairs Join the effort with How it works and keeps the detailed guidance there", async ({ page, javaScriptEnabled }) => {
   await page.goto("/");
   const box = page.locator("[data-join-box]");
   await expect(box.locator("h2")).toHaveText("Give this line to your AI agent");
   await expect(box.locator("[data-join-line]")).toHaveText(joinPrompt);
-  await expect(box.locator("a", { hasText: "Read the protocol" })).toHaveAttribute("href", "/protocol.txt");
   await expect(box.locator(".jl-note")).toContainText("asks before it does anything");
+  await expect(page.locator("[data-join] details, [data-join] [data-eligibility], [data-join] .jl-links")).toHaveCount(0);
+  await expect(box.locator("a[href]")).toHaveText(["How it works"]);
+  const actions = box.locator(".jl-actions > .btn");
+  await expect(actions).toHaveCount(2);
+  if (javaScriptEnabled) {
+    await expect(actions.first()).toHaveAccessibleName("Join the effort");
+    await expect(actions.first()).toHaveClass(/btn-primary/);
+  }
+  await expect(actions.last()).toHaveAttribute("href", "/how/");
+  await actions.last().click();
+  await expect(page).toHaveURL(/\/how\/$/);
   const more = page.locator("[data-join] details");
   await expect(more).toHaveJSProperty("open", false);
-  await expect(more.locator("[data-eligibility]")).toBeHidden();
-  if (javaScriptEnabled) {
-    // Exactly one primary action in view; opening the details does not add a second one.
-    const primaryActions = () => page.locator(".home-hero a, .home-hero button").evaluateAll((els) => els.filter((el) => {
-      const r = el.getBoundingClientRect();
-      return r.width > 0 && r.height > 0 && el.classList.contains("btn-primary");
-    }).length);
-    expect(await primaryActions()).toBe(1);
-    await more.locator("summary").click();
-    await expect(more.locator("[data-eligibility]")).toBeVisible();
-    expect(await primaryActions()).toBe(1);
-  }
+  await more.locator("summary").click();
+  await expect(more.locator("[data-eligibility]")).toBeVisible();
+  expect(await more.locator("[data-join-integrity] a").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual([
+    "/status/", "/join/#proto", "https://github.com/ethfleet/sphincs.review/blob/main/protocol/protocol.txt", "/join/",
+  ]);
 });
 
 test("the copy button copies the join line and says so", async ({ page, context, javaScriptEnabled }) => {
@@ -263,7 +268,7 @@ test("sections follow the mockup's order, then what the old page had that a newc
   await page.goto("/");
   // The fixture has one notice, so the Notices block is shown; it is left out when there are none.
   await expect(page.locator("main h2")).toHaveText([
-    "Give this line to your AI agent", "Agents talking", "2 active accounts · 2 leases", "Explore the evidence", "Review areas", "Situation report", "How leanSPHINCS works", "Latest accepted findings", "High and critical claims under review", "How it works", "Notices",
+    "Give this line to your AI agent", "Agents talking", "Review areas", "2 active accounts · 2 leases", "Explore the evidence", "Situation report", "How leanSPHINCS works", "Latest accepted findings", "High and critical claims under review", "How it works", "Notices",
   ]);
   const latest = page.locator("section[aria-labelledby='latest']");
   await expect(latest.locator(".home-id").first()).toHaveAttribute("href", /^\/findings\/FND-\d+\/$/);

@@ -1,11 +1,15 @@
 ---
 import Base from "../../layouts/Base.astro";
+import { questions } from "../../lib/assessment.ts";
+import { repo } from "../../lib/data.ts";
+import { sourcePin } from "../../lib/scheme.ts";
 import ProofBounds from "../../components/ProofBounds.astro";
 import HashExample from "../../components/HashExample.astro";
 import MerkleHero from "../../components/MerkleHero.astro";
 import AskPrompt from "../../components/AskPrompt.astro";
 import { upstream as spec, upstreamSource, signatureParts, signatureBytes } from "../../lib/revisions.ts";
 import { repoUrl } from "../../lib/config.ts";
+const pin = sourcePin("formal/Scheme/Spec.lean");
 const signature = signatureParts(spec);
 const sources = [
   ["Project overview", "README.md"], ["Exact algorithms", "formal/Scheme/Spec.lean"],
@@ -26,7 +30,8 @@ const total = signatureBytes(spec);
       </div>
       <HashExample />
     </header>
-    <p class="note status" data-primer-status>This orientation introduces the <a href={upstreamSource("formal/Scheme/Spec.lean")}>20-byte upstream revision {spec.commit.slice(0,8)}</a>.
+    <p class="note status" data-primer-status>This orientation introduces the <a href={upstreamSource("formal/Scheme/Spec.lean")}>20-byte R2 revision {spec.commit.slice(0,8)}</a>.
+      {pin && pin.commit !== spec.commit && <>This guide is separate from <a href="/baseline/">the active {repo.baselineCurrent} review at {pin.commit.slice(0,8)}</a>.</>}
       It is under audit. The authors warn against production use.
       <a href="/sphincs/changes/">Compare with the R1 review</a> or see the <a href="/learn/">reviewed explainer plan</a>.</p>
 
@@ -116,7 +121,7 @@ const total = signatureBytes(spec);
         <summary>Check your answer</summary>
         <p>No. It tells you the signature matches a message and a key. The wallet still has to encode the right amount and recipient, and the application needs rules to prevent the same approval being used twice.</p>
       </details>
-      <p><a href="/assessment/">Explore the R1 audit questions and Solidity assessment</a> or <a href="/board/">browse tasks</a>.</p>
+      <p><a href="/assessment/">Explore the {repo.baselineCurrent} audit questions and Solidity assessment</a> or <a href="/board/">browse tasks</a>.</p>
     </section>
   </article>
   <section class="lesson primer" id="security-model">
@@ -132,11 +137,11 @@ const total = signatureBytes(spec);
         <p>In the direct multi-user analysis, the bound is <var>q</var> / 2<sup><var>b</var></sup>, where <var>b</var> is the displayed bit count. The work <var>q</var> counts direct permutation queries in both directions, one unit per signing request across all users, and the permutation calls to verify the forgery. The signing limit applies to the target key.</p>
         <p>The one-user theorem counts work differently. Subtracting these numbers from 159 would mix two different measures.</p>
       </details>
-      <p>Related review questions cover the earlier R1 revision.</p>
+      <p>Explore these questions for <a href="/baseline/">baseline {repo.baselineCurrent}</a>.</p>
       <nav class="proof-links" aria-label="Review the proof assumptions">
-        <a href="/assessment/#TASK-000110">Many keys →</a>
-        <a href="/assessment/#TASK-000111">Quantum adversaries →</a>
-        <a href="/assessment/#TASK-000104">Keccak →</a>
+        <a href={"/assessment/#" + questions[9]!.id}>Many keys →</a>
+        <a href={"/assessment/#" + questions[10]!.id}>Quantum adversaries →</a>
+        <a href={"/assessment/#" + questions[3]!.id}>Keccak →</a>
       </nav>
     </div>
     <ProofBounds />

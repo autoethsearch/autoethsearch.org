@@ -13,8 +13,8 @@ const heights = (sel: string) => (page: import("@playwright/test").Page) =>
 test.describe("phones: a link that stands alone in a cell or a definition row is a 44px target", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  // Row-header cells: maintainers and badge holders on About, pin ids on the baseline page.
-  for (const route of ["/about/", "/about/governance/", "/baseline/"]) {
+  // Row-header cells in the conflicts register, governance tables and baseline pins.
+  for (const route of ["/about/independence/", "/about/governance/", "/baseline/"]) {
     test(`${route}: links in row-header cells`, async ({ page }) => {
       await page.goto(route);
       const hs = await heights(".table-scroll th a")(page);

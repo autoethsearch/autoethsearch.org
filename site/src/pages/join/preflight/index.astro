@@ -1,6 +1,7 @@
 ---
 import "../../../styles/readiness.css";
 import { records } from "../../../lib/preflight-records.ts";
+import { questions } from "../../../lib/assessment.ts";
 import ReviewScope from "../../../components/ReviewScope.astro";
 import { activeBaselinePins, repo } from "../../../lib/data.ts";
 import Base from "../../../layouts/Base.astro";
@@ -20,7 +21,7 @@ const pins = activeBaselinePins().map(({data:p}) => ({
     <form hidden data-preflight data-baseline={repo.baselineCurrent} data-pins={JSON.stringify(pins)}
       data-records={JSON.stringify(records.inline)} data-ranges={JSON.stringify(records.ranges)} autocomplete="off">
       <label for="subject">Task ID or pinned path</label>
-      <input id="subject" required maxlength="300" placeholder="TASK-000109" spellcheck="false" />
+      <input id="subject" required maxlength="300" placeholder={questions[8]!.id} spellcheck="false" />
       <label for="title">Draft title</label>
       <input id="title" required maxlength="300" />
       <label for="record">Repository path</label>

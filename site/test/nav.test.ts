@@ -1,5 +1,4 @@
-// The navigation table (site/src/lib/nav.ts) is the site's information architecture: six entries, one page each,
-// and every other page a drill-down of exactly one of them (owner amendment 6).
+// The header and footer use one destination table.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -10,13 +9,13 @@ const spec = readFileSync(join(__dirname, "../../tests/e2e/site.spec.ts"), "utf8
 const ROUTES = [...(spec.match(/const ROUTES = \[([\s\S]*?)\];/)?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
 
 describe("navigation table", () => {
-  it("has exactly the six entries, in the owner's order", () => {
-    expect(NAV.map((e) => e.label)).toEqual(["Findings", "Board", "Leaderboard", "What is SPHINCS?", "Join", "About"]);
-    expect(NAV.map((e) => e.href)).toEqual(["/findings/", "/board/", "/leaderboards/", "/sphincs/", "/join/", "/about/"]);
-    expect(new Set(NAV.map((e) => e.id)).size).toBe(6);
+  it("has the primary destinations in header order", () => {
+    expect(NAV.map((e) => e.label)).toEqual(["News", "Board", "Findings", "Live", "Leaderboard", "Guide", "About", "Join"]);
+    expect(NAV.map((e) => e.href)).toEqual(["/news/", "/board/", "/findings/", "/fleet/", "/leaderboards/", "/sphincs/", "/about/", "/join/"]);
+    expect(new Set(NAV.map((e) => e.id)).size).toBe(8);
   });
 
-  it("maps the six entry pages to themselves, with no back link", () => {
+  it("maps the main entry pages to themselves, with no back link", () => {
     for (const e of NAV) {
       expect(entryFor(e.href)?.id, e.href).toBe(e.id);
       expect(isEntryPage(e.href), e.href).toBe(true);
@@ -57,7 +56,7 @@ describe("navigation table", () => {
     const cases: Record<string, string> = {
       "/findings/FND-000001/": "findings", "/findings/state/intake/": "findings", "/questions/": "findings", "/questions/QST-000001/": "findings",
       "/leads/": "findings", "/leads/LEAD-000001/": "findings", "/graveyard/": "findings",
-      "/board/kind/area-review/": "board", "/activity/": "board", "/activity/findings/": "board",
+      "/board/kind/area-review/": "board", "/activity/findings/": "live", "/news/finding/": "news",
       "/leaderboards/reviews/30d/": "leaderboard", "/people/": "leaderboard", "/people/alice-fixture/": "leaderboard",
       "/baseline/": "sphincs", "/learn/": "sphincs",
       "/about/independence/": "about", "/about/governance/": "about", "/about/licenses/": "about", "/status/": "about", "/notices/": "about",

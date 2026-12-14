@@ -9,6 +9,7 @@
   let live = new Map();
   let poolRows = [];
   const query = panel.querySelector("input");
+  const reset = panel.querySelector("[data-reset-tasks]");
   const kind = panel.querySelector(".kind-select");
   const track = panel.querySelector(".track-select");
   const work = panel.querySelector(".work-select");
@@ -40,7 +41,7 @@
     link.dataset.openTask = row.id;
     link.dataset.free = String(free);
     link.href = row.url || "/board/task/#task=" + encodeURIComponent(row.id);
-    link.querySelector("small").textContent = row.id + "　/　" + row.heading;
+    link.querySelector("small").textContent = row.id + " · " + row.heading;
     link.querySelector("strong").textContent = row.title.replace(/^(Q\d+|EVM \d+) · /, "");
     link.querySelector(".api-label").hidden = !!row.url;
     link.querySelector(".skill").textContent = row.track
@@ -91,6 +92,7 @@
 
   function filter(refresh = false) {
     const needle = query.value.trim().toLowerCase();
+    reset.hidden = !(query.value || kind.value || work.value || track.value || sort.value !== "priority" || automatic.checked);
     for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.kind === kind.value));
     const rows = automatic.checked ? poolRows : published;
     matches = rows.filter(row => (!kind.value || row.kind === kind.value)
@@ -170,6 +172,14 @@
     filter();
   });
   automatic.addEventListener("blur", () => { automatic.disabled = !pool && !automatic.checked; });
+
+  reset.addEventListener("click", () => {
+    query.value = kind.value = track.value = work.value = "";
+    sort.value = "priority";
+    if (automatic.checked) history.replaceState(history.state, "", "#finder");
+    fromLink();
+    query.focus();
+  });
 
   for (const button of buttons) button.addEventListener("click", () => {
     kind.value = button.dataset.kind;

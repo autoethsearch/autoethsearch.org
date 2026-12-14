@@ -25,7 +25,7 @@ const { save = false } = Astro.props;
         const button = row.querySelector("button")!;
         if (link) {
           const show = current && current !== account;
-          if (!show && row.contains(document.activeElement)) document.querySelector<HTMLElement>(".jl-links a, #join-handle")?.focus();
+          if (!show && row.contains(document.activeElement)) document.querySelector<HTMLElement>(".jl-links a, .home-hero .jl-actions a, #join-handle")?.focus();
           row.hidden = !show;
           if (current) {
             link.href = followPath("#account=" + current)!;
