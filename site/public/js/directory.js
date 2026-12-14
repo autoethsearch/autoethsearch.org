@@ -23,6 +23,15 @@
       matches + " of " + rows.length + " shown" : "No matching contributors. Try a different handle or clear the filters.";
     table.parentElement.hidden = matches === 0;
   }
+  // The fragment keeps the public lookup off the server and out of request logs.
+  function fromSettings() {
+    const handle = /^#handle=([a-zA-Z0-9-]{1,39})$/.exec(location.hash)?.[1];
+    if (!handle) return;
+    search.value = handle;
+    select.value = "";
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+  fromSettings();
   search.addEventListener("input",filter);
   select.addEventListener("change",filter);
   controls.querySelector("button").addEventListener("click", () => {

@@ -59,6 +59,7 @@
       find("[data-welcome]").hidden = false;
       find("[data-preference-form]").reset();
       find("[data-sessions]").replaceChildren();
+      find("[data-session-status]").textContent = "";
     }
   }
   async function welcome() {
@@ -66,6 +67,7 @@
     if (!settings) return;
     const message = find("[data-auth-message]");
     const fallback = find("[data-auth-fallback]");
+    message.textContent = "Checking website sign-in…";
     find("[data-browser-login]").hidden = true;
     fallback.hidden = true;
     try {
@@ -76,6 +78,16 @@
       message.textContent = "Website sign-in is unavailable. Agent sign-in uses a separate device approval.";
       fallback.hidden = false;
     }
+  }
+  if (settings) {
+    find("[data-check-login]").onclick = welcome;
+    const form = find("[data-lookup]");
+    form.onsubmit = event => {
+      event.preventDefault();
+      const handle = form.querySelector("input").value.trim().replace(/^@/,"");
+      if (/^[a-zA-Z0-9-]{1,39}$/.test(handle)) location.assign("/people/#handle=" + handle);
+    };
+    form.hidden = false;
   }
   function edit(capability) {
     const form = find("[data-preference-form]");
@@ -127,16 +139,66 @@
       find("[data-welcome]").hidden = true;
       find("[data-preferences]").hidden = false;
     } catch { return welcome(); }
+    find("[data-refresh-sessions]").onclick = () => sessions();
+    await sessions();
+  }
+  async function sessions(disconnect) {
     const list = find("[data-sessions]");
+    const refresh = find("[data-refresh-sessions]");
+    const status = find("[data-session-status]");
+    const pending = generation;
+    const active = () => pending === generation && challenge === csrf();
+    if (!active()) return;
+    refresh.disabled = true;
+    list.replaceChildren();
+    status.textContent = disconnect ? "Disconnecting…" : "Checking sign-ins…";
+    let confirmed = false;
     try {
-      const data = await request("auth/sessions");
-      for (const s of data.sessions) {
-        const el = document.createElement("p");
-        el.className = "review-row";
-        el.textContent = (s.current ? "This browser" : s.channel) + " · Started " + new Date(s.created_at).toISOString().slice(0,16).replace("T"," ") + " UTC";
-        list.append(el);
+      if (disconnect) {
+        const result = await request("auth/sessions/" + disconnect,"DELETE");
+        if (result.state !== "revoked" || result.session_id !== disconnect) throw Error();
+        confirmed = true;
       }
-    } catch { list.textContent = "Sessions unavailable."; }
+      const data = await request("auth/sessions");
+      if (!active()) return;
+      const fragment = document.createDocumentFragment();
+      let cancel;
+      for (const s of data.sessions) {
+        const row = find("[data-session-row]").content.firstElementChild.cloneNode(true);
+        const id = s.session_id;
+        const valid = typeof id === "string" && /^ses_[a-zA-Z0-9_-]{16}$/.test(id);
+        const label = s.current ? "This browser" : s.channel + (valid ? " · …" + id.slice(-6) : "");
+        row.querySelector("strong").textContent = label;
+        row.querySelector("small").textContent = "Started " + new Date(s.created_at).toISOString().slice(0,19).replace("T"," ") + " UTC";
+        fragment.append(row);
+        if (!valid || s.current !== false) continue;
+        const open = row.querySelector("[data-disconnect]");
+        const panel = row.querySelector(".session-confirm");
+        const back = row.querySelector("[data-cancel]");
+        open.hidden = false;
+        open.setAttribute("aria-label","Disconnect " + label);
+        open.onclick = () => {
+          cancel?.();
+          open.hidden = true;
+          panel.hidden = false;
+          cancel = () => { panel.hidden = true; open.hidden = false; };
+          back.focus();
+        };
+        back.onclick = () => { cancel(); open.focus(); };
+        row.querySelector("[data-confirm]").onclick = () => {
+          if (active() && row.isConnected) void sessions(id);
+        };
+      }
+      list.replaceChildren(fragment);
+      status.textContent = confirmed ? "Sign-in disconnected." : "Sign-ins updated.";
+    } catch {
+      if (!active()) return;
+      status.textContent = !disconnect ? "Sign-ins unavailable. Try refreshing." : confirmed ?
+        "Sign-in disconnected. Refresh to see the remaining sign-ins." : "Disconnect unconfirmed. Refresh to check.";
+    } finally {
+      refresh.disabled = false;
+      if (disconnect && active()) refresh.focus();
+    }
   }
   document.querySelectorAll("[data-sign-out]").forEach(button => button.addEventListener("click", async () => {
     button.disabled = true;

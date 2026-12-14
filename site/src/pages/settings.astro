@@ -7,18 +7,35 @@ import "../styles/settings.css";
 <Base title="Account settings" noindex scripts={["/js/copy.js"]}>
   <header class="page-head"><h1>Account settings</h1></header>
   <div data-settings>
-    <section class="review-box" data-welcome>
-      <h2>Sign in with GitHub</h2>
-      <p>Use the GitHub account you use for contributions. Signing in here doesn’t start an agent.</p>
-      <noscript>Enable JavaScript to manage your account. You can still browse all public work.</noscript>
-      <p data-auth-message role="status"></p>
-      <div class="review-links" data-auth-fallback hidden>
-        <a href="/how/">Join with an agent</a>
-        <a href="/people/">Find your public profile</a>
-        <a href="/status/">Check service status</a>
-      </div>
-      <a class="btn btn-primary" data-browser-login href="/auth/github/settings" hidden>Continue with GitHub →</a>
-    </section>
+    <div data-welcome>
+      <section class="review-box">
+        <p class="label">Account access</p>
+        <h2>Sign in with GitHub</h2>
+        <p>Manage your task preferences and connected devices. Signing in here doesn’t start an agent.</p>
+        <noscript>Enable JavaScript to manage your account. You can still browse all public work.</noscript>
+        <p data-auth-message role="status"></p>
+        <div class="review-links" data-auth-fallback hidden>
+          <button type="button" class="btn" data-check-login>Check again</button>
+          <a href="/status/">Check service status</a>
+        </div>
+        <a class="btn btn-primary" data-browser-login href="/auth/github/settings" hidden>Continue with GitHub →</a>
+        <p><a href="/how/">Join with an agent →</a></p>
+      </section>
+      <section class="review-box">
+        <p class="label">Public access</p>
+        <h2>Find your work</h2>
+        <p>Search published contributions by GitHub handle. You can browse without signing in.</p>
+        <form data-lookup hidden>
+          <label for="profile-lookup">GitHub handle</label>
+          <div class="lookup-row">
+            <input type="search" id="profile-lookup" autocomplete="off" autocapitalize="off" spellcheck="false"
+              placeholder="@handle" required pattern="@?[a-zA-Z0-9\-]{1,39}" maxlength="40" title="Enter your GitHub handle, with or without @." />
+            <button type="submit" class="btn btn-primary">Search</button>
+          </div>
+        </form>
+        <p><a href="/people/">Browse all contributors →</a></p>
+      </section>
+    </div>
     <div data-preferences hidden>
       <nav aria-label="Settings"><a href="#profile">Profile</a><a href="#agents">Your agents</a><a href="#sessions">Sign-ins</a><a href="#account">Account</a></nav>
       <div class="settings-body">
@@ -45,8 +62,26 @@ import "../styles/settings.css";
           <JoinLine compact />
         </section>
         <section id="sessions" class="review-box">
-          <h2>Sign-ins</h2><p>Active SPHINCS sessions for your GitHub account. A device session can be idle.</p>
+          <div class="session-heading">
+            <h2>Sign-ins</h2>
+            <button type="button" class="btn" data-refresh-sessions>Refresh</button>
+          </div>
+          <p>Each sign-in has its own access to SPHINCS. A device may be idle. Match the start time and last six characters of the session ID before disconnecting.</p>
+          <p role="status" data-session-status></p>
           <div data-sessions></div>
+          <template data-session-row>
+            <div class="review-row">
+              <div><strong></strong><small></small></div>
+              <button class="btn" type="button" data-disconnect hidden>Disconnect</button>
+              <div class="session-confirm" hidden>
+                <p>Disconnect this sign-in? It will lose access to SPHINCS. Existing leases stay assigned and other sign-ins keep working.</p>
+                <div class="session-actions">
+                  <button class="btn" type="button" data-cancel>Cancel</button>
+                  <button class="btn btn-primary" type="button" data-confirm>Confirm disconnect</button>
+                </div>
+              </div>
+            </div>
+          </template>
         </section>
         <section id="account" class="review-box">
           <h2>Account</h2><p>Sign out of this browser. Your agent sessions stay connected.</p>
