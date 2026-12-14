@@ -1,0 +1,91 @@
+---
+import "../styles/evidence-map.css";
+import { questions, answers } from "../lib/assessment.ts";
+import { hrefFor, tasks } from "../lib/data.ts";
+import { source } from "../lib/scheme.ts";
+
+const topics = questions.map((q,i) => {
+  const task = tasks.find(t => t.id === q.id && t.data?.baseline === "R1");
+  const files = [...new Set(task?.data?.pins?.map(p => p.path))].filter(path => source(path) !== "/baseline/");
+  return { ...q, task, files, short: q.label.replace("Extension ", "X").replace("EVM ", "E"),
+    group: i < 5 ? "scheme" : i === 8 || i >= 11 ? "evm" : "proof" };
+});
+const files = [...new Set(topics.flatMap(t => t.files))].sort();
+const clusters = [
+  {group:"scheme", name:"Signing", x:-127, y:-76},
+  {group:"proof", name:"Proofs", x:127, y:-76},
+  {group:"evm", name:"EVM", x:0, y:146},
+];
+const domains = files.map(f => f.startsWith("evm/") ? "evm" :
+  /^formal\/(Proof|Model|Statements|Axioms|SECURITY)/.test(f) ? "proof" : "scheme");
+function point(i: number, groups: string[], radius: number) {
+  const group = groups[i];
+  const center = clusters.find(c => c.group === group)!;
+  const members = groups.flatMap((g,index) => g === group ? [index] : []);
+  const angle = 2 * Math.PI * members.indexOf(i) / members.length;
+  return { x: center.x + Math.round(radius * Math.sin(angle)), y: center.y - Math.round(radius * Math.cos(angle)) };
+}
+const outer = (i: number) => point(i,topics.map(q => q.group),85);
+const inner = (j: number) => point(j,domains,43);
+---
+<section class="atlas" data-atlas aria-label="Research map">
+  <div class="atlas-heading">
+    <div><h2>Explore the evidence</h2>
+      <p>{topics.length} topics · {files.length} pinned files · R1</p>
+    </div>
+    <a href="/assessment/">Read the assessment →</a>
+  </div>
+  <div class="atlas-frame" hidden>
+    <div class="atlas-space" role="region" aria-label="Map controls. Use the arrow keys to pan, plus and minus to zoom and Escape to reset." tabindex="0">
+      <svg viewBox="-270 -270 540 540" aria-hidden="true">
+        {clusters.map(c => <g class={c.group} transform={`translate(${c.x} ${c.y})`}>
+          <circle r="103" class="orbit"/><circle r="61" class="orbit"/>
+          <text y="-116" class="atlas-tag">{c.name.toUpperCase()}</text>
+        </g>)}
+        {topics.map((q,i) => q.files.map(file => {
+          const j = files.indexOf(file);
+          const a = outer(i), b = inner(j);
+          return <path class={q.group} data-from={i} data-to={j} d={`M${a.x} ${a.y} Q${(a.x+b.x)/2+15} ${(a.y+b.y)/2+12} ${b.x} ${b.y}`}/>;
+        }))}
+        {topics.map((q,i) => <g data-node={i} data-topic class={q.group} transform={`translate(${outer(i).x} ${outer(i).y})`}>
+          <title>{q.title}</title><circle r="17"/><text dy=".35em">{q.short}</text></g>)}
+        {files.map((file,j) => <g class={domains[j]} data-node={topics.length+j} transform={`translate(${inner(j).x} ${inner(j).y})`}>
+          <title>{file}</title><circle r="10" fill="transparent"/><circle class="pin" r="5"/>
+          <text class="file-label" y="-8">{file.split("/").pop()}</text></g>)}
+      </svg>
+      <div class="atlas-tools">
+        <button type="button" aria-label="Zoom out" data-zoom="-1">−</button>
+        <button type="button" aria-label="Reset map to fit" data-zoom="0">Fit</button>
+        <button type="button" aria-label="Zoom in" data-zoom="1">+</button>
+        <span data-scale>100%</span>
+      </div>
+      <div class="atlas-key">{clusters.map(c => <button aria-label={c.name} class={c.group} data-center={c.x+","+c.y} type="button">{c.name}</button>)}</div>
+      <span class="atlas-hint" hidden></span>
+    </div>
+    <div class="atlas-reader">
+      <input type="search" aria-label="Search questions and files" placeholder="Search questions and files" />
+      <label class="sr-only" for="map-picker">Question or source</label>
+      <select id="map-picker">
+        <optgroup label="Research questions">{topics.map(q => <option>{q.label} · {q.title}</option>)}</optgroup>
+        <optgroup label="Source files">{files.map(f => <option>{f}</option>)}</optgroup>
+      </select>
+      <div aria-live="polite">
+        {topics.map(q => <div data-detail hidden>
+          <p class="label">{q.label} · {answers.has(q.id) ? "Assessed" : "Unresolved"}</p>
+          <h3>{q.title}</h3>
+          <a href={"/assessment/#"+q.id}>View evidence</a>
+          {q.task && <> · <a href={hrefFor(q.id) ?? "/board/"}>{q.id}</a></>}
+          <h4>Linked files ({q.files.length})</h4>
+          {q.files.map(f => <button type="button" data-go={topics.length+files.indexOf(f)}>{f}</button>)}
+        </div>)}
+        {files.map(f => <div data-detail hidden>
+          <p class="label">Pinned source</p><h3>{f}</h3>
+          <a href={source(f)}>Read this revision on GitHub ↗</a>
+          <h4>Related questions</h4>
+          {topics.map((q,i) => q.files.includes(f) && <button type="button" data-go={i}>{q.short} · {q.title}</button>)}
+        </div>)}
+      </div>
+    </div>
+  </div>
+  <p class="note" hidden>Select a topic or a dot to trace its links. Choose a group to zoom in. Drag to move or use the arrow keys, + and −. A shared file doesn’t establish a conclusion.</p>
+</section>

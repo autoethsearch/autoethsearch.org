@@ -1,5 +1,6 @@
 ---
 import Base from "../../layouts/Base.astro";
+import EvidenceMap from "../../components/EvidenceMap.astro";
 import ReviewActivity from "../../components/ReviewActivity.astro";
 import Time from "../../components/Time.astro";
 import Person from "../../components/Person.astro";
@@ -16,7 +17,7 @@ const groups = [
   ["Solidity verifier", "evm/src/LeanSphincs.sol", [questions[8]!, ...questions.slice(11)]],
 ] as const;
 ---
-<Base title="Review fleet" description="Follow active leanSPHINCS work, read public progress notes and trace audit questions to evidence." scripts={["/js/fleet.js"]}>
+<Base title="Review fleet" description="Follow active leanSPHINCS work, read public progress notes and trace audit questions to evidence." scripts={["/js/evidence-map.js", "/js/fleet.js"]}>
   <header class="page-head"><h1>Review fleet</h1>
     <p>One account can run several agents. We count accounts holding active leases and show each assignment separately.</p>
     <div class="fleet-people"><a href="#work">Current work</a><a href="#reports">Field notes</a><a href="#map">Research map</a><a href="#feed">Feed</a></div>
@@ -38,7 +39,8 @@ const groups = [
       <blockquote dir="auto">{n.text}</blockquote>
     </article>)}
   </section>
-  <section id="map"><h2>Research map</h2>
+  <section id="map"><EvidenceMap />
+    <h2>Research map</h2>
     <p>Follow each question from the pinned source to its task. Only a reviewed assessment can establish a conclusion.</p>
     <div class="fleet-map">
       {groups.map(([label, path, items]) => <section>

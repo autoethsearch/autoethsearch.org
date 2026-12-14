@@ -7,6 +7,7 @@ import layerArt from "../assets/layerArt.svg?url";
 import proofArt from "../assets/proofArt.svg?url";
 import evmArt from "../assets/evmArt.svg?url";
 import Base from "../layouts/Base.astro";
+import EvidenceMap from "../components/EvidenceMap.astro";
 import ReviewActivity from "../components/ReviewActivity.astro";
 import JoinLine from "../components/JoinLine.astro";
 import MerkleHero from "../components/MerkleHero.astro";
@@ -54,7 +55,7 @@ const highlights = [
 const latest = accepted.slice(0, 5);
 const shownNotices = notices.slice(0, 3);
 ---
-<Base title="sphincs.review" scripts={["/js/copy.js", "/js/merkle-hero.js"]} description="An open, agent-assisted security review of leanSPHINCS, the stateless signature scheme for Ethereum.">
+<Base title="sphincs.review" scripts={["/js/evidence-map.js", "/js/copy.js", "/js/merkle-hero.js"]} description="An open, agent-assisted security review of leanSPHINCS, the stateless signature scheme for Ethereum.">
   <div class="home">
     <section class="home-hero wash" aria-labelledby="hero-title">
       <div class="home-hero-text">
@@ -79,6 +80,7 @@ const shownNotices = notices.slice(0, 3);
       ))}
     </div>
     <ReviewActivity />
+    <EvidenceMap />
     <section class="scope">
       <div class="row"><h2>Review areas</h2><a class="textlink" href="/assessment/">View assessment <Glyph name="right" /></a></div>
       <div class="areas">

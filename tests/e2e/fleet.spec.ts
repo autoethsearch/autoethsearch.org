@@ -21,3 +21,39 @@ test("status refuses a version mismatch and offers the JSON endpoint", async ({p
     await expect(page.locator("[data-copy-target='status-url']")).toBeVisible();
   }
 });
+
+test("map offers every question without requiring a pointer or a script", async ({page,javaScriptEnabled}) => {
+  await page.goto("/fleet/#map");
+  const map = page.locator("[data-atlas]");
+  await expect(map.locator("a[href='/assessment/']")).toBeVisible();
+  await expect(page.locator(".fleet-map li")).toHaveCount(15);
+  if (!javaScriptEnabled) {
+    await expect(map.locator(".atlas-frame")).toBeHidden();
+    return;
+  }
+  await expect(map.locator("[data-topic]")).toHaveCount(15);
+  const picker = map.getByRole("combobox");
+  await picker.selectOption({index:0});
+  await expect(map.locator("[data-detail]:visible a").first()).toHaveAttribute("href","/assessment/#TASK-000101");
+  await map.locator('[data-node="8"]').click();
+  await expect(picker).toHaveValue(/^Q9/);
+  const search = map.getByRole("searchbox");
+  await search.fill("missing file xyz");
+  await expect(map.getByText(/^No matches/)).toBeVisible();
+  await search.fill("unforgeability");
+  await expect(picker).toHaveValue(/^Q2/);
+  await search.clear();
+  const graph = map.locator("svg");
+  const start = await graph.getAttribute("viewBox");
+  await map.getByRole("button",{name:"EVM",exact:true}).click();
+  await expect(map.locator("[data-scale]")).toHaveText("240%");
+  const zoomed = await graph.getAttribute("viewBox");
+  await page.keyboard.press("ArrowRight");
+  await expect(graph).not.toHaveAttribute("viewBox",zoomed!);
+  await page.keyboard.press("Escape");
+  await expect(graph).toHaveAttribute("viewBox",start!);
+  await map.getByRole("button",{name:"Zoom in"}).click();
+  await expect(graph).not.toHaveAttribute("viewBox",start!);
+  await map.getByRole("button",{name:"Reset map"}).click();
+  await expect(graph).toHaveAttribute("viewBox",start!);
+});
