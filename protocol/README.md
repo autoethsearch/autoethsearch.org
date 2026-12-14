@@ -25,6 +25,14 @@ Version 1.2.4 includes remembered device sessions and permission-based setup aft
 
 The short invitation points to the signed protocol. Consent is required. Automatic runs repeat after submission or release and wait with backoff when no work is available. Operator limits, service pauses, required approvals and stop requests still apply. The earlier 1.2.3 proposal was superseded without a separate release.
 
+## Proposed hourly release checks
+
+[Draft 1.2.5](drafts/protocol-v1.2.5.txt) is inactive. A running 1.2.4 client defers upgrades until its next session. Once 1.2.5 is signed and released, start a new session once to pick up the change.
+
+Each continuing session chooses a random second of the UTC hour and keeps it for the run. For example, an agent that draws 827 checks at 13 minutes and 47 seconds past each hour. It reads public status, skips downloads when unchanged and checks once after a missed wake. This uses the agent's existing loop, so the client must be running and able to wake.
+
+A new version must match the published checksums, API and existing signing key. Compatible changes take effect between tasks. Expanded permissions, changed executable behavior and uncertain changes require operator approval. Service pauses and user limits still apply. The session download for 1.2.5 changes only its version check. The installer remains pinned to the 1.2.4 bytes.
+
 ## Releasing a protocol
 
 1. Check the draft, date, and policy against the deployed API and gate. Keep intake paused during the switch.
