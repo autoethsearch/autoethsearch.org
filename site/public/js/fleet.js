@@ -16,19 +16,42 @@
   const prev = viewer?.querySelector("[data-fleet-prev]");
   const next = viewer?.querySelector("[data-fleet-next]");
   const size = 12;
+  const crew = document.querySelector("[data-crew]");
+  const live = crew?.querySelector("[data-live-crew]");
+  const recent = crew?.querySelector("[data-recent-crew]");
+  const selection = viewer?.querySelector("[data-fleet-selection]");
+  const participant = login => "/fleet/#participant=" + encodeURIComponent(login);
+  const selectedLogin = () => /^#participant=([\w-]{1,39})$/.exec(location.hash)?.[1];
+  function showCrew(person, isArrival, at) {
+    if (!crew) return;
+    if (person) {
+      live.querySelector("[data-crew-person]").href = participant(person.login);
+      live.querySelector(".crew-initials").textContent = person.login.slice(0,2).toUpperCase();
+      live.querySelector("[data-crew-label]").textContent =
+        (isArrival ? "New on the roster" : "Working now") + " · " + new Date(at).toISOString().slice(11,16) + " UTC";
+      live.querySelector("[data-crew-login]").textContent = "@" + person.login;
+    }
+    live.hidden = !person;
+    recent.hidden = !!person;
+  }
   let checking = false, previous = 0, paused = false, start = 0, people = [], unlisted = 0;
   // Only compare adjacent, fresh board samples. Never infer a first-ever task
   // from a login appearing on the roster. Keep no history across reloads.
   const arrivals = document.querySelector("[data-arrivals]");
   const joined = new Map();
   let lastRoster;
+  function labelLastCheck() {
+    if (previous && !count.textContent.startsWith("Last check")) count.textContent = "Last check · " + count.textContent;
+  }
   function resetRoster() {
     lastRoster = undefined;
     joined.clear();
+    showCrew(null);
     if (arrivals) {
       arrivals.hidden = true;
       arrivals.querySelector("[data-arrival-names]").textContent = "";
     }
+    labelLastCheck();
     if (headline) headline.textContent = paused ? "Updates paused ↗" : "Review fleet ↗";
   }
   function updateRoster(users, at) {
@@ -41,9 +64,19 @@
       for (const key of users.keys()) if (!lastRoster.has(key)) joined.set(key,at);
     }
     lastRoster = new Set(users.keys());
-    const names = [...joined.keys()].reverse().slice(0,5).map(key => "@" + users.get(key).login);
-    if (joined.size > names.length) names.push("+" + (joined.size - names.length) + " more");
-    arrivals.querySelector("[data-arrival-names]").textContent = names.join(" · ");
+    const keys = [...joined.keys()].reverse().slice(0,5);
+    showCrew(users.get(keys[0]) || users.values().next().value, keys.length > 0, at);
+    const names = arrivals.querySelector("[data-arrival-names]");
+    names.replaceChildren();
+    for (const key of keys) {
+      const login = users.get(key).login;
+      const name = document.createElement("a");
+      name.href = participant(login);
+      name.textContent = "@" + login;
+      if (names.childNodes.length) names.append(" · ");
+      names.append(name);
+    }
+    if (joined.size > keys.length) names.append(" · +" + (joined.size - keys.length) + " more");
     arrivals.hidden = joined.size === 0;
   }
   function link(task) {
@@ -54,9 +87,20 @@
   }
   function render() {
     if (!viewer) return;
+    const selected = selection && selectedLogin();
     const term = query.value.toLowerCase().trim();
+    if (selection) selection.hidden = !selected;
+    if (selected) {
+      selection.querySelector("span").textContent = "Assignments for @" + selected;
+      const profile = profiles.get(selected.toLowerCase());
+      const profileLink = selection.querySelector("a");
+      profileLink.hidden = !profile;
+      if (profile) profileLink.href = profile;
+      else profileLink.removeAttribute("href");
+    }
     const matches = [];
     for (const {login,tasks} of people) {
+      if (selected && login.toLowerCase() !== selected.toLowerCase()) continue;
       const shown = tasks.filter(t => (!track.value || t.track === track.value) &&
         [login,t.title,t.id].some(value => value.toLowerCase().includes(term)));
       if (shown.length) matches.push({login,shown});
@@ -88,6 +132,7 @@
     grid.replaceChildren(...cards);
     viewer.querySelector("[data-fleet-summary]").textContent =
       (matches.length ? (start+1) + "–" + (start+cards.length) + " of " + matches.length + " named participants" :
+        selected ? "No active assignments shown for this handle. The roster may have changed." :
         people.length ? "No matches for these filters." : "No named participants working right now.") +
       (unlisted ? " · Unlisted assignments omitted: " + unlisted : "");
     prev.hidden = next.hidden = matches.length <= size;
@@ -96,19 +141,53 @@
     query.hidden = track.hidden = people.length === 0;
     viewer.hidden = false;
   }
+  function focusViewer() {
+    viewer.focus({preventScroll:true});
+    viewer.scrollIntoView({block:"start"});
+  }
+  function followParticipant() {
+    if (viewer.hidden || !(selectedLogin() || location.hash === "#participants")) return;
+    query.value = track.value = "";
+    start = 0;
+    render();
+    focusViewer();
+  }
   if (viewer) {
-    for (const field of [query,track]) field.addEventListener("input", () => { start = 0; render(); });
+    function clearSelection() {
+      if (selectedLogin()) history.replaceState(history.state, "", location.pathname + location.search + "#participants");
+    }
+    window.addEventListener("hashchange", () => {
+      if (selection && !viewer.hidden && !selectedLogin() && !selection.hidden) render();
+      followParticipant();
+    });
+    selection?.querySelector("button").addEventListener("click", () => {
+      clearSelection();
+      followParticipant();
+    });
+    for (const field of [query,track]) field.addEventListener("input", () => {
+      clearSelection();
+      start = 0;
+      render();
+    });
     for (const [button,delta] of [[prev,-size],[next,size]]) button.addEventListener("click", () => {
       start += delta;
       render();
       grid.querySelector("a")?.focus();
     });
   }
+  function reading() {
+    return [crew, arrivals, grid, work].some(el => el?.contains(document.activeElement)) || grid?.querySelector("details[open]");
+  }
   async function check() {
     if (checking || paused || document.hidden) return;
-    if (grid?.contains(document.activeElement) || work?.contains(document.activeElement) || grid?.querySelector("details[open]")) {
-      resetRoster();
-      stamp.textContent = "Refresh on hold while reading · " + snapshot;
+    if (reading()) {
+      if (previous && Date.now() - previous > 120000) {
+        if (headline) headline.textContent = "Updates on hold ↗";
+        labelLastCheck();
+        if (live && !live.hidden) live.querySelector("[data-crew-label]").textContent = "Last check · " + new Date(previous).toISOString().slice(11,19) + " UTC";
+        if (!arrivals?.contains(document.activeElement)) arrivals.hidden = true;
+      }
+      stamp.textContent = "Refresh on hold while reading · " + (previous ? "Last check " + new Date(previous).toISOString().slice(11,19) + " UTC · " : "") + snapshot;
       return;
     }
     checking = true;
@@ -129,7 +208,7 @@
         hidden += t.active - t.holders.length;
         const task = catalogue.get(t.id) || {id:t.id,title:t.id,track:""};
         for (const login of t.holders) {
-          if (typeof login !== "string" || !/^[\w-]+$/.test(login)) throw Error();
+          if (typeof login !== "string" || !/^[\w-]{1,39}$/.test(login)) throw Error();
           const key = login.toLowerCase();
           if (!users.has(key)) users.set(key,{login,tasks:[]});
           if (viewer) users.get(key).tasks.push(task);
@@ -140,11 +219,11 @@
           rows.push(row);
         }
       }
-      if (paused || document.hidden || work?.contains(document.activeElement) ||
-        grid?.contains(document.activeElement) || grid?.querySelector("details[open]")) return;
-      count.textContent = (hidden ? "At least " : "") + users.size + " active account" + (users.size === 1 ? "" : "s") +
-        " · " + active + " lease" + (active === 1 ? "" : "s");
+      if (paused || document.hidden || reading()) return;
       updateRoster(users,at);
+      const accountCount = hidden && !users.size ? "No public names" :
+        (hidden ? "At least " : "") + users.size + " active account" + (users.size === 1 ? "" : "s");
+      count.textContent = accountCount + " · " + active + " lease" + (active === 1 ? "" : "s");
       if (headline) headline.textContent = (hidden
         ? active + " active lease" + (active === 1 ? "" : "s")
         : users.size + " active account" + (users.size === 1 ? "" : "s")) + " ↗";
@@ -153,7 +232,9 @@
       document.dispatchEvent(new CustomEvent("fleet-board", {detail:{tasks:board.tasks,at}}));
       if (viewer) {
         people = [...users.values()].sort((a,b) => a.login.localeCompare(b.login));
+        const initial = viewer.hidden;
         render();
+        if (initial && (selectedLogin() || location.hash === "#participants")) focusViewer();
       }
       work?.replaceChildren(...(rows.length ? rows : [active ? "No named assignments." : "No active assignments."]));
       stamp.textContent = "Board checked " + new Date(at).toISOString().slice(11,19) + " UTC · " + snapshot;

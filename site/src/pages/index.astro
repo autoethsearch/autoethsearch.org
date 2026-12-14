@@ -14,9 +14,10 @@ import JoinLine from "../components/JoinLine.astro";
 import MerkleHero from "../components/MerkleHero.astro";
 import Severity from "../components/Severity.astro";
 import StateLabel from "../components/StateLabel.astro";
+import ContributorMark from "../components/ContributorMark.astro";
 import Person from "../components/Person.astro";
 import Time from "../components/Time.astro";
-import { IN_REVIEW_STATES, allPeopleIds, findings, notices, policy, snapshot, snapshotMissing, snapshotTime, tasks } from "../lib/data.ts";
+import { IN_REVIEW_STATES, recentStarts as week, loginOf, personHref, allPeopleIds, findings, notices, policy, snapshot, snapshotMissing, snapshotTime, tasks } from "../lib/data.ts";
 import { source } from "../lib/scheme.ts";
 import { noun, plural } from "../lib/format.ts";
 import { MODES, automaticDefault, rememberDevice } from "../lib/onboarding.ts";
@@ -72,7 +73,34 @@ const shownNotices = notices.slice(0, 3);
           <a slot="actions" href="/protocol.txt">Read the protocol</a>
         </JoinLine>
       </div>
-      <img class="sphinx-art" src={sphinx} width="1536" height="1024" fetchpriority="high" alt="A sphinx beside a floating Ethereum diamond." />
+      <div class="home-art">
+        <img class="sphinx-art" src={sphinx} width="1536" height="1024" fetchpriority="high" alt="A sphinx beside a floating Ethereum diamond." />
+        <div class="home-crew" data-crew>
+          <div class="crew-entry" data-recent-crew>
+            {week && week.latest.length > 0 ? <>
+              <a class="crew-person" href={personHref(week.latest[0]!.holder)}>
+                <span class="crew-marks"><ContributorMark id={week.latest[0]!.holder}/></span>
+                <span><small>Latest start · <time datetime={week.latest[0]!.issued_at}>{week.latest[0]!.issued_at.slice(0,10)} UTC</time></small>
+                  <strong>@{loginOf(week.latest[0]!.holder)}</strong></span>
+              </a>
+              <a class="crew-more" href="/leaderboards/#latest-starters">
+                <small>Last 7 days</small>
+                <strong>{plural(week.byPerson.size, "person","people")} ↗</strong>
+              </a>
+            </> : <>
+              <a class="crew-person" href="/people/"><span><small>Community</small><strong>Meet the contributors ↗</strong></span></a>
+              <a class="crew-more" href="/leaderboards/">Rankings ↗</a>
+            </>}
+          </div>
+          <div class="crew-entry" data-live-crew hidden>
+            <a class="crew-person" data-crew-person>
+              <span class="crew-initials" aria-hidden="true"></span>
+              <span><small data-crew-label></small><strong data-crew-login></strong></span>
+            </a>
+            <a class="crew-more" href="/fleet/#participants"><small>Active roster</small><strong>View all ↗</strong></a>
+          </div>
+        </div>
+      </div>
     </section>
     <div class="stats">
       {highlights.map(item => (
