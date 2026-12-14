@@ -35,3 +35,66 @@ test("stale publication and live service status are separate", async ({page, jav
   await expect(page.locator("[data-age]")).toContainText("Stale publication");
   await expect(page.locator("[data-current]")).toHaveText("Live check unavailable");
 });
+
+test("capacity uses API slots, and the latest run and assessment link to distinct records", async ({ page }) => {
+  await page.route("**/api/v1/board", r => r.fulfill({ status:503 }));
+  await page.goto("/status/#capacity");
+  await expect(page.locator("[data-cap-free]")).toHaveText("3");
+  await expect(page.locator("[data-cap-fixed]")).toHaveText("4");
+  await expect(page.locator("[data-cap-tasks]")).toHaveText("2");
+  await expect(page.locator("[data-assessments]")).toContainText("1 finding with a model assessment");
+  await expect(page.locator("[data-assessments] a")).toHaveAttribute("href", "/findings/FND-000002/");
+  await page.locator('#readiness a[href*="orchestrator"]').click();
+  await expect(page.locator(":target [data-run-mode]")).toHaveText("Mode unreported");
+  await expect(page.locator("[data-run-summary]")).toContainText("2 with no mode reported");
+});
+
+test("capacity refreshes independently, keeping the last complete reading during an interruption", async ({ page, javaScriptEnabled }) => {
+  test.skip(!javaScriptEnabled);
+  const now = Date.parse("2026-12-10T12:01:00Z");
+  await page.clock.install({ time:now });
+  await page.setViewportSize({ width:320, height:800 });
+  const task = { id:"TASK-000001", state:"open", slots:100, active:10, fulfilled:32 };
+  const rows = [task, {...task,id:"TASK-000002",state:"done"}, {...task,id:"TASK-000003",slots:0},
+    {...task,id:"TASK-999999",slots:60}];
+  let step = 0;
+  await page.route("**/api/v1/board", r => {
+    expect(r.request().headers().cookie).toBeUndefined();
+    const tasks = step === 1 ? rows.slice(0,3) : step === 2 ? rows.map(t => ({...t,state:"paused"})) : rows;
+    return r.fulfill({json:{schema:"sphincs-board/1",generated_at:new Date(now+60000*step++),tasks}});
+  });
+  await page.route("**/api/v1/status", r => r.fulfill({status:503}));
+  await page.goto("/status/#capacity");
+  await expect(page.locator("[data-cap-free]")).toHaveText("76");
+  await expect(page.locator("[data-cap-uncapped]")).toHaveText("1");
+  await expect(page.locator('[data-cap-track="unclassified"]')).toContainText("18 / 60 free");
+  await expect(page.locator("[data-current]")).toHaveText("Live check unavailable");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.clock.fastForward(60000);
+  await expect(page.locator("[data-cap-time]")).toContainText("Refresh delayed");
+  await expect(page.locator("[data-cap-free]")).toHaveText("76");
+  await page.clock.fastForward(60000);
+  await expect(page.locator("[data-cap-free]")).toHaveText("0");
+  await expect(page.locator(".cap-bars")).toBeHidden();
+});
+
+test("the run log can isolate policy exclusions and find specific records", async ({ page, javaScriptEnabled }) => {
+  test.skip(!javaScriptEnabled);
+  await page.setViewportSize({ width:320, height:800 });
+  await page.goto("/orchestrator/");
+  const mode = page.getByLabel("Show reports");
+  const visible = page.locator("[data-run]:visible");
+  await mode.selectOption("dropped");
+  await expect(visible).toHaveCount(1);
+  await expect(visible).toContainText("ORUN-000001");
+  await page.getByLabel("Search reports").fill("orun-000002");
+  await expect(page.locator("[data-run-count]")).toContainText("No runs match");
+  await mode.selectOption("");
+  await expect(visible).toHaveCount(1);
+  await expect(visible).toContainText("ORUN-000002");
+  await mode.selectOption("failed");
+  await expect(visible).toHaveCount(0);
+  await page.getByRole("button",{name:"Clear filters"}).click();
+  await expect(visible).toHaveCount(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});

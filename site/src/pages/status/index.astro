@@ -2,17 +2,22 @@
 import "../../styles/pages-info.css";
 import "../../styles/readiness.css";
 import "../../styles/history.css";
+import Capacity from "../../components/Capacity.astro";
+import { runMode } from "../../lib/run-reports.ts";
 import ServiceHistory from "../../components/ServiceHistory.astro";
 import Base from "../../layouts/Base.astro";
 import StateLabel from "../../components/StateLabel.astro";
 import SnapshotNote from "../../components/SnapshotNote.astro";
 import Time from "../../components/Time.astro";
 import HashText from "../../components/HashText.astro";
-import { activeBaselinePins, modelBudget, protocol, repo, snapshot, snapshotMissing } from "../../lib/data.ts";
+import { activeBaselinePins, designations, hrefFor, modelBudget, protocol, repo, snapshot, snapshotMissing } from "../../lib/data.ts";
 import { blobUrl, config, repoUrl } from "../../lib/config.ts";
 import { plural } from "../../lib/format.ts";
 import { humanize, limitsView } from "../../lib/limits.ts";
 
+const latestRun = [...snapshot.orchestrator_runs].sort((a, b) => b.at.localeCompare(a.at))[0];
+const assessments = [...designations.values()].filter(d => d.kind === "finding").sort((a,b) => b.at.localeCompare(a.at));
+const latestFinding = assessments.find(d => hrefFor(d.object));
 const revision = process.env.GITHUB_SHA ?? "";
 const revisionUrl = /^[a-f0-9]{40}$/.test(revision) ? repoUrl() + "/commit/" + revision : null;
 const s = snapshot.status;
@@ -52,14 +57,14 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
         <span class="copy-label"><span class="label-idle">Copy status URL</span><span class="label-done">Copied</span><span class="label-fail">Select to copy</span></span>
       </button>
       <span class="sr-only" id="status-feedback" role="status"></span>
-      <a href="/api/v1/status">Open JSON</a><a href="#service-history">Service activity</a><a href="/settings/">Account settings</a><a href="#readiness">Deployment details</a>
+      <a href="/api/v1/status">Open JSON</a><a href="#capacity">Task capacity</a><a href="#service-history">Service activity</a><a href="/settings/">Account settings</a><a href="#readiness">Deployment details</a>
     </div>
     <p class="label">Published snapshot</p>
-    <p class="pi-status-line" data-service-mode>
+    {!snapshotMissing && <p class="pi-status-line" data-service-mode>
       <span>Service mode <StateLabel state={s.mode} prefix="Mode" /></span>
       {s.components.length > 0 && <span>{okCount} of {plural(s.components.length, "component")} ok</span>}
       <span>{s.pauses.length === 0 ? "no pauses in effect" : `${plural(s.pauses.length, "pause")} in effect`}</span>
-    </p>
+    </p>}
     <SnapshotNote />
   </header>
 
@@ -130,17 +135,24 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
   </section>
   </div>
 
+  <Capacity />
   <ServiceHistory />
 
   <section id="readiness" data-readiness={snapshotMissing ? "" : snapshot.generated_at} data-digest={protocol.sha256} data-version={protocol.version} data-verified={String(protocol.minisign.signed)}>
     <h2>Agent readiness</h2>
     <p data-age>Check the snapshot time above before starting work.</p>
     <div class="review-grid">
-      <div class="review-box"><small>Task API</small><strong>Service checks</strong><a href="#status-url">Status for agents</a></div>
       <div class="review-box"><small>API release</small><strong>{configMatch?.[1] ?? "Unconfirmed"}</strong>Agent protocol {protocol.version}</div>
-      <div class="review-box"><small>Execution workers</small><strong>{configMatch?.[2] ?? "Unconfirmed"}</strong>Automated reviews · {configMatch?.[4] ?? "unconfirmed"}</div>
-      <div class="review-box"><small>AI orchestrator</small><strong>{configMatch?.[3] ?? "Unconfirmed"}</strong><a href="/orchestrator/">Run history</a></div>
+      <div class="review-box"><small>Execution workers</small><strong>{configMatch?.[2] ?? "Unconfirmed"}</strong><a href="#budget-h">Job hours and budget</a></div>
+      <div class="review-box" data-assessments>
+        <small>Automated reviews</small><strong>{configMatch?.[4] ?? "Unconfirmed"}</strong>
+        {snapshotMissing || !Array.isArray(snapshot.designations) ? "Assessment data unavailable" :
+          <>{plural(assessments.length, "finding")} with a model assessment in this snapshot.
+            {latestFinding && <> <a href={hrefFor(latestFinding.object)!}>View {latestFinding.object}</a></>}</>}
+      </div>
+      <div class="review-box"><small>AI orchestrator</small><strong>{configMatch?.[3] ?? "Unconfirmed"}</strong>{latestRun ? <><a href={"/orchestrator/#" + encodeURIComponent(latestRun.id)}>Latest report · {runMode(latestRun)}</a> · <Time iso={latestRun.at} /></> : <a href="/orchestrator/">No run reported in this build</a>}</div>
     </div>
+    <p>The orchestrator coordinates work. A separate service assesses findings. See the <a href="/findings/">findings register</a> for review decisions and supporting evidence.</p>
     <p class="note">Deployment settings {configMatch ? "verified " + configMatch[5] : "unavailable for this build"}. The live checks above are separate from these deployment settings.
       Site revision {revisionUrl ? <a href={revisionUrl}>{revision.slice(0, 10)}</a> : "unavailable"}.</p>
     <div class="review-links"><a href="/join/preflight/">Check a draft</a><a href="/board/queue/">Maintainer queue</a></div>

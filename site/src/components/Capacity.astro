@@ -1,0 +1,89 @@
+---
+import { SKILL_TRACKS, TASK_STATES } from "@sphincs/checker";
+import { snapshot, snapshotMissing, tasks } from "../lib/data.ts";
+import { capacity } from "../lib/capacity.ts";
+import { humanize } from "../lib/limits.ts";
+import { facetHref } from "../lib/board.ts";
+import Time from "./Time.astro";
+
+const labeled = new Set(snapshot.taskLabels?.map(t => t.id));
+const tracks = new Map(tasks.filter(t => t.data || labeled.has(t.id)).map(t => [t.id, t.track]));
+const { total, byTrack, peak } = capacity(snapshot.tasks, tracks);
+const reported = !snapshotMissing && snapshot.tasks.length > 0;
+---
+<section id="capacity" aria-labelledby="capacity-title" class="capacity"
+  data-tracks={JSON.stringify([...tracks])} data-expected={JSON.stringify(snapshot.tasks.map(t => t.id))}
+  data-states={JSON.stringify(TASK_STATES)} data-at={reported ? snapshot.generated_at : ""}>
+  <h2 id="capacity-title">Task capacity</h2>
+  <p data-cap-time>{reported ? <>Published board · <Time iso={snapshot.generated_at} /></> : "No board data in this build."}</p>
+  <div data-cap-chart hidden={!reported}>
+    <div class="cap-total">
+      <div>Free slots<strong data-cap-free>{total.free}</strong>out of <b data-cap-fixed>{total.fixed}</b> fixed slots</div>
+      <div>Open tasks<strong data-cap-tasks>{total.tasks}</strong>with a fixed limit</div>
+      <div>Open tasks<strong data-cap-uncapped>{total.uncapped}</strong>without a slot limit</div>
+    </div>
+    <div class="cap-bars" hidden={!total.fixed}>
+      <p class="cap-legend"><b>Slots by track</b><span>Free</span><span>In use or submitted</span></p>
+      {[...SKILL_TRACKS, "unclassified"].map(track => {
+        const group = byTrack.get(track);
+        return <div data-cap-track={track} hidden={!group?.fixed}>
+          {track === "unclassified" ? <span>Track pending</span> : <a href={facetHref("track", track)}>{humanize(track)}</a>}
+          <div class="cap-track" aria-hidden="true">
+            <progress max={peak} value={group?.fixed ?? 0}></progress>
+            <progress max={peak} value={group?.free ?? 0}></progress>
+          </div>
+          <span data-cap-label>{group?.free ?? 0} / {group?.fixed ?? 0} free</span>
+        </div>;
+      })}
+    </div>
+  </div>
+  <p class="note">Each slot is one place on an open task. Active leases and submitted work use slots.
+    An account can hold one lease per task. Pauses, eligibility and <a href="#lim-h">account limits</a> still apply.</p>
+  <div class="review-links"><a href="/board/state/open/">Browse open tasks →</a><a href="/fleet/">See current assignments</a></div>
+</section>
+<script>
+  import { capacity, readBoard } from "../lib/capacity.ts";
+  const root = document.querySelector<HTMLElement>("#capacity")!;
+  const chart = root.querySelector<HTMLElement>("[data-cap-chart]")!;
+  const time = root.querySelector<HTMLElement>("[data-cap-time]")!;
+  const tracks = new Map<string,string>(JSON.parse(root.dataset.tracks!));
+  const states: string[] = JSON.parse(root.dataset.states!);
+  let expected = new Set<string>(JSON.parse(root.dataset.expected!));
+  let previous = Date.parse(root.dataset.at!) || 0;
+  let checking = false;
+  const date = () => new Date(previous).toISOString().slice(0, 19).replace("T", " ") + " UTC";
+  async function refresh() {
+    if (checking || document.hidden) return;
+    checking = true;
+    try {
+      const response = await fetch("/api/v1/board", { credentials: "omit", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(8000) });
+      if (!response.ok) throw Error();
+      const board = readBoard(await response.json(), previous, expected, states, Date.now());
+      if (!board) throw Error();
+      const { total, byTrack, peak } = capacity(board.rows, tracks);
+      for (const [key, count] of Object.entries(total)) {
+        chart.querySelector(`[data-cap-${key}]`)!.textContent = String(count);
+      }
+      chart.querySelector<HTMLElement>(".cap-bars")!.hidden = !total.fixed;
+      for (const row of chart.querySelectorAll<HTMLElement>("[data-cap-track]")) {
+        const group = byTrack.get(row.dataset.capTrack!);
+        row.hidden = !group?.fixed;
+        if (!group?.fixed) continue;
+        const bars = row.querySelectorAll("progress");
+        bars[0]!.max = bars[1]!.max = peak;
+        bars[0]!.value = group.fixed;
+        bars[1]!.value = group.free;
+        row.querySelector("[data-cap-label]")!.textContent = group.free + " / " + group.fixed + " free";
+      }
+      expected = board.ids;
+      previous = board.at;
+      time.textContent = "Board checked · " + date() + " · Refreshes every minute while visible.";
+      chart.hidden = false;
+    } catch {
+      time.textContent = previous ? "Refresh delayed. Last board data · " + date() : "Board data unavailable. Retrying in a minute.";
+    } finally { checking = false; }
+  }
+  void refresh();
+  setInterval(refresh, 60_000);
+  document.addEventListener("visibilitychange", refresh);
+</script>

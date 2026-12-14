@@ -25,3 +25,28 @@
 .status-pulse .review-box [data-state="ok"]::before { background:var(--color-good) }
 .status-pulse .review-box [data-state="warn"]::before { background:var(--color-bad) }
 .status-pulse p { margin:10px 0 0 }
+
+.capacity { margin-top:2rem; padding:clamp(16px,3vw,32px); background:var(--color-panel); border:1px solid var(--color-line); border-radius:20px; }
+.capacity h2, .capacity .review-links { margin:0; }
+.capacity [data-cap-time] { margin:.4rem 0 1.3rem; color:var(--color-muted); font-size:.94rem; }
+.cap-total { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:1rem; }
+.cap-total strong { display:block; font-size:clamp(2rem,4vw,3rem); line-height:1.15; letter-spacing:-.04em; font-variant-numeric:tabular-nums; }
+.cap-total [data-cap-free] { color:var(--color-accent); }
+.cap-bars { margin-block:1.3rem .8rem; }
+.cap-bars > div:not([hidden]) { display:grid; grid-template-columns:10rem 1fr 10rem; align-items:center; gap:1rem; border-top:1px solid var(--color-line); min-height:46px; }
+.cap-bars a { display:flex; align-items:center; min-height:44px; }
+.cap-legend { display:flex; flex-wrap:wrap; gap:.4rem 1rem; align-items:center; font-size:.94rem; }
+.cap-legend span::before { content:""; display:inline-block; width:.8rem; height:.8rem; margin-right:.4rem; border-radius:3px; background:var(--color-accent); }
+.cap-legend span:last-child::before { background:var(--color-line-strong); }
+.cap-track { display:grid; min-width:0; }
+.cap-track progress { --bar:var(--color-line-strong); grid-area:1/1; appearance:none; border:none; width:100%; height:.85rem; background:transparent; }
+.cap-track progress:last-child { --bar:var(--color-accent); }
+.cap-track progress::-webkit-progress-bar { background:transparent; }
+.cap-track progress::-webkit-progress-value { background:var(--bar); border-radius:4px; }
+.cap-track progress::-moz-progress-bar { background:var(--bar); border-radius:4px; }
+.cap-bars [data-cap-label] { text-align:right; font:500 .9rem var(--font-mono); }
+@media (max-width:740px) {
+  .cap-bars > div:not([hidden]) { grid-template-columns:1fr auto; gap:0 .4rem; padding-bottom:.6rem; }
+  .cap-track { grid-column:1/-1; grid-row:2; }
+  .cap-bars [data-cap-label] { font-size:.8rem; }
+}
