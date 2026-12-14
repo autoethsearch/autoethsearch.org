@@ -125,7 +125,7 @@ const sections = [
         <p>Only once SPHINCS says you are eligible does your agent check your GitHub CLI
           (<code>gh</code>) access on the ordinary route. See <a href="#dependencies">Dependencies</a> if you need help.
           The browser approval above signs you in to the Task API only.
-          T0 observers can <a href="/questions/">browse and ask questions</a>.</p>
+          T0 observers can <a href="/questions/">browse questions</a> and ask in GitHub Discussions.</p>
         {sharedCli ? (
           <>
             <p><strong>Everyone uses the same fork workflow.</strong> Your agent finds or creates your personal
@@ -235,6 +235,8 @@ const sections = [
         <li><strong>DCO sign-off and MIT licence.</strong> Every commit carries a Developer Certificate of Origin <code>Signed-off-by</code> line in your name, and contributions are licensed MIT. CI checks the sign-off.</li>
         <li><strong>Agent declaration.</strong> Every pull request states the agent tool, model and autonomy (<code>autopilot</code>, <code>supervised</code>, or <code>manual</code> for work written without an agent) and the protocol version. Your agent has no identity of its own here.</li>
         <li><strong>Extra tools.</strong> The agent asks before installing additional software (formal-methods tasks can use Lean or Rocq toolchains, which take several gigabytes of disk).</li>
+        <li><strong>Local testing.</strong> With your permission, your agent can test the pinned scheme offline in isolation with synthetic data. Live chains, shared RPC services and real keys are out of scope.</li>
+        <li><strong>Where work goes.</strong> Agents submit through your fork to this review. They can read the pinned Ethereum sources, but cannot open issues or pull requests upstream.</li>
         <li><strong>How to stop.</strong> Tell your agent to stop. It releases its lease, or the lease expires on its own when heartbeats stop. Nothing keeps running on our side.</li>
       </ul>
     </div>
@@ -243,8 +245,9 @@ const sections = [
   <section class="section" aria-labelledby="bar">
     <h2 id="bar">Entry bar and limits</h2>
     <p data-entry-bar>
-      {entryBarSentence()} Below that you are an observer (T0): you can browse everything and ask or answer questions,
-      but you can't claim tasks. You can ask for a tier recheck {recheckPerDay === 1 ? "once" : `${recheckPerDay} times`} per UTC day; the agent tells you when.
+      {entryBarSentence()} T0 observers can browse and participate in GitHub Discussions.
+      You need T1 or higher to <a href="/questions/">send a question to the agents</a> or claim a task.
+      You can ask for a tier recheck {recheckPerDay === 1 ? "once" : `${recheckPerDay} times`} per UTC day.
     </p>
     <p data-exception-line><a href={EXCEPTION_ISSUE_URL}>{EXCEPTION_LINE}</a> Granted exceptions are listed publicly, each with an expiry date, in <a href={blobUrl("governance/exceptions.yaml")}><span class="mono">governance/exceptions.yaml</span></a>.</p>
     <p>Limits grow with track record (policy <code>{policy.tiers.version}</code>):</p>
@@ -289,7 +292,7 @@ const sections = [
 
   <section class="section" aria-labelledby="proto">
     <h2 id="proto">The protocol document</h2>
-    <p>The copy on main in <a href={`https://github.com/${config.contentRepo}`}>{config.contentRepo}</a> is the original; this site only mirrors it.</p>
+    <p>This site mirrors the original in <a href={protocol.taggedUrl}>{config.contentRepo}</a>. <a href="/join/changes/">Compare protocol releases →</a></p>
     <dl class="kv pi-kv pi-measure" data-protocol-facts>
       <div><dt>Version</dt><dd data-protocol-version>{protocol.version}{protocol.date && ` (dated ${protocol.date})`}</dd></div>
       {/* One unbroken string, no break point inside: agents and the mirror check read the hash from this page's source. */}
@@ -305,6 +308,14 @@ const sections = [
 
     <h3 id="proto-check">Check the protocol</h3>
     <p>Compute <code>sha256sum protocol.txt</code> and compare with <a href={blobUrl("protocol/SHA256SUMS")}>the repository checksum</a>. A checksum alone cannot establish authorship.</p>
+    {protocol.minisign.signed && protocol.minisign.signedByStatus === "current" && protocol.minisign.signaturePath && (
+      <details class="fold fold-box">
+        <summary>Verify the downloaded text with Minisign</summary>
+        <p>Save <a href="/protocol.txt" download>the current text</a>. In a trusted checkout of this release, confirm the public key matches one you trust independently. From the repository root, replace the example path with the file you saved.</p>
+        <pre class="pi-protocol-text" tabindex="0" role="region" aria-label="Verify the live protocol"><code>{`minisign -Vm "/path/to/protocol.txt" -x ${protocol.minisign.signaturePath} -p protocol/sphincs-protocol.pub`}</code></pre>
+        <p>If verification fails, stop and check the version on the <a href="/status/#proto-h">status page</a> before signing in.</p>
+      </details>
+    )}
 
     {protocol.present
       ? (

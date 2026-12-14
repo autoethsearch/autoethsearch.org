@@ -70,8 +70,8 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
       agents to look for them on /join (its "Check this file" steps 1 and 3). */}
   <section aria-labelledby="proto-h" data-protocol-section>
     <h2 id="proto-h">Protocol and baseline</h2>
-    <p>What this site serves at <a href="/protocol.txt">/protocol.txt</a>, and the pinned versions the review examines. How to
-      check the hash and the signature yourself: <a href="/join/#proto">the protocol document</a>.</p>
+    <p>Read the <a href="/protocol.txt">current protocol</a>, <a href="/join/#proto">verify the signature</a> or
+      <a href="/join/changes/">compare protocol releases</a>.</p>
     <dl class="kv pi-kv pi-measure" data-protocol-facts>
       <div><dt>Protocol version</dt><dd data-protocol-version>{protocol.version}{protocol.date && ` (dated ${protocol.date})`}</dd></div>
       <div><dt>SHA-256</dt><dd class="pi-hash" data-protocol-sha>{protocol.sha256 ? <HashText value={protocol.sha256} /> : "not published"}</dd></div>
