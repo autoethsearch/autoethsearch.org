@@ -1,4 +1,5 @@
 ---
+import { topicFor } from "../lib/news.ts";
 import { loginOf, personHref, hrefFor } from "../lib/data.ts";
 import { authorRecords, focusesFor, mappedRecords, mapFiles, mapTopics, authorMapUrl } from "../lib/map-records.ts";
 
@@ -6,7 +7,7 @@ const authors = [...authorRecords.keys()].sort((a,b) => loginOf(a).localeCompare
 const keys = [...mapTopics.map(t => t.id),...mapFiles];
 // Store each publication once, including work with multiple authors.
 const records = mappedRecords.map(n => ({
-  id:n.id, href:hrefFor(n.id), date:n.created, title:n.title,
+  id:n.id, href:hrefFor(n.id), date:n.created, title:topicFor(n),
   nodes:focusesFor(n.id).map(key => keys.indexOf(key)),
 }));
 ---

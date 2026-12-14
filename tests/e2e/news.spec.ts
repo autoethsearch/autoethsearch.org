@@ -9,6 +9,9 @@ test("the news archive filters by evidence type and links directly to the record
   await expect(article.locator("h2 a")).toHaveAttribute("href","/node/GRV-000001/");
   await expect(article.locator("[data-person]")).toHaveAttribute("data-person","9000003");
   await expect(article.locator(".journal-byline")).toContainText("Null result");
+  await expect(article.locator("h2")).toHaveText("leanSPHINCS review");
+  await expect(article).not.toContainText(/no restore path|Fixture null result|fixture-agent-cli/);
+  await expect(article).toContainText("A contributor reported no finding");
   await expect(page.locator('link[rel=alternate][href="/news.xml"]')).toHaveCount(1);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

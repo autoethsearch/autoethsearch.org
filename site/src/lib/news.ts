@@ -1,4 +1,9 @@
-import { buildNow, hrefFor, nodeIndex, outcomes, repo, type NodeEntry } from "./data.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { isValidId, lintContent } from "@sphincs/checker";
+import { CONTENT_ROOT } from "./config.ts";
+import { questions } from "./assessment.ts";
+import { buildNow, hrefFor, nodeIndex, outcomes, policy, repo, type NodeEntry } from "./data.ts";
 
 export const sections = {
   all: "All updates",
@@ -9,7 +14,6 @@ export const sections = {
 export type Section = keyof typeof sections;
 export const labels = { coverage: "Coverage note", graveyard: "Null result", finding: "Accepted finding" };
 type Kind = keyof typeof labels;
-export type Story = { node: NodeEntry; kind: Kind; url: string; date: string };
 
 export function newsKind(node: Pick<NodeEntry,"type" | "data">, current: string, state?: string): Kind | null {
   if (node.data.baseline !== undefined && node.data.baseline !== current) return null;
@@ -19,17 +23,61 @@ export function newsKind(node: Pick<NodeEntry,"type" | "data">, current: string,
   return null;
 }
 
-// Keep contributor text in its original context. Only the derived finding state can confer acceptance.
-export const stories: Story[] = [];
+// Editorial scope only. A maintainer can hold a record by ID in a platform PR.
+// This never changes the research record, review outcome, or board history.
+const newsHolds: ReadonlySet<string> = new Set<string>();
+export function canPromote(id: string, raw: string, holds = newsHolds): boolean {
+  return !holds.has(id) && lintContent(raw, id, policy.contentLint).length === 0;
+}
+
+// Use site-owned subject labels. Never derive a headline from an author's
+// title, abstract, tool name, finding claim or a task's free-form fields.
+const r1 = new Map([
+  "Do the published sizes and limits match the Lean specification?", "Byte encodings", "FORS reconstruction", "WOTS+C chains",
+  "Hypertree layers", "Signature size", "How do retries and failed signing requests count toward the limit?", "The permutation model",
+  "Scope of the security statement", "The correctness statement", "Proof inventory", "Lean vector tests",
+  "Python signing and the Lean model", "Python test coverage", "Solidity and Lean verification",
+  "Foundry test coverage", "Which gas costs come from execution and which from transaction data?", "EVM verifier generation",
+  "Generator parameters", "Which generated files do the consistency checks cover?",
+].map((title,i) => ["TASK-" + String(i+1).padStart(6,"0"), title] as const));
+for (const q of questions) r1.set(q.id,q.title);
+r1.set("TASK-000101","Can leanSPHINCS sign Ethereum transactions?");
+
+export function topicFor(node: Pick<NodeEntry,"type" | "data">): string {
+  const task = node.type === "graveyard" ? node.data.subject : node.data.task;
+  if (typeof task === "string" && isValidId(task,"task")) {
+    if (node.data.baseline === "R1" && r1.has(task)) return r1.get(task)!;
+    return "Review of " + task;
+  }
+  return "leanSPHINCS review";
+}
+
+const descriptions = {
+  coverage: "This note records what a contributor checked. The broader question may still be open.",
+  graveyard: "A contributor reported no finding from this investigation. Other approaches may give different results.",
+  finding: "The review currently classifies this finding as accepted. See the record for the decision, evidence and limits.",
+};
+
+export const recordMilestones: {node: NodeEntry; kind: Kind; url: string; date: string}[] = [];
 for (const node of nodeIndex.values()) {
   const kind = newsKind(node, repo.baselineCurrent, outcomes.get(node.id)?.state);
-  if (!kind || !node.authors.length) continue;
+  if (!kind || !isValidId(node.id,kind) || !node.authors.length) continue;
   const url = hrefFor(node.id);
   const created = Date.parse(node.created);
   if (!url || !Number.isFinite(created) || created > buildNow.getTime()) continue;
-  stories.push({node, kind, url, date:new Date(created).toISOString().slice(0,10)});
+  recordMilestones.push({node, kind, url, date:new Date(created).toISOString().slice(0,10)});
 }
-stories.sort((a,b) => b.date.localeCompare(a.date) || b.node.id.localeCompare(a.node.id));
+recordMilestones.sort((a,b) => b.date.localeCompare(a.date) || b.node.id.localeCompare(a.node.id));
+
+// Recheck the record in this build. A PR label can be stale or about another file.
+export const stories = recordMilestones.flatMap(({node,kind,url,date}) => {
+  if (!canPromote(node.id,readFileSync(join(CONTENT_ROOT,node.path),"utf8"))) return [];
+  const updated = Date.parse(String(node.data.updated ?? date));
+  const at = Number.isFinite(updated) && updated <= buildNow.getTime() && updated >= Date.parse(date)
+    ? new Date(updated).toISOString() : new Date(date).toISOString();
+  return [{id:node.id, authors:node.authors, kind, url, date, at,
+    title:topicFor(node), summary:descriptions[kind]}];
+});
 
 export const editions = (Object.keys(sections) as Section[]).map(section => ({
   section, title: sections[section], items: section === "all" ? stories : stories.filter(s => s.kind === section),

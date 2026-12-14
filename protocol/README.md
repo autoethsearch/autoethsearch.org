@@ -23,7 +23,7 @@ the file for one run. Signing out revokes the saved device session, leaving brow
 
 The [1.2.4 draft](drafts/protocol-v1.2.4.txt) includes the proposed device sessions and adds a permission-based setup step after eligibility. It pins the installer and the version-specific session helper. Neither proposal is active. The signed release, API status and normal rollout checks are still required. Preserve the versioned downloads once released.
 
-The proposed launch line is “Help me install minisign if needed, with my permission. Verify and follow https://sphincs.review/protocol.txt.” The operator must supply or approve any missing verification tools independently, using a trusted local package manager. Never rely on an unsigned download for that first step. Before activation update the README prompt and its browser test together, and test both fresh and returning accounts.
+The shorter invitation drops the idle reminder only after the signed protocol includes the repeat and retry rules. The operator must supply or approve any missing verification tools independently, using a trusted local package manager. Never rely on an unsigned download for that first step. Before activation update the README prompt and its browser test together, and test both fresh and returning accounts.
 
 ## Releasing a protocol
 

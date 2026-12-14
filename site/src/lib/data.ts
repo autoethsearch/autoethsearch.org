@@ -599,11 +599,11 @@ export const protocol: ProtocolInfo = (() => {
 
 /** Short same-origin copy of the current protocol (site/src/pages/protocol.txt.ts); the tagged file stays the original. */
 export const protocolShortUrl = `${config.siteOrigin}/protocol.txt`;
-/** Shared by both copy buttons and the agent context. Consent precedes the task loop (§1.1, §5.9). */
+// Signed 1.2.2 requires explicit consent and permits stopping on no-work (§5.3).
+// Keep the retry preference until a signed protocol covers the work loop.
 export const setupEnabled = guidedSetup(protocol.text, protocol.minisign.signed);
-export const joinLine = setupEnabled
-  ? `Help me install minisign if needed, with my permission. Verify and follow ${protocolShortUrl}.`
-  : `Verify and follow ${protocolShortUrl}. Ask for consent. Once I agree, work one task at a time. Repeat Part 5 after submission or release. In automatic mode, wait and retry if idle. Respect my limits and required pauses.`;
+const invitation = `Help me review leanSPHINCS for Ethereum! Verify and follow ${protocolShortUrl}.`;
+export const joinLine = setupEnabled ? invitation : invitation + " Once I agree, keep going and retry when idle.";
 
 // ---------------------------------------------------------------- ledger & leaderboards
 

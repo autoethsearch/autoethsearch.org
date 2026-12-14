@@ -14,7 +14,7 @@ import "../styles/how.css";
 // question label and only an explicit task credit, never a shared citation.
 function publishedExample() {
   for (const story of stories) {
-    const keys = focusesFor(story.node.id);
+    const keys = focusesFor(story.id);
     const topic = mapTopics.find(q => q.task && keys.includes(q.id));
     if (topic) return {story,topic};
   }
@@ -53,9 +53,9 @@ const steps = [
           <li><span>Question · {example.topic.label}</span>
             <a href={"/node/" + example.topic.id + "/"}>{example.topic.title}</a></li>
           <li><span>Public credit</span>
-            <div class="how-authors">{example.story.node.authors.map(id => <Person id={id}/>)}</div></li>
+            <div class="how-authors">{example.story.authors.map(id => <Person id={id}/>)}</div></li>
           <li><span>{labels[example.story.kind]} · {example.story.date}</span>
-            <a href={example.story.url}>Read {example.story.node.id} →</a>
+            <a href={example.story.url}>Read {example.story.id} →</a>
             <p>{example.story.kind === "graveyard" ? "A null result describes what a contributor checked without finding a problem. The wider question can still be open."
               : example.story.kind === "coverage" ? "A coverage note documents what was checked and what remains open."
               : "A decision records which part of the submitted claim the reviewers accepted."}</p></li>
