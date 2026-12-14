@@ -2,6 +2,8 @@
 // The body of /activity/ and of each /activity/<type>/ page: header, the object-type filter as one line of plain
 // links, the count, the table, and the Atom feeds. One component so the full log and its filtered views cannot drift.
 import "../../styles/pages-board.css";
+import "../../styles/activity-feed.css";
+import ActivityDigest from "./ActivityDigest.astro";
 import ActivityList from "../ActivityList.astro";
 import SnapshotNote from "../SnapshotNote.astro";
 import { OBJECT_TYPES, type ActivityItem } from "../../lib/data.ts";
@@ -16,21 +18,31 @@ const typeLabel = type ? (OBJECT_TYPES[type] ?? type) : null;
 ---
 <div class="page-head">
   <h1>{typeLabel ? `Activity: ${typeLabel}` : "Activity"}</h1>
-  <p class="lede">Every state change, newest first: task API audit entries, new finding pull requests, and records merged into the repo.
-    Refutations, withdrawals, expiries and failures are shown exactly like acceptances.</p>
+  <div class="ac-summary">
+    <SnapshotNote />
+    {!type && <a class="ac-skip" href="#events">Jump to the event log ↓</a>}
+  </div>
 </div>
+{!type && <ActivityDigest />}
+<h2 id="events" class="ac-log-title" tabindex="-1">Event log</h2>
+<p>Browse assignments, results and platform updates, newest first. The log includes expired leases, refutations and withdrawals.</p>
 <ul class="filter-row" aria-label="Filter by object type" data-activity-filter>
   <li class="filter-label">Show</li>
   <li><a href="/activity/" aria-current={!type ? "true" : undefined}><span class="filter-v">Everything</span></a></li>
   {types.map(([k, label]) => <li><a href={`/activity/${k}/`} aria-current={type === k ? "true" : undefined}><span class="filter-v">{label}</span></a></li>)}
 </ul>
 <p class="list-count" data-activity-count>{plural(items.length, "event")}{items.length > MAX_ROWS && `, newest ${MAX_ROWS} shown`}</p>
+{items.length > 0 && <div role="search" aria-label="Activity log" data-log-search hidden>
+  <label for="event-search">Search these events</label>
+  <input id="event-search" type="search" maxlength="120" placeholder="Name, action, ID or detail" autocomplete="off" />
+  <button type="button" class="btn">Clear</button>
+  <output for="event-search" aria-live="polite"></output>
+</div>}
 <ActivityList items={items} limit={MAX_ROWS} label={typeLabel ? `Activity: ${typeLabel}` : "Activity"} empty={typeLabel ? `No ${typeLabel.toLowerCase()} activity yet.` : "No activity yet."} />
 <details class="fold bd-how">
   <summary>How these are counted</summary>
   <p>One event per audit entry in the task API snapshot, one per finding in intake, one per record merged into the repo (dated by its created field), and one per notice.</p>
 </details>
-<SnapshotNote />
 <ul class="filter-row bd-feeds" aria-label="Atom feeds">
   <li class="filter-label">Atom feeds</li>
   <li><a href="/activity.xml"><span class="filter-v">Everything</span></a></li>

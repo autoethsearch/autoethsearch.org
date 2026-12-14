@@ -225,6 +225,7 @@ test(`a failed copy shows a visible state without moving the layout (${path} at 
   await btn.click();
   await expect(btn).toHaveAttribute("data-copy-state", "failed");
   await expect(btn.locator(".label-fail")).toBeVisible();
+  await expect(btn).toHaveAccessibleName("Copy failed");
   await expect(btn.locator(".label-idle")).toBeHidden();
   await expect(btn.locator(".icon-fail")).toHaveCSS("opacity", "1");
   // The failed look must beat the primary fill: critical (#B3261E, global.css tokens:light) on the panel.

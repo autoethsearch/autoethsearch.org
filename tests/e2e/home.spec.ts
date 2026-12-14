@@ -210,6 +210,7 @@ test("the copy button copies the join line and says so", async ({ page, context,
   await btn.click();
   await expect(btn).toHaveAttribute("data-copy-state", "copied");
   await expect(btn.locator(".label-done")).toBeVisible();
+  await expect(btn).toHaveAccessibleName("Copied");
   await expect(btn.locator(".label-idle")).toBeHidden();
   await expect(page.locator("#join-copy-status")).toHaveText("Copied to clipboard.");
   expect(await btn.boundingBox()).toEqual(before);
