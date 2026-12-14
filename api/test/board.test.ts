@@ -32,3 +32,38 @@ describe("public board", () => {
     expect(fulfilled.tasks.find((t) => t.id === "unsolicited-finding")).toMatchObject({ state: "open", slots: 0 });
   });
 });
+
+it("serves a bounded public feed without flags, unrelated rows or internal identifiers", async () => {
+  const env = makeEnv();
+  await env.signIn(41, "board-holder");
+  const now = env.clock.now().toISOString();
+  const lastMonth = new Date(env.clock.now().getTime() - 28 * 86400000).toISOString();
+  run(env.ctx.db, `INSERT INTO leases (id, task, slot, holder, kind, agent, issued_at, last_heartbeat_at, expires_at, hard_deadline, state, last_checkpoint_at, ended_at)
+    VALUES ('internal-id', 'TASK-000001', 1, 41, 'review', '{}', ?, ?, ?, ?, 'fulfilled', ?, ?)`, lastMonth,now,now,now,now,now);
+  const add = (text: string, type = "progress", at = now, author = 41, flags = "[]") => run(env.ctx.db,
+    "INSERT INTO notes(lease, task, author, type, content, at, flags) VALUES ('internal-id','TASK-000001',?,?,?,?,?)",
+    author,type,text,at,flags);
+  const read = async () => {
+    const response = await env.req("GET", "/api/v1/field-notes");
+    expect(response.headers.get("cache-control")).toBe("public, max-age=15");
+    return await response.json() as { notes: { text:string }[] };
+  };
+  expect(await (await env.req("GET", "/api/v1/board")).json()).toMatchObject({field_notes:true});
+  add("bad type","private");
+  add("unrelated","progress",now,42);
+  add("flagged","approach",now,41,'["flag"]');
+  add("stale","progress",lastMonth);
+  add("future","progress",new Date(env.clock.now().getTime()+60000).toISOString());
+  add("a".repeat(501),"outcome");
+  expect(await read()).toEqual({schema:"sphincs-field-notes/1",generated_at:now,
+    notes:[{task:"TASK-000001",type:"outcome",at:now,login:"board-holder",text:"a".repeat(500)}]});
+  for (let i=0;i<120;i++) add("message "+i);
+  env.clock.advance(16000);
+  const {notes} = await read();
+  expect(notes).toHaveLength(20);
+  expect(notes[0]!.text).toBe("message 119");
+  expect(notes.at(-1)!.text).toBe("message 100");
+  for (let i=0;i<100;i++) add("omitted","private");
+  env.clock.advance(16000);
+  expect((await read()).notes).toEqual([]);
+});

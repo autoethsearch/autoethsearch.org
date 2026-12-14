@@ -1,6 +1,6 @@
 // Task API (01 §6) as a Hono app. createApp(deps) wires routes to the service modules.
 import { allDesignations, designationRow, publicDesignation } from "./autoreview.ts";
-import { publicBoard } from "./board.ts";
+import { publicBoard, publicFieldNotes } from "./board.ts";
 import { LEAD_AUTO_ID } from "@sphincs/checker";
 import type { OrchestratorCredentialResponse } from "@sphincs/checker/internal-dto";
 import { Hono, type Context } from "hono";
@@ -255,6 +255,7 @@ export function createApp(deps: Deps): App {
   }));
   app.get("/api/v1/status", (c) => cached(c, () => ({ status: 200, body: statusObject(ctx) })));
   app.get("/api/v1/board", (c) => cached(c, () => ({ status: 200, body: publicBoard(ctx) })));
+  app.get("/api/v1/field-notes", (c) => cached(c, () => ({ status: 200, body: publicFieldNotes(ctx) })));
   // ADR 0035: automatic designations (public; also in the snapshot and MCP `get` / `list_findings`).
   app.get("/api/v1/designations", (c) => cached(c, () => ({ status: 200, body: { designations: allDesignations(ctx) } })));
   app.get("/api/v1/designations/:id", (c) => cached(c, () => {

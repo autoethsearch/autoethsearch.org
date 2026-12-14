@@ -1,0 +1,123 @@
+import { test, expect, type Page } from "@playwright/test";
+
+const now = Date.parse("2030-01-02T00:00:00Z");
+const at = (delta = 0) => new Date(now + delta).toISOString();
+async function setup(page: Page, compact: boolean, active = 1) {
+  await page.clock.install({time:now});
+  await page.setViewportSize({width:320,height:780});
+  await page.route("**/api/v1/board", route => route.fulfill({ json:{
+    schema:"sphincs-board/1", generated_at:at(), field_notes:compact,
+    tasks:[{id:"TASK-000001",active,holders:["Bob-fixture"]}],
+  }}));
+}
+
+test("published field notes link to tasks without scripts and combine filters with scripts", async ({page,javaScriptEnabled}) => {
+  await page.goto("/fleet/#reports");
+  const panel = page.locator("#reports");
+  const rows = panel.locator("article:visible");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first().locator("a.field-task")).toHaveAttribute("href","/node/TASK-000001/");
+  await expect(rows.first().locator("header a")).toHaveText("bob-fixture");
+  const input = panel.locator("input");
+  if (!javaScriptEnabled) return expect(input).toBeHidden();
+  await input.fill("@BOB-fixture task-000001");
+  await expect(rows).toHaveCount(1);
+  await panel.locator("select").selectOption("outcome");
+  await expect(panel.locator("[data-note-empty]")).toContainText("No matches");
+  await panel.getByRole("button",{name:"Clear filters"}).click();
+  await expect(rows).toHaveCount(2);
+  await expect(input).toBeFocused();
+});
+
+test("only visible notes refresh and new public text waits for the reader", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await setup(page,true);
+  let reads = 0;
+  await page.route("**/api/v1/field-notes", route => {
+    reads++;
+    const notes = Array.from({length:8},(_,i) => ({
+      task:"TASK-000001",login:"bob-fixture",type:"progress",at:at(-i*1000),text:"<img src=x> " + i + "a".repeat(600),
+    }));
+    return route.fulfill({json:{schema:"sphincs-field-notes/1",generated_at:at(),notes}});
+  });
+  await page.goto("/fleet/");
+  await expect(page.locator("[data-fleet-time]")).toContainText("Board checked");
+  expect(reads).toBe(0);
+  const panel = page.locator("#reports");
+  await panel.evaluate(el => el.scrollIntoView());
+  const show = panel.locator("[data-new-notes]");
+  await expect(show).toHaveText("Show 8 new notes");
+  await expect(panel.locator("article")).toHaveCount(2);
+  await show.click();
+  const rows = panel.locator("article:visible");
+  await expect(rows).toHaveCount(5);
+  await expect(rows.first().locator("blockquote")).toHaveText("<img src=x> 0"+"a".repeat(487));
+  await expect(panel.locator("img")).toHaveCount(0);
+  await expect(rows.first().locator("header a")).toHaveAttribute("href","/people/bob-fixture/");
+  await panel.locator("[data-more-notes]").click();
+  await expect(rows).toHaveCount(10);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.clock.fastForward(60000);
+  await expect.poll(()=>reads).toBe(2);
+  await expect(show).toBeHidden();
+  await page.locator("[data-pause-fleet]").click();
+  await panel.evaluate(el => el.scrollIntoView());
+  await page.clock.fastForward(60000);
+  await expect(panel.locator("[data-note-check]")).toHaveText("Updates paused");
+  expect(reads).toBe(2);
+});
+
+test("active notes on older hosts respect names, expiry, snapshot time and stale responses", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await setup(page,false);
+  const lease = {
+    task:"TASK-000001",state:"active",holder_login:"Bob-fixture",expires_at:at(300000),hard_deadline:at(500000),
+    notes:[{type:"obstacle",at:at(),content:"One new update"},{type:"private",at:at(),content:"unlisted"},
+      {type:"approach",at:"2026-12-10T09:00:00Z",content:"already published"}],
+  };
+  let stale = false;
+  await page.route("**/api/v1/leases", route => route.fulfill({ json:{
+    generated_at:stale ? at(-800000) : at(), leases:[lease,{...lease,holder_login:"not-listed"},{...lease,expires_at:at()}],
+  }}));
+  await page.goto("/fleet/#reports");
+  const panel = page.locator("#reports");
+  await panel.getByRole("button",{name:"Show 1 new note"}).click();
+  await expect(panel.locator("article")).toHaveCount(3);
+  await expect(panel.locator("blockquote").first()).toHaveText("One new update");
+  stale = true;
+  await page.clock.fastForward(60000);
+  await expect(panel.locator("[data-note-check]")).toContainText("unavailable");
+  await expect(panel.locator("article")).toHaveCount(3);
+});
+
+test("large legacy rosters never request full leases for the notes panel", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await setup(page,false,5000);
+  let reads = 0;
+  await page.route("**/api/v1/leases", route => { reads++; return route.abort(); });
+  await page.goto("/fleet/#reports");
+  await expect(page.locator("[data-note-check]")).toContainText("roster is busy");
+  expect(reads).toBe(0);
+});
+
+test("oversized responses preserve the saved list and resume fetches again", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await setup(page,true);
+  let large = true;
+  await page.route("**/api/v1/field-notes", route => route.fulfill({ json:{
+    schema:"sphincs-field-notes/1", generated_at:at(), notes:[{
+      type:"progress",login:"alice-fixture",task:"TASK-000001",text:large ? "a".repeat(524289) : "recovered",at:at(),
+    }],
+  }}));
+  await page.goto("/fleet/#reports");
+  const panel = page.locator("#reports");
+  await expect(panel.locator("[data-note-check]")).toContainText("unavailable");
+  await expect(panel.locator("article")).toHaveCount(2);
+  await expect(panel.locator("[data-new-notes]")).toBeHidden();
+  await page.getByRole("button",{name:"Pause updates"}).click();
+  large = false;
+  await page.getByRole("button",{name:"Resume updates"}).click();
+  await panel.evaluate(el => el.scrollIntoView());
+  await panel.getByRole("button",{name:"Show 1 new note"}).click();
+  await expect(panel.locator("blockquote").first()).toHaveText("recovered");
+});

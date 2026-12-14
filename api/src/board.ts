@@ -1,7 +1,7 @@
 import type { Ctx } from "./context.ts";
 import { all } from "./db.ts";
 import { liveState, MERGED_LEASE_SQL, type TaskRow } from "./tasks.ts";
-import { iso } from "./util.ts";
+import { DAY, iso } from "./util.ts";
 
 interface PublicBoardTask {
   id: string;
@@ -13,7 +13,7 @@ interface PublicBoardTask {
 }
 
 /** Public board occupancy without the full snapshot, per-task queries or lease identifiers. */
-export function publicBoard(ctx: Ctx): { schema: "sphincs-board/1"; generated_at: string; tasks: PublicBoardTask[] } {
+export function publicBoard(ctx: Ctx): { schema: "sphincs-board/1"; generated_at: string; field_notes: true; tasks: PublicBoardTask[] } {
   const now = iso(ctx.now());
   type Row = Pick<TaskRow, "id" | "base_state" | "slots"> & { active: number; fulfilled: number; merged: number; logins: string };
   const tasks = all<Row>(ctx.db,
@@ -29,9 +29,29 @@ export function publicBoard(ctx: Ctx): { schema: "sphincs-board/1"; generated_at
   return {
     schema: "sphincs-board/1",
     generated_at: now,
+    field_notes: true,
     tasks: tasks.map((task) => ({
       id: task.id, state: liveState(ctx, task, task), slots: task.slots,
       active: task.active, fulfilled: task.fulfilled, holders: JSON.parse(task.logins) as string[],
     })),
   };
+}
+
+/** Bound work even if old, flagged or malformed rows dominate the archive.
+ * Never send lease identifiers, account IDs, flags or agent declarations.
+ * Content remains untrusted plain text. */
+export function publicFieldNotes(ctx: Ctx) {
+  const now = ctx.now();
+  const since = iso(new Date(now.getTime() - 7 * DAY));
+  const notes = all<{ task: string; login: string; type: string; at: string; text: string }>(ctx.db,
+    `WITH recent AS MATERIALIZED (SELECT seq, lease, author, task, at, type, content, flags FROM notes ORDER BY seq DESC LIMIT 100)
+     SELECT n.task, p.login, n.type, n.at, substr(n.content, 1, 500) AS text
+     FROM recent n JOIN leases l ON l.id = n.lease AND l.task = n.task AND l.holder = n.author
+     JOIN people p ON p.id = n.author
+     WHERE n.at BETWEEN ? AND ? AND n.at >= l.issued_at
+       AND n.flags = '[]' AND n.type IN ('approach','progress','obstacle','outcome')
+       AND trim(n.content) != '' AND p.login != ''
+       AND (l.state = 'active' OR l.ended_at >= ?)
+     ORDER BY n.at DESC, n.seq DESC LIMIT 20`, since, iso(now), since);
+  return { schema: "sphincs-field-notes/1", generated_at: iso(now), notes };
 }

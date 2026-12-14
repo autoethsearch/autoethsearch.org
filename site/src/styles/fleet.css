@@ -11,7 +11,6 @@
   .fleet-pair h3, .fleet-map h3 { margin:0 0 12px; font-size:1.15rem; }
   .fleet-pair section > a { display:inline-block; margin-top:10px; }
   .fleet-line { padding:12px 0; border-top:1px solid var(--color-line); }
-  .fleet-note blockquote { margin:0 0 18px; padding: 8px 16px; border-left:3px solid var(--color-accent); overflow-wrap:anywhere; unicode-bidi:plaintext; }
   .fleet-map { grid-template-columns:repeat(3,minmax(0,1fr)); border-radius:18px; overflow:hidden; margin-block:22px; border:1px solid var(--color-line); }
   .fleet-map ol { margin:16px 0 0 5px; padding:0; list-style:none; border-left:1px solid var(--color-line-strong); }
   .fleet-map li { position:relative; padding:0 0 20px 16px; }

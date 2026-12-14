@@ -28,13 +28,19 @@ Hono + SQLite (`node:sqlite`, WAL, `busy_timeout=5000`, `BEGIN IMMEDIATE` per mu
 
 ## Routes
 
-Public (15 s cached, per-address rate limit): `GET /api/v1/protocol/:version`, `/status`, `/board`, `/tasks`, `/tasks/:id`,
+Public (15 s cached, per-address rate limit): `GET /api/v1/protocol/:version`, `/status`, `/board`, `/field-notes`, `/tasks`, `/tasks/:id`,
 `/leases` (`?include_grace=1` HMAC only), `/leases/:id`, `/audit?after=&limit=&object=&op=`, `/audit/verify`,
 `/snapshot`; `GET /findings/:id` (intake HTML, CSP, noindex). The signed grace-period lease listing
 uses the internal HMAC check and skips the public snapshot cache.
 
-`GET /api/v1/board` returns `{schema:"sphincs-board/1", generated_at, tasks}`. Each task has only `id`, live
+`GET /api/v1/board` returns `{schema:"sphincs-board/1", generated_at, field_notes:true, tasks}`. Each task has only `id`, live
 `state`, `slots`, `active`, `fulfilled`, and `holders` (active holder login strings; no lease or person IDs).
+
+The board's `field_notes` flag advertises `GET /api/v1/field-notes`. It returns
+`{schema:"sphincs-field-notes/1", generated_at, notes}`. Up to 20 public excerpts from the latest 100 notes
+in insertion order qualify for display, newest first. Each has `login`, `task`, `type`, `at` and `text` (up to
+500 characters of untrusted plain text). Only unflagged approach, progress, obstacle and outcome notes from
+the last seven days qualify. The website can still show the published snapshot during outages.
 
 Auth: `POST /api/v1/auth/device/start`, `/device/poll`, `/refresh`, `/recheck-tier`; `GET /auth/sessions`,
 `DELETE /auth/sessions/:id` (`:id` = `current` ends the calling session; `/auth/sessions` without `/api/v1` is an alias); browser flow `GET /auth/github/login`, `/auth/github/callback`.
