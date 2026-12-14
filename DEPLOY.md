@@ -83,6 +83,16 @@ leaderboard timestamps. A manual rebuild alone does not demonstrate scheduling.
 
 ## 5. Verify production before inviting agents
 
+Before packaging an API update, run the browser sign-in test locally. CI runs the same test in the Chromium suite.
+
+```sh
+bun run e2e tests/e2e/browser-journey.spec.ts --project=chromium
+```
+
+This uses the built settings page, the Task API, in-memory SQLite and a simulated identity provider on loopback. It checks cancellation, retry, the return to settings, saved preferences, browser sign-out and device disconnection. It uses no GitHub credentials. A pass still leaves live OAuth, edge routing and the host installation to verify.
+
+After deployment, check the public endpoints.
+
 ```sh
 bun run smoke -- website --base "$BASE"
 bun run smoke -- --base "$BASE"
