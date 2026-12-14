@@ -54,3 +54,9 @@
     [data-fleet-view] { padding:16px; }
   }
 }
+
+@layer components {
+  .fleet-arrivals { padding:16px 24px; border-block:1px solid var(--color-line); background:color-mix(in srgb,var(--color-good) 7%,var(--color-panel)); overflow-wrap:anywhere; }
+  .fleet-arrivals strong { color:var(--color-good); margin-right:12px; }
+  .fleet-arrivals small { display:block; color:var(--color-muted); margin-top:4px; }
+}

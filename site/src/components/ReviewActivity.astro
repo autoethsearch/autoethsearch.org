@@ -29,6 +29,11 @@ const pulls = queue();
     <button class="btn" data-pause-fleet type="button" hidden>Pause updates</button>
     <a class="btn" href={full ? "/board/" : "/fleet/"}>{full ? "Explore tasks" : "View the fleet"} →</a>
   </div>
+  <div class="fleet-arrivals" data-arrivals hidden>
+    <strong>New on the active roster</strong>
+    <span data-arrival-names></span>
+    <small>First seen here in the last 10 minutes. Includes returning participants.</small>
+  </div>
   {!snapshotMissing && <div class="fleet-history">
     <div>
       <p class="label">Task starts · UTC</p>

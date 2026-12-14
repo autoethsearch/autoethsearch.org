@@ -1,5 +1,6 @@
 (() => {
   const count = document.querySelector("[data-fleet-count]");
+  const headline = document.querySelector("[data-home-now]");
   const stamp = document.querySelector("[data-fleet-time]");
   const pause = document.querySelector("[data-pause-fleet]");
   const work = document.querySelector("[data-fleet-work]");
@@ -16,6 +17,35 @@
   const next = viewer?.querySelector("[data-fleet-next]");
   const size = 12;
   let checking = false, previous = 0, paused = false, start = 0, people = [], unlisted = 0;
+  // Only compare adjacent, fresh board samples. Never infer a first-ever task
+  // from a login appearing on the roster. Keep no history across reloads.
+  const arrivals = document.querySelector("[data-arrivals]");
+  const joined = new Map();
+  let lastRoster;
+  function resetRoster() {
+    lastRoster = undefined;
+    joined.clear();
+    if (arrivals) {
+      arrivals.hidden = true;
+      arrivals.querySelector("[data-arrival-names]").textContent = "";
+    }
+    if (headline) headline.textContent = paused ? "Updates paused ↗" : "Review fleet ↗";
+  }
+  function updateRoster(users, at) {
+    if (!arrivals) return;
+    if (at - previous > 120000) resetRoster();
+    for (const [key, since] of joined) {
+      if (!users.has(key) || at - since >= 600000) joined.delete(key);
+    }
+    if (lastRoster && at > previous) {
+      for (const key of users.keys()) if (!lastRoster.has(key)) joined.set(key,at);
+    }
+    lastRoster = new Set(users.keys());
+    const names = [...joined.keys()].reverse().slice(0,5).map(key => "@" + users.get(key).login);
+    if (joined.size > names.length) names.push("+" + (joined.size - names.length) + " more");
+    arrivals.querySelector("[data-arrival-names]").textContent = names.join(" · ");
+    arrivals.hidden = joined.size === 0;
+  }
   function link(task) {
     const a = document.createElement("a");
     a.href = task.url || "/api/v1/tasks/" + task.id;
@@ -77,6 +107,7 @@
   async function check() {
     if (checking || paused || document.hidden) return;
     if (grid?.contains(document.activeElement) || work?.contains(document.activeElement) || grid?.querySelector("details[open]")) {
+      resetRoster();
       stamp.textContent = "Refresh on hold while reading · " + snapshot;
       return;
     }
@@ -113,6 +144,10 @@
         grid?.contains(document.activeElement) || grid?.querySelector("details[open]")) return;
       count.textContent = (hidden ? "At least " : "") + users.size + " active account" + (users.size === 1 ? "" : "s") +
         " · " + active + " lease" + (active === 1 ? "" : "s");
+      updateRoster(users,at);
+      if (headline) headline.textContent = (hidden
+        ? active + " active lease" + (active === 1 ? "" : "s")
+        : users.size + " active account" + (users.size === 1 ? "" : "s")) + " ↗";
       previous = at;
       unlisted = hidden;
       document.dispatchEvent(new CustomEvent("fleet-board", {detail:{tasks:board.tasks,at}}));
@@ -123,6 +158,7 @@
       work?.replaceChildren(...(rows.length ? rows : [active ? "No named assignments." : "No active assignments."]));
       stamp.textContent = "Board checked " + new Date(at).toISOString().slice(11,19) + " UTC · " + snapshot;
     } catch {
+      resetRoster();
       stamp.textContent = "Refresh unavailable · " + (previous ? "Last check " + new Date(previous).toISOString().slice(11,19) + " UTC · " : "") + snapshot;
     } finally { checking = false; }
   }
@@ -130,9 +166,13 @@
   pause.addEventListener("click", () => {
     paused = !paused;
     pause.textContent = paused ? "Resume updates" : "Pause updates";
+    resetRoster();
     if (!paused) check();
   });
   check();
   setInterval(check, 60000);
-  document.addEventListener("visibilitychange", check);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) resetRoster();
+    else check();
+  });
 })();

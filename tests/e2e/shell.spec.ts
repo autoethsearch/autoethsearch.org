@@ -159,7 +159,9 @@ test("footer keeps site navigation separate from community links, licence, feed 
   await expect(footer).toContainText("MIT licensed");
   await expect(footer.locator("a[href='/activity.xml']")).toHaveText("Atom feed");
   await expect(footer.locator("a[href='/protocol.txt']")).toHaveText("Rules: the protocol");
-  await expect(footer.locator("a")).toHaveCount(10);
+  await expect(footer.locator("a[href='/news/']")).toHaveText("Research news");
+  await expect(footer.locator("a[href='/fleet/#map']")).toHaveText("Research map");
+  await expect(footer.locator("a")).toHaveCount(12);
   await page.goto("/about/");
   for (const region of [footer, page.locator("main")]) {
     await expect(region.locator('a[href="https://discord.gg/k5Dt4feWq4"]')).toContainText("ETH R&D Discord");
