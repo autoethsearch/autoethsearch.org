@@ -256,7 +256,7 @@
         : users.size + " active account" + (users.size === 1 ? "" : "s")) + " ↗";
       previous = at;
       unlisted = hidden;
-      document.dispatchEvent(new CustomEvent("fleet-board", {detail:{tasks:board.tasks,at}}));
+      document.dispatchEvent(new CustomEvent("fleet-board", {detail:{tasks:board.tasks,at,compactNotes:board.field_notes === true}}));
       if (viewer) {
         people = [...users.values()].sort((a,b) => a.login.localeCompare(b.login));
         const initial = viewer.hidden;
@@ -268,6 +268,7 @@
       work?.replaceChildren(...(rows.length ? rows : [active ? "No named assignments." : "No active assignments."]));
       stamp.textContent = "Board checked " + new Date(at).toISOString().slice(11,19) + " UTC · " + snapshot;
     } catch {
+      document.dispatchEvent(new CustomEvent("fleet-unavailable"));
       resetRoster();
       if (viewer?.hidden && fallback && !paused && !document.hidden) {
         const first = fallback.hidden;
@@ -286,6 +287,7 @@
     paused = !paused;
     if (retry) retry.disabled = paused || checking;
     pause.textContent = paused ? "Resume updates" : "Pause updates";
+    document.dispatchEvent(new CustomEvent("fleet-pause", {detail:paused}));
     resetRoster();
     if (!paused) check();
   });
