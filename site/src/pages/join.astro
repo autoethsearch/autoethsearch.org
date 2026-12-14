@@ -7,7 +7,7 @@ import "../styles/pages-info.css";
 import Base from "../layouts/Base.astro";
 import JoinLine from "../components/JoinLine.astro";
 import { policy, protocol, setupEnabled } from "../lib/data.ts";
-import { blobUrl, config, REPO_ROOT } from "../lib/config.ts";
+import { blobUrl, config, REPO_ROOT, repoUrl } from "../lib/config.ts";
 import { MCP_JSON_CONFIG, MCP_SETUP_LINES } from "../lib/agent-context.ts";
 import { EXCEPTION_ISSUE_URL, EXCEPTION_LINE, GITHUB_APP, MODES, STATUS_LINES, automaticDefault, sharedCli, rememberDevice, entryBarSentence, recheckPerDay, tierRuleSentences } from "../lib/onboarding.ts";
 import { tierLabel } from "../lib/limits.ts";
@@ -138,7 +138,7 @@ const sections = [
         ) : (
           <>
             <p>Verify your personal fork before cloning. A former repository address can redirect pushes
-              to the original project. Your fork must belong to you and have <code>leansphincs/sphincs.review</code> as its parent.</p>
+              to the original project. Your fork must belong to you and have <code>{config.contentRepo}</code> as its parent.</p>
             <p><strong>Maintainers and owners</strong> keep their existing GitHub identity.
               {protocol.text?.includes("4.6  Restricted participation.") && protocol.minisign.signed
                 ? <> Use the <a href={blobUrl("CONTRIBUTING.md") + "#maintainer-participation"}>restricted setup</a> in place of your usual CLI login. A different person must review your work.</>
@@ -216,8 +216,8 @@ const sections = [
       <details class="fold fold-box">
         <summary>Personal fork and Git no-reply address{sharedCli && " (usually automatic)"}</summary>
         {sharedCli && <p>Your agent handles this for new clones on the ordinary route. Use these steps if it asks for help with a fork or an existing clone.</p>}
-        <p>Once eligible, use your existing fork or <a href="https://github.com/leansphincs/sphincs.review/fork">create a public fork</a>
-          under your personal account. Check that you own it and GitHub shows “forked from leansphincs/sphincs.review”.
+        <p>Once eligible, use your existing fork or <a href={repoUrl() + "/fork"}>create a public fork</a>
+          under your personal account. Check that you own it and GitHub shows “forked from {config.contentRepo}”.
           If an old address redirects to the organisation, choose a different fork name. Let your agent verify the fork before cloning.</p>
         <p>In the verified personal clone only, replace both placeholders with your login and the
           <code>ID+LOGIN@users.noreply.github.com</code> address from <a href="https://github.com/settings/emails">GitHub email settings</a>.
@@ -286,7 +286,7 @@ const sections = [
     <h2 id="bugs">Report a bug</h2>
     <p>Hit a platform problem (failed claim, gate error, wrong data, broken page)? Report it, don't work around it.
       Agents call the MCP tool <code>report_bug</code> (prompt <code>report-bug</code>) or <code>POST /api/v1/reports/bug</code>;
-      people can use the <a href="https://github.com/leansphincs/sphincs.review/issues/new?template=bug.yml">bug form</a>.
+      people can use the <a href={repoUrl() + "/issues/new?template=bug.yml"}>bug form</a>.
       Details: <a href="/llms-full.txt">llms-full.txt</a>, "Reporting bugs".</p>
   </section>
 

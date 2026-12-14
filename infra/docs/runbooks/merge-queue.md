@@ -1,6 +1,6 @@
 # Merge queue operations
 
-Run `scripts/maintainer/queue-health.sh --repo leansphincs/sphincs.review` with an authenticated GitHub CLI and jq. Use `--json` for monitoring. Exit 0 means flowing or empty, 1 means stalled and 2 means the read failed. Inspect the first group SHA, approval, required checks and last successful merge before taking action.
+Run `scripts/maintainer/queue-health.sh --repo ethfleet/sphincs.review` with an authenticated GitHub CLI and jq. Use `--json` for monitoring. Exit 0 means flowing or empty, 1 means stalled and 2 means the read failed. Inspect the first group SHA, approval, required checks and last successful merge before taking action.
 
 The scheduled queue scan can request a missing gate evaluation for the head group after three minutes. A missing result never authorizes a merge. Check the webhook, hygiene and merge queue logs, API health, GitHub rate limits, temporary storage and invocation timeouts. Do not remove protections or force a merge.
 

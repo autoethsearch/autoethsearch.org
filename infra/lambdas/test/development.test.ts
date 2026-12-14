@@ -19,7 +19,7 @@ function fixture() {
   const governance = { badges: [], exceptions: [], conflicts: [], maintainers: [
     { id: author.databaseId, login: author.login, since: "", reason: "", granted_by: "" },
   ] };
-  const reader = { repo: "leansphincs/sphincs.review", graphql: async <T>() => ({ repository }) as T };
+  const reader = { repo: "ethfleet/sphincs.review", graphql: async <T>() => ({ repository }) as T };
   return { reader, governance, repository, p: repository.pullRequest, check: () => signedMaintainerHead(reader, { sha: base, governance }, pr) };
 }
 

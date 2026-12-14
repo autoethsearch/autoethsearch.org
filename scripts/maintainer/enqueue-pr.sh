@@ -11,7 +11,7 @@
 # Needs `gh` (logged in as a maintainer) and `jq`. docs/runbooks/creating-main.md "Maintainer merge path".
 set -euo pipefail
 
-REPO="${GH_REPO:-leansphincs/sphincs.review}"
+REPO="${GH_REPO:-ethfleet/sphincs.review}"
 CHECK="${SPHINCS_GATE_CHECK:-sphincs-gate}"
 CHECK_APP="${SPHINCS_GATE_APP:-sphincs-review-bot}"
 PR=""
@@ -33,8 +33,8 @@ while [ $# -gt 0 ]; do
 done
 [[ "$PR" =~ ^[1-9][0-9]{0,9}$ ]] || usage
 [[ "$REPO" =~ ^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$ ]] || die "bad --repo: $REPO"
-# Protocol F4 / ADR 0018: never write outside the leansphincs/sphincs.review repository.
-[ "$(printf '%s' "$REPO" | tr 'A-Z' 'a-z')" = leansphincs/sphincs.review ] || die "refusing --repo $REPO: outside the leansphincs/sphincs.review repository (protocol F4)"
+# Protocol F4 / ADR 0018: never write outside the ethfleet/sphincs.review repository.
+[ "$(printf '%s' "$REPO" | tr 'A-Z' 'a-z')" = ethfleet/sphincs.review ] || die "refusing --repo $REPO: outside the ethfleet/sphincs.review repository (protocol F4)"
 [ -z "$WANT_SHA" ] || [[ "$WANT_SHA" =~ ^[0-9a-f]{40}$ ]] || die "--sha must be a full 40-hex commit id"
 command -v gh >/dev/null || die "gh not found"
 command -v jq >/dev/null || die "jq not found"

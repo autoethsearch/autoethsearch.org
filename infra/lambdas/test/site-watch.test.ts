@@ -31,7 +31,7 @@ it("checks both pages, refuses invalid timestamps and dispatches a fixed event",
   expect(await simulate(7)).toEqual({fresh:true, action:"current", calls:[]});
   const result = await simulate(16);
   expect(result).toMatchObject({fresh:false, action:"refresh"});
-  expect(result.calls.at(-1)).toBe("https://api.github.com/repos/leansphincs/sphincs.review/dispatches");
+  expect(result.calls.at(-1)).toBe("https://api.github.com/repos/ethfleet/sphincs.review/dispatches");
   expect(await simulate(8)).toMatchObject({fresh:true,action:"refresh"});
   await expect(simulate(18, [], 500)).rejects.toThrow("Missing publication history");
   await expect(simulate(18, [run], 500)).rejects.toThrow("Publication request failed");
@@ -43,7 +43,7 @@ it("respects active jobs, cooldown and a rolling cap", async () => {
 });
 it("never provides a token to the scheduler", async () => {
   const broker = brokerFromEnv({BROKER_MODE:"site-watch",BROKER_APP:"bot",AWS_REGION:"us-east-1",
-    KMS_KEY_ID:"fixture", GITHUB_APP_ID:"123", GITHUB_INSTALLATION_ID:"234",CONTENT_REPO:"leansphincs/sphincs.review"},
+    KMS_KEY_ID:"fixture", GITHUB_APP_ID:"123", GITHUB_INSTALLATION_ID:"234",CONTENT_REPO:"ethfleet/sphincs.review"},
     {now:()=>now,fetch:async()=>new Response(page(2))});
   await expect(broker.handle({action:"token"})).rejects.toThrow();
   await expect(broker.installationToken()).rejects.toThrow();

@@ -7,8 +7,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { participation } from "../../site/src/lib/participation.ts";
 
 const script = resolve("scripts/participant/check-fork.sh");
-const release = "protocol-v1.2.2.txt";
-const base = { id: 1494257570, full_name: "leansphincs/sphincs.review", fork: false, permissions: { admin: false } };
+const release = "protocol-v1.2.6.txt";
+const base = { id: 1494257570, full_name: "ethfleet/sphincs.review", fork: false, permissions: { admin: false } };
 const fork = { id: 42, full_name: "reader/contributions", fork: true, owner: { login: "reader", id: 21, type: "User" },
   parent: base, permissions: { admin: true, push: true } };
 const branch = "t/TASK-000017/000003";
@@ -43,7 +43,7 @@ function run(options: { upstream?: unknown; repo?: unknown; login?: string; sign
   git(["init", "-q", "-b", options.current ?? branch]);
   git(["remote", "add", "origin", options.origin ?? url]);
   for (const u of options.pushUrls ?? []) git(["config", "--add", "remote.origin.pushurl", u]);
-  if (options.rewrite) git(["config", "url.https://github.com/leansphincs/.pushInsteadOf", "https://github.com/reader/"]);
+  if (options.rewrite) git(["config", "url.https://github.com/ethfleet/.pushInsteadOf", "https://github.com/reader/"]);
   const realGit = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
   writeFileSync(join(cwd, "gh"), `#!/bin/sh
 set -eu
@@ -56,10 +56,10 @@ fi
 [ "$1" = api ] && [ "$2" = --hostname ] && [ "$3" = github.com ] && [ "$5" = --jq ] || exit 2
 case "$4" in
   user) jq -n --arg login "$GH_LOGIN" '{login:$login, type:"User", id:21}' ;;
-  repos/leansphincs/sphincs.review) echo "$GH_UP" ;;
+  repos/ethfleet/sphincs.review) echo "$GH_UP" ;;
   repos/reader/contributions) echo "$GH_FORK" ;;
   repos/reader/contributions/git/ref/heads/${branch}) jq -n --arg sha "$GH_REMOTE_SHA" '{ref:"refs/heads/${branch}",object:{sha:$sha}}' ;;
-  repos/leansphincs/sphincs.review/pulls/31) echo "$GH_PR" ;;
+  repos/ethfleet/sphincs.review/pulls/31) echo "$GH_PR" ;;
   *) exit 2 ;;
 esac | jq -r "$6"
 [ "$FAIL_API" = 0 ]
@@ -98,8 +98,8 @@ describe("participant fork guard", () => {
       .toBe(readFileSync(script, "utf8"));
     expect(protocol).toContain("First pass 4.1 and the chosen check (4.5 or 4.6)");
     expect(protocol).toContain("The normal contributor flow is open to everyone");
-    expect(protocol).toContain("gh repo fork leansphincs/sphincs.review --clone=false --remote=false");
-    expect(protocol).toContain("gh pr create --repo leansphincs/sphincs.review");
+    expect(protocol).toContain("gh repo fork ethfleet/sphincs.review --clone=false --remote=false");
+    expect(protocol).toContain("gh pr create --repo ethfleet/sphincs.review");
     expect(protocol).not.toContain("--fork-only");
     const digest = createHash("sha256").update(readFileSync("scripts/participant/maintainer.py")).digest("hex");
     expect(protocol).toContain("     " + digest + "\n");
@@ -114,7 +114,16 @@ describe("participant fork guard", () => {
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toBe("");
   });
-  const upstreamUrl = "https://github.com/leansphincs/sphincs.review.git";
+  it("rejects the old organization even with the correct numeric ID", () => {
+    const former = { ...base, full_name: "leansphincs/sphincs.review" };
+    for (const opts of [{ upstream: former }, { repo: { ...fork, parent: former } },
+      { args: verify, pr: { ...pr, base: { ...pr.base, repo: former } } }]) {
+      const result = run({ args: [branch], ...opts });
+      expect(result.status).not.toBe(0);
+      expect(result.stdout).toBe("");
+    }
+  });
+  const upstreamUrl = "https://github.com/ethfleet/sphincs.review.git";
   it.each([base, admin])("uses the same fork, push and PR checks with permissions $permissions", (upstream) => {
     const check = run({ upstream });
     expect(check.status, check.stderr).toBe(0);
@@ -125,7 +134,7 @@ describe("participant fork guard", () => {
     expect(push.stdout).toContain("--force-with-lease=refs/heads/" + branch + ": origin " + sha + ":refs/heads/" + branch);
     const result = run({ upstream, args: verify });
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout.trim()).toBe("https://github.com/leansphincs/sphincs.review/pull/31");
+    expect(result.stdout.trim()).toBe("https://github.com/ethfleet/sphincs.review/pull/31");
   });
   it("stops on an unexpected remote commit after a single push", () => {
     const r = run({ ...maintainer, remoteSha: "a".repeat(40), args: [branch] });

@@ -3,10 +3,10 @@ import { execFileSync } from "node:child_process";
 import { parse } from "yaml";
 import { pilotReport, type PilotInput } from "../../infra/lambdas/hygiene/pilot.ts";
 
-const repo = "leansphincs/sphincs.review";
+const repo = "ethfleet/sphincs.review";
 const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" });
 const read = <T>(...args: string[]): T => JSON.parse(execFileSync("gh", ["api", "--hostname", "github.com", ...args], { encoding: "utf8" }));
-const query = `query($n:Int!){repository(owner:"leansphincs",name:"sphincs.review"){
+const query = `query($n:Int!){repository(owner:"ethfleet",name:"sphincs.review"){
   databaseId ref(qualifiedName:"refs/heads/main"){target{oid}}
   pullRequest(number:$n){
     state isDraft baseRefName baseRefOid headRefName headRefOid changedFiles
@@ -75,7 +75,7 @@ function report(n: string, start: number) {
   const s = snapshot(n), p = s.pullRequest, head = p.headRefOid, main = s.ref.target.oid;
   if (![head, main].every(x => /^[0-9a-f]{40}$/.test(x)) || !/^[a-zA-Z0-9-]+$/.test(p.author.login)) throw new Error("invalid identity");
   const roster: { maintainers: { id: number; login: string }[] } = parse(git("show", main + ":governance/maintainers.yaml"));
-  const member = read<{ state: string }>("orgs/leansphincs/teams/maintainers/memberships/" + p.author.login);
+  const member = read<{ state: string }>("orgs/ethfleet/teams/maintainers/memberships/" + p.author.login);
   const commit = p.commits.nodes[0]!.commit;
   const sig = commit.signature;
   const result = pilotReport({

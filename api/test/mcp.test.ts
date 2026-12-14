@@ -128,7 +128,7 @@ describe("MCP tools on the real repo", () => {
 
   it("status, baseline and the reference lane", async () => {
     const s = (await call(env, "status")).data as { protocol: { version: string }; baseline: { current: string }; counts: Record<string, number> };
-    expect(s.protocol.version).toBe("1.2.5");
+    expect(s.protocol.version).toBe("1.2.6");
     expect(s.baseline.current).toBe("R1");
     expect(s.counts.finding ?? 0).toBe([...corpus(env.ctx).entries.values()].filter(e => e.kind === "finding").length);
     const b = (await call(env, "baseline", { lane: "reference" })).data as { pins: { id: string; reference: { spec_commit: string | null; commits_behind_canonical: number | null } }[]; spec_version_map: { chain: unknown[] } };

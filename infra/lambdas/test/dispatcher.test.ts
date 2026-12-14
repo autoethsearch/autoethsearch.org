@@ -14,7 +14,7 @@ const ROLE = "AROAEXAMPLEROLEID0001";
 
 function prEvent(sha = SHA1, kind = "pull_request.synchronize"): NormalizedEvent {
   return {
-    kind, delivery: "d-1", repo: "leansphincs/sphincs.review", sender: { id: 42, login: "alice" },
+    kind, delivery: "d-1", repo: "ethfleet/sphincs.review", sender: { id: 42, login: "alice" },
     pr: { number: 7, head_sha: sha, base_ref: "main", head_ref: "t/TASK-000001/3/FND-000010", head_repo: "alice/sphincs.review", title: "x", author_id: 42, author_login: "alice", state: "open", merged: false, merge_commit_sha: null },
   };
 }

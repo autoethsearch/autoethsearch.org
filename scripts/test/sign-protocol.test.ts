@@ -41,7 +41,7 @@ function protocolFiles(version = "0.3.0", currentVersion = version): Map<string,
     ["protocol/protocol.txt", cur],
     ["protocol/SHA256SUMS", `${sha(cur)}  protocol.txt\n${sha(text)}  versions/protocol-v${version}.txt\n`],
     ["README.md", `| SHA-256 | \`${sha(cur)}\` |\n`],
-    ["config/project.json", JSON.stringify({ contentRepo: "leansphincs/sphincs.review", protocolVersion: currentVersion })],
+    ["config/project.json", JSON.stringify({ contentRepo: "ethfleet/sphincs.review", protocolVersion: currentVersion })],
     ["protocol/sphincs-protocol.pub", "untrusted comment: minisign public key AABBCCDD11223344\nRWREMyIR3cy7qgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n"],
   ]);
 }
@@ -125,8 +125,8 @@ function deps(w: World, env: Record<string, string | undefined> = {}): Deps & { 
         if (args[0] === "auth") return w.gh === "ok" ? ok() : fail("not logged in");
         if (args[1] === "list") return ok(w.prs.join("\n"));
         if (args[1] === "create") {
-          w.prs.push("https://github.com/leansphincs/sphincs.review/pull/99");
-          return ok("https://github.com/leansphincs/sphincs.review/pull/99\n");
+          w.prs.push("https://github.com/ethfleet/sphincs.review/pull/99");
+          return ok("https://github.com/ethfleet/sphincs.review/pull/99\n");
         }
       }
       return fail(`unexpected ${line}`);
@@ -233,7 +233,7 @@ describe("sign-protocol", () => {
     expect(r.err).toBe("");
     expect(r.code).toBe(EXIT.ok);
     for (const action of ["list", "create"]) {
-      expect(w.calls.find(call => call.startsWith(`gh pr ${action} `))).toContain("--repo leansphincs/sphincs.review");
+      expect(w.calls.find(call => call.startsWith(`gh pr ${action} `))).toContain("--repo ethfleet/sphincs.review");
     }
     const order = ["git fetch origin main", "git tag -s", "git verify-tag", "minisign -S", "minisign -V", "git push origin refs/tags/protocol-v0.3.0", "git worktree add", " add -- ", "commit -s -F", "push origin HEAD:refs/heads/m/protocol-sign-v0-3-0", "git worktree remove", "gh pr create"];
     const idx = order.map((s) => w.calls.findIndex((c) => c.includes(s)));
@@ -319,7 +319,7 @@ describe("sign-protocol", () => {
       expect(w.calls.some((c) => c.startsWith("gh pr create"))).toBe(false);
       expect(r.out).toMatch(/gh is not on PATH or not authenticated/);
       expect(r.out).toMatch(/gh pr create --base main --head m\/protocol-sign-v0-3-0 --title 'protocol: minisign signature for v0\.3\.0' --body-file \S+pr-body\.md/);
-      expect(r.out).toContain("https://github.com/leansphincs/sphincs.review/compare/main...m/protocol-sign-v0-3-0?expand=1");
+      expect(r.out).toContain("https://github.com/ethfleet/sphincs.review/compare/main...m/protocol-sign-v0-3-0?expand=1");
     }
   });
 

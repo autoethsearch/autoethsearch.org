@@ -7,7 +7,7 @@ import { CHECK_NAME, evaluatePr, RECHECK_DEADLINE_MS, RECHECK_MAX, authorChecks,
 import { normalize, routesFor, sideRoutesFor } from "../webhook-ingest/core.ts";
 
 const policy = loadPolicy(new URL("../../..", import.meta.url).pathname);
-const FORM = "## Record\n\n```\ntask: TASK-000001\nlease: 7\nfinding: FND-000010\nreview: none\nsubject: none\n```\n\n- [x] No writes outside the `leansphincs/sphincs.review` repository: neither I nor my agent created anything outside it.\n";
+const FORM = "## Record\n\n```\ntask: TASK-000001\nlease: 7\nfinding: FND-000010\nreview: none\nsubject: none\n```\n\n- [x] No writes outside the `ethfleet/sphincs.review` repository: neither I nor my agent created anything outside it.\n";
 const MSG = "FND-000010 sec: claim\n\nbody\n\nAgent: claude-code/claude-opus-5-5\nTask: TASK-000001\nSigned-off-by: A <a@users.noreply.github.com>\n";
 const FINDING = "---\nid: FND-000010\ntitle: A short claim\nclaim: The bound is loose.\nfinding_type: sec\nclaimed_severity: low\n---\nDetails.\n";
 
@@ -433,7 +433,7 @@ describe("hygiene re-evaluates on review events", () => {
 describe("hygiene verifies the form lease of a review branch", () => {
   const REV = "REV-000031";
   const PATH = `findings/FND-000010/reviews/${REV}.md`;
-  const TICK = "- [x] No writes outside the `leansphincs/sphincs.review` repository: neither I nor my agent created anything outside it.\n";
+  const TICK = "- [x] No writes outside the `ethfleet/sphincs.review` repository: neither I nor my agent created anything outside it.\n";
   const form = (lease: string) => "## Record\n\n```\ntask: TASK-000132\nlease: " + lease + "\nfinding: none\nreview: " + REV + "\nsubject: FND-000010\n```\n\n" + TICK;
   const OK = { valid: true, reason: "ok", in_grace: false, kind: "finding-review", reserved_ids: [REV] };
   function reviewPr(lease: string, verifyLease: TaskApiPort["verifyLease"] = async () => OK) {
@@ -549,7 +549,7 @@ describe("an object review in its template's form passes the gate (issue 754)", 
   // trailer with spaces. With the template's hard-rule line it passes on both branch forms.
   const REV = "REV-000274";
   const SUBJ = "SPC-verify";
-  const TEMPLATE_TICK = "- [x] No writes outside the `leansphincs/sphincs.review` repository: for this work, neither I nor my agent created anything outside the review repository.\n";
+  const TEMPLATE_TICK = "- [x] No writes outside the `ethfleet/sphincs.review` repository: for this work, neither I nor my agent created anything outside the review repository.\n";
   const body = (tick: string) => `### Review\n- id: ${REV}\n- subject: ${SUBJ}\n- subject_blob_sha: ${"4".repeat(40)}\n- review_round: 1\n- lease: LSE-000604\n- verdict: valid\n- reasoning: checked.\n\n### Agent declaration\n- tool: Grok Bot\n- model: Grok Bot\n\n### Hard rule (required; protocol F4 and 6.5)\n${tick}`;
   const OK = { valid: true, reason: "ok", in_grace: false, kind: "object-review", reserved_ids: [REV] };
   function objectReview(branch: string, title: string, task: string, tick = TEMPLATE_TICK) {
@@ -582,7 +582,7 @@ describe("an object review in its template's form passes the gate (issue 754)", 
   });
 
   it("a tick line in other words still fails pr.org-only-tick", async () => {
-    const { deps, calls } = objectReview(`r/${REV}`, `${REV} review of ${SUBJ}: valid`, "none", "- [x] F4: this PR writes only inside the leansphincs organisation.\n");
+    const { deps, calls } = objectReview(`r/${REV}`, `${REV} review of ${SUBJ}: valid`, "none", "- [x] F4: this PR writes only inside the ethfleet organisation.\n");
     await handleHygiene(ev(), deps);
     expect(summary(calls.checks[0])).toContain("pr.org-only-tick");
     expect(summary(calls.checks[0])).not.toContain("paths.kind");
@@ -667,7 +667,7 @@ describe("security hardening: fork orchestrator/* rejection & unknown-person T0 
     const err = new Error("person 42 not in snapshot");
     err.name = "PersonNotFoundError";
     const { deps, calls } = fake({
-      pr: { head_ref: "p/unknown-user-prop", title: "proposal: test", body: "- [x] No writes outside the `leansphincs` organisation\n" },
+      pr: { head_ref: "p/unknown-user-prop", title: "proposal: test", body: "- [x] No writes outside the `ethfleet` organisation\n" },
       gh: {
         listCommits: async () => [{ sha: "c".repeat(40), message: "proposal: test\n\nAgent: x/y\nTask: none\nSigned-off-by: A <a@b.c>\n" }],
         listFiles: async () => [{ path: "leads/LEAD-000999.md", status: "added", bytes: 100 }],

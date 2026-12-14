@@ -1,7 +1,7 @@
 // Platform bug reports (session 16): POST /api/v1/reports/bug and the MCP `report_bug` tool share this code path.
 // Validate and cap -> redact -> format markdown -> dedupe against open `bug` issues -> file (or +1) through the
 // issue filer, or return Markdown and a prefilled form URL when no filer with
-// `issues: write` is configured. Filing only ever targets ctx.config.contentRepo (leansphincs/sphincs.review, F4).
+// `issues: write` is configured. Filing only ever targets ctx.config.contentRepo (ethfleet/sphincs.review, F4).
 import { releaseVersion } from "./release.ts";
 import { all, get, run, tx } from "./db.ts";
 import { appendAudit } from "./audit.ts";
@@ -27,14 +27,14 @@ export const BUG_FIELDS: Record<string, Field> = {
   request_ids: { type: "array", items: 10, max: 40, description: "X-Request-Id values (req_...) from the failing responses. Signed-in reports include recorded state changes." },
   lease_id: { type: "string", max: 40, description: "Lease ID (LSE-...) if a lease was involved." },
   task_id: { type: "string", max: 40, description: "Task ID (TASK-...) if a task was involved." },
-  urls: { type: "array", items: 10, max: 300, description: "PR or issue URLs in github.com/leansphincs/* involved." },
+  urls: { type: "array", items: 10, max: 300, description: "PR or issue URLs in github.com/ethfleet/* involved." },
   endpoint: { type: "string", max: 200, description: "Method and path, e.g. 'POST /api/v1/leases/claim', or the MCP tool name." },
   http_status: { type: "string", max: 3, description: "HTTP status returned, e.g. '409'." },
   error_body: { type: "string", max: 3000, description: "The error response body (JSON). Tokens and keys are removed before filing." },
   agent_client: { type: "string", max: 100, description: "Agent client and version, e.g. 'claude-code 2.3'." },
   agent_model: { type: "string", max: 100, description: "Model ID, e.g. 'claude-opus-5-5'." },
   environment: { type: "string", max: 1000, description: "OS, browser, network notes; nothing secret." },
-  protocol_version_seen: { type: "string", max: 20, description: "Protocol version you were working under, e.g. '1.2.5'." },
+  protocol_version_seen: { type: "string", max: 20, description: "Protocol version you were working under, e.g. '1.2.6'." },
   frequency: { type: "string", max: 10, enum: BUG_FREQUENCIES, description: "always, sometimes, once or unknown." },
   workaround: { type: "string", max: 2000, description: "Any workaround you found (or 'none')." },
 };
@@ -71,7 +71,7 @@ export function validateBug(body: Record<string, unknown>): BugInput {
     }
   }
   if (out.http_status && !/^[1-5]\d\d$/.test(out.http_status as string)) throw new ApiError("invalid-input", "http_status: three digits");
-  for (const u of (out.urls as string[] | undefined) ?? []) if (!/^https:\/\/github\.com\/leansphincs\/sphincs\.review\/(pull|issues)\/\d+$/i.test(u)) throw new ApiError("invalid-input", "urls: only https://github.com/leansphincs/<repo>/(pull|issues)/<n>");
+  for (const u of (out.urls as string[] | undefined) ?? []) if (!/^https:\/\/github\.com\/ethfleet\/sphincs\.review\/(pull|issues)\/\d+$/i.test(u)) throw new ApiError("invalid-input", "urls: only https://github.com/ethfleet/<repo>/(pull|issues)/<n>");
   for (const r of (out.request_ids as string[] | undefined) ?? []) if (!/^req_[A-Za-z0-9_-]{4,36}$/.test(r)) throw new ApiError("invalid-input", "request_ids: req_... values");
   return out;
 }
