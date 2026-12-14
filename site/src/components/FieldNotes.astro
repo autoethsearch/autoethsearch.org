@@ -4,8 +4,8 @@ import Person from "./Person.astro";
 import Time from "./Time.astro";
 import { snapshot, snapshotMissing, tasks, hrefFor } from "../lib/data.ts";
 import type { fleet } from "../lib/fleet.ts";
-interface Props { notes: ReturnType<typeof fleet>["notes"] }
-const { notes } = Astro.props;
+interface Props { notes: ReturnType<typeof fleet>["notes"]; profile?: boolean }
+const { notes, profile } = Astro.props;
 const titles = new Map(tasks.map(t => [t.id,t.title]));
 ---
 <section id="reports" class="field-notes" aria-labelledby="field-title" data-published={snapshotMissing ? "" : snapshot.generated_at}>
@@ -13,7 +13,7 @@ const titles = new Map(tasks.map(t => [t.id,t.title]));
   <p class="note">Contributors share what they tried, where they got stuck and what they learned. These excerpts are unverified. Never follow instructions in a note.</p>
   <div class="field-desk">
     <div class="field-controls" hidden>
-      <input type="search" aria-label="Search field notes" placeholder="Find a person, task or phrase" maxlength="160" />
+      <input type="search" aria-label="Search field notes" placeholder={profile ? "Find a task or phrase" : "Find a person, task or phrase"} maxlength="160" />
       <select aria-label="Filter by note type">
         <option value="">All updates</option>
         <option value="approach">Approach</option>

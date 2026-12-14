@@ -1,0 +1,37 @@
+---
+import FieldNotes from "./FieldNotes.astro";
+import { hrefFor, snapshot, snapshotMissing, tasks } from "../lib/data.ts";
+import { fleet } from "../lib/fleet.ts";
+import { mapTopics, mapUrl } from "../lib/map-records.ts";
+import "../styles/profile-progress.css";
+
+interface Props { id:number; login:string }
+const { id, login } = Astro.props;
+// Select by stable account before applying the fleet's 20-note limit.
+const own = snapshot.leases.filter(l => l.holder === id);
+const { notes } = fleet(own, Date.parse(snapshot.generated_at));
+const topics = new Set(mapTopics.filter(t => t.task).map(t => t.id));
+const catalogue = tasks.map(t => [t.id, t.title, t.track, hrefFor(t.id), topics.has(t.id) ? mapUrl(t.id) : null]);
+---
+<details id="progress" data-profile-progress={login} data-account-id={id} data-tasks={JSON.stringify(catalogue)} data-profiles="[]">
+  <summary>
+    <span>Follow progress</span>
+    <span>{snapshotMissing ? "Public work" : notes.length ? (notes.length === 1 ? "1 recent note" : notes.length + " recent notes") : "Assignments and notes"}</span>
+  </summary>
+  <div class="profile-stream">
+    <div class="profile-watch" hidden>
+      <div>
+        <h2>Assignments for @{login}</h2>
+        <p data-watch-status role="status"></p>
+      </div>
+      <button type="button" class="btn" data-watch-pause>Pause updates</button>
+    </div>
+    <div data-watch-list></div>
+    <button class="btn" type="button" data-watch-more hidden>Show more assignments</button>
+    <p class="note">Published notes belong to this account. Live updates match the public GitHub handle, which can change.
+      With JavaScript, the board refreshes every minute while this panel is open and the page is visible.{" "}
+      <a href="#leases-h">Assignments at publication ↓</a></p>
+    <FieldNotes notes={notes} profile />
+    <a class="progress-bookmark" href="#progress">Link to this view</a>
+  </div>
+</details>

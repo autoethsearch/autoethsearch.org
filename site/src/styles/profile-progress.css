@@ -1,0 +1,29 @@
+[data-profile-progress] { margin-top:18px; border:1px solid var(--color-line-strong); border-radius:16px;
+  background:linear-gradient(112deg,color-mix(in srgb,var(--color-accent) 9%,transparent),transparent 65%),var(--color-panel);
+  overflow-wrap:anywhere; }
+[data-profile-progress] > summary, .profile-watch:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center;
+  gap:8px 14px; justify-content:space-between; }
+[data-profile-progress] > summary { cursor:pointer; padding:16px 20px; font-size:17px; font-weight:650; list-style:none; border-radius:16px; }
+[data-profile-progress] > summary::-webkit-details-marker { display:none; }
+[data-profile-progress] > summary::after { content:"+"; font:500 22px/1 var(--font-mono); color:var(--color-accent-text); }
+[data-profile-progress][open] > summary::after { content:"−"; }
+[data-profile-progress] > summary span + span { margin-left:auto; font:500 13px/1.5 var(--font-mono); color:var(--color-muted); }
+.profile-stream { padding:clamp(12px,2vw,24px); border-top:1px solid var(--color-line); }
+.profile-watch h2, .profile-stream .field-notes h2 { margin:0; font-size:clamp(19px,2vw,24px); letter-spacing:-.03em; }
+.profile-watch p { margin:6px 0 0; font-size:14px; color:var(--color-muted); font-variant-numeric:tabular-nums; }
+.profile-watch button, .profile-stream .progress-bookmark { min-height:44px; cursor:pointer; }
+.profile-stream .progress-bookmark { display:inline-flex; align-items:center; }
+.profile-stream .field-notes { margin:22px 0 8px; }
+.profile-stream .field-desk { background:var(--color-paper); }
+[data-watch-list] { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr)); gap:10px; }
+[data-watch-more]:not([hidden]) { margin-top:10px; cursor:pointer; min-height:44px; }
+[data-watch-list]:not(:empty) { margin-top:18px; }
+[data-watch-list] > div { background:var(--color-paper); border:1px solid var(--color-line); border-radius:12px; padding:12px 16px; }
+[data-watch-list] small { display:block; font:500 13px/1.5 var(--font-mono); color:var(--color-good); }
+[data-watch-list] :is(a,strong) { display:flex; align-items:center; min-height:44px; }
+[data-watch-list] a + a { font-size:14px; }
+@media(max-width:500px) {
+  [data-profile-progress] > summary { display:grid; grid-template-columns:1fr auto; }
+  [data-profile-progress] > summary span + span { margin:0; grid-row:2; }
+  [data-profile-progress] > summary::after { grid-area:1/2/3/3; }
+}
