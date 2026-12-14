@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { entryBarText, type EntryBar } from "../src/lib/entry-bar.ts";
 
 describe("entry-bar sentence", () => {
-  it("the policy in force (tiers-4) is account age only", () => {
+  it("the policy in force (tiers-5) is account age only", () => {
     const bar = loadPolicy(resolve(import.meta.dirname, "..", "..")).tiers.entry_bar as EntryBar;
     expect(entryBarText(bar)).toBe("To claim tasks, your GitHub account must be at least 90 days old.");
   });
