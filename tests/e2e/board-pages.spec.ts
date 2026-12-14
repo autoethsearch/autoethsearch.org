@@ -384,7 +384,7 @@ test.describe("people", () => {
   test("/people/ is one table of everyone, by login, with counts and points", async ({ page }) => {
     await page.goto("/people/");
     await expect(page.locator("[data-back-link]")).toHaveText("← Leaderboard");
-    expect(await headers(page, "table[data-people-table]")).toEqual(["Person", "Tier", "Roles", "Findings", "Reviews", "Active leases", "Points"]);
+    expect(await headers(page, "table[data-people-table]")).toEqual(["Person", "Tier", "Roles", "Coverage", "Findings", "Reviews", "Active leases", "Points"]);
     const rows = page.locator("table[data-people-table] tbody tr");
     const n = await rows.count();
     await expect(page.locator("[data-people-count]")).toHaveText(`${n} people, by login`);
