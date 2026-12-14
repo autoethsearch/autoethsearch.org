@@ -1,5 +1,8 @@
 ---
 import "../../styles/pages-board.css";
+import "../../styles/contributors.css";
+import ContributorMark from "../../components/ContributorMark.astro";
+import StartChart from "../../components/StartChart.astro";
 // /people/<login>/ person pages and /people/u<id>/ stable redirects (static meta-refresh, no JS).
 import type { GetStaticPaths } from "astro";
 import Base from "../../layouts/Base.astro";
@@ -10,6 +13,7 @@ import SnapshotNote from "../../components/SnapshotNote.astro";
 import Time from "../../components/Time.astro";
 import {
   agentsOf, allPeopleIds, findings, formatPoints, nodeIndex, personInfo, pointsOf, repo, reviewMatch, snapshot, snapshotTime,
+  recentStarts as week, overallRanks, taskTitles, hrefFor,
 } from "../../lib/data.ts";
 import { githubUser, repoUrl } from "../../lib/config.ts";
 const issueUrl = (n: number) => `${repoUrl()}/issues/${n}`;
@@ -33,6 +37,9 @@ export const getStaticPaths = (() => {
 const { id, redirect } = Astro.props as { id: number; redirect: string | null };
 const p = personInfo(id);
 const login = p.login ?? `u${id}`;
+const rank = overallRanks.get(id);
+const activity = week?.byPerson.get(id);
+const tier = p.tier ?? p.exception?.tier;
 const file = repo.people.find((f) => f.path.endsWith(`/u${id}.md`));
 const badges = repo.governance.badges.filter((b) => b.id === id);
 const maint = repo.governance.maintainers.find((m) => m.id === id);
@@ -71,9 +78,35 @@ const tp = tpLive
   </html>
 ) : (
 <Base title={`${login} (person)`}>
-  <div class="page-head">
-    <h1>{login}</h1>
+  <div class="person-hero">
+    <div>
+      <div class="person-heading">
+        <ContributorMark id={id}/>
+        <div>
+          <p class="week-caption">{maint || p.maintainer ? "Maintainer" : "Contributor"}{tier && " · " + tier}</p>
+          <h1>{login}</h1>
+        </div>
+      </div>
+      <div class="person-shortcuts">
+        <a href={rank ? "/leaderboards/#rank-u" + id : "/leaderboards/"}>{rank ? "Rank #" + rank : week ? "Unranked" : "Leaderboard"}</a>
+        {week && <a href="#l-h">{formatPoints(pointsOf(id))} points</a>}
+        {coverage.length > 0 && <a href="#coverage-h">Coverage ({coverage.length})</a>}
+        <a href="#profile-h">Profile details</a>
+      </div>
+    </div>
+    {week && <StartChart dates={week.dates} days={activity?.days ?? week.dates.map(() => 0)} timestamp={snapshotTime}/>}
   </div>
+  {activity && <details class="weekly-work">
+    <summary>Recent task starts ({activity.starts.length})</summary>
+    <p class="note">These are assignments from the seven days shown above. A fulfilled lease records a submission. It doesn’t establish a verified result.</p>
+    <ol>
+      {activity.starts.map(l => <li>
+        <Time iso={l.issued_at}/>
+        {hrefFor(l.task) ? <a href={hrefFor(l.task)}>{taskTitles.get(l.task) || l.task}</a> : <span>{l.task}</span>}
+        <span class="lease-state">{l.state}</span>
+      </li>)}
+    </ol>
+  </details>}
   {coverage.length > 0 && <section aria-labelledby="coverage-h" class="section">
     <h2 id="coverage-h" class="pp-h">Coverage notes <span class="bd-h-n">{coverage.length}</span></h2>
     <p class="note">These notes document what was checked. They don’t establish a security conclusion.</p>
@@ -84,6 +117,7 @@ const tp = tpLive
       </li>)}
     </ol>
   </section>}
+  <h2 class="pp-h section" id="profile-h">Profile details</h2>
   <dl class="kv pp-facts" data-person-facts>
     <div><dt>GitHub</dt><dd>{p.login ? <a href={githubUser(p.login)}>github.com/{p.login}</a> : "Login not known yet"}</dd></div>
     <div><dt>Numeric ID</dt><dd><span class="mono">{id}</span> (stable link: <a href={`/people/u${id}/`} class="mono">/people/u{id}/</a>)</dd></div>

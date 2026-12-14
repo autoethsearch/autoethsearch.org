@@ -1,0 +1,21 @@
+---
+interface Props { dates:string[]; days:number[]; timestamp:string }
+const {dates,days,timestamp} = Astro.props;
+const high = Math.max(1,...days);
+const fmt = new Intl.DateTimeFormat("en-GB",{month:"short",day:"numeric",timeZone:"UTC"});
+const labels = dates.map(d => fmt.format(new Date(d)));
+---
+<div class="start-chart" data-large={high >= 100 ? "" : undefined}>
+  <div class="start-chart-top"><span>Daily task starts</span><span>{labels[0]} – {labels[6]} UTC</span></div>
+  <ol aria-label="Task starts by UTC date">
+    {days.map((n,i) => <li title={dates[i]+" UTC · "+n}>
+      <span class="sr-only">{dates[i]} UTC · </span>
+      <span>{n}</span>
+      <svg viewBox="0 0 28 34" preserveAspectRatio="none" aria-hidden="true">
+        <rect width="28" height="34" rx="4" fill="currentColor" opacity=".1" />
+        {n>0 && <rect x="0" y={34-Math.max(4,n*34/high)} width="28" height={Math.max(4,n*34/high)} rx="3" fill="currentColor" />}
+      </svg>
+    </li>)}
+  </ol>
+  <small>{labels[6]} · {timestamp.slice(11,16)} UTC</small>
+</div>
