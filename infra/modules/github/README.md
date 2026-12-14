@@ -15,7 +15,7 @@ queue, squash message).
 
 | Ruleset | Target | Bypass list | Rules |
 |---|---|---|---|
-| `M-main` | default branch (`main`) | repository role **Admin** (always) | no deletion, no force push; PR required (0 approvals, Code Owners review, dismiss stale approvals, squash only); `sphincs-gate` from `sphincs-review-bot` plus `ci-merge-group` from GitHub Actions until approved cutover; merge queue (squash) |
+| `M-main` | default branch (`main`) | repository role **Admin** (always) | no deletion, no force push; PR required (0 approvals, Code Owners review off, dismiss stale approvals, squash only); `sphincs-gate` from `sphincs-review-bot` plus `ci-merge-group` from GitHub Actions until approved cutover; merge queue (squash) |
 | `B1-orchestrator-branches` | `refs/heads/orchestrator/**`, `refs/heads/orchestrator/sched-*/*` and `refs/heads/orchestrator/event-*/*` | team `maintainers`, App `sphincs-review-orchestrator` | restrict creations, updates, deletions; block force pushes |
 | `B2-other-branches` | all branches except the default, the three B1 patterns and `gh-readonly-queue/main/pr-*` | team `maintainers` | restrict creations, updates, deletions; block force pushes |
 | `T1-protected-tags-protocol` | `refs/tags/protocol-v*` | team `maintainers` | restrict creations, updates, deletions; block force pushes |
@@ -51,7 +51,7 @@ The `merge-queue` Lambda only enqueues PRs (ADR 5034), and `site-publish` never 
    - Target branches: **Include default branch**.
    - **Restrict deletions** on. **Block force pushes** on.
    - **Require a pull request before merging:** required approvals **0**; **Dismiss stale pull request approvals
-     when new commits are pushed** on; **Require review from Code Owners** on; most recent push approval off;
+     when new commits are pushed** on; **Require review from Code Owners** off; most recent push approval off;
      conversation resolution off; **Allowed merge methods: Squash** only.
    - **Require status checks to pass:** **Require branches to be up to date** off. Add check **`sphincs-gate`**
      with source **`sphincs-review-bot`**, not "any source" (T-22). Add **`ci-merge-group`** with source GitHub
@@ -159,8 +159,6 @@ The body is `COMMIT_MESSAGES` either way, and no preset keeps the three together
 
 ## UNVERIFIED
 
-- `required_approving_review_count = 0` with Code Owners review: 03 §9 #4 says "no required approvals overall",
-  and Code Owners review still applies to CODEOWNERS paths.
 - Whether B2 should restrict `update`.
 - The provider schema for `merge_queue` and `allowed_merge_methods` was checked against `integrations/github`
   6.13.0 (`tofu providers schema`). Its behaviour against the live API was not, because no plan was run.

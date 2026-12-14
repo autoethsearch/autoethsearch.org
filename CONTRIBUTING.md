@@ -205,7 +205,8 @@ conflict reports and platform bugs use the issue forms; platform security flaws 
 
 A record PR may touch only the paths its task kind allows ([policy/paths.yaml](policy/paths.yaml)). Platform paths
 (`protocol/`, `policy/`, `governance/`, `baseline/`, `site/`, `api/`, `checker/`, `infra/`, `.github/`, root files)
-need a maintainer-approved platform PR.
+go through a platform PR. In [development mode](ops/maintainer-pilot.md), a rostered maintainer can merge their own
+signed platform changes through the normal queue. Baseline, research and mixed changes retain independent review.
 
 A PR whose `sphincs-gate` fails only with `approval-required` or `platform-approval-required` (zero errors) waits on
 reviewers, not on you: a new commit cannot supply an independent approval. It is not on your attention list

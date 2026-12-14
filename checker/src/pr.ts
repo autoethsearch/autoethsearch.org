@@ -431,7 +431,7 @@ export interface PrCheckResult {
   issues: Issue[];
   branch?: BranchInfo;
   paths: PathClassification;
-  /** Needs human maintainer approval and must not be merged by automation (REQ-753). */
+  /** Requires the platform gate. The automated record queue skips these PRs (REQ-753). */
   platform: boolean;
   /** Needs maintainer OR 2 independent T3 approvals inside sphincs-gate (REQ-755). */
   approvalGated: boolean;

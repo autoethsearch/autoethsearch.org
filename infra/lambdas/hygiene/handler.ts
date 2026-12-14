@@ -38,6 +38,7 @@ export interface GithubPort {
   listApprovals(number: number): Promise<{ user_id: number }[]>;
   /** PRs for a head SHA in a merge_group batch. */
   prsForMergeGroup(headSha: string): Promise<number[]>;
+  signedMaintainerHead?(pr: PrDetails): Promise<boolean>;
   isMaintainer(userId: number): Promise<boolean>;
   postCheckRun(run: { name: string; head_sha: string; external_id: string; conclusion: "success" | "failure"; output: { title: string; summary: string } }): Promise<void>;
   setLabels(number: number, change: { add: string[]; remove: string[] }): Promise<void>;
@@ -231,7 +232,13 @@ export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "mer
   const lease = await verify(deps, pr, contents);
   const treeIssues = await deps.validateTree(pr, changed.map((f) => f.path), mergeGroupSha);
   const body = pr.body ?? "";
+  // Verify the live PR again for the queue. Do not rely on a passing PR check or a PR-supplied identity.
+  const verifiedDevelopmentHead = deps.policy.paths.maintainer_development === true && maintainer
+    && !authorUnverified && pr.sameRepository === true && parseBranch(pr.head_ref)?.kind === "maintainer"
+    && commits.length === 1 && commits[0]?.sha === pr.head_sha && files.length === pr.changed_files
+    && (await gh.signedMaintainerHead?.(pr)) === true;
   const decision = evaluateGate({
+    verifiedDevelopmentHead,
     event,
     pr: { number, head_sha: pr.head_sha, branch: pr.head_ref, title: pr.title, body, author_id: pr.author_id, author_login: pr.author_login },
     commits, files, filesIncomplete: pr.changed_files === undefined || files.length < pr.changed_files,

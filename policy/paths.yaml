@@ -1,5 +1,7 @@
 # Paths each kind of record PR may touch (REQ-563). Globs are relative to the repo root.
 version: paths-1
+# Trusted main only. Set false to restore independent approval for all platform changes.
+maintainer_development: true
 max_file_bytes: 262144
 max_proof_file_bytes: 1048576
 max_image_bytes: 204800

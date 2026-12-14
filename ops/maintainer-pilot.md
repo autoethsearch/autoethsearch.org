@@ -1,21 +1,38 @@
-# Maintainer review pilot
+# Maintainer development mode
 
-This is a read-only experiment. A candidate still needs independent review, code owner approval, CI, the project gate and the normal merge queue. No deployment, approval, ruleset change or key is part of this tool.
+The hygiene Lambda reads `maintainer_development` from the trusted main version of [paths.yaml](../policy/paths.yaml).
+Only the boolean `true` enables it. There is no timer. GitHub Code Owner review is off. Both required checks and
+the merge queue stay on.
 
-## Observe a PR
+A rostered maintainer opens a same-repository `m/<area>` PR to main with one signed commit and DCO sign-off.
+When the PR is ready, the gate verifies the author, GitHub signature and exact head, the current main revision,
+and outstanding change requests. It repeats these checks on the merge group. The PR check reports
+`maintainer-development` when the signed author satisfies the platform review requirement. This creates no GitHub review.
 
-Run the following from the trusted base checkout with the main and PR head Git objects available locally. Never run the PR's copy of the tool. Use a GitHub CLI identity that can read checks and team membership. Use the same UTC start for every observation in the 14-day trial. This example uses a sample date.
+All platform paths qualify, including the API, infrastructure, workflows and the gate itself. This gives
+each trusted maintainer the ability to change production code and review policy without another reviewer.
+Keep the main roster and project branch permissions current when maintainers leave.
+
+Research submissions, decisions, proofs, tasks, leads, baseline changes and mixed PRs retain ordinary rules.
+The gate also keeps normal review when evidence is unavailable or stale. Existing checks on trailers, paths,
+the merged tree and CI remain. Protocol release signatures are separate.
+
+## Rollout
+
+1. Merge the gate change through current review and queue rules. The policy alone cannot change an older Lambda.
+2. Build hygiene from the merged revision. Check the signed head lookup with a ready maintainer PR and a negative
+   control before deploying. Compare results with an independent reviewer. No additional GitHub permissions are requested.
+3. Deploy the reviewed hygiene package. Verify the decision on a ready PR and on the merge group. Enqueue only
+   the checked head with `expectedHeadOid`. The automated record worker still skips platform PRs.
+4. To restore independent approval, stop adding platform PRs to the queue, remove pending exceptions and set
+   `maintainer_development` to false on main. Re-evaluate outstanding PRs before resuming. GitHub can also enforce
+   Code Owner review independently via M-main.
+
+## Earlier observation tool
+
+The local CLI retains the original 19-file, 14-day experiment for comparison. Its result has no effect on a live
+check. Run it from a trusted checkout with the main and PR head objects present, using the original trial start.
 
 ```sh
 bun scripts/ops/maintainer-pilot.ts 36 2026-12-14T00:00:00Z
 ```
-
-Record the time, PR, base, head, result and the independent reviewer's assessment locally. Missing evidence, a stale base, a non-regular file or unavailable checks return a negative result. An error exit is inconclusive. Use a ready PR before approval to observe the case where the gate waits only for independent approval. Already approved or merged changes do not qualify. Skipped, pending and failed required checks do not qualify.
-
-Only verified single-commit edits to the exact [listed files](../infra/lambdas/hygiene/pilot.ts) by a listed founder on the active team and roster can qualify. Review new paths independently. A change to a prompt, installer, gate, policy, protocol, research record, dependency, workflow or signing path stays outside this trial. Even display changes can mislead readers.
-
-## Decide separately
-
-Compare candidate decisions with actual reviews, including missed issues. Record false positives, false negatives and missing evidence separately. Stop by discontinuing the command. The sample start is operator input and the command has no authority to activate or extend a live pilot.
-
-Before any activation, have an independent maintainer review the results and a separate change covering protected branch enforcement, fixed server-side expiry, required checks, queue-time revalidation and rollback. Recheck permissions and membership at each decision. Keep sensitive paths owned. Test both an eligible example and a held example before considering any relaxation. On failure retain or restore the existing independent review path. The signing rehearsal is independent of this decision.

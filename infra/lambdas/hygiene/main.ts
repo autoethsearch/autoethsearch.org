@@ -91,7 +91,8 @@ export function makeHygieneHandler(cfg: HygieneConfig, ports: HygienePorts) {
       if (event.merge_group && !verifyCi) await requireNativeQueueCi(gh);
       // Queue notifications must fence older attempts even when policy is unavailable.
       const loadDeps = async (): Promise<HygieneDeps> => {
-        const trusted = await trustedLoader.load(gh);
+        // A signed maintainer head must match today's main policy, including at queue time.
+        const trusted = await trustedLoader.load(gh, !!event.merge_group || event.pr?.head_ref?.startsWith("m/") === true);
         return {
           policy: trusted.policy,
           orchestratorBotUserId: cfg.ORCHESTRATOR_BOT_USER_ID,

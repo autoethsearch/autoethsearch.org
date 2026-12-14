@@ -20,6 +20,7 @@ import { TaskApiError, type TaskApiClient } from "../lib/task-api.ts";
 import { realSleep, type Sleep } from "../lib/ports.ts";
 import { extractTarGz, type TarLimits } from "../lib/tar.ts";
 import type { NormalizedEvent } from "../webhook-ingest/core.ts";
+import { signedMaintainerHead } from "./development.ts";
 import type { GithubPort, PrDetails, TaskApiPort } from "./handler.ts";
 
 /** Label namespaces the App may add or remove (01 §7.4). `triage:` is the orchestrator's, `gate:` maintainers'. */
@@ -46,9 +47,9 @@ export class TrustedConfigLoader {
     private readonly scratch = tmpdir(),
   ) {}
 
-  async load(gh: GitHubClient): Promise<TrustedConfig> {
+  async load(gh: GitHubClient, refresh = false): Promise<TrustedConfig> {
     const c = this.cached;
-    if (c && this.now() - c.at < this.ttlMs) return c.value;
+    if (!refresh && c && this.now() - c.at < this.ttlMs) return c.value;
     const sha = await gh.getBranchSha(this.branch); // BaseBranchMissingError until main exists (ADR 5062)
     if (c && c.value.sha === sha) {
       c.at = this.now();
@@ -300,6 +301,7 @@ export function makeGithubPort(gh: GitHubClient, trees: HeadTrees, trusted: Trus
       }
       return [...nums].sort((a, b) => a - b);
     },
+    signedMaintainerHead: pr => signedMaintainerHead(gh, trusted, pr),
     async isMaintainer(userId) {
       return maintainers.has(userId);
     },
