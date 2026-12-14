@@ -222,6 +222,39 @@
     move(0,0,1);
   }
   let x = 0, y = 0, scale = 1;
+  // The inset shares the graph's coordinates. Include the extra width or height
+  // shown by SVG's default aspect ratio when drawing the visible rectangle.
+  const inset = atlas.querySelector("[data-overview]");
+  const ctx = inset?.getContext("2d");
+  let dots;
+  function overview() {
+    if (!ctx) return;
+    inset.hidden = scale <= 1;
+    if (inset.hidden || !inset.clientWidth) return;
+    const w = svg.clientWidth, h = svg.clientHeight;
+    if (!w || !h) return;
+    const units = 540 / (scale * Math.min(w,h));
+    const left = Math.max(-270,x-w*units/2), top = Math.max(-270,y-h*units/2);
+    const width = Math.min(270,x+w*units/2)-left, height = Math.min(270,y+h*units/2)-top;
+    ctx.setTransform(.3,0,0,.3,90,90);
+    ctx.clearRect(-300,-300,600,600);
+    dots ??= nodes.map(node => ({
+      pos:node.transform.baseVal.getItem(0).matrix,
+      radius:node.hasAttribute("data-topic") ? 16 : 8,
+      color:getComputedStyle(node).color,
+    }));
+    for (const dot of dots) {
+      ctx.fillStyle = dot.color;
+      ctx.beginPath();
+      ctx.arc(dot.pos.e,dot.pos.f,dot.radius,0,2*Math.PI);
+      ctx.fill();
+    }
+    ctx.fillStyle = "#ffffff21";
+    ctx.fillRect(left,top,width,height);
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = "white";
+    ctx.strokeRect(left,top,width,height);
+  }
   // Keep the text readable on a phone. Prefer hiding overlapping labels to shrinking type.
   const labels = [...svg.querySelectorAll(".file-label")];
   const priority = label => label.parentNode.classList.contains("selected") ? 2 :
@@ -261,7 +294,7 @@
       }
     });
   }
-  if (typeof ResizeObserver !== "undefined") new ResizeObserver(labelFiles).observe(svg);
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { labelFiles(); overview(); }).observe(svg);
   function move(dx, dy, factor, cx = 0, cy = 0) {
     const next = Math.min(6, Math.max(1, scale * factor));
     const limit = 270 * (1 - 1 / next);
@@ -275,6 +308,7 @@
     if (resized) labelFiles();
     const r = 270 / scale;
     svg.setAttribute("viewBox", [x-r,y-r,2*r,2*r].join(" "));
+    overview();
   }
   for (const button of atlas.querySelectorAll("[data-zoom]")) {
     const direction = Number(button.dataset.zoom);
@@ -293,13 +327,22 @@
     event.preventDefault();
     move(...controls[event.key]);
   });
-  // Leave ordinary scrolling to the page. Zoom around the pointer on a trackpad pinch.
-  svg.addEventListener("wheel", event => {
-    if (!event.ctrlKey) return;
-    event.preventDefault();
+  function zoomAt(clientX, clientY, factor, dx = 0, dy = 0) {
     const box = svg.getBoundingClientRect();
-    move(0,0,Math.exp(-event.deltaY * .01),event.clientX-box.left-box.width/2,event.clientY-box.top-box.height/2);
+    move(dx,dy,factor,clientX-box.left-box.width/2,clientY-box.top-box.height/2);
+  }
+  // Leave ordinary scrolling to the page. In full screen the wheel belongs to the map.
+  svg.addEventListener("wheel", event => {
+    if (!event.ctrlKey && document.fullscreenElement !== frame) return;
+    event.preventDefault();
+    const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? svg.clientHeight : 1;
+    const delta = event.deltaY * units * (event.ctrlKey ? .01 : .003);
+    zoomAt(event.clientX,event.clientY,Math.exp(-Math.max(-1,Math.min(1,delta))));
   }, {passive:false});
+  svg.addEventListener("dblclick", event => {
+    event.preventDefault();
+    zoomAt(event.clientX,event.clientY,event.shiftKey ? .5 : 2);
+  });
   const pointers = new Map();
   let tap = null;
   const span = () => {
@@ -307,7 +350,7 @@
     return b ? Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY) : 0;
   };
   svg.addEventListener("pointerdown", event => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || pointers.size >= 2) return;
     pointers.set(event.pointerId,event);
     tap = pointers.size === 1 ? event : null;
     svg.setPointerCapture(event.pointerId);
@@ -318,12 +361,19 @@
     if (tap && Math.hypot(event.clientX-tap.clientX,event.clientY-tap.clientY) > 5) tap = null;
     const distance = span();
     pointers.set(event.pointerId,event);
-    if (!tap) move((event.clientX-last.clientX)/pointers.size,(event.clientY-last.clientY)/pointers.size,distance ? span()/distance : 1);
+    if (tap) return;
+    const dx = (event.clientX-last.clientX)/pointers.size;
+    const dy = (event.clientY-last.clientY)/pointers.size;
+    const [a,b] = pointers.values();
+    // move() takes the new focal point and how far it travelled since the last event.
+    if (b && distance) zoomAt((a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2,span()/distance,dx,dy);
+    else move(dx,dy,1);
   });
   svg.addEventListener("pointerup", event => {
+    if (!pointers.has(event.pointerId)) return;
     const target = tap?.target.closest("[data-node]");
-    if (target && pointers.has(event.pointerId)) select(Number(target.dataset.node));
-    else if (tap && pointers.has(event.pointerId)) inspect(byLine.get(tap.target.dataset.hit));
+    if (target) select(Number(target.dataset.node));
+    else if (tap) inspect(byLine.get(tap.target.dataset.hit));
     pointers.delete(event.pointerId);
     tap = null;
   });
