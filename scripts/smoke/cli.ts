@@ -1,13 +1,14 @@
+// `bun run smoke -- website --base https://sphincs.review [--json]` (no login or writes)
 // `bun run smoke -- --base https://sphincs.review [--artifacts https://artifacts.sphincs.review --log-path /logs/<job>/log.txt] [--json]`
 // `bun run smoke -- phase-exit --phase 1|2 --base https://sphincs.review [--device-flow] [--json]`
 // `bun run smoke -- phase-exit --phase 2 --post-main [--finding FND-000123] --base https://sphincs.review`
 //   adds the checks that need `main` (docs/runbooks/creating-main.md).
 // Exit status: 0 when every check passes, 1 on any failure, 2 on bad usage.
 import { resolve } from "node:path";
-import { PHASE_MANUAL, POST_MAIN_MANUAL, phaseChecks, postMainChecks, smoke, type CheckResult, type ManualItem } from "./checks.ts";
+import { PHASE_MANUAL, POST_MAIN_MANUAL, browserChecks, phaseChecks, postMainChecks, smoke, type CheckResult, type ManualItem } from "./checks.ts";
 
 export interface SmokeArgs {
-  mode: "smoke" | "phase-exit";
+  mode: "smoke" | "website" | "phase-exit";
   base: string;
   artifacts?: string;
   logPath?: string;
@@ -23,7 +24,7 @@ export interface SmokeArgs {
 export function parseArgs(argv: string[]): SmokeArgs {
   const args = argv.filter((a) => a !== "--");
   let mode: SmokeArgs["mode"] = "smoke";
-  if (args[0] === "phase-exit" || args[0] === "smoke") mode = args.shift() as SmokeArgs["mode"];
+  if (args[0] === "phase-exit" || args[0] === "smoke" || args[0] === "website") mode = args.shift() as SmokeArgs["mode"];
   const a: Partial<SmokeArgs> & { json: boolean; allowHttp: boolean; deviceFlow: boolean; postMain: boolean } = { json: false, allowHttp: false, deviceFlow: false, postMain: false };
   for (let i = 0; i < args.length; i++) {
     const k = args[i] as string;
@@ -60,6 +61,10 @@ export function parseArgs(argv: string[]): SmokeArgs {
   const u = new URL(a.base);
   if (u.pathname !== "/" || u.search) throw new Error("--base must be an origin without a path");
   if (a.logPath && !a.logPath.startsWith("/")) throw new Error("--log-path must start with /");
+  if (mode === "website") {
+    if (a.phase || a.artifacts || a.logPath || a.deviceFlow || a.postMain || a.finding) throw new Error("website only checks browser sign-in readiness");
+    if (u.protocol !== "https:" && !(a.allowHttp && u.protocol === "http:")) throw new Error("website needs HTTPS");
+  }
   if (mode === "phase-exit" && !a.phase) throw new Error("phase-exit needs --phase 1|2");
   if (a.postMain && !(mode === "phase-exit" && a.phase === 2)) throw new Error("--post-main needs phase-exit --phase 2");
   if (a.finding && !a.postMain) throw new Error("--finding needs --post-main");
@@ -82,7 +87,9 @@ export interface Report {
 
 export async function runSmoke(a: SmokeArgs, f?: typeof fetch): Promise<Report> {
   const opts = { base: a.base, artifacts: a.artifacts, logPath: a.logPath, fetch: f, timeoutMs: a.timeoutMs };
-  const results = a.mode === "phase-exit" ? await phaseChecks(a.phase as 1 | 2, { ...opts, allowHttp: a.allowHttp, deviceFlow: a.deviceFlow }) : await smoke(opts);
+  const results = a.mode === "website" ? await browserChecks(opts)
+    : a.mode === "phase-exit" ? await phaseChecks(a.phase as 1 | 2, { ...opts, allowHttp: a.allowHttp, deviceFlow: a.deviceFlow })
+    : await smoke(opts);
   if (a.postMain) results.push(...(await postMainChecks({ ...opts, finding: a.finding })));
   const failed = results.filter((r) => !r.ok).length;
   const notes: string[] = [];
@@ -94,7 +101,7 @@ export async function runSmoke(a: SmokeArgs, f?: typeof fetch): Promise<Report> 
 }
 
 export function renderHuman(r: Report): string {
-  const lines = [`${r.mode === "phase-exit" ? `Phase ${r.phase} exit${r.postMain ? " (post-main)" : ""}` : "Smoke"} against ${r.base}`];
+  const lines = [`${r.mode === "phase-exit" ? `Phase ${r.phase} exit${r.postMain ? " (post-main)" : ""}` : r.mode === "website" ? "Website sign-in" : "Smoke"} against ${r.base}`];
   for (const c of r.results) lines.push(`  ${c.ok ? "PASS" : "FAIL"}  ${c.name} — ${c.detail}`);
   for (const n of r.notes) lines.push(`  NOTE  ${n}`);
   lines.push(`${r.passed} passed, ${r.failed} failed: ${r.ok ? "OK" : "FAILED"}`);

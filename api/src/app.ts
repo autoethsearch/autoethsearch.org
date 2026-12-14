@@ -435,10 +435,27 @@ export function createApp(deps: Deps): App {
     const stored = get<{ value: string }>(ctx.db, "SELECT value FROM meta WHERE key = ?", `oauth-state:${sha256(state)}`);
     if (!state || cookieState !== state || !stored || nowMs() - new Date(stored.value).getTime() > 10 * MIN) throw new ApiError("unauthenticated", "oauth-state-invalid");
     run(ctx.db, "DELETE FROM meta WHERE key = ?", `oauth-state:${sha256(state)}`);
-    const tok = await ctx.github.exchangeWebCode(code);
-    if (!tok) throw new ApiError("unauthenticated", "oauth-code-invalid");
+    // Only a validated, consumed settings state may return to the website.
+    // Never echo provider parameters or change a previous session on failure.
     const settings = state.startsWith("settings.");
-    const r = await signIn(ctx, tok.token, "browser", c.get("requestId"), undefined, settings);
+    const retry = (cancelled = false) => {
+      c.header("Set-Cookie", "__Host-sphincs_oauth=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0");
+      return c.redirect(cancelled ? "/settings/#signin-cancelled" : "/settings/#signin-failed", 303);
+    };
+    const error = c.req.query("error");
+    if (error !== undefined || !code) {
+      if (settings) return retry(error === "access_denied");
+      throw new ApiError("unauthenticated", "oauth-code-invalid");
+    }
+    let r: Awaited<ReturnType<typeof signIn>>;
+    try {
+      const tok = await ctx.github.exchangeWebCode(code);
+      if (!tok) throw new ApiError("unauthenticated", "oauth-code-invalid");
+      r = await signIn(ctx, tok.token, "browser", c.get("requestId"), undefined, settings);
+    } catch (e) {
+      if (settings && e instanceof ApiError && (e.category === "unavailable" || e.reason === "oauth-code-invalid")) return retry();
+      throw e;
+    }
     c.header("Set-Cookie", `__Host-sphincs_session=${String(r.access_token)}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=86400`, { append: true });
     c.header("Set-Cookie", "__Host-sphincs_oauth=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0", { append: true });
     if (settings) {

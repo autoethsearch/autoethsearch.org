@@ -41,6 +41,24 @@ test("profile preferences, account menu and browser sign-out use the authenticat
   expect((await signout).method()).toBe("DELETE");
 });
 
+test("website sign-in outcomes offer a retry without starting a login", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  const started:string[] = [];
+  await page.route("**/auth/github/**", r => { started.push(r.request().url()); return r.abort(); });
+  await page.route("**/api/v1/auth/browser", r => r.fulfill({json:{settings:true}}));
+  for (const [hash, copy] of [["signin-cancelled", "canceled"], ["signin-failed", "didn’t finish"]] as const) {
+    await page.goto("/settings/#" + hash);
+    await expect(page.locator("[data-sign-in-result]")).toContainText(copy);
+    await expect(page).toHaveURL(/\/settings\/$/);
+    await expect(page.locator("[data-browser-login]")).toBeVisible();
+    await expect(page.locator("[data-preferences]")).toBeHidden();
+    await page.reload();
+    await expect(page.locator("[data-sign-in-result]")).toBeHidden();
+    await page.goto("/");
+  }
+  expect(started).toEqual([]);
+});
+
 test("unsupported website sign-in keeps public participation paths available", async ({page,javaScriptEnabled}) => {
   test.skip(!javaScriptEnabled);
   await page.route("**/api/v1/auth/browser", r => r.fulfill({ status:404 }));
@@ -100,9 +118,11 @@ test("signed-out visitors can retry GitHub availability and find public work on 
   await page.route("**/api/v1/auth/browser", r => ++checks === 1 ? r.fulfill({status:404}) : r.fulfill({json:{settings:true}}));
   await page.goto("/settings/");
   const handle = page.getByLabel("GitHub handle",{exact:true});
+  await expect(page.locator("[data-login-heading]")).toHaveText("Website sign-in unavailable");
   await handle.fill("@alice-fixture");
   await page.getByRole("button",{name:"Check again"}).click();
   await expect(page.locator("[data-browser-login]")).toBeVisible();
+  await expect(page.locator("[data-login-heading]")).toHaveText("Sign in with GitHub");
   await expect(handle).toHaveValue("@alice-fixture");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.locator("[data-lookup] button").click();
