@@ -9,3 +9,8 @@ export function participation(text: string | null | undefined, signed: boolean) 
 export function rememberedSessions(text: string | null | undefined, signed: boolean): boolean {
   return signed && !!text?.includes("3.1  RESUME FIRST.");
 }
+
+export function guidedSetup(text: string | null | undefined, signed: boolean): boolean {
+  return signed && !!text && ["A12. After eligibility,", "4.0  OPTIONAL TOOL SETUP.",
+    "5.9  Repeat Part 5", '11.4 "no-work"'].every(marker => text.includes(marker));
+}
