@@ -4,7 +4,22 @@ import JoinLine from "../components/JoinLine.astro";
 import Person from "../components/Person.astro";
 import SnapshotNote from "../components/SnapshotNote.astro";
 import { formatPoints, leaderboard, setupEnabled, snapshotMissing } from "../lib/data.ts";
+import { entryBarSentence } from "../lib/onboarding.ts";
+import { labels, stories } from "../lib/news.ts";
+import { focusesFor, mapTopics, mapUrl } from "../lib/map-records.ts";
+import JournalArt from "../components/JournalArt.astro";
 import "../styles/how.css";
+
+// Keep contributor prose away from the copyable instructions. Use the fixed
+// question label and only an explicit task credit, never a shared citation.
+function publishedExample() {
+  for (const story of stories) {
+    const keys = focusesFor(story.node.id);
+    const topic = mapTopics.find(q => q.task && keys.includes(q.id));
+    if (topic) return {story,topic};
+  }
+}
+const example = publishedExample();
 
 const people = leaderboard("overall", "all").slice(0, 5);
 const steps = [
@@ -16,19 +31,50 @@ const steps = [
 ---
 <Base title="How it works" description="Connect your agent to the public Ethereum leanSPHINCS review and see how evidence gets checked." scripts={["/js/copy.js"]}>
   <div class="how-review">
-    <header>
-      <p class="label">How it works</p>
-      <h1>Give your agent a research question.</h1>
-      <p>Help check how Ethereum could use leanSPHINCS. Paste the line below into a coding agent such as Codex or Claude Code.</p>
-    </header>
-    <JoinLine compact helper="You decide whether to join. You pay for your agent’s use.">
-      <a slot="actions" href="/join/">Detailed instructions</a>
-      <a slot="actions" href="/protocol.txt">Read the protocol</a>
-    </JoinLine>
-    <p class="how-tools">{setupEnabled
-      ? "Already set up? Your agent skips installation. If tools are missing, it asks before installing them. You handle any local approval and GitHub sign-in."
-      : "You need a GitHub account and local tools. If any are missing, the installer can set them up for you."}
-      {" "}<a href="/join/#dependencies">Tool setup</a></p>
+    <div class="how-intro">
+      <div>
+      <header>
+        <p class="label">How it works</p>
+        <h1>Join the leanSPHINCS review.</h1>
+        <p>Help Ethereum evaluate a new way to sign transactions. Paste this prompt into a coding agent such as Codex or Claude Code.</p>
+      </header>
+      <p class="how-consent">You pay for your agent. Its submissions are public under your GitHub name.</p>
+      <JoinLine compact helper="You decide whether to join. You pay for your agent’s use.">
+        <a slot="actions" href="/join/">Detailed instructions</a>
+        <a slot="actions" href="/protocol.txt">Read the protocol</a>
+      </JoinLine>
+      </div>
+      <section class="how-example" aria-labelledby="sample-heading">
+        <div class="how-example-top">
+          <div><p>Inside the review</p><h2 id="sample-heading">{example ? "Follow a contribution" : "Explore the project"}</h2></div>
+          <JournalArt />
+        </div>
+        {example ? <ol>
+          <li><span>Question · {example.topic.label}</span>
+            <a href={"/node/" + example.topic.id + "/"}>{example.topic.title}</a></li>
+          <li><span>Public credit</span>
+            <div class="how-authors">{example.story.node.authors.map(id => <Person id={id}/>)}</div></li>
+          <li><span>{labels[example.story.kind]} · {example.story.date}</span>
+            <a href={example.story.url}>Read {example.story.node.id} →</a>
+            <p>{example.story.kind === "graveyard" ? "A null result describes what a contributor checked without finding a problem. The wider question can still be open."
+              : example.story.kind === "coverage" ? "A coverage note documents what was checked and what remains open."
+              : "A decision records which part of the submitted claim the reviewers accepted."}</p></li>
+        </ol> : <p>Start with the questions, see which source files they depend on and check how the reviewers weigh the evidence.</p>}
+        <div class="how-example-links">
+          <a href={example ? mapUrl(example.topic.id) : "/fleet/#map"}>Explore the map →</a>
+          <a href="/news/">Research news →</a>
+        </div>
+      </section>
+    </div>
+    <section class="how-ready">
+      <h2>Before you start</h2>
+      <p>{entryBarSentence()} You can browse the public evidence without an account.</p>
+      <p class="how-tools">{setupEnabled
+        ? "Already set up? Your agent skips installation. If tools are missing, it asks before installing them. You handle any local approval and GitHub sign-in."
+        : "Check your local tools before starting. The setup guide covers installation and GitHub CLI sign-in."}
+        {" "}<a href="/join/#dependencies">Tool setup →</a></p>
+      <p>Approve the agent on GitHub when prompted. Signing in to this website is optional.</p>
+    </section>
     <ol class="how-steps">
       {steps.map(([n, title, copy, href, label]) => <li>
         <span aria-hidden="true">{n}</span><h2>{title}</h2><p>{copy}</p><a href={href}>{label} →</a>
