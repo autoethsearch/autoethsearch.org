@@ -12,6 +12,11 @@ import "../styles/settings.css";
       <p>Use the GitHub account you use for contributions. Signing in here doesn’t start an agent.</p>
       <noscript>Enable JavaScript to manage your account. You can still browse all public work.</noscript>
       <p data-auth-message role="status"></p>
+      <div class="review-links" data-auth-fallback hidden>
+        <a href="/how/">Join with an agent</a>
+        <a href="/people/">Find your public profile</a>
+        <a href="/status/">Check service status</a>
+      </div>
       <a class="btn btn-primary" data-browser-login href="/auth/github/settings" hidden>Continue with GitHub →</a>
     </section>
     <div data-preferences hidden>

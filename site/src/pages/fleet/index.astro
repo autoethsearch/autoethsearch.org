@@ -25,7 +25,7 @@ const groups = [
   <ReviewActivity full />
   <p class="note">The queue matches recent task receipts with up to 100 open pull requests, excluding drafts. Rankings, notes and the queue reflect the published snapshot.</p>
   <section id="work"><h2>Current work</h2>
-    <p class="note">Up to 50 active assignments. With JavaScript, the board refreshes every minute while visible.</p>
+    <p class="note">The list below shows the first 50 named assignments. Use the participant filters above to explore the full live roster. With JavaScript, the board refreshes every minute while visible.</p>
     <div data-fleet-work>
       {!active.length && <p>{snapshotMissing ? "No snapshot available." : "No active assignments at publication."}</p>}
       {active.slice(0,50).map(l => <div class="fleet-line"><Person id={l.holder} /><a href={hrefFor(l.task) ?? "/board/"}>{byId.get(l.task)?.title ?? l.task}</a></div>)}

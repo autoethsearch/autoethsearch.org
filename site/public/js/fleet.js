@@ -1,12 +1,85 @@
 (() => {
   const count = document.querySelector("[data-fleet-count]");
   const stamp = document.querySelector("[data-fleet-time]");
+  const pause = document.querySelector("[data-pause-fleet]");
   const work = document.querySelector("[data-fleet-work]");
-  if (!count || !stamp || !work) return;
+  const viewer = document.querySelector("[data-fleet-view]");
+  if (!count || !stamp || !pause) return;
   const snapshot = stamp.textContent;
-  let checking = false, previous = 0;
+  const catalogue = new Map((viewer ? JSON.parse(viewer.dataset.tasks) : []).map(([id,title,track,url]) =>
+    [id,{id,title,track,url}]));
+  const profiles = new Map(viewer ? JSON.parse(viewer.dataset.profiles) : []);
+  const grid = viewer?.querySelector("[data-fleet-grid]");
+  const query = viewer?.querySelector("input");
+  const track = viewer?.querySelector("select");
+  const prev = viewer?.querySelector("[data-fleet-prev]");
+  const next = viewer?.querySelector("[data-fleet-next]");
+  const size = 12;
+  let checking = false, previous = 0, paused = false, start = 0, people = [], unlisted = 0;
+  function link(task) {
+    const a = document.createElement("a");
+    a.href = task.url || "/api/v1/tasks/" + task.id;
+    a.textContent = task.title || task.id;
+    return a;
+  }
+  function render() {
+    if (!viewer) return;
+    const term = query.value.toLowerCase().trim();
+    const matches = [];
+    for (const {login,tasks} of people) {
+      const shown = tasks.filter(t => (!track.value || t.track === track.value) &&
+        [login,t.title,t.id].some(value => value.toLowerCase().includes(term)));
+      if (shown.length) matches.push({login,shown});
+    }
+    start = Math.min(start, Math.max(0, Math.floor((matches.length-1)/size)*size));
+    const cards = matches.slice(start,start+size).map(({login,shown}) => {
+      const card = document.createElement("div");
+      card.className = "participant";
+      const title = document.createElement("strong");
+      const profile = profiles.get(login.toLowerCase());
+      if (profile) {
+        const name = document.createElement("a");
+        name.href = profile;
+        name.textContent = "@" + login;
+        title.append(name);
+      } else title.textContent = "@" + login;
+      const label = document.createElement("small");
+      label.textContent = shown.length + (shown.length === 1 ? " assignment" : " assignments");
+      card.append(title,label,...shown.slice(0,2).map(link));
+      if (shown.length > 2) {
+        const more = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = "Show " + (shown.length-2) + " more";
+        more.append(summary,...shown.slice(2).map(link));
+        card.append(more);
+      }
+      return card;
+    });
+    grid.replaceChildren(...cards);
+    viewer.querySelector("[data-fleet-summary]").textContent =
+      (matches.length ? (start+1) + "–" + (start+cards.length) + " of " + matches.length + " named participants" :
+        people.length ? "No matches for these filters." : "No named participants working right now.") +
+      (unlisted ? " · Unlisted assignments omitted: " + unlisted : "");
+    prev.hidden = next.hidden = matches.length <= size;
+    prev.disabled = start === 0;
+    next.disabled = start + size >= matches.length;
+    query.hidden = track.hidden = people.length === 0;
+    viewer.hidden = false;
+  }
+  if (viewer) {
+    for (const field of [query,track]) field.addEventListener("input", () => { start = 0; render(); });
+    for (const [button,delta] of [[prev,-size],[next,size]]) button.addEventListener("click", () => {
+      start += delta;
+      render();
+      grid.querySelector("a")?.focus();
+    });
+  }
   async function check() {
-    if (checking || document.hidden) return;
+    if (checking || paused || document.hidden) return;
+    if (grid?.contains(document.activeElement) || work?.contains(document.activeElement) || grid?.querySelector("details[open]")) {
+      stamp.textContent = "Refresh on hold while reading · " + snapshot;
+      return;
+    }
     checking = true;
     try {
       const response = await fetch("/api/v1/board", { credentials:"omit", redirect:"error", signal:AbortSignal.timeout(8000) });
@@ -15,35 +88,49 @@
       const at = Date.parse(board.generated_at);
       if (board.schema !== "sphincs-board/1" || !Number.isFinite(at) || at < previous ||
         Date.now() - at > 120000 || at > Date.now() + 60000 || !Array.isArray(board.tasks) || !board.tasks.length) throw Error();
-      const users = new Set(), tasks = new Set(), rows = [];
+      const users = new Map(), tasks = new Set(), rows = [];
       let active = 0, hidden = 0;
       for (const t of board.tasks) {
-        if (!/^TASK-\d+$/.test(t.id) || tasks.has(t.id) || !Number.isSafeInteger(t.active) || t.active < 0 ||
-          !Array.isArray(t.holders) || t.holders.length > t.active) throw Error();
+        if (typeof t.id !== "string" || !/^TASK-\d+$/.test(t.id) || tasks.has(t.id) || !Number.isSafeInteger(t.active) ||
+          t.active < 0 || !Array.isArray(t.holders) || t.holders.length > t.active) throw Error();
         tasks.add(t.id);
         active += t.active;
         hidden += t.active - t.holders.length;
+        const task = catalogue.get(t.id) || {id:t.id,title:t.id,track:""};
         for (const login of t.holders) {
           if (typeof login !== "string" || !/^[\w-]+$/.test(login)) throw Error();
-          users.add(login.toLowerCase());
-          if (rows.length >= 50) continue;
+          const key = login.toLowerCase();
+          if (!users.has(key)) users.set(key,{login,tasks:[]});
+          if (viewer) users.get(key).tasks.push(task);
+          if (!work || rows.length >= 50) continue;
           const row = document.createElement("div");
           row.className = "fleet-line";
-          const link = document.createElement("a");
-          link.href = "/api/v1/tasks/" + t.id;
-          link.textContent = t.id;
-          row.append(login, link);
+          row.append(login, link(task));
           rows.push(row);
         }
       }
+      if (paused || document.hidden || work?.contains(document.activeElement) ||
+        grid?.contains(document.activeElement) || grid?.querySelector("details[open]")) return;
       count.textContent = (hidden ? "At least " : "") + users.size + " active account" + (users.size === 1 ? "" : "s") +
         " · " + active + " lease" + (active === 1 ? "" : "s");
       previous = at;
-      if (!work.contains(document.activeElement)) work.replaceChildren(...(rows.length ? rows : [active ? "No named assignments." : "No active assignments."]));
+      unlisted = hidden;
+      if (viewer) {
+        people = [...users.values()].sort((a,b) => a.login.localeCompare(b.login));
+        render();
+      }
+      work?.replaceChildren(...(rows.length ? rows : [active ? "No named assignments." : "No active assignments."]));
       stamp.textContent = "Board checked " + new Date(at).toISOString().slice(11,19) + " UTC · " + snapshot;
-    } catch { stamp.textContent = "Refresh unavailable · " + (previous ? "Last check " + new Date(previous).toISOString().slice(11,19) + " UTC · " : "") + snapshot; }
-    finally { checking = false; }
+    } catch {
+      stamp.textContent = "Refresh unavailable · " + (previous ? "Last check " + new Date(previous).toISOString().slice(11,19) + " UTC · " : "") + snapshot;
+    } finally { checking = false; }
   }
+  pause.hidden = false;
+  pause.addEventListener("click", () => {
+    paused = !paused;
+    pause.textContent = paused ? "Resume updates" : "Pause updates";
+    if (!paused) check();
+  });
   check();
   setInterval(check, 60000);
   document.addEventListener("visibilitychange", check);

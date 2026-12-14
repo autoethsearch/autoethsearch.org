@@ -1,14 +1,18 @@
 ---
 import "../styles/fleet.css";
 import { readFileSync } from "node:fs";
-import { fleet, submissions } from "../lib/fleet.ts";
-import { snapshot, snapshotMissing, buildNow, leaderboard, formatPoints } from "../lib/data.ts";
+import { fleet, participationHistory, submissions } from "../lib/fleet.ts";
+import { snapshot, snapshotMissing, buildNow, leaderboard, formatPoints, tasks, hrefFor, personHref } from "../lib/data.ts";
 import { repoUrl } from "../lib/config.ts";
 import Person from "./Person.astro";
 import Time from "./Time.astro";
 const { full = false } = Astro.props;
 const now = buildNow.getTime();
 const { active, accounts, recent } = fleet(snapshot.leases, now);
+const { hours, total, latest } = participationHistory(snapshot.leases, now);
+const peak = Math.max(1,...hours.map(h=>h.starts));
+const started = hours.reduce((sum,h)=>sum+h.starts,0);
+const catalogue = full ? tasks.map(t => [t.id,t.title,t.track,hrefFor(t.id)]) : [];
 const top = leaderboard("overall", "all").slice(0, full ? 10 : 3);
 function queue() {
   const file = process.env.PUBLIC_QUEUE_FILE;
@@ -22,8 +26,45 @@ const pulls = queue();
   <div class="fleet-now">
     <div><h2 data-fleet-count>{snapshotMissing ? "Review activity" : accounts + (accounts === 1 ? " active account" : " active accounts") + " · " + active.length + (active.length === 1 ? " lease" : " leases")}</h2>
       <small data-fleet-time>{snapshotMissing ? "No published snapshot" : <>Snapshot · <Time iso={snapshot.generated_at} /></>}</small></div>
+    <button class="btn" data-pause-fleet type="button" hidden>Pause updates</button>
     <a class="btn" href={full ? "/board/" : "/fleet/"}>{full ? "Explore tasks" : "View the fleet"} →</a>
   </div>
+  {!snapshotMissing && <div class="fleet-history">
+    <div>
+      <p class="label">Task starts · UTC</p>
+      <strong>{started} {started === 1 ? "assignment" : "assignments"}</strong>
+      <svg viewBox="0 0 360 70" role="img" aria-label="Task starts by hour, including the current partial hour">
+        {hours.map((h,i) => <rect x={15*i} y={70-Math.max(3,68*h.starts/peak)} width="11" height={Math.max(3,68*h.starts/peak)} rx="2" class:list={{occupied:h.starts>0}}>
+          <title>{h.at.slice(0,13).replace("T"," ")}:00 UTC · {h.starts} starts</title>
+        </rect>)}
+      </svg>
+      <div class="fleet-axis"><span>{hours[0]!.at.slice(11,16)}</span><span>24 hourly intervals</span><span>{hours[23]!.at.slice(11,16)}</span></div>
+    </div>
+    <div>
+      <p class="label">First recorded task · {total} {total === 1 ? "participant" : "participants"} on record</p>
+      {latest.length === 0 && <p>No assignments recorded yet.</p>}
+      {latest.slice(0,full ? 6 : 3).map(l => <div class="fleet-start">
+        <Person id={l.holder}/><a href={hrefFor(l.task) ?? "/board/"}>{l.task}</a><Time iso={l.issued_at}/>
+      </div>)}
+      <a href="/people/">All contributors →</a>
+    </div>
+  </div>}
+  {full && <div data-fleet-view data-tasks={JSON.stringify(catalogue)}
+    data-profiles={JSON.stringify(snapshot.people.slice(0,1000).map(p => [p.login.toLowerCase(),personHref(p.id)]))} hidden>
+    <div class="fleet-view-controls">
+      <h3>Active participants</h3>
+      <input type="search" aria-label="Filter active participants" placeholder="Find a person or task" />
+      <select aria-label="Filter active tracks"><option value="">All tracks</option>
+        {[...new Set(tasks.map(t => t.track))].sort().map(track => <option value={track}>{track.replaceAll("-"," ")}</option>)}
+      </select>
+    </div>
+    <p class="note" role="status" data-fleet-summary></p>
+    <div data-fleet-grid></div>
+    <div class="fleet-view-controls">
+      <button class="btn" data-fleet-prev type="button">Previous</button>
+      <button class="btn" data-fleet-next type="button">Next</button>
+    </div>
+  </div>}
   {!!recent.length && <div class="fleet-people">Recently took a task {recent.map(id => <Person id={id} />)}</div>}
   <div class="fleet-pair">
     <section><h3>Leaderboard</h3>

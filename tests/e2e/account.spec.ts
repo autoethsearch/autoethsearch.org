@@ -40,3 +40,12 @@ test("profile preferences, account menu and browser sign-out use the authenticat
   await page.locator("[data-user-menu] [data-sign-out]").click();
   expect((await signout).method()).toBe("DELETE");
 });
+
+test("unsupported website sign-in keeps public participation paths available", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await page.route("**/api/v1/auth/browser", r => r.fulfill({ status:404 }));
+  await page.goto("/settings/");
+  await expect(page.locator("[data-auth-fallback] a[href='/how/']")).toBeVisible();
+  await expect(page.locator("[data-browser-login]")).toBeHidden();
+  await expect(page.locator("[data-preferences]")).toBeHidden();
+});

@@ -24,3 +24,14 @@ test("high claim with one supporting review is promoted on the homepage; refuted
   await expect(page.locator('a[href*="FND-000004"]').first()).toBeVisible();
   await expect(page.locator('a[href*="FND-000002"]')).toHaveCount(0);
 });
+
+test("the public review queue separates unverified claims from accepted findings", async ({page}) => {
+  await page.goto("/board/queue/#evidence");
+  const section = page.locator("#evidence");
+  await expect(section.locator("[data-review-item]")).toHaveCount(3);
+  await expect(section.locator('[data-review-item="FND-000004"]')).toContainText("Unverified claim");
+  await expect(section.locator('[data-review-item="FND-000001"]')).toContainText("Verified severity · medium");
+  await expect(section.locator('[data-review-item="FND-000005"]')).toContainText("Maintainer decision DEC-000001");
+  await section.locator('[data-review-item="FND-000004"] a').click();
+  await expect(page.locator("#quorum-h")).toBeVisible();
+});
