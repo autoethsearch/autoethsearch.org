@@ -16,7 +16,7 @@ const schema = {
   tagNames: (defaultSchema.tagNames ?? []).filter((t) => t !== "img" && t !== "input"),
 };
 
-function relUgc() {
+function decorateUgc() {
   return (tree: Root) => {
     const visit = (node: Root | Element) => {
       for (const child of node.children) {
@@ -24,6 +24,8 @@ function relUgc() {
         if (child.tagName === "a") {
           child.properties = { ...child.properties, rel: ["ugc", "nofollow", "noopener"] };
         }
+        // The site scrolls wide tables and code blocks horizontally, including without JavaScript.
+        if (child.tagName === "table" || child.tagName === "pre") child.properties.tabIndex = 0;
         visit(child);
       }
     };
@@ -36,7 +38,7 @@ const processor = unified()
   .use(remarkGfm)
   .use(remarkRehype, { allowDangerousHtml: false })
   .use(rehypeSanitize, schema)
-  .use(relUgc)
+  .use(decorateUgc)
   .use(rehypeStringify);
 
 /** Render untrusted Markdown to safe HTML. Never use for trusted templates; those are Astro components. */
