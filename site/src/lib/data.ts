@@ -1,6 +1,7 @@
 // Loads repo content, policy and the API snapshot once per build and derives everything pages need.
 // Derived status always comes from @sphincs/checker (REQ-311, REQ-5101); this module only joins and indexes.
 import { guidedSetup } from "./participation.ts";
+import { participationWeek } from "./participation-week.ts";
 import type { TaskLabel } from "./task-labels.ts";
 import { createHash } from "node:crypto";
 
@@ -873,6 +874,9 @@ export const activity: ActivityItem[] = (() => {
 // ---------------------------------------------------------------- misc helpers
 
 export const allPeopleIds = (): number[] => [...peopleById.keys()].sort((a, b) => a - b);
+export const recentStarts = snapshotMissing ? null : participationWeek(snapshot.leases,snapshotTime);
+export const overallRanks = new Map(leaderboard("overall","all").map((row,i) => [row.id,i+1]));
+export const taskTitles = new Map(tasks.map(t => [t.id,t.title]));
 export const activeBaselinePins = () => repo.pins.filter((p) => (p.data.baseline ?? p.path.split("/")[1]) === repo.baselineCurrent);
 export const allDecisions = () => [
   ...repo.findings.flatMap((b) => b.decisions.map((d) => ({ rec: d, finding: b.finding.data.id }))),

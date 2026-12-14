@@ -245,6 +245,23 @@ test.describe("leaderboard", () => {
     await expect(ranking.locator(".table-scroll")).toHaveAttribute("tabindex", "0");
   });
 
+  test("recent participation links to the contributor and keeps verified rank separate", async ({ page }) => {
+    await page.goto("/leaderboards/");
+    const days = page.locator("[data-week] ol li");
+    await expect(days).toHaveCount(7);
+    const counts = await days.locator("span:last-of-type").allTextContents();
+    expect(counts.reduce((sum, value) => sum + Number(value), 0)).toBe(3);
+    await expect(page.locator("[data-latest-starters] [data-person]")).toHaveCount(3);
+    await page.locator("[data-latest-starters] a[data-person]", { hasText: "alice-fixture" }).click();
+    await expect(page.locator("h1")).toHaveText("alice-fixture");
+    await page.locator(".weekly-work summary").click();
+    await expect(page.locator(".weekly-work a")).toHaveAttribute("href", "/findings/FND-000004/");
+    await expect(page.locator(".weekly-work .lease-state")).toHaveText("active");
+    await page.goto("/people/dave-fixture/");
+    await page.getByRole("link", { name: "Rank #1", exact: true }).click();
+    await expect(page.locator("tr:target [data-person]")).toHaveText("dave-fixture");
+  });
+
   test("/leaderboards/ keeps the rules, lists the other boards as sections and plain links, and has no tabs or switcher", async ({ page }) => {
     await page.goto("/leaderboards/");
     const rules = page.locator("[data-lb-rules]");

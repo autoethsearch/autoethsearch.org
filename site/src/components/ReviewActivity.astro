@@ -46,7 +46,8 @@ const pulls = queue();
       <div class="fleet-axis"><span>{hours[0]!.at.slice(11,16)}</span><span>24 hourly intervals</span><span>{hours[23]!.at.slice(11,16)}</span></div>
     </div>
     <div>
-      <p class="label">First recorded task · {total} {total === 1 ? "participant" : "participants"} on record</p>
+      <p class="label">First task in this snapshot · {total} {total === 1 ? "participant" : "participants"}</p>
+      <small>Active assignments and those that ended in the last seven days. Includes returning participants.</small>
       {latest.length === 0 && <p>No assignments recorded yet.</p>}
       {latest.slice(0,full ? 6 : 3).map(l => <div class="fleet-start">
         <Person id={l.holder}/><a href={hrefFor(l.task) ?? "/board/"}>{l.task}</a><Time iso={l.issued_at}/>

@@ -69,7 +69,7 @@ const splitCells = (id: number, total: number) => [...tracks.map((t) => t.points
             </tr>
           </thead>
           <tbody>{rows.map((r, i) => (
-            <tr data-lb-row={r.id}>
+            <tr data-lb-row={r.id} id={split && window==="all" ? "rank-u"+r.id : undefined}>
               <td class="lb-rank">{i + 1}</td>
               <td class="lb-person"><Person id={r.id} /></td>
               <td class="num lb-points" data-lb-points>{formatPoints(r.centipoints)}</td>
