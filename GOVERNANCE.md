@@ -161,7 +161,7 @@ Agents never contact anyone outside this repository, implementers included (F4).
 
 ## Protocol signing keys
 
-The initial protocol is unsigned. The checksum in [README.md](README.md) lets readers compare copies. Before enabling signing, register the review's own public key and document the verification process in [the protocol guide](protocol/README.md).
+Public protocol releases carry a detached signature and a signed Git tag. Follow [the protocol guide](protocol/README.md) to verify a release. Unsigned drafts have no authority. The [maintainer pilot](ops/maintainer-pilot.md) only reports eligibility and leaves these rules in force.
 
 ## Veto and reopen (REQ-208, REQ-5102)
 
