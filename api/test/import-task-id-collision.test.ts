@@ -13,7 +13,7 @@ const CONTENT = resolve(REAL_ROOT, "tests", "fixtures", "content");
 const base = loadRepo(CONTENT);
 const node = (id: string): RecordFile<CommonFrontMatter> => ({
   path: `graph/spec/${id}.md`, body: "",
-  data: { id, type: "spec-section", title: "t", summary: "s", authors: [7001], agent: AGENT, created: "2026-12-10", updated: "2026-12-11", license: "MIT", links: [], baseline: "R1", pins: [] } as unknown as CommonFrontMatter,
+  data: { id, type: "spec-section", title: "t", summary: "s", authors: [7001], agent: AGENT, created: "2026-12-10", updated: "2026-12-11", license: "MIT", links: [], baseline: base.baselineCurrent, pins: [] } as unknown as CommonFrontMatter,
 });
 const repoTask = (id: string): RepoContent["tasks"][number] => {
   const t = base.tasks[0]!;

@@ -4,6 +4,7 @@ import type { Db } from "./db.ts";
 import type { GitHubClient } from "./github.ts";
 import type { IssueFiler } from "./bugreport.ts";
 import type { AutoReviewRuntime } from "./autoreview.ts";
+import type { UpstreamHead } from "./upstream-head.ts";
 import type { Clock } from "./util.ts";
 
 export interface ApiConfig {
@@ -66,6 +67,8 @@ export interface Ctx extends Deps {
   repo: RepoContent | null;
   random: () => number;
   now(): Date;
+  /** Production checks upstream at assignment time. Fixtures do no network I/O. */
+  upstreamHead?: UpstreamHead;
   /** Content sync from main (ADR 0031), set by server.ts on the API host; absent in tests and dev. */
   contentSync?: { trigger(sha?: string): { scheduled: true; sha: string | null } };
 }

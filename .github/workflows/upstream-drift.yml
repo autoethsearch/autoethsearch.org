@@ -1,0 +1,32 @@
+name: upstream drift
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "baseline/**"
+      - "scripts/ops/upstream-drift.ts"
+      - ".github/workflows/upstream-drift.yml"
+
+permissions: {}
+jobs:
+  check-main:
+    if: github.repository == 'ethfleet/sphincs.review' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.5"
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Compare current review pins with ethereum/lean-sphincs main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/ops/upstream-drift.ts --check-main

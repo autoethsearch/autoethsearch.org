@@ -14,6 +14,12 @@ The 15-minute freshness limit is a monitoring target. Only `site-publish` reques
 repository's main branch. If a snapshot is stale, mismatched or missing a verified protocol signature, the
 previous release stays available. A release must have a newer workflow run ID and must never move main backwards.
 
+The independent [upstream drift check](upstream-drift.yml) compares the current baseline’s lean-sphincs
+pins with the exact commit on `ethereum/lean-sphincs` main every hour and after baseline changes on main.
+Maintainers can rerun it from Actions. A failed run distinguishes changed commits from an unavailable check.
+Review any differences and propose a new baseline through the normal PR process. This check reads only the
+upstream branch ref. It never updates pins or blocks the merge queue.
+
 ## Reviewed action pins
 
 | Action | Version | Commit |

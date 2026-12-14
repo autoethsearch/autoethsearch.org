@@ -10,6 +10,7 @@ import { defaultConfig } from "./context.ts";
 import { openDb } from "./db.ts";
 import { HttpGitHubClient } from "./github.ts";
 import { exportData } from "./snapshot.ts";
+import { UpstreamHead } from "./upstream-head.ts";
 import { systemClock } from "./util.ts";
 
 function need(name: string): string {
@@ -97,8 +98,14 @@ const healthz = (): Response => {
   }
   return new Response(`${JSON.stringify({ ok })}\n`, { status: ok ? 200 : 503, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
 };
-const fetchHandler = (r: Request): Response | Promise<Response> =>
-  new URL(r.url).pathname === "/healthz" && (r.method === "GET" || r.method === "HEAD") ? healthz() : app.fetch(r);
+const upstreamHead = new UpstreamHead();
+ctx.upstreamHead = upstreamHead;
+const fetchHandler = async (r: Request): Promise<Response> => {
+  const path = new URL(r.url).pathname;
+  if (path === "/healthz" && (r.method === "GET" || r.method === "HEAD")) return healthz();
+  await upstreamHead.prepare(r.method, path, ctx.now().getTime());
+  return app.fetch(r);
+};
 // Keep idleTimeout above two sequential GitHub calls (2 × GITHUB_TIMEOUT_MS) so Bun doesn't drop sockets before 503.
 const server = Bun.serve({ port, hostname, fetch: fetchHandler, maxRequestBodySize: 512 * 1024, idleTimeout: 30 });
 console.log(`task api listening on ${hostname}:${port}`);

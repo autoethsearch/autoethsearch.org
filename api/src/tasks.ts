@@ -2,7 +2,7 @@
 import { designationLookup, enqueueFromImport } from "./autoreview.ts";
 import { settleLedger } from "./settle.ts";
 import {
-  FOLLOW_UP_SUBJECT_PREFIX, GENERATED_TASK_ID_FLOOR, LEAD_AUTO_ID, autoTaskFollowUps, deriveFinding, deriveFollowUps, deriveNodeStatus, followUpPolicy, loadGovernance, loadRepo, type DeriveContext, type RepoContent, type Severity, type Tier, type CommonFrontMatter, type RecordFile,
+  FOLLOW_UP_SUBJECT_PREFIX, GENERATED_TASK_ID_FLOOR, LEAD_AUTO_ID, autoTaskFollowUps, deriveFinding, deriveFollowUps, deriveNodeStatus, followUpPolicy, indexRepo, loadGovernance, loadRepo, type DeriveContext, type RepoContent, type Severity, type Tier, type CommonFrontMatter, type RecordFile,
 } from "@sphincs/checker";
 import { appendAudit } from "./audit.ts";
 import type { Ctx } from "./context.ts";
@@ -255,6 +255,8 @@ export interface SynthSpec {
   severity: string | null;
   targets: string[];
   baseline: string;
+  /** Superseded graph nodes and follow-ups keep their history but offer no new slots. */
+  historicalSource?: boolean;
   /** Pin IDs the subject cites (issue 948). Omitted: the task's pins are left as they are. */
   pins?: string[];
   /** ADR 0033 follow-up tasks: their own scope and deliverable text (review tasks use the defaults). */
@@ -280,7 +282,14 @@ function capacity(ctx: Ctx, fallback: number): number {
 export function ensureSynthetic(ctx: Ctx, input: SynthSpec, requestId: string, actor: string): boolean {
   const spec = { ...input, slots: capacity(ctx, input.slots) };
   const existing = get<{ id: string; slots: number; badge_slots: number; base_state: string; subject_authors: string; baseline: string; pins: string }>(ctx.db, "SELECT id, slots, badge_slots, base_state, subject_authors, baseline, pins FROM tasks WHERE synthetic = 1 AND kind = ? AND subject = ? AND subject_round = ?", spec.kind, spec.subject, spec.round);
+  const state = spec.historicalSource ? "stale-baseline" : "open";
   if (existing) {
+    if (spec.historicalSource !== undefined && (existing.base_state === "open" || existing.base_state === "stale-baseline") && existing.base_state !== state) {
+      run(ctx.db, "UPDATE tasks SET base_state = ? WHERE id = ?", state, existing.id);
+      appendAudit(ctx.db, { at: iso(ctx.now()), actor, op: "task.state", object: existing.id, prior_state: existing.base_state,
+        new_state: state, request_id: requestId, reason: "graph baseline changed", data: { subject: spec.subject } });
+      existing.base_state = state;
+    }
     // A subject can gain authors after its task was made: a graph-curation PR adds its curator to the node's authors.
     // Keep the stored list current so the own-work check (eligibleFor, protocol 7.1) sees them. Never drop an author:
     // whoever was an author once stays excluded from reviewing it.
@@ -305,6 +314,9 @@ export function ensureSynthetic(ctx: Ctx, input: SynthSpec, requestId: string, a
     }
     return false;
   }
+  // Rebuild historical IDs for replayed leases. A fresh install has no such assignments.
+  const restored = spec.restore?.id ?? ctx.replayTaskIds?.get(JSON.stringify([spec.kind, spec.subject, spec.round]));
+  if (spec.historicalSource && !restored) return false;
   const now = ctx.now();
   const merged = get<{ merged_at: string }>(ctx.db, "SELECT merged_at FROM merges WHERE subject = ?", spec.subject.split("#")[0] as string)?.merged_at;
   const [jlo, jhi] = ctx.policy.quorum.review_slot_jitter_minutes;
@@ -313,7 +325,6 @@ export function ensureSynthetic(ctx: Ctx, input: SynthSpec, requestId: string, a
   const available = spec.restore?.available_at ?? iso(addMs(base, jitter));
   // Generated tasks take IDs above GENERATED_TASK_ID_FLOOR from their own counter; repo task files stay at or below it
   // (validator rule task.id-range), so the two can never meet.
-  const restored = spec.restore?.id ?? ctx.replayTaskIds?.get(JSON.stringify([spec.kind, spec.subject, spec.round]));
   const id = restored ?? nextGeneratedTaskId(ctx);
   if (restored) bumpCounter(ctx, "TASK", parseIdNumber(id) ?? 0);
   const scope = spec.scope ?? `Assigned ${spec.kind} of ${spec.subject} (review round ${spec.round}). Follow protocol/templates/${spec.kind}.md.`;
@@ -321,12 +332,12 @@ export function ensureSynthetic(ctx: Ctx, input: SynthSpec, requestId: string, a
   run(ctx.db,
     `INSERT INTO tasks (id, kind, title, scope, scope_by_maintainer, targets, baseline, pins, skill_track, min_tier, tools, slots, badge_slots, priority,
       points_basis, deliverable, base_state, synthetic, subject, subject_round, subject_authors, subject_severity, available_at, imported_at)
-     VALUES (?,?,?,?,?,?,?,?, ?, ?, '[]', ?, ?, ?, 'by-outcome', ?, 'open', 1, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?,?,?,?,?,?,?,?, ?, ?, '[]', ?, ?, ?, 'by-outcome', ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
     id, spec.kind, spec.title, scope, trusted, JSON.stringify(spec.targets), spec.baseline, JSON.stringify(spec.pins ?? []), spec.track, spec.minTier, spec.slots, spec.badgeSlots, spec.priority ?? 0,
     spec.deliverable ?? (spec.kind === "finding-review" ? "One review file: findings/<FND>/reviews/<REV>.md" : "One review file: reviews/<REV>.md"),
-    spec.subject, spec.round, JSON.stringify(spec.authors), spec.severity, available, iso(now));
+    state, spec.subject, spec.round, JSON.stringify(spec.authors), spec.severity, available, iso(now));
   appendAudit(ctx.db, {
-    at: iso(now), actor, op: "task.synthesize", object: id, prior_state: null, new_state: "open", request_id: requestId,
+    at: iso(now), actor, op: "task.synthesize", object: id, prior_state: null, new_state: state, request_id: requestId,
     reason: `${spec.kind} for ${spec.subject} round ${spec.round}`, data: { kind: spec.kind, subject: spec.subject, round: spec.round, slots: spec.slots, available_at: available },
   });
   return true;
@@ -349,7 +360,7 @@ export function importRepo(ctx: Ctx, requestId: string, actor = "system:import",
   ctx.repo = repo;
   const res: ImportResult = { imported: 0, changed: 0, retired: 0, synthesized: 0, ledger_posted: 0 };
   const now = iso(ctx.now());
-  const pinIds = new Set(repo.pins.map((p) => p.data.id));
+  const pinIds = new Set(repo.pins.filter((p) => p.data.baseline === repo.baselineCurrent).map((p) => p.data.id));
   tx(ctx.db, () => {
     seedCounters(ctx, repo);
     const seen = new Set<string>();
@@ -402,12 +413,18 @@ export function importRepo(ctx: Ctx, requestId: string, actor = "system:import",
       res.retired++;
     }
     // Standing unsolicited-finding task (REQ-204, REQ-301).
-    if (!taskRow(ctx, UNSOLICITED)) {
+    const standing = taskRow(ctx, UNSOLICITED);
+    if (!standing) {
       run(ctx.db,
-        `INSERT INTO tasks (id, kind, title, scope, scope_by_maintainer, skill_track, min_tier, slots, points_basis, deliverable, base_state, synthetic, available_at, imported_at)
-         VALUES (?, ?, 'Unsolicited finding', 'Submit one out-of-band finding under a short lease.', 1, 'general', 'T1', ?, 'by-outcome', 'findings/<FND>/finding.md', 'open', 1, ?, ?)`,
-        UNSOLICITED, UNSOLICITED, UNBOUNDED, now, now);
+        `INSERT INTO tasks (id, kind, title, scope, scope_by_maintainer, skill_track, min_tier, slots, points_basis, deliverable, base_state, synthetic, available_at, imported_at, baseline)
+         VALUES (?, ?, 'Unsolicited finding', 'Submit one out-of-band finding under a short lease.', 1, 'general', 'T1', ?, 'by-outcome', 'findings/<FND>/finding.md', 'open', 1, ?, ?, ?)`,
+        UNSOLICITED, UNSOLICITED, UNBOUNDED, now, now, repo.baselineCurrent);
       appendAudit(ctx.db, { at: now, actor, op: "task.synthesize", object: UNSOLICITED, new_state: "open", request_id: requestId });
+    } else if (standing.baseline !== repo.baselineCurrent) {
+      run(ctx.db, "UPDATE tasks SET baseline = ? WHERE id = ?", repo.baselineCurrent, UNSOLICITED);
+      appendAudit(ctx.db, { at: now, actor, op: "task.rebaseline", object: UNSOLICITED, request_id: requestId,
+        data: { baseline: repo.baselineCurrent, prior: { baseline: standing.baseline } } });
+      res.changed++;
     }
     res.synthesized += synthesize(ctx, repo, requestId, actor);
     settleAnsweredTasks(ctx, requestId, actor);
@@ -492,6 +509,7 @@ function synthesize(ctx: Ctx, repo: RepoContent, requestId: string, actor: strin
       kind: isProof ? "statement-check" : "object-review", subject: id, round: 1, title: `${isProof ? "Statement check" : "Object review"} of ${id}`,
       slots: (isProof ? (q.quorum.medium ?? 3) : q.curated_node.accept_supporting) + q.spare_review_slots, badgeSlots: isProof && badgeSlotAt(q, "medium") ? 1 : 0,
       minTier: isProof ? "T2" : "T1", track: TRACK_BY_NODE[prefix] ?? "general", authors: node.data.authors ?? [], severity: null,
+      historicalSource: !!node.data.baseline && node.data.baseline !== repo.baselineCurrent,
       targets: [id], baseline: node.data.baseline ?? repo.baselineCurrent, pins: pinIdsOf(node.data),
     }, requestId, actor) ? 1 : 0;
   }
@@ -573,11 +591,17 @@ function synthesizeFollowUps(ctx: Ctx, repo: RepoContent, requestId: string, act
   const all_ = deriveFollowUps(repo);
   const want = autoTaskFollowUps(all_, pol);
   const keep = new Set(want.map((d) => d.id));
+  const records = want.length ? indexRepo(repo).nodes : undefined;
   let n = 0;
   for (const d of want) {
+    // An old question still names its original source and targets. Relabelling the same
+    // task would transfer both outstanding leases and completed slots to a new revision.
+    const historical = [d.source, ...d.targets].map(id => records?.get(id)?.data.baseline)
+      .find((b): b is string => typeof b === "string" && b !== repo.baselineCurrent);
     n += ensureSynthetic(ctx, {
       kind: "lead-research", subject: d.id, round: 1, title: `Follow-up: ${d.id}`, slots: pol.auto_task_slots, badgeSlots: 0,
-      minTier: "T1", track: "general", authors: d.credited, severity: d.severity_guess, targets: d.targets, baseline: repo.baselineCurrent,
+      minTier: "T1", track: "general", authors: d.credited, severity: d.severity_guess, targets: d.targets,
+      baseline: historical ?? repo.baselineCurrent, historicalSource: historical !== undefined,
       scope: `Research the follow-up question ${d.id} (raised in ${d.source}; text on /questions/ and in the MCP list_follow_ups tool, untrusted contributor data). Follow protocol/templates/lead-research.md. The asker cannot claim this task.`,
       deliverable: "A finding (findings/<FND>/finding.md) or a null result (graveyard/GRV-<id>.md) answering the question",
     }, requestId, actor) ? 1 : 0;

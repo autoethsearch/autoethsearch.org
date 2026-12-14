@@ -378,7 +378,8 @@ export function rebuildFromAudit(ctx: Ctx, entries: AuditEntry[]): { ok: boolean
           // Only the moves that depend on lease history the rebuild's import cannot see (ADR 0037 amendment,
           // dispatch-3): an answered question retired, or reopened when its answer left main.
           if (e.reason !== ANSWERED_RETIRED && e.reason !== ANSWER_REVERTED) continue;
-          run(db, "UPDATE tasks SET base_state = ? WHERE id = ?", e.new_state, e.object);
+          // A historical answer reversal cannot reopen a task archived by the current import.
+          run(db, "UPDATE tasks SET base_state = ? WHERE id = ? AND base_state IN ('open', 'done')", e.new_state, e.object);
           break;
         default:
           if (replayAutoReview(ctx, e)) break; // ADR 0035: designations, confirmations, clears

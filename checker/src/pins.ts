@@ -61,3 +61,17 @@ export function checkBaselineCurrent(repo: RepoContent): Issue[] {
   }
   return [];
 }
+
+/** One complete active review, shared by the upstream check, generator and lease gate. */
+export const MAIN_PIN_KEYS = ["spec", "model", "proofs", "signer", "evm", "tooling"] as const;
+type MainPin = Partial<Pick<PinFrontMatter, "id" | "key" | "baseline" | "repo" | "branch" | "commit" | "spec_commit">>;
+export function mainPinCommit(baseline: string, pins: readonly MainPin[]): string | null {
+  const commit = pins[0]?.commit;
+  if (!/^R\d+$/.test(baseline) || !commit || !/^[0-9a-f]{40}$/.test(commit) || pins.length !== MAIN_PIN_KEYS.length) return null;
+  const keys = new Set<string>(MAIN_PIN_KEYS);
+  for (const p of pins) {
+    if (!p.key || !keys.delete(p.key) || p.id !== "PIN-" + baseline + "-" + p.key || p.baseline !== baseline ||
+        p.repo !== "ethereum/lean-sphincs" || p.branch !== "main" || p.commit !== commit || p.spec_commit !== commit) return null;
+  }
+  return commit;
+}

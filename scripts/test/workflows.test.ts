@@ -268,6 +268,19 @@ describe("workflow files", () => {
     expect(step.run).toContain("API_SNAPSHOT=$RUNNER_TEMP/api-snapshot.json");
   });
 
+  it("checks the upstream main ref on a separate read-only schedule", () => {
+    const monitor = parsed.get("upstream-drift.yml")!;
+    expect(monitor.on).toMatchObject({ schedule: [{ cron: "17 * * * *" }], workflow_dispatch: null, push: { branches: ["main"] } });
+    expect(Object.keys(monitor.on as object).sort()).toEqual(["push", "schedule", "workflow_dispatch"]);
+    const job = monitor.jobs!["check-main"]!;
+    expect(job.if).toBe("github.repository == 'ethfleet/sphincs.review' && github.ref == 'refs/heads/main'");
+    expect(job.permissions).toEqual({ contents: "read" });
+    expect(job.steps!.filter(step => step.run)).toEqual([
+      { run: "bun install --frozen-lockfile --ignore-scripts" },
+      { name: expect.any(String), env: { GH_TOKEN: "${{ github.token }}" }, run: "bun scripts/ops/upstream-drift.ts --check-main" },
+    ]);
+  });
+
   it("gates scheduled freshness checks with the site build while allowing manual checks on upstream main", () => {
     const monitor = parsed.get("site-freshness.yml")!;
     expect(monitor.on).toMatchObject({ schedule: [{ cron: "4,14,24,34,44,54 * * * *" }] });

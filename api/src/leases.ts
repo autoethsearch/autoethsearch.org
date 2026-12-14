@@ -318,6 +318,7 @@ function chooseSlot(ctx: Ctx, t: TaskRow, badge: boolean): number | null {
 
 export function issueLease(ctx: Ctx, p: PersonRow, t: TaskRow, agent: AgentDeclaration, requestId: string): LeaseRow {
   return tx(ctx.db, () => {
+    ctx.upstreamHead?.assertCurrent(ctx);
     const fresh = taskRow(ctx, t.id) as TaskRow;
     const now = ctx.now();
     if (liveState(ctx, fresh) !== "open" || fresh.available_at > iso(now)) throw new ApiError("task-not-open", liveState(ctx, fresh));
