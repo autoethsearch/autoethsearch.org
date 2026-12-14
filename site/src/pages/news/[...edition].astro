@@ -1,0 +1,71 @@
+---
+import "../../styles/news.css";
+import Base from "../../layouts/Base.astro";
+import Person from "../../components/Person.astro";
+import JournalArt from "../../components/JournalArt.astro";
+import { editions, labels, newsPath, pageSize, type Section } from "../../lib/news.ts";
+import { focusesFor, mapUrl } from "../../lib/map-records.ts";
+
+export function getStaticPaths() {
+  return editions.flatMap(({section, items}) => {
+    const pages = Math.max(1, Math.ceil(items.length / pageSize));
+    return Array.from({length:pages}, (_,i) => ({
+      params:{edition:newsPath(section,i+1).split("/").slice(2,-1).join("/") || undefined},
+      props:{section, page:i+1, pages},
+    }));
+  });
+}
+interface Props {section: Section; page: number; pages: number}
+const {section, page, pages} = Astro.props;
+const {title,items} = editions.find(e => e.section === section)!;
+const pageTitle = "Research news" + (section === "all" ? "" : " · " + title) + (page > 1 ? " · " + page : "");
+const shown = items.slice((page-1)*pageSize,page*pageSize);
+const formatDate = new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
+---
+<Base title={pageTitle} description="Read the original summaries from leanSPHINCS contributors and follow their work to the underlying records." feed={{href:"/news.xml",title:"Research news"}}>
+  <div class="journal">
+    <header>
+      <div class="journal-line">
+        <h1>Research news</h1>
+        <a href="/news.xml">Subscribe via Atom ↗</a>
+      </div>
+      <p>Contributors describe what they checked in their own words. The review team evaluates findings separately from coverage notes and null results.</p>
+    </header>
+    <nav aria-label="News categories" class="journal-tabs">
+      {editions.map(e => <a href={newsPath(e.section)} aria-current={e.section===section?"page":undefined}>{e.title} <span>{e.items.length}</span></a>)}
+    </nav>
+    {shown.length===0 && <p class="empty">No {section === "all" ? "updates" : title.toLowerCase()} yet. <a href="/activity/">See all review activity →</a></p>}
+    {shown.map(({node,kind,url,date},i) => {
+      const focus = focusesFor(node.id)[0];
+      const lead = i === 0 && page === 1;
+      return <article class:list={["journal-entry",{"journal-feature":lead}]} data-news={node.id}>
+        <div class="journal-copy">
+          <div class="journal-byline">
+            <strong>{labels[kind]}</strong>
+            <time datetime={date}>{formatDate.format(new Date(date))}</time>
+          </div>
+          <h2><a href={url} class="verbatim" dir="auto">{node.title}</a></h2>
+          {node.summary && <p class="verbatim" dir="auto">{node.summary}</p>}
+          <div class="journal-line">
+            <div class="journal-authors">
+              {node.authors.map(id => <Person id={id}/>)}
+              {node.agent?.tool && <span>with <bdi class="verbatim">{node.agent.tool}</bdi></span>}
+            </div>
+            {focus && <a class="journal-map" href={mapUrl(focus)}>View on map ↗</a>}
+          </div>
+        </div>
+        {lead && <JournalArt />}
+      </article>
+    })}
+    {pages>1 && <nav class="journal-line" aria-label="News pages">
+      {page>1 && <a href={newsPath(section,page-1)}>← Newer</a>}
+      <span>Page {page} of {pages}</span>
+      {page<pages && <a href={newsPath(section,page+1)}>Older →</a>}
+    </nav>}
+    <footer>
+      <h2>Follow the review</h2>
+      <p>These summaries come from merged records, ordered by the date their authors recorded. A null result describes a line of inquiry that didn’t produce a finding. Read the original record for its scope and limits.</p>
+      <div><a href="/fleet/#reports">Field notes</a><a href="/activity/">Activity log</a><a href="/board/queue/#evidence">Finding reviews</a><a href="/people/">Contributors</a></div>
+    </footer>
+  </div>
+</Base>

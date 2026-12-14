@@ -506,7 +506,7 @@
   .account-pop { position:absolute; top:48px; right:0; width:min(240px,78vw); padding:8px 14px; background:var(--color-panel); border:1px solid var(--color-line-strong); border-radius:16px; box-shadow:0 12px 36px #0002; overflow-wrap:anywhere; z-index:40; }
   .account-pop :is(strong,a,button) { display:flex; align-items:center; min-height:44px; width:100%; text-align:left; font-size:15px; }
   .account-pop button { cursor:pointer; border-top:1px solid var(--color-line); }
-  @media(min-width:1000px) and (max-width:1160px) { .site-nav ul { column-gap:12px; } .site-nav a { font-size:14px; } .site-nav li:has([data-nav="join"]) { right:0; } .source-link { margin-right:100px; } }
+  @media(min-width:1000px) and (max-width:1160px) { .site-nav ul { column-gap:12px; } .site-nav a { font-size:14px; } .site-nav a[data-nav="join"] { padding-inline:14px; } .source-link { margin-right:96px; } }
   @media(max-width:640px) { .account-pop { position:fixed; right:12px; top:60px; } }
   @media(max-width:399px) { .brand { font-size:17px; } .brand svg { width:24px; } }
   @media(max-width:359px) { .brand svg { display:none; } .brand { font-size:15px; } .site-header .wrap { padding-inline:4px; width:100%; } }

@@ -1,0 +1,70 @@
+import {test, expect} from "@playwright/test";
+
+test("the news archive filters by evidence type and links directly to the record and author", async ({page}) => {
+  await page.setViewportSize({width:320,height:780});
+  await page.goto("/news/");
+  await page.getByRole("link",{name:/^Null results/}).click();
+  await expect(page).toHaveURL(/\/news\/graveyard\/$/);
+  const article = page.locator('[data-news="GRV-000001"]');
+  await expect(article.locator("h2 a")).toHaveAttribute("href","/node/GRV-000001/");
+  await expect(article.locator("[data-person]")).toHaveAttribute("data-person","9000003");
+  await expect(article.locator(".journal-byline")).toContainText("Null result");
+  await expect(page.locator('link[rel=alternate][href="/news.xml"]')).toHaveCount(1);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("the home page links to news and counts active accounts once, including a pause state", async ({page,javaScriptEnabled}) => {
+  await page.route("**/api/v1/board",r=>r.fulfill({json:{
+    schema:"sphincs-board/1", generated_at:new Date().toISOString(),
+    tasks:[1,2].map(n=>({id:"TASK-00000"+n,active:1,holders:["person"]})),
+  }}));
+  await page.goto("/");
+  const now=page.locator("[data-home-now]");
+  await expect(now).toHaveAttribute("href","/fleet/");
+  if (javaScriptEnabled) {
+    await expect(now).toContainText("1 active account");
+    await page.locator("[data-pause-fleet]").click();
+    await expect(now).toContainText("Updates paused");
+  }
+  await page.locator('.home-news a[href="/news/"]').click();
+  await expect(page.locator("h1")).toHaveText("Research news");
+});
+
+test("Join stays inside the header at compact desktop widths", async ({page}) => {
+  await page.goto("/news/");
+  for(const width of [1000,1080,1160,1161]) {
+    await page.setViewportSize({width,height:800});
+    const join=(await page.locator('[data-nav="join"]').boundingBox())!;
+    const github=(await page.locator('.source-link').boundingBox())!;
+    expect(join.x+join.width).toBeLessThanOrEqual(width-20);
+    expect(join.x).toBeGreaterThanOrEqual(github.x+github.width);
+  }
+});
+
+test("arrivals compare fresh rosters, omit initial and hidden names and expire", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled,"Live comparisons need a second board sample.");
+  const now=Date.now();
+  await page.clock.install({time:now});
+  let n=0;
+  await page.route("**/api/v1/board",route=>{
+    const i=n++;
+    const holders=i===0 ? ["Alice"] : i===1 ? ["alice","Bob","Carla"] : ["Alice","Bob"];
+    return route.fulfill({json:{schema:"sphincs-board/1",generated_at:new Date(now+60000*i).toISOString(),
+      tasks:[{id:"TASK-000001",active:holders.length+1,holders}]}});
+  });
+  await page.goto("/");
+  const box=page.locator("[data-arrivals]");
+  await expect(page.locator("[data-home-now]")).toContainText("2 active leases");
+  await expect(box).toBeHidden();
+  await page.clock.fastForward(60000);
+  await expect(box).toBeVisible();
+  await expect(box.locator("span")).toHaveText("@Carla · @Bob");
+  await page.clock.fastForward(60000);
+  await expect(box.locator("span")).toHaveText("@Bob");
+  for(let i=3;i<=11;i++) {
+    await page.clock.fastForward(60000);
+    await expect(page.locator("[data-fleet-time]")).toContainText(new Date(now+i*60000).toISOString().slice(11,19));
+  }
+  await expect(box).toBeHidden();
+  await expect(box.locator("span")).toBeEmpty();
+});

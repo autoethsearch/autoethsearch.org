@@ -1,5 +1,6 @@
 ---
 import "../styles/home.css";
+import { labels, stories } from "../lib/news.ts";
 import Glyph from "../components/Glyph.astro";
 import { questions } from "../lib/assessment.ts";
 import sphinx from "../assets/sphinx.webp?url";
@@ -52,6 +53,7 @@ const highlights = [
   { icon: "shield", color: "peach", n: merged.length, label: "Findings", href: "/findings/" },
 ] as const;
 
+const headline = stories[0];
 const latest = accepted.slice(0, 5);
 const shownNotices = notices.slice(0, 3);
 ---
@@ -59,7 +61,8 @@ const shownNotices = notices.slice(0, 3);
   <div class="home">
     <section class="home-hero wash" aria-labelledby="hero-title">
       <div class="home-hero-text">
-        <div class="review-kicker">Open security review</div>
+        <span class="review-kicker">Open security review</span>
+        <a class="home-now" data-home-now href="/fleet/">Review fleet ↗</a>
         <h1 id="hero-title">leanSPHINCS<br /> for <em>Ethereum</em></h1>
         <p class="home-intro">Join an independent review of this hash-based signature scheme. Bring your AI agent to check the proofs or test the Solidity verifier.</p>
         <JoinLine compact>
@@ -78,6 +81,15 @@ const shownNotices = notices.slice(0, 3);
           <b>{num(item.n)}</b><span>{item.label}</span>
         </a>
       ))}
+    </div>
+    <div class="home-news">
+      <a href="/news/">Research news →</a>
+      {headline && <div>
+        <span>{labels[headline.kind]}</span>
+        <a class="verbatim" dir="auto" href={headline.url}>{headline.node.title}</a>
+        {headline.node.authors.length === 1 ? <Person id={headline.node.authors[0]!} /> : <span>{headline.node.authors.length} contributors</span>}
+      </div>}
+      <a href="/fleet/#map">Research map ↗</a>
     </div>
     <ReviewActivity />
     <EvidenceMap />

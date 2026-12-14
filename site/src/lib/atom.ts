@@ -2,7 +2,7 @@ import type { ActivityItem } from "./data.ts";
 import { hrefFor, snapshotTime } from "./data.ts";
 import { config } from "./config.ts";
 
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const iso = (s: string) => {
   const t = Date.parse(s);
   return Number.isFinite(t) ? new Date(t).toISOString() : "1970-01-01T00:00:00.000Z";
