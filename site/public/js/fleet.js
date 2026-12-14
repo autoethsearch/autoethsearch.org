@@ -171,6 +171,17 @@
   const live = crew?.querySelector("[data-live-crew]");
   const recent = crew?.querySelector("[data-recent-crew]");
   const selection = viewer?.querySelector("[data-fleet-selection]");
+  const follow = document.querySelector("[data-follow-form]");
+  const info = document.querySelector("[data-follow-info]");
+  const pending = follow?.querySelector("[data-follow-pending]");
+  function pendingStatus() {
+    if (!pending) return;
+    const login = selectedLogin();
+    pending.hidden = !login || !viewer.hidden || !fallback?.hidden;
+    pending.textContent = pending.hidden ? "" : paused
+      ? "Updates paused. Resume updates to follow @" + login + "."
+      : "Checking public assignments for @" + login + "…";
+  }
   const fallback = document.querySelector("[data-fleet-fallback]");
   const retry = fallback?.querySelector("[data-retry-fleet]");
   const selectedLogin = () => /^#participant=([\w-]{1,39})$/.exec(location.hash)?.[1];
@@ -251,12 +262,28 @@
     group.append(link(task),jump);
     return group;
   }
+  let watchState = "Waiting for a board update";
+  function watchStatus(message) {
+    watchState = message;
+    if (!info || info.hidden) return;
+    const when = previous ? " · Last check " + new Date(previous).toISOString().slice(11,19) + " UTC" : "";
+    info.querySelector("[data-follow-update]").textContent = message + when;
+  }
   function render() {
     if (!viewer) return;
     const selected = selection && selectedLogin();
     const term = query.value.toLowerCase().trim();
     const task = selection && selectedTask();
     if (selection) selection.hidden = !selected && !task;
+    if (info) {
+      info.hidden = !selected;
+      const link = info.querySelector("[data-follow-notes]");
+      const path = selected && profiles.get(selected.toLowerCase());
+      link.hidden = !path;
+      if (path) link.href = path + "#progress";
+      else link.removeAttribute("href");
+      watchStatus(watchState);
+    }
     if (selected || task) {
       selection.querySelector("span").textContent = task ? "Participants on " + task : "Assignments for @" + selected;
       const profile = selected && profiles.get(selected.toLowerCase());
@@ -308,6 +335,11 @@
     next.disabled = start + size >= matches.length;
     query.hidden = track.hidden = people.length === 0;
     viewer.hidden = false;
+    pendingStatus();
+  }
+  function waitingForRoster() {
+    return document.activeElement === document.body ||
+      (follow?.contains(document.activeElement) && !follow.querySelector("input").value);
   }
   function focusViewer() {
     const target = viewer.hidden ? fallback : viewer;
@@ -321,6 +353,7 @@
     published.href = profile ? profile + "#leases-h" : "#work";
     published.textContent = profile ? "See published assignments on profile ↗" : "Published assignments ↓";
     fallback.hidden = false;
+    pendingStatus();
   }
   function followParticipant() {
     if (!rosterTarget()) return;
@@ -337,6 +370,21 @@
     focusViewer();
   }
   if (viewer) {
+    if (follow) {
+      // The public handle stays in the fragment. All visitors use the same board request.
+      const handle = follow.querySelector("input");
+      follow.onsubmit = event => {
+        event.preventDefault();
+        const value = handle.value.replace(/^@/,"");
+        if (!/^[a-zA-Z0-9-]{1,39}$/.test(value)) return;
+        const hash = "#participant=" + value;
+        if (hash === location.hash) followParticipant();
+        else location.hash = hash;
+        handle.value = "";
+      };
+      follow.hidden = false;
+      document.querySelector("[data-follow-static]").hidden = true;
+    }
     function clearSelection() {
       if (selectedLogin() || selectedTask()) history.replaceState(history.state, "", location.pathname + location.search + "#participants");
     }
@@ -359,7 +407,9 @@
         followParticipant();
       }
     });
+    pendingStatus();
     window.addEventListener("hashchange", () => {
+      pendingStatus();
       if (fallback && !fallback.hidden) showFallback();
       if (selection && !viewer.hidden && !rosterTarget() && !selection.hidden) render();
       followParticipant();
@@ -391,6 +441,7 @@
         if (live && !live.hidden) live.querySelector("[data-crew-label]").textContent = "Last check · " + new Date(previous).toISOString().slice(11,19) + " UTC";
         if (!arrivals?.contains(document.activeElement)) arrivals.hidden = true;
       }
+      watchStatus("Refresh on hold while reading");
       stamp.textContent = "Refresh on hold while reading · " + (previous ? "Last check " + new Date(previous).toISOString().slice(11,19) + " UTC · " : "") + snapshot;
       return;
     }
@@ -426,6 +477,7 @@
         : users.size + " active account" + (users.size === 1 ? "" : "s")) + " ↗";
       previous = at;
       unlisted = hidden;
+      watchStatus("Watching public assignments · Checks every minute while visible");
       document.dispatchEvent(new CustomEvent("fleet-board", {detail:board}));
       if (viewer) {
         people = [...users.values()].sort((a,b) => a.login.localeCompare(b.login));
@@ -433,17 +485,18 @@
         const returning = fallback?.contains(document.activeElement);
         if (fallback) fallback.hidden = true;
         render();
-        if (returning || (initial && document.activeElement === document.body && rosterTarget())) focusViewer();
+        if (returning || (initial && waitingForRoster() && rosterTarget())) focusViewer();
       }
       work?.replaceChildren(...(rows.length ? rows : [active ? "No named assignments." : "No active assignments."]));
       stamp.textContent = "Board checked " + new Date(at).toISOString().slice(11,19) + " UTC · " + snapshot;
     } catch {
       document.dispatchEvent(new CustomEvent("fleet-unavailable"));
+      watchStatus("Board unavailable · Showing the last result");
       resetRoster();
       if (viewer?.hidden && fallback && !paused && !document.hidden) {
         const first = fallback.hidden;
         showFallback();
-        if (first && document.activeElement === document.body && rosterTarget()) focusViewer();
+        if (first && waitingForRoster() && rosterTarget()) focusViewer();
       }
       stamp.textContent = "Refresh unavailable · " + (previous ? "Last check " + new Date(previous).toISOString().slice(11,19) + " UTC · " : "") + snapshot;
     } finally {
@@ -455,7 +508,9 @@
   pause.hidden = false;
   pause.addEventListener("click", () => {
     paused = !paused;
+    pendingStatus();
     if (retry) retry.disabled = paused || checking;
+    watchStatus(paused ? "Updates paused" : "Checking the board…");
     pause.textContent = paused ? "Resume updates" : "Pause updates";
     document.dispatchEvent(new CustomEvent("fleet-pause", {detail:paused}));
     resetRoster();

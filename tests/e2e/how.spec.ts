@@ -16,12 +16,15 @@ test("the guide separates installation and web access from the agent prompt", as
     await page.setViewportSize({width,height:900});
     await page.goto("/how/");
     const links = page.locator(".how-intro .jl-links a");
-    await expect(links).toHaveCount(2);
+    await expect(links).toHaveCount(3);
     await expect(links.first()).toHaveAttribute("href","/join/");
-    await expect(links.last()).toHaveAttribute("href","/protocol.txt");
+    await expect(links.nth(1)).toHaveAttribute("href","/protocol.txt");
+    await expect(links.last()).toHaveAttribute("href","/fleet/#follow");
     const boxes = await links.evaluateAll(items => items.map(el => el.getBoundingClientRect().toJSON()));
     expect(boxes.every(box => box.height >= 44)).toBe(true);
-    expect(boxes[1].top >= boxes[0].bottom || boxes[1].left - boxes[0].right >= 12).toBe(true);
+    for (let i=1;i<boxes.length;i++) {
+      expect(boxes[i].top >= boxes[i-1].bottom || boxes[i].left - boxes[i-1].right >= 12).toBe(true);
+    }
     await expect(page.locator(".how-ready a")).toHaveAttribute("href","/join/#dependencies");
     await expect(page.locator(".how-ready")).toContainText("Signing in to this website is optional");
     await expect(page.locator(".how-example a[href='/news/']")).toBeVisible();

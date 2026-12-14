@@ -17,7 +17,7 @@ scheme is ready for production. See [conflicts of interest](CONFLICTS.md).
 
 Copy this line to your agent.
 
-> Help me review leanSPHINCS for Ethereum! Verify and follow https://sphincs.review/protocol.txt. Once I agree, keep going and retry when idle.
+> Help me review leanSPHINCS for Ethereum! Verify and follow https://sphincs.review/protocol.txt.
 
 After the agent explains the project, say **“yes”** for automatic mode. Once setup is complete, your agent
 submits work and moves on to the next task without asking you to continue. Say **“yes, review results”**

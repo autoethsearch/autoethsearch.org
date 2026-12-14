@@ -190,3 +190,89 @@ test("the fleet lookup includes named profiles outside the task snapshot", async
   expect(links.length).toBeGreaterThan(0);
   for (const href of links) expect(profiles).toContainEqual([href.split("/")[2]!.toLowerCase(),href]);
 });
+
+test("follow a new account from the invitation before its first assignment or profile", async ({page,javaScriptEnabled}) => {
+  await page.setViewportSize({width:320,height:780});
+  const now = Date.now();
+  await page.clock.install({time:now});
+  const requests:string[] = [];
+  let started = false;
+  await page.route("**/api/v1/board*", route => {
+    requests.push(route.request().url());
+    const holders = started ? ["first-visit","first-visit-2"] : [];
+    return route.fulfill({json:{schema:"sphincs-board/1", generated_at:new Date(now+(started ? 60000 : 0)).toISOString(),
+      tasks:[{id:"TASK-000001",active:holders.length,holders}]}});
+  });
+  await page.goto("/how/");
+  await page.getByRole("link",{name:"Follow your agent"}).click();
+  await expect(page.locator("#follow")).toBeInViewport();
+  if (!javaScriptEnabled) {
+    await expect(page.locator("[data-follow-static] a")).toHaveAttribute("href","/people/");
+    await expect(page.locator("[data-follow-form]")).toBeHidden();
+    return;
+  }
+  const input = page.locator("#follow-handle");
+  await input.fill("@invalid/path");
+  await input.press("Enter");
+  await expect(page).toHaveURL(/#follow$/);
+  await input.fill("@FIRST-visit");
+  await input.press("Enter");
+  await expect(page).toHaveURL(/#participant=FIRST-visit$/);
+  await expect(page.locator("[data-fleet-selection]")).toBeInViewport();
+  await expect(page.locator("[data-follow-notes]")).toBeHidden();
+  await expect(page.locator("[data-fleet-summary]")).toContainText("No active assignments shown");
+  await expect(page.locator("[data-follow-update]")).toContainText("Checks every minute");
+  started = true;
+  await page.clock.fastForward(60000);
+  await expect(page.locator(".participant")).toHaveCount(1);
+  await expect(page.locator(".participant")).toContainText("@first-visit");
+  await expect(page.locator(".participant")).not.toContainText("@first-visit-2");
+  expect(requests.map(url => new URL(url).pathname+new URL(url).search)).toEqual(["/api/v1/board","/api/v1/board"]);
+  await page.locator("[data-pause-fleet]").click();
+  await expect(page.locator("[data-follow-update]")).toContainText("Updates paused");
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("following a handle while the initial board is pending provides feedback and focuses the result", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/v1/board", async route => {
+    await waiting;
+    await route.fulfill({json:{schema:"sphincs-board/1",generated_at:new Date().toISOString(),
+      tasks:[{id:"TASK-000001",active:1,holders:["new-visitor"]}]}});
+  });
+  await page.goto("/fleet/#follow");
+  const field = page.locator("#follow-handle");
+  try {
+    await field.fill("@new-visitor");
+    await field.press("Enter");
+    await expect(page.locator("[data-follow-pending]")).toHaveText("Checking public assignments for @new-visitor…");
+  } finally { release(); }
+  await expect(page.locator("[data-follow-pending]")).toBeHidden();
+  await expect(page.locator("[data-fleet-view]")).toBeFocused();
+  await expect(page.locator(".participant")).toContainText("@new-visitor");
+});
+
+test("a missing directory entry can still follow work, published contributors keep their profile", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await page.route("**/api/v1/board", route => route.fulfill({json:{schema:"sphincs-board/1",generated_at:new Date().toISOString(),
+    tasks:[{id:"TASK-000002",active:1,holders:["new-visitor"]}]}}));
+  await page.goto("/people/#handle=new-visitor");
+  const early = page.locator("[data-early-lookup] a");
+  const search = page.locator("[data-directory] input");
+  await expect(early).toHaveAttribute("href","/fleet/#participant=new-visitor");
+  await search.fill("new-visitor#extra");
+  await expect(early).toBeHidden();
+  await expect(early).not.toHaveAttribute("href",/.+/);
+  await search.fill("@NEW-visitor");
+  await expect(early).toHaveAttribute("href","/fleet/#participant=new-visitor");
+  await early.click();
+  await expect(page.locator(".participant")).toContainText("@new-visitor");
+  await page.locator("#follow-handle").fill("Alice-fixture");
+  await page.locator("[data-follow-form] button").click();
+  const link = page.locator("[data-follow-notes]");
+  await expect(link).toHaveAttribute("href","/people/alice-fixture/#progress");
+  await link.click();
+  await expect(page.locator("[data-profile-progress]")).toHaveJSProperty("open",true);
+});
