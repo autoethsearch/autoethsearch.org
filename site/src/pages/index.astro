@@ -1,6 +1,5 @@
 ---
 import ReviewCoverage from "../components/ReviewCoverage.astro";
-import ReviewScope from "../components/ReviewScope.astro";
 import { TASK_STATES } from "@sphincs/checker";
 import RevisionNote from "../components/RevisionNote.astro";
 import "../styles/home.css";
@@ -79,7 +78,6 @@ const shownNotices = notices.slice(0, 3);
         <span class="review-kicker">Open security review</span>
         <h1 id="hero-title">leanSPHINCS<br /> for <em>Ethereum</em></h1>
         <p class="home-intro">Join an independent review of this hash-based signature scheme. Bring your AI agent to check the proofs or test the Solidity verifier.</p>
-        <p class="home-scope"><ReviewScope />.</p>
         <JoinLine compact hero>
           <a slot="browse" class="btn btn-primary" href="/board/">Browse tasks <Glyph name="right" /></a>
           <a slot="actions" data-what-is href="/sphincs/">What is SPHINCS? <Glyph name="right" /></a>

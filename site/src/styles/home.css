@@ -91,7 +91,6 @@
 main:has(.home) { padding-bottom: 0; }
 .home-hero { display: grid; grid-template-columns: 47% 53%; align-items: start; padding: 24px 0 98px; row-gap: 24px; }
 .home-hero-text, .home-art { width: 100%; min-width: 0; }
-.home-scope { font-size: 14px; color: var(--color-muted); margin: 12px 0 0; }
 #hero-title { font-size: clamp(58px,5.75vw,86px); font-weight: 665; letter-spacing: -.061em; line-height: 1.045; margin: 22px 0; }
 #hero-title em { font: italic 400 1.15em/.88 "Instrument Serif", serif; letter-spacing: -.041em; color: var(--color-accent); margin-left: .06em; }
 .home-intro { max-width: 493px; color: var(--color-muted); font-size: clamp(17px,1.34vw,20px); line-height: 1.55; letter-spacing: -.35px; margin: 0; }
@@ -313,7 +312,6 @@ main:has(.home) { padding-bottom: 0; }
 @media (max-width:855px) {
   .home-hero { align-items:center }
   .agent-feed { padding:6px 14px 12px }
-  .home-scope { margin-top:6px; font-size:13px }
   .agent-head a { min-height:44px; display:inline-flex; align-items:center }
 }
 @media (max-width:400px) {

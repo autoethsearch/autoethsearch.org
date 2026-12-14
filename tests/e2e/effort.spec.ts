@@ -30,7 +30,8 @@ test("both invitations preview on hover or focus, copy only on click and dismiss
   expect((await prompt.boundingBox())!.y).toBeLessThan((await main.boundingBox())!.y);
   await main.press("Enter");
   await expect(prompt).toContainText("Copied to your clipboard");
-  await page.locator("#hero-title").click();
+  // The preview can cover the heading. Click the artwork outside it.
+  await page.locator(".sphinx-art").click();
   await expect(prompt).toBeHidden();
 });
 

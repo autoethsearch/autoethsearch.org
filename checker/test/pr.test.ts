@@ -163,16 +163,17 @@ describe("platform brand assets (ADR 0022)", () => {
     "site/src/assets/dm-sans.woff2": 36980,
     "site/src/assets/instrument-serif-italic.woff2": 15684,
     "site/src/assets/sphinx.webp": 618246,
+    "site/public/twin-sphinxes.jpg": 287147,
   };
 
-  it("allows only the generated assets and the three pinned design inputs", () => {
+  it("allows only the generated assets and the pinned design inputs", () => {
     const generated = readFileSync("site/brand/SHA256SUMS", "utf8").trim().split("\n").map(l => l.split(/\s+/)[1]!);
     const inputsPresent = Object.keys(sourceLimits).some(p => existsSync(p));
     const sources = readFileSync("site/brand/SOURCES.sha256", "utf8").trim().split("\n").map(line => {
       const [digest, path] = line.split(/\s+/);
       expect(digest).toMatch(/^[a-f0-9]{64}$/);
       // The gate uses policy from main, so these paths are reserved before the asset PR lands.
-      if (inputsPresent) {
+      if (inputsPresent && (path !== "site/public/twin-sphinxes.jpg" || existsSync(path))) {
         const bytes = readFileSync(path!);
         expect(bytes.length).toBe(caps[path!]!);
         expect(createHash("sha256").update(bytes).digest("hex")).toBe(digest);

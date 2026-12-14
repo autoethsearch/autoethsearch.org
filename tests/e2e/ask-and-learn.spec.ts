@@ -85,7 +85,9 @@ test("the upstream guide links its revision and separates R1 from the Lean signi
 });
 
 test("the pinned review is clear before copying the prompt and on filtered pages", async ({ page }) => {
-  for (const url of ["/", "/join/", "/how/", "/settings/"]) {
+  await page.goto("/");
+  await expect(page.locator("[data-review-scope]")).toHaveCount(0);
+  for (const url of ["/join/", "/how/", "/settings/"]) {
     await page.goto(url);
     const scope = page.locator("[data-review-scope]");
     await expect(scope.locator("a")).toHaveAttribute("href", "/sphincs/changes/");
