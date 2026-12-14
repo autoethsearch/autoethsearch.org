@@ -404,14 +404,22 @@ export function createApp(deps: Deps): App {
     });
     app.delete(`${base}/:id`, (c) => mutate(c, (a) => {
       const id = c.req.param("id");
-      return revokeSession(ctx, a.person, id === "current" ? a.session.id : id, c.get("requestId"));
+      const target = id === "current" ? a.session.id : id;
+      const result = revokeSession(ctx, a.person, target, c.get("requestId"));
+      if (a.viaCookie && target === a.session.id) {
+        c.header("Set-Cookie", "__Host-sphincs_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0", { append: true });
+        c.header("Set-Cookie", "__Host-sphincs_csrf=; Path=/; Secure; SameSite=Strict; Max-Age=0", { append: true });
+      }
+      return result;
     }));
   }
 
   // Browser web flow (maintainers, badge confirmations). GitHub interaction is behind GitHubClient.
-  app.get("/auth/github/login", (c) => {
+  app.get("/api/v1/auth/browser", c => c.json({ settings: true }));
+  app.on("GET", ["/auth/github/login", "/auth/github/settings"], (c) => {
     unauthCall(c, "oauth_start");
-    const state = randomToken(18);
+    // Bind the UI destination to the single-use, cookie-bound state. No arbitrary redirect.
+    const state = (c.req.path === "/auth/github/settings" ? "settings." : "") + randomToken(18);
     // States are only deleted by a successful callback; drop abandoned ones past the 10-minute window so the meta
     // table can't grow without bound.
     run(ctx.db, "DELETE FROM meta WHERE key LIKE 'oauth-state:%' AND value < ?", iso(new Date(nowMs() - 10 * MIN)));
@@ -429,9 +437,19 @@ export function createApp(deps: Deps): App {
     run(ctx.db, "DELETE FROM meta WHERE key = ?", `oauth-state:${sha256(state)}`);
     const tok = await ctx.github.exchangeWebCode(code);
     if (!tok) throw new ApiError("unauthenticated", "oauth-code-invalid");
-    const r = await signIn(ctx, tok.token, "browser", c.get("requestId"));
+    const settings = state.startsWith("settings.");
+    const r = await signIn(ctx, tok.token, "browser", c.get("requestId"), undefined, settings);
     c.header("Set-Cookie", `__Host-sphincs_session=${String(r.access_token)}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=86400`, { append: true });
     c.header("Set-Cookie", "__Host-sphincs_oauth=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0", { append: true });
+    if (settings) {
+      // Only the CSRF challenge is readable. Session access stays HttpOnly.
+      c.header("Set-Cookie", `__Host-sphincs_csrf=${String(r.csrf_token)}; Path=/; Secure; SameSite=Strict; Max-Age=86400`, { append: true });
+      return c.redirect("/settings/", 303);
+    }
+    // The operator flow replaces a browser session. Discard its old settings challenge.
+    if (c.req.header("cookie")?.includes("__Host-sphincs_csrf=")) {
+      c.header("Set-Cookie", "__Host-sphincs_csrf=; Path=/; Secure; SameSite=Strict; Max-Age=0", { append: true });
+    }
     return c.json({ session_id: r.session_id, role: r.role, csrf_token: r.csrf_token, person: r.person });
   });
 

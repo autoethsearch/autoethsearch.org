@@ -1,0 +1,124 @@
+(() => {
+  const find = selector => document.querySelector(selector);
+  const menu = find("[data-user-menu]");
+  const settings = find("[data-settings]");
+  const signin = find("[data-sign-in]");
+  const csrf = () => document.cookie.match(/(?:^|;\s*)__Host-sphincs_csrf=([a-zA-Z0-9_-]+)/)?.[1];
+  // Pin the CSRF challenge at load. A different login in another tab must not receive these edits.
+  const challenge = csrf();
+  const request = async (path, method = "GET", data = {}) => {
+    const options = { method, cache:"no-store", credentials:"same-origin", redirect:"error", signal:AbortSignal.timeout(12000) };
+    if (method !== "GET") {
+      if (!challenge || challenge !== csrf()) throw Error();
+      options.headers = { "Content-Type":"application/json", "X-CSRF-Token":challenge, "Idempotency-Key":crypto.randomUUID() };
+      options.body = JSON.stringify(data);
+    }
+    const response = await fetch("/api/v1/" + path, options);
+    if (!response.ok) throw Error();
+    return response.json();
+  };
+
+  function clear() {
+    menu.open = false;
+    menu.hidden = true;
+    signin.hidden = false;
+    if (settings) {
+      find("[data-preferences]").hidden = true;
+      find("[data-welcome]").hidden = false;
+      find("[data-preference-form]").reset();
+      find("[data-sessions]").replaceChildren();
+    }
+  }
+  async function welcome() {
+    clear();
+    if (!settings) return;
+    const message = find("[data-auth-message]");
+    try {
+      if ((await request("auth/browser")).settings !== true) throw Error();
+      find("[data-browser-login]").hidden = false;
+      message.textContent = challenge ? "Please sign in again to continue." : "";
+    } catch { message.textContent = "Website sign-in is unavailable. Try again later."; }
+  }
+  function edit(capability) {
+    const form = find("[data-preference-form]");
+    const result = find("[data-save-result]");
+    const submit = form.querySelector("button");
+    const keys = ["tracks","tools","languages"];
+    const budget = form.elements.namedItem("time_budget_minutes");
+    const original = {};
+    for (const key of keys) {
+      const field = form.elements.namedItem(key);
+      field.value = (capability[key] || []).join(", ");
+      original[key] = field.value;
+    }
+    budget.value = capability.time_budget_minutes ?? "";
+    form.onsubmit = async event => {
+      event.preventDefault();
+      submit.disabled = true;
+      result.textContent = "Saving…";
+      const cap = {};
+      for (const key of keys) {
+        const value = form.elements.namedItem(key).value;
+        cap[key] = value === original[key] ? capability[key] ?? [] : value.split(",").map(x => x.trim()).filter(Boolean);
+      }
+      if (budget.value) cap.time_budget_minutes = budget.valueAsNumber;
+      try {
+        await request("me/profile", "PUT", {capability:cap});
+        result.textContent = "Public preferences saved.";
+      } catch { result.textContent = "Could not confirm changes. Reload to check before trying again."; }
+      finally { submit.disabled = false; }
+    };
+  }
+  async function load() {
+    if (!challenge) return welcome();
+    try {
+      const me = await request("me");
+      if (challenge !== csrf() || !/^[a-zA-Z0-9-]{1,39}$/.test(me.login)) throw Error();
+      for (const el of document.querySelectorAll("[data-login]")) el.textContent = "@" + me.login;
+      for (const el of document.querySelectorAll("[data-profile]")) el.href = "/people/" + me.login + "/";
+      find("[data-initials]").textContent = me.login.slice(0,2).toUpperCase();
+      signin.hidden = true;
+      menu.hidden = false;
+      if (!settings) return;
+      find("[data-tier]").textContent = me.tier + (me.eligible ? " · Eligible to claim tasks" : " · Observer");
+      find("[data-assignments]").textContent = "Active assignments · " + me.counters.active_leases +
+        " · Fulfilled · " + me.counters.fulfilled_leases;
+      edit(me.capability ?? {});
+      find("[data-welcome]").hidden = true;
+      find("[data-preferences]").hidden = false;
+    } catch { return welcome(); }
+    const list = find("[data-sessions]");
+    try {
+      const data = await request("auth/sessions");
+      for (const s of data.sessions) {
+        const el = document.createElement("p");
+        el.className = "review-row";
+        el.textContent = (s.current ? "This browser" : s.channel) + " · Started " + new Date(s.created_at).toISOString().slice(0,16).replace("T"," ") + " UTC";
+        list.append(el);
+      }
+    } catch { list.textContent = "Sessions unavailable."; }
+  }
+  document.querySelectorAll("[data-sign-out]").forEach(button => button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      await request("auth/sessions/current","DELETE");
+      clear();
+      location.replace("/settings/");
+    } catch {
+      const result = button.closest("details") ? find("[data-account-error]") : find("[data-logout-result]");
+      result.textContent = "Sign-out unconfirmed. Reload to check.";
+      button.disabled = false;
+    }
+  }));
+  document.addEventListener("click", e => { if (!menu.contains(e.target)) menu.open = false; });
+  document.addEventListener("keydown", e => {
+    if (menu.open && e.key === "Escape") { menu.open = false; menu.querySelector("summary").focus(); }
+  });
+  window.addEventListener("pageshow", e => { if (e.persisted) { if (settings) location.reload(); else load(); } });
+  window.addEventListener("pagehide", clear);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && csrf() !== challenge) {
+      clear();
+      if (settings) location.reload();
+    } });
+  load();
+})();

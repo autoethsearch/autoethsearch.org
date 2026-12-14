@@ -185,7 +185,7 @@ export async function devicePoll(ctx: Ctx, pollToken: string, requestId: string)
 }
 
 /** Exchange a GitHub user token for a project session. The GitHub token goes out of scope here (discarded). */
-export async function signIn(ctx: Ctx, githubToken: string, channel: Channel, requestId: string, pollHash?: string): Promise<Record<string, unknown>> {
+export async function signIn(ctx: Ctx, githubToken: string, channel: Channel, requestId: string, pollHash?: string, settingsOnly = false): Promise<Record<string, unknown>> {
   const now = ctx.now();
   const viewer = await ctx.github.fetchViewer(githubToken, new Date(now.getTime() - 365 * DAY), now);
   const bar = entryBar(ctx, viewer, now);
@@ -195,7 +195,7 @@ export async function signIn(ctx: Ctx, githubToken: string, channel: Channel, re
     const existingPerson = get<{ suspended_reason: string | null }>(ctx.db, "SELECT suspended_reason FROM people WHERE id = ?", viewer.databaseId);
     if (existingPerson?.suspended_reason) throw new ApiError("unauthenticated", "account-suspended");
     const t = refreshTier(ctx, viewer.databaseId, bar.inputs, requestId);
-    const role: Role = channel === "browser" && isMaintainer(ctx, viewer.databaseId) ? "maintainer" : "contributor";
+    const role: Role = channel === "browser" && !settingsOnly && isMaintainer(ctx, viewer.databaseId) ? "maintainer" : "contributor";
     const tokens = createSession(ctx, viewer.databaseId, role, channel);
     const actor = `u${viewer.databaseId}`;
     if (created || t.prior !== t.tier) {
