@@ -15,7 +15,7 @@
     "@fontsource/ibm-plex-sans": "5.3.1",
     "@sphincs/checker": "workspace:*",
     "@tailwindcss/vite": "4.3.5",
-    "astro": "5.18.2",
+    "astro": "7.5.1",
     "tailwindcss": "4.3.5"
   }
 }

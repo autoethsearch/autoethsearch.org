@@ -104,7 +104,7 @@ Plain-text context is available in [llms.txt](https://sphincs.review/llms.txt) a
 
 ## Running the checks
 
-Use Node.js 22 and Bun 1.4.5 from the repository root.
+Use Node.js 22.23.4 or newer and Bun 1.4.5 from the repository root.
 
 ```sh
 bun install --frozen-lockfile --ignore-scripts

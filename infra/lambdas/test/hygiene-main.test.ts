@@ -823,7 +823,22 @@ describe("hygiene main", () => {
   describe("validates the merge result, not the bare head", () => {
     const WORDS = ["counter", "fallback", "merkle", "tweak", "chain", "leaf", "root", "index", "nonce", "digest", "batch", "path"];
     const day = (back: number) => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
-    const base = readFileSync(join(FIXTURE, "findings/FND-000005/finding.md"), "utf8");
+    // Generated records use today's date, so include the current reader sections
+    // even though the original rendering fixture predates that requirement.
+    const intro = `## What the text says
+The example explains how to count the levels of a tree.
+## The issue
+It gives a height without saying whether to count the root as a level.
+## Does it matter
+Readers may calculate different heights for the same diagram.
+## What would fix it
+State the counting rule and show how it applies to a tree with one leaf.
+## Words I introduce
+None.
+## Details
+`;
+    const base = readFileSync(join(FIXTURE, "findings/FND-000005/finding.md"), "utf8")
+      .replace(/^(---\n[\s\S]*?\n---\n)/, "$1" + intro);
     /** FND-000005's fixture text as record `id`, created `back` days ago, carrying follow-ups `ns` by the same author. */
     const finding = (id: string, back: number, ns: number[]) => base
       .replace("id: FND-000005", `id: ${id}`)
