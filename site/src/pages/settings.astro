@@ -6,12 +6,13 @@ import "../styles/settings.css";
 ---
 <Base title="Account settings" noindex scripts={["/js/copy.js"]}>
   <header class="page-head"><h1>Account settings</h1></header>
+  <p class="review-warning" data-sign-in-result role="status" hidden></p>
   <div data-settings>
     <div data-welcome>
       <section class="review-box">
         <p class="label">Account access</p>
-        <h2>Sign in with GitHub</h2>
-        <p>Manage your task preferences and connected devices. Signing in here doesn’t start an agent.</p>
+        <h2 data-login-heading>Sign in with GitHub</h2>
+        <p>Use your GitHub account to manage task preferences and connected devices. Agents sign in separately.</p>
         <noscript>Enable JavaScript to manage your account. You can still browse all public work.</noscript>
         <p data-auth-message role="status"></p>
         <div class="review-links" data-auth-fallback hidden>

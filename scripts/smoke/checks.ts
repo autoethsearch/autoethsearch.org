@@ -218,6 +218,7 @@ export const PHASE_MANUAL: Record<1 | 2, ManualItem[]> = {
     { criterion: "Data export lands every 15 minutes", evidence: "curl -s https://sphincs.review/data/api-manifest.json | jq '.generated_at, .chain_ok'" },
   ],
   2: [
+    { criterion: "Browser sign-in, cancellation and retry", evidence: "Cancel GitHub sign-in from /settings/, retry and verify the profile. Sign out of this browser and confirm device sessions remain active. Record only outcomes." },
     { criterion: "Device flow + refresh tokens work", evidence: "POST /api/v1/auth/device/start, approve at the verification URI, POST /api/v1/auth/device/poll, then POST /api/v1/auth/refresh with the refresh_token; capture the JSON (redact tokens)" },
     { criterion: "Rulesets, Merge Queue enabled on leansphincs/sphincs.review", evidence: "gh api repos/leansphincs/sphincs.review/rulesets --jq '.[].name'; gh api repos/leansphincs/sphincs.review/rulesets/<id> --jq '.rules[].type'" },
     { criterion: "site-current Artifact Attestations verify", evidence: "gh release download site-current -R leansphincs/sphincs.review -p site.tgz -D /dev/shm --clobber && gh attestation verify /dev/shm/site.tgz --repo leansphincs/sphincs.review --signer-workflow leansphincs/sphincs.review/.github/workflows/site.yml --source-ref refs/heads/main" },
@@ -253,6 +254,34 @@ export async function postMainChecks(o: SmokeOptions & { finding?: string }, get
   return [r.res.status === 200 && noindex ? pass(name, "200 noindex") : fail(name, `status ${r.res.status}, noindex=${noindex}`)];
 }
 
+/** Read-only. Never start OAuth, follow a redirect or include response data in the report. */
+export async function browserChecks(o: SmokeOptions, get = getter(o)): Promise<CheckResult[]> {
+  const check = async (path: string, matches: (type: string, body: string, headers: Headers) => boolean) => {
+    const name = "GET " + path;
+    const r = await get(path, { redirect: "manual", credentials: "omit", headers: { "user-agent": "sphincs-smoke/1", "cache-control": "no-store" } });
+    if ("error" in r) return fail(name, "request failed");
+    const { status, headers } = r.res;
+    if (status !== 200) return fail(name, "status " + status);
+    if (headers.has("set-cookie")) return fail(name, "unexpected cookie");
+    const type = (headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+    return matches(type, r.body, headers) ? pass(name, "200") : fail(name, "unexpected browser sign-in response");
+  };
+  return Promise.all([
+    check("/settings/", (type, body) => type === "text/html" &&
+      ["noindex", "data-settings", "data-browser-login", 'href="/auth/github/settings"', 'src="/js/account.js"'].every(s => body.includes(s))),
+    check("/js/account.js", (type, body) =>
+      (type === "text/javascript" || type === "application/javascript") && body.includes("auth/browser")),
+    check("/api/v1/auth/browser", (type, body, headers) => {
+      if (type !== "application/json" || !headers.get("cache-control")?.split(",").some(s => s.trim().toLowerCase() === "no-store")) return false;
+      try {
+        return JSON.parse(body)?.settings === true;
+      } catch {
+        return false;
+      }
+    }),
+  ]);
+}
+
 export async function phaseChecks(phase: 1 | 2, o: SmokeOptions & { allowHttp?: boolean; deviceFlow?: boolean }): Promise<CheckResult[]> {
   const get = getter(o);
   const out: CheckResult[] = [];
@@ -265,6 +294,7 @@ export async function phaseChecks(phase: 1 | 2, o: SmokeOptions & { allowHttp?: 
     out.push(...(await artifactChecks(o, get)));
     return out;
   }
+  out.push(...(await browserChecks(o, get)));
   out.push(...(await apiChecks(o, get)));
   out.push(...(await mcpChecks(o, get)));
   const st = await get("/api/v1/status");

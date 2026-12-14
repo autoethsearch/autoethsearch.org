@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkMaintainerFresh, checkOriginAndCsrf, type Auth } from "../src/auth.ts";
 import { allAudit } from "../src/audit.ts";
-import { DAY, sha256 } from "../src/util.ts";
+import { ApiError, DAY, sha256 } from "../src/util.ts";
 import { makeEnv, MIN, type TestEnv } from "./helpers.ts";
 
 type DeviceTokens = { access_token: string; refresh_token: string; access_expires_at: string; refresh_expires_at: string; session_id: string };
@@ -253,6 +253,47 @@ describe("browser OAuth web flow: cookie flags, state lifetime, one-use state", 
     expect(await response.json()).toMatchObject({ error: "unauthenticated", reason: "oauth-state-invalid" });
     expect(response.headers.get("set-cookie") ?? "").not.toContain("__Host-sphincs_session");
   }
+
+  it.each([
+    ["error=access_denied&error_description=private&code=also-present", "cancelled"],
+    ["error=server_error", "failed"],
+    ["code=", "failed"],
+    ["code=unknown", "failed"],
+    ["code=offline", "failed"],
+  ])("returns a fixed settings message for %s and consumes only the login attempt", async (params, outcome) => {
+    const env = makeEnv();
+    const previous = await env.signIn(403, "existing");
+    const code = env.gh.addUser(404, "candidate");
+    const start = await env.app.request("/auth/github/settings");
+    const cookie = start.headers.getSetCookie()[0]!.split(";")[0]!;
+    const state = cookie.split("=")[1]!;
+    let calls = 0;
+    env.gh.exchangeWebCode = async value => {
+      calls++;
+      if (value === "offline") throw new ApiError("unavailable", "github-oauth-exchange-network");
+      return value === "unknown" ? null : { token: code };
+    };
+    const cb = await env.app.request("/auth/github/callback?state=" + state + "&" + params + "&next=//example.invalid", { headers:{cookie} });
+    expect(cb.status).toBe(303);
+    expect(cb.headers.get("location")).toBe("/settings/#signin-" + outcome);
+    expect(cb.headers.get("cache-control")).toBe("no-store");
+    expect(cb.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(cb.headers.getSetCookie()).toEqual([expect.stringMatching(/^__Host-sphincs_oauth=;.*Max-Age=0/)]);
+    expect(calls).toBe(params === "code=unknown" || params === "code=offline" ? 1 : 0);
+    expect(env.ctx.db.prepare("SELECT COUNT(*) AS n FROM sessions").get()).toEqual({n:1});
+    await expectInvalidOAuthState(await oauthCallback(env, state, code));
+    expect((await env.req("GET", "/api/v1/me", {token:previous})).status).toBe(200);
+  });
+
+  it("keeps the operator callback on JSON when GitHub authorization is declined", async () => {
+    const env = makeEnv();
+    const { state } = await startOAuthLogin(env);
+    const cb = await env.app.request("/auth/github/callback?error=access_denied&state=" + state,
+      { headers:{cookie:"__Host-sphincs_oauth=" + state} });
+    expect(cb.status).toBe(401);
+    expect(cb.headers.get("location")).toBeNull();
+    expect(await cb.json()).toMatchObject({reason:"oauth-code-invalid"});
+  });
 
   it("binds browser settings to one login, protects edits and signs out this browser only", async () => {
     const env = makeEnv();

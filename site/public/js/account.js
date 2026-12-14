@@ -71,6 +71,8 @@
     if (!settings) return;
     const message = find("[data-auth-message]");
     const fallback = find("[data-auth-fallback]");
+    const heading = find("[data-login-heading]");
+    if (heading) heading.textContent = "Sign in with GitHub";
     message.textContent = "Checking website sign-in…";
     find("[data-browser-login]").hidden = true;
     fallback.hidden = true;
@@ -79,11 +81,21 @@
       find("[data-browser-login]").hidden = false;
       message.textContent = challenge ? "Please sign in again to continue." : "";
     } catch {
-      message.textContent = "Website sign-in is unavailable. Agent sign-in uses a separate device approval.";
+      if (heading) heading.textContent = "Website sign-in unavailable";
+      message.textContent = "You can still look up your public work or join with an agent. Check again to manage your settings.";
       fallback.hidden = false;
     }
   }
   if (settings) {
+    const result = find("[data-sign-in-result]");
+    // Only display fixed messages. Outcomes never establish identity or grant access.
+    if (result && (location.hash === "#signin-cancelled" || location.hash === "#signin-failed")) {
+      result.textContent = location.hash === "#signin-cancelled"
+        ? "GitHub sign-in canceled. No new account was connected."
+        : "GitHub sign-in didn’t finish. Try again or check service status.";
+      result.hidden = false;
+      history.replaceState(history.state, "", location.pathname + location.search);
+    }
     find("[data-check-login]").onclick = welcome;
     const form = find("[data-lookup]");
     form.onsubmit = event => {

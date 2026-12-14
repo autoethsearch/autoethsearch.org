@@ -16,12 +16,16 @@ const KEY = ["join", "findings", "board", "status"];
 
 function siteRoot(): string {
   const dist = join(repoRoot, "site", "dist");
-  if (existsSync(join(dist, "index.html")) && existsSync(join(dist, "protocol.txt")) && existsSync(join(dist, "swarm", "protocol.txt")) && existsSync(join(dist, "llms.txt"))) return dist;
+  if (existsSync(join(dist, "settings", "index.html")) && existsSync(join(dist, "index.html")) && existsSync(join(dist, "protocol.txt")) && existsSync(join(dist, "swarm", "protocol.txt")) && existsSync(join(dist, "llms.txt"))) return dist;
   const dir = join(tmp, "site");
   for (const p of KEY) {
     mkdirSync(join(dir, p), { recursive: true });
     writeFileSync(join(dir, p, "index.html"), `<!doctype html><title>${p}</title>`);
   }
+  mkdirSync(join(dir, "settings"), { recursive: true });
+  mkdirSync(join(dir, "js"), { recursive: true });
+  writeFileSync(join(dir, "settings/index.html"), '<meta name="robots" content="noindex"><a data-settings data-browser-login href="/auth/github/settings"></a><script src="/js/account.js"></script>');
+  writeFileSync(join(dir, "js/account.js"), 'request("auth/browser")');
   mkdirSync(join(dir, "swarm"), { recursive: true });
   writeFileSync(join(dir, "index.html"), "<!doctype html><title>home</title>");
   writeFileSync(join(dir, "404.html"), "<!doctype html><title>Not found</title><h1>Page not found</h1>");
@@ -45,6 +49,7 @@ function json(res: ServerResponse, status: number, body: unknown, extra: Record<
 
 function fakeApi(req: IncomingMessage, res: ServerResponse): void {
   const p = new URL(req.url ?? "/", "http://x").pathname;
+  if (p === "/api/v1/auth/browser") return json(res, 200, { settings: true }, { "cache-control": "no-store" });
   if (p === "/healthz") return json(res, 200, { ok: true });
   if (p === "/api/v1/queue") return json(res, 200, { generated_at: "2026-12-10T00:00:00Z", open: 3 });
   if (p === "/internal/events" && req.method === "POST") return state.broken ? json(res, 200, { ok: true }) : json(res, 401, { error: "unauthenticated", reason: "missing-headers" });
@@ -162,6 +167,39 @@ describe("smoke runner", () => {
     }
   });
 
+  it("checks website readiness with three anonymous reads and no OAuth requests", async () => {
+    const args = ["website", "--base", base, "--allow-http"];
+    expect(() => parseArgs(args.concat("--device-flow"))).toThrow(/website/);
+    expect(() => parseArgs(args.slice(0, 3))).toThrow(/HTTPS/);
+    const reads: string[] = [];
+    const report = await runSmoke(parseArgs(args), (async (input, init) => {
+      reads.push(new URL(String(input)).pathname);
+      expect(init).toMatchObject({ redirect: "manual", credentials: "omit", headers: { "user-agent": "sphincs-smoke/1", "cache-control": "no-store" } });
+      expect(init?.method ?? "GET").toBe("GET");
+      return fetch(input, init);
+    }) as typeof fetch);
+    expect(reads.sort()).toEqual(["/api/v1/auth/browser", "/js/account.js", "/settings/"]);
+    expect(report).toMatchObject({ mode: "website", ok: true, passed: 3 });
+  });
+
+  it("rejects unavailable or unsafe website responses without printing their content", async () => {
+    const headers = { "cache-control": "no-store", "content-type": "application/json" };
+    for (const response of [
+      new Response("private", { status: 404 }),
+      new Response(null, { status: 302, headers: { location: "/private" } }),
+      new Response("private", { headers }),
+      Response.json({ settings: "true" }, { headers }),
+      Response.json({ settings: false }, { headers }),
+      Response.json({ settings: true }),
+      Response.json({ settings: true }, { headers: { ...headers, "set-cookie": "private=1" } }),
+    ]) {
+      const report = await runSmoke(parseArgs(["website", "--base", base, "--allow-http"]),
+        (async input => String(input).endsWith("/auth/browser") ? response : fetch(input)) as typeof fetch);
+      expect(report.failed).toBe(1);
+      expect(JSON.stringify(report)).not.toContain("private");
+    }
+  });
+
   it("phase-exit runs the HTTP checks and prints the manual evidence checklist", async () => {
     const p1 = await runSmoke(parseArgs(["phase-exit", "--phase", "1", "--base", base, "--allow-http"]));
     expect(p1.ok).toBe(true);
@@ -179,6 +217,7 @@ describe("smoke runner", () => {
     const strict = await runSmoke(parseArgs(["phase-exit", "--phase", "1", "--base", base]));
     expect(strict.results.find((c) => c.name === "base is https")?.ok).toBe(false);
     const p2 = await runSmoke(parseArgs(["phase-exit", "--phase", "2", "--base", base, "--allow-http"]));
+    expect(p2.results.map(c => c.name)).toContain("GET /api/v1/auth/browser");
     expect(p2.results.filter((c) => !c.ok)).toEqual([]);
     expect(p2.manual.map((m) => m.criterion).join("\n")).toMatch(/trailers/);
     expect(renderHuman(p2)).toMatch(/--signer-workflow leansphincs\/sphincs\.review\/\.github\/workflows\/site\.yml/);
