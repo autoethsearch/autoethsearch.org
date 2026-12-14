@@ -1,3 +1,4 @@
+import { overclaim } from "../security-copy.ts";
 import { expect, test, type Page } from "@playwright/test";
 import { joinPrompt } from "./join-prompt.ts";
 
@@ -8,9 +9,6 @@ const bottom = async (page: Page, sel: string) => {
   return b!.y + b!.height;
 };
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-// The word the site must not use and its abbreviation, assembled from pieces so that a search of the repository
-// for either finds only real occurrences.
-const BANNED = new RegExp(`${["quan", "tum"].join("")}|${["P", "QC"].join("")}`, "i");
 
 for (const [width, height] of [[1440, 900], [1536, 864], [1366, 768], [1920, 1080], [390, 844]] as const) {
   test(`the What is SPHINCS link is inside the first viewport (${width}x${height})`, async ({ page }) => {
@@ -171,9 +169,8 @@ test("the hero names the review and the scheme section links to pinned sources",
   const sources = summary.locator(".home-src a");
   await expect(sources).toHaveText(["Lean specification", "Python signer", "EVM verifier"]);
   for (const a of await sources.all()) expect(await a.getAttribute("href")).toMatch(/^https:\/\/github\.com\/ethereum\/lean-sphincs\/blob\/[0-9a-f]{40}\/|^\/baseline\/$/);
-  // The site's own words never use the Q-word.
-  for (const sel of [".home-hero", "#counters", "section[aria-labelledby='steps']"]) await expect(page.locator(sel).first()).not.toContainText(BANNED);
-  expect(await page.locator("[data-merkle-hero] svg").getAttribute("aria-label")).not.toMatch(BANNED);
+  for (const sel of [".home-hero", "#counters", "section[aria-labelledby='steps']"]) await expect(page.locator(sel).first()).not.toContainText(overclaim);
+  expect(await page.locator("[data-merkle-hero] svg").getAttribute("aria-label")).not.toMatch(overclaim);
 });
 
 test("the join box: label, line, one primary action, the protocol link, details closed by default", async ({ page, javaScriptEnabled }) => {

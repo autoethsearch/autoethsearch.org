@@ -11,7 +11,7 @@ export const questions = [
   "Axioms and trust outside the Lean kernel",
   "Equivalence of the EVM and Lean verifiers",
   "Many users and signing keys",
-  "Adversaries with superposition access",
+  "Quantum adversaries and superposition access",
   "Input and output guarantees",
   "Assembly and memory invariants",
   "Reproducibility of the Solidity build",
