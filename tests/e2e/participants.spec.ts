@@ -129,3 +129,64 @@ test("unnamed assignments stay out of the spotlight and a paused check loses its
   await page.getByRole("button",{name:"Resume updates"}).click();
   await expect(count).toHaveText("No public names · 3 leases");
 });
+
+test("profiles link straight to published assignments if the fleet script cannot run", async ({page}) => {
+  await page.route("**/js/fleet.js", route => route.abort());
+  await page.goto("/people/alice-fixture/");
+  const shortcut = page.getByRole("link",{name:"Published assignments"});
+  await expect(shortcut).toHaveAttribute("href","#leases-h");
+  await shortcut.click();
+  await expect(page.locator("#leases-h")).toBeInViewport();
+});
+
+test("an unavailable board offers published work and a retry that preserves the requested person", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  let requests = 0;
+  await page.setViewportSize({width:320,height:800});
+  await page.route("**/api/v1/board", route => {
+    requests++;
+    if (requests === 1) return route.fulfill({status:503});
+    return route.fulfill({json:{schema:"sphincs-board/1", generated_at:new Date().toISOString(),
+      tasks:[{id:"TASK-000001",active:2,holders:["ALICE-FIXTURE","Bob"]}]}});
+  });
+  await page.goto("/people/alice-fixture/");
+  await page.getByRole("link",{name:"Check current work"}).click();
+  const fallback = page.locator("[data-fleet-fallback]");
+  await expect(fallback).toBeInViewport();
+  await expect(fallback.locator("a")).toHaveAttribute("href","/people/alice-fixture/#leases-h");
+  await page.getByRole("button",{name:"Pause updates"}).click();
+  await expect(fallback.locator("button")).toBeDisabled();
+  await page.getByRole("button",{name:"Resume updates"}).click();
+  await expect(fallback).toBeHidden();
+  await expect(page.locator(".participant")).toHaveCount(1);
+  await expect(page.locator(".participant")).toContainText("ALICE-FIXTURE");
+  expect(requests).toBe(2);
+});
+
+test("a missing profile falls back to the published fleet, with manual retry", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  let healthy = false;
+  await page.route("**/api/v1/board", route => healthy ? route.fulfill({json:{
+    schema:"sphincs-board/1", generated_at:new Date().toISOString(),
+    tasks:[{id:"TASK-000001",active:0,holders:[]}],
+  }}) : route.fulfill({status:503}));
+  await page.goto("/fleet/#participant=unpublished");
+  const fallback = page.locator("[data-fleet-fallback]");
+  await expect(fallback.locator("a")).toHaveAttribute("href","#work");
+  healthy = true;
+  await fallback.getByRole("button",{name:"Try again"}).click();
+  await expect(fallback).toBeHidden();
+  await expect(page.locator("[data-fleet-summary]")).toContainText("roster may have changed");
+  await expect(page.locator("[data-fleet-view]")).toBeInViewport();
+});
+
+test("the fleet lookup includes named profiles outside the task snapshot", async ({page}) => {
+  await page.goto("/fleet/");
+  const profiles = JSON.parse((await page.locator("[data-fleet-view]").getAttribute("data-profiles"))!);
+  await page.goto("/people/");
+  const links = await page.locator("[data-people-table] a[data-person]").evaluateAll(
+    els => els.map(a => a.getAttribute("href")!).filter(path => !/^\/people\/u\d+\/$/.test(path))
+  );
+  expect(links.length).toBeGreaterThan(0);
+  for (const href of links) expect(profiles).toContainEqual([href.split("/")[2]!.toLowerCase(),href]);
+});
