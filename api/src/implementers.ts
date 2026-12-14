@@ -386,7 +386,12 @@ export function restoreAskTask(ctx: Ctx, taskId: string, data: Record<string, un
   if (!k || get(ctx.db, "SELECT id FROM tasks WHERE id = ?", taskId)) return;
   const e = get<EntryRow>(ctx.db, "SELECT * FROM implementer_entries WHERE id = ? AND kind = ?", subject.slice(0, -k.suffix.length), k.kind);
   if (!e) return;
-  ensureSynthetic(ctx, askSpec(ctx, k, e, { id: taskId, available_at: String(data.available_at ?? iso(ctx.now())) }), "rebuild", "system:rebuild");
+  const spec = askSpec(ctx, k, e, { id: taskId, available_at: String(data.available_at ?? iso(ctx.now())) });
+  // A legacy export can predate both baseline recording and the archive event.
+  // Never infer that such a question applies to the checkout used for recovery.
+  spec.historicalSource = data.baseline !== spec.baseline;
+  spec.baseline = typeof data.baseline === "string" ? data.baseline : "unknown";
+  ensureSynthetic(ctx, spec, "rebuild", "system:rebuild");
   run(ctx.db, "UPDATE implementer_entries SET round_task = ? WHERE id = ?", taskId, e.id);
 }
 

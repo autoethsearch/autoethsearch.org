@@ -6,11 +6,12 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadRepo, type CommonFrontMatter, type RecordFile, type RepoContent } from "@sphincs/checker";
 import { allAudit, appendAudit } from "../src/audit.ts";
-import { get, openDb, run } from "../src/db.ts";
+import { get, openDb, run, tx } from "../src/db.ts";
 import { makeCtx } from "../src/context.ts";
 import { callTool } from "../src/mcp/tools.ts";
 import { rebuildFromAudit } from "../src/snapshot.ts";
 import { issueLease, parseAgent } from "../src/leases.ts";
+import { FOCUS_ASK, QUESTION_ASK, storeAsk } from "../src/implementers.ts";
 import { personRow } from "../src/people.ts";
 import { publicBoard } from "../src/board.ts";
 import { ANSWER_REVERTED, ensureSynthetic, importRepo, taskRow } from "../src/tasks.ts";
@@ -116,6 +117,40 @@ it("preserves previous graph leases and seed receipts without filling the new ba
   expect(await (await claim(seed.data.id)).json()).toMatchObject({task:{id:seed.data.id,baseline:"R2",pins:["PIN-R2-spec"]}});
 });
 
+function ask(env: ReturnType<typeof makeEnv>, kind: typeof QUESTION_ASK) {
+  return tx(env.ctx.db, () => storeAsk(env.ctx, kind, A,
+    { title: "Check the spec", question: "Which version is current?", targets: [], subject: "general" }, true, "ask").task!);
+}
+
+it("archives standalone questions and focus tasks without moving their leases to the next revision", async () => {
+  const env = makeEnv();
+  const writer = await env.signIn(7102, "writer");
+  const other = await env.signIn(7103, "other");
+  const question = ask(env, QUESTION_ASK);
+  const focus = ask(env, FOCUS_ASK);
+  const claim = (token: string, task: string, key?: string) =>
+    env.req("POST", "/api/v1/leases/claim", { token, body: { task, agent: AGENT }, key });
+  env.clock.advance(16 * MIN);
+  const first = await (await claim(writer, question, "first-claim")).json() as { lease: { id: string } };
+  expect(first).toMatchObject({ task: { id: question, baseline: "R0" } });
+  const current = { ...loadRepo(FIXTURE), baselineCurrent: "R2" };
+  importRepo(env.ctx, "new", "system:import", current);
+  const fresh = [ask(env, QUESTION_ASK), ask(env, FOCUS_ASK)];
+  importRepo(env.ctx, "repeat", "system:import", current);
+  env.clock.advance(16 * MIN);
+  const board = publicBoard(env.ctx);
+  for (const id of [question, focus]) {
+    expect(taskRow(env.ctx, id)).toMatchObject({ baseline: "R0", base_state: "stale-baseline" });
+    expect(allAudit(env.ctx.db).filter(e => e.object === id && e.op === "task.state")).toHaveLength(1);
+    expect(board.assignment_slots.map(([task]) => task)).not.toContain(id);
+    expect(await (await claim(other, id)).json()).toMatchObject({ error: "task-not-open" });
+  }
+  for (const id of fresh) expect(taskRow(env.ctx, id)).toMatchObject({ baseline: "R2", base_state: "open" });
+  expect(await (await claim(writer, question, "first-claim")).json()).toEqual(first);
+  const heartbeat = await env.req("POST", `/api/v1/leases/${first.lease.id}/heartbeat`, { token: writer, body: {} });
+  expect(await heartbeat.json()).toMatchObject({ signal: "baseline-updated-finish-or-release" });
+});
+
 it("replays former graph IDs without reopening archived seed tasks", () => {
   const root = mkdtempSync(resolve(tmpdir(), "baseline-replay-"));
   const env = makeEnv({ root: CONTENT });
@@ -123,17 +158,40 @@ it("replays former graph IDs without reopening archived seed tasks", () => {
   try {
     cpSync(CONTENT, root, {recursive:true});
     writeFileSync(resolve(root, "baseline/CURRENT"), "R2\n");
+    const question = ask(env, QUESTION_ASK);
     const graph = get<{id:string; subject:string}>(env.ctx.db,
       "SELECT id, subject FROM tasks WHERE synthetic = 1 AND kind = 'object-review' AND baseline = 'R0' AND subject LIKE 'SPC-%' LIMIT 1")!;
     appendAudit(env.ctx.db, { at:env.clock.now().toISOString(), actor:"system:import", request_id:"historical",
       op:"task.state", object:"TASK-000001", prior_state:"done", new_state:"open", reason:ANSWER_REVERTED });
     const ctx = makeCtx({ ...env.ctx, db, repoRoot:root });
     rebuildFromAudit(ctx, allAudit(env.ctx.db));
+    expect(taskRow(ctx, question)).toMatchObject({ baseline: "R0", base_state: "stale-baseline" });
     expect(taskRow(ctx, graph.id)).toMatchObject({ baseline:"R0", subject:graph.subject, base_state:"stale-baseline" });
     expect(taskRow(ctx, "TASK-000001")).toMatchObject({ baseline:"R0", base_state:"stale-baseline" });
   } finally {
     db.close();
     env.ctx.db.close();
     rmSync(root, {recursive:true, force:true});
+  }
+});
+
+it.each([true, false])("holds legacy focus tasks during replay with archive event = %s", (archive) => {
+  const env = makeEnv();
+  const db = openDb(":memory:");
+  const legacy = openDb(":memory:");
+  try {
+    const focus = ask(env, FOCUS_ASK);
+    if (archive) importRepo(env.ctx, "new", "system:import", { ...loadRepo(FIXTURE), baselineCurrent: "R2" });
+    for (const entry of allAudit(env.ctx.db)) {
+      if (entry.op === "task.synthesize" && entry.object === focus) delete entry.data?.baseline;
+      appendAudit(legacy, entry);
+    }
+    const ctx = makeCtx({ ...env.ctx, db, repoRoot: REAL_ROOT });
+    rebuildFromAudit(ctx, allAudit(legacy));
+    expect(taskRow(ctx, focus)).toMatchObject({ baseline: archive ? "R0" : "unknown", base_state: "stale-baseline" });
+  } finally {
+    db.close();
+    legacy.close();
+    env.ctx.db.close();
   }
 });

@@ -267,3 +267,17 @@ test("preflight respects retry timing across edits and never retries automatical
   await check.click();
   await expect.poll(() => names.length).toBe(4);
 });
+
+test("join and status explain the hold on assignments when the review trails upstream", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await page.route("**/api/v1/status", r => r.fulfill({json:{
+    generated_at:new Date().toISOString(),mode:"normal",pauses:[],
+    components:[{name:"task-api",state:"ok"},{name:"leasing",state:"paused",reason:"baseline-does-not-match-upstream-main"}],
+  }}));
+  await page.route("**/api/v1/board", r => r.fulfill({json:{}}));
+  await page.goto("/join/#availability");
+  await page.getByRole("button",{name:"Check task availability"}).click();
+  await expect(page.locator('[data-join-check] [role="status"]')).toContainText("catches up with the latest leanSPHINCS code");
+  await page.goto("/status/");
+  await expect(page.locator("[data-live-check]").nth(1)).toHaveText("Awaiting code update");
+});

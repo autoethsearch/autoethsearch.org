@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
 import { MAIN_PIN_KEYS } from "@sphincs/checker";
+import { setControl } from "../src/controls.ts";
+import { statusTool } from "../src/mcp/tools.ts";
+import { statusObject } from "../src/snapshot.ts";
 import { UpstreamHead } from "../src/upstream-head.ts";
 import { AGENT, LEGACY_POLICY, makeEnv } from "./helpers.ts";
 
@@ -123,4 +126,79 @@ it("pauses new next and named claims on drift, preserving receipts, extensions a
   env.clock.advance(120_000);
   repin(NEW);
   expect((await another()).status).toBe(200);
+});
+
+it("reports a cold or expired check immediately, without stale success or a second request from status or assignments", async () => {
+  let complete!: (r: Response) => void;
+  let calls = 0;
+  const { env, prepare, repin } = fixture(() => {
+    calls++;
+    return new Promise<Response>(resolve => { complete = resolve; });
+  });
+  const status = async (path = "/api/v1/status") => {
+    const response = await env.req("GET", path);
+    expect(response.status).toBe(200);
+    const data = await response.json() as { status?: ReturnType<typeof statusObject> } & ReturnType<typeof statusObject>;
+    const { mode, components } = data.status ?? data;
+    expect(mode).toBe("normal");
+    expect(components[0]).toEqual({name:"task-api", state:"ok"});
+    return { leasing:components[1], cache:response.headers.get("cache-control") };
+  };
+  const unknown = {name:"leasing", state:"paused", reason:"upstream-main-unverified"};
+  const ok = {name:"leasing", state:"ok"};
+  const stale = {name:"leasing", state:"paused", reason:"baseline-does-not-match-upstream-main"};
+
+  // Status replies while the mock is still waiting for its first result.
+  expect(await status()).toEqual({leasing:unknown, cache:"public, max-age=0"});
+  expect(calls).toBe(1);
+  const assignment = prepare(claim);
+  for (const result of await Promise.all([status(),status("/api/v1/snapshot"),status("/api/v1/status?x=1")])) {
+    expect(result.leasing).toEqual(unknown);
+  }
+  expect(calls).toBe(1);
+  complete(main(PIN));
+  await assignment;
+  expect(await status()).toEqual({leasing:ok,cache:"public, max-age=15"});
+  expect((await status("/api/v1/snapshot")).leasing).toEqual(ok);
+  env.clock.advance(118_000);
+  expect(await status()).toEqual({leasing:ok,cache:"public, max-age=2"});
+  env.clock.advance(1_000);
+  expect(await status()).toEqual({leasing:ok,cache:"public, max-age=1"});
+  expect(calls).toBe(1);
+  env.clock.advance(1_000);
+  expect((await status()).leasing).toEqual(unknown);
+  expect(calls).toBe(2);
+  complete(main(NEW));
+  await prepare();
+  expect((await status()).leasing).toEqual(stale);
+  expect(statusTool(env.ctx).components).toContainEqual(stale);
+  repin(NEW);
+  expect((await status()).leasing).toEqual(ok);
+  expect(calls).toBe(2);
+}, 10_000);
+
+it("a failed check stays unavailable for one cache window, including repeated public reads, then recovers", async () => {
+  let calls = 0;
+  const {env, prepare, pin} = fixture(async () => ++calls === 1 ? new Response(null,{status:503}) : main(PIN));
+  const leasing = () => statusObject(env.ctx).components[1];
+  const unknown = {name:"leasing", state:"paused", reason:"upstream-main-unverified"};
+  pin.data.branch = "other";
+  expect(leasing()).toEqual({name:"leasing", state:"paused", reason:"upstream-baseline-unverified"});
+  expect(calls).toBe(0);
+  pin.data.branch = "main";
+  expect(leasing()).toEqual(unknown);
+  await prepare();
+  for (let i=0; i<12; i++) {
+    expect(leasing()).toEqual(unknown);
+    env.clock.advance(10_000);
+  }
+  expect(calls).toBe(1);
+  expect(leasing()).toEqual(unknown);
+  expect(calls).toBe(2);
+  await prepare();
+  expect(leasing()).toEqual({name:"leasing", state:"ok"});
+  setControl(env.ctx,"mode",{ mode:"degraded-no-leases" },"test","u1");
+  expect(leasing()).toEqual({name:"leasing", state:"degraded"});
+  setControl(env.ctx,"pause:global",{},"test","u1");
+  expect(leasing()).toEqual({name:"leasing", state:"paused"});
 });

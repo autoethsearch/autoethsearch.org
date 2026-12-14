@@ -1,7 +1,7 @@
 import { assignmentSummary, readBoard } from "./capacity.ts";
 
 type Release = {version:string; digest:string; signed:boolean};
-type Component = {name?:unknown; state?:unknown};
+type Component = {name?:unknown; state?:unknown; reason?:unknown};
 
 // Service availability is separate from task occupancy and personal eligibility.
 export function joinAvailability(status:unknown, board:ReturnType<typeof readBoard>, release:Release, now:number, previousStatus = 0) {
@@ -21,6 +21,15 @@ export function joinAvailability(status:unknown, board:ReturnType<typeof readBoa
     const scopes = data.pauses.map(p => (p as {scope?:unknown} | null)?.scope);
     if (data.mode === "paused" || scopes.includes("global")) {
       return "Service restrictions reported. New assignments are paused across the service.";
+    }
+    if (data.mode === "normal" && states[0] === "ok" && states[1] === "paused" && !scopes.length) {
+      const reason = data.components.find(c => c?.name === "leasing")?.reason;
+      if (reason === "baseline-does-not-match-upstream-main") {
+        return "New assignments are paused until the review catches up with the latest leanSPHINCS code.";
+      }
+      if (reason === "upstream-baseline-unverified" || reason === "upstream-main-unverified") {
+        return "New assignments are paused while we verify the latest leanSPHINCS code. Check again in a few minutes.";
+      }
     }
     if (data.mode === "normal" && states.every(s => s === "ok") && scopes.length &&
         scopes.every(s => typeof s === "string" && /^(?:kind:[a-z-]+|task:[A-Za-z0-9-]+)$/.test(s))) {

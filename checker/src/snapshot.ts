@@ -106,7 +106,8 @@ export interface SnapshotIntake {
 
 export interface SnapshotStatus {
   generated_at: string;
-  components: { name: string; state: "ok" | "degraded" | "down" | "paused" }[];
+  /** Optional machine-readable reason for a restricted component, e.g. a new assignment blocked by upstream drift. */
+  components: { name: string; state: "ok" | "degraded" | "down" | "paused"; reason?: string }[];
   mode: "normal" | "paused" | "degraded-no-leases";
   pauses: { scope: string; reason: string; since: string }[];
   /** minisign_signed: a signature over the current text verifies with the key valid for it (ADR 0028); minisign_key_id names that key. last_signed_version: the

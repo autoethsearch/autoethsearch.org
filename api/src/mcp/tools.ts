@@ -160,6 +160,7 @@ export function statusTool(ctx: Ctx): Record<string, unknown> {
   return {
     generated_at: s.generated_at,
     mode: s.mode,
+    components: s.components,
     protocol: s.protocol,
     baseline: { current: c.baselineCurrent, all: c.baselines },
     counts,

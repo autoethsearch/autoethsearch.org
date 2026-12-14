@@ -98,7 +98,7 @@ export function makeHygieneHandler(cfg: HygieneConfig, ports: HygienePorts) {
           orchestratorBotUserId: cfg.ORCHESTRATOR_BOT_USER_ID,
           isQueueTip: (sha: string) => isQueueTip(gh, sha),
           reconcileQueueEligibility: checkpoint ? (pr, revoke) => reconcileQueueEligibility(gh, pr, checkpoint, revoke) : undefined,
-          github: makeGithubPort(gh, trees, trusted, event),
+          github: makeGithubPort(gh, trees, trusted, event, ports.fetch),
           api: makeTaskApiPort(api, gh, people, trusted, event, ports.sleep),
           validateTree: (pr, paths, groupSha) => validateMergeTree(gh, trees, trusted, pr, paths, { groupSha, sleep: ports.sleep }),
           repoUrl: `https://github.com/${cfg.CONTENT_REPO}`,
