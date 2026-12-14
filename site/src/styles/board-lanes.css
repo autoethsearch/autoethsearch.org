@@ -47,8 +47,9 @@
 .lane-cards details div div { margin:10px 0 0; padding:12px 0 0 10px; border-left:2px solid var(--stage); border-top:none; }
 .lane-cards p { margin:4px 0; }
 .lane-cards a { display:block; padding:5px 0; }
-.lane-jumps { display:none; }
+.lane-jumps, [data-back-to-lanes] { display:none; }
 @media (max-width:860px) {
+  [data-back-to-lanes]:not([hidden]) { display:block; color:var(--color-accent-text); font-weight:550; }
   .lane-jumps { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; margin-top:12px; }
   .lane-jumps button { font-size:13px; font-weight:550; border:1px solid var(--color-line); background:var(--color-panel); border-radius:10px; padding:6px 0; }
   .lane-jumps span { display:block; font:600 16px/1.5 var(--font-mono); color:var(--color-accent-text); }

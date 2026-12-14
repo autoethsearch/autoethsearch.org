@@ -77,7 +77,7 @@
     const col = columns[i];
     const list = lists[i];
     col.querySelector('.lane-cards').append(...list.slice(start, limits[i]).map(row => card(row, i)));
-    const more = col.querySelector('button');
+    const more = col.querySelector('button.btn');
     more.hidden = list.length <= limits[i];
     more.textContent = 'Show more · ' + Math.max(0, list.length - limits[i]) + ' left';
   }
@@ -156,7 +156,7 @@
     limits.fill(pageSize);
     render();
   });
-  columns.forEach((col, i) => col.querySelector("button").addEventListener("click", () => {
+  columns.forEach((col, i) => col.querySelector("button.btn").addEventListener("click", () => {
     const start = limits[i];
     limits[i] += pageSize;
     const cards = col.querySelector(".lane-cards");
@@ -169,7 +169,16 @@
     heading.focus({ preventScroll: true });
     heading.scrollIntoView();
   }));
+  panel.querySelectorAll("[data-back-to-lanes]").forEach((button, i) => {
+    button.hidden = false;
+    button.addEventListener("click", () => {
+      jumps[i].focus({ preventScroll: true });
+      jumps[i].scrollIntoView({ block: "center" });
+    });
+  });
   document.addEventListener("keydown", event => {
+    if (event.defaultPrevented || event.isComposing ||
+        (event.target !== document.body && !panel.contains(event.target) && !nav.contains(event.target))) return;
     if (panel.hidden || event.key !== "/" || event.ctrlKey || event.altKey || event.metaKey ||
         event.target.closest("input,textarea,select,[contenteditable]")) return;
     event.preventDefault();
