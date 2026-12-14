@@ -9,7 +9,8 @@
   const offset = picker.querySelector("optgroup").children.length;
   const reader = atlas.querySelector("[aria-live]");
   function select(index, focus = false) {
-    empty.hidden = true;
+    empty.hidden = hint.hidden = true;
+    trace(-1);
     picker.selectedIndex = index;
     if (picker.options[index]?.hidden) clearSearch();
     details.forEach((element,i) => { element.hidden = i !== index; });
@@ -20,17 +21,22 @@
       edge.classList.toggle("lit", match);
       if (match) { lit.add(from); lit.add(to); }
     }
-    nodes.forEach((node,i) => node.classList.toggle("lit", lit.has(i)));
+    nodes.forEach((node,i) => {
+      node.classList.toggle("lit", lit.has(i));
+      node.classList.toggle("selected", index === i);
+    });
+    readout.textContent = picker.options[index].text;
     reader.scrollTop = 0;
     labelFiles();
     if (focus) picker.focus({preventScroll:true});
   }
-  picker.addEventListener("change", () => select(picker.selectedIndex));
+  picker.addEventListener("change", () => { select(picker.selectedIndex); centerSelection(); });
   reader.addEventListener("click", event => {
     const button = event.target.closest("[data-go]");
-    if (button) select(Number(button.dataset.go), true);
+    if (button) { select(Number(button.dataset.go), true); centerSelection(); }
   });
   const search = atlas.querySelector("input");
+  const readout = atlas.querySelector(".atlas-readout");
   const hint = atlas.querySelector(".atlas-hint");
   const space = atlas.querySelector(".atlas-space");
   function clearSearch() {
@@ -41,9 +47,11 @@
     const term = search.value.toLowerCase().trim();
     for (const option of picker.options) option.hidden = !option.text.toLowerCase().includes(term);
     const match = [...picker.options].findIndex(o => !o.hidden);
-    if (match >= 0) { select(match); move(0,0,0); }
+    if (match >= 0) { select(match); centerSelection(); }
     else {
       picker.selectedIndex = -1;
+      readout.textContent = "";
+      for (const element of [...nodes,...edges]) element.classList.remove("selected","lit");
       details.forEach(el => { el.hidden = true; });
       reader.prepend(empty);
     }
@@ -53,31 +61,96 @@
   empty.textContent = "No matches. Try Lean or EVM.";
   svg.addEventListener("pointerover", event => {
     const node = event.target.closest("[data-node]");
-    hint.hidden = !node || event.pointerType === "touch";
+    hint.hidden = !node || node.classList.contains("selected") || event.pointerType === "touch";
+    trace(hint.hidden ? -1 : Number(node.dataset.node));
     if (!hint.hidden) hint.textContent = picker.options[Number(node.dataset.node)].text;
   });
-  svg.addEventListener("pointerleave", () => { hint.hidden = true; });
+  function trace(index) {
+    for (const edge of edges) {
+      edge.classList.toggle("traced", Number(edge.dataset.from) === index || Number(edge.dataset.to)+offset === index);
+    }
+  }
+  svg.addEventListener("pointerleave", () => { hint.hidden = true; trace(-1); });
+  reader.addEventListener("focusin", event => trace(Number(event.target.dataset.go)));
+  reader.addEventListener("focusout", () => trace(-1));
+  const frame = atlas.querySelector(".atlas-frame");
+  const expand = atlas.querySelector("[data-expand]");
+  if (document.fullscreenEnabled && frame.requestFullscreen) {
+    expand.hidden = false;
+    expand.addEventListener("click", async () => {
+      try {
+        if (document.fullscreenElement === frame) await document.exitFullscreen();
+        else await frame.requestFullscreen();
+      } catch { expand.hidden = true; }
+    });
+    document.addEventListener("fullscreenchange", () => {
+      expand.textContent = document.fullscreenElement === frame ? "Exit" : "Expand";
+    });
+  }
+  document.addEventListener("fleet-board", event => {
+    const {tasks,at} = event.detail;
+    const byId = new Map(tasks.map(t => [t.id,t]));
+    const clock = new Date(at).toISOString().slice(11,19) + " UTC";
+    for (const node of nodes.slice(0,offset)) {
+      const row = byId.get(node.dataset.topic);
+      const info = details[Number(node.dataset.node)].querySelector("[data-current-task]");
+      node.classList.toggle("working", !!row?.active);
+      info.hidden = !row?.active;
+      info.textContent = row?.active ? row.active + (row.active === 1 ? " active assignment" : " active assignments") +
+        (row.holders.length ? " · " + row.holders.slice(0,4).map(n => "@"+n).join(", ") : "") +
+        (row.holders.length > 4 ? " +" + (row.holders.length-4) : "") + " · Checked " + clock : "";
+    }
+  });
+  // Recenter only for an explicit lookup, never for a background board update.
+  function centerSelection() {
+    const node = nodes[picker.selectedIndex];
+    if (!node || scale === 1) return;
+    const pos = node.transform.baseVal.getItem(0).matrix;
+    x = pos.e;
+    y = pos.f;
+    move(0,0,1);
+  }
   let x = 0, y = 0, scale = 1;
-  // Position file names in graph units. Give selected connections first choice of space.
+  // Keep the text readable on a phone. Prefer hiding overlapping labels to shrinking type.
+  const labels = [...svg.querySelectorAll(".file-label")];
+  const priority = label => label.parentNode.classList.contains("selected") ? 2 :
+    label.parentNode.classList.contains("lit") ? 1 : 0;
+  let lastSize = 0;
   function labelFiles() {
-    const labels = [...svg.querySelectorAll(".file-label")];
-    const used = [];
-    labels.sort((a,b) => Number(b.parentNode.classList.contains("lit")) - Number(a.parentNode.classList.contains("lit")));
-    for (const label of labels) {
-      label.classList.remove("show");
-      if (scale < 2) continue;
+    svg.classList.toggle("close-up",scale >= 2);
+    if (!labels.length) return;
+    if (scale < 2) {
+      labels.forEach(label => label.classList.remove("show"));
+      return;
+    }
+    const pixels = scale * Math.min(svg.clientWidth,svg.clientHeight) / 540;
+    const size = Math.min(12,Math.max(3,14 / pixels));
+    if (size !== lastSize) {
+      for (const label of labels) label.setAttribute("font-size",size);
+      lastSize = size;
+    }
+    const used = nodes.map(node => {
+      const pos = node.transform.baseVal.getItem(0).matrix;
+      const r = node.hasAttribute("data-topic") ? 17 : 5;
+      return {x:pos.e,y:pos.f,half:r,h:r};
+    });
+    labels.sort((a,b) => priority(b) - priority(a));
+    const widths = labels.map(label => label.getComputedTextLength()/2 + 2.5);
+    labels.forEach((label,i) => {
       const pos = label.parentNode.transform.baseVal.getItem(0).matrix;
-      const half = label.getComputedTextLength()/2 + 2;
-      for (const dy of [-8,12]) {
+      const half = widths[i], h = size * .56;
+      label.classList.remove("show");
+      for (const dy of [-7-h,7+h]) {
         const cy = pos.f + dy;
-        if (used.some(box => Math.abs(cy-box.y) < 8 && Math.abs(pos.e-box.x) < half+box.half)) continue;
-        used.push({x:pos.e,y:cy,half});
-        label.setAttribute("y",dy);
+        if (used.some(box => Math.abs(cy-box.y) < box.h+h && Math.abs(pos.e-box.x) < half+box.half)) continue;
+        used.push({x:pos.e,y:cy,half,h});
+        label.setAttribute("y",dy + size*.33);
         label.classList.add("show");
         break;
       }
-    }
+    });
   }
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(labelFiles).observe(svg);
   function move(dx, dy, factor, cx = 0, cy = 0) {
     const next = Math.min(6, Math.max(1, scale * factor));
     const limit = 270 * (1 - 1 / next);
@@ -85,9 +158,10 @@
     const unit = 540 / Math.min(svg.clientWidth, svg.clientHeight);
     x = clamp(x + unit * (cx * (1 / scale - 1 / next) - dx / scale));
     y = clamp(y + unit * (cy * (1 / scale - 1 / next) - dy / scale));
+    const resized = scale !== next;
     scale = next;
     atlas.querySelector("[data-scale]").textContent = Math.round(scale * 100) + "%";
-    labelFiles();
+    if (resized) labelFiles();
     const r = 270 / scale;
     svg.setAttribute("viewBox", [x-r,y-r,2*r,2*r].join(" "));
   }
