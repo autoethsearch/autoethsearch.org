@@ -93,11 +93,19 @@ function decisionFor(id: string) {
   };
 }
 
-export const recordMilestones: {
+const milestones: {
+  baseline: string;
   node: NodeEntry; kind: Kind; url: string; date: string; label: string; decision: ReturnType<typeof decisionFor>;
 }[] = [];
 for (const node of nodeIndex.values()) {
-  const kind = newsKind(node, repo.baselineCurrent, byId.get(node.id)?.state);
+  // An archive is a separate edition. Never fold older work into the current feed.
+  const baseline = node.data.baseline === undefined ? repo.baselineCurrent : node.data.baseline;
+  if (typeof baseline !== "string") continue;
+  if (baseline !== repo.baselineCurrent) {
+    if (!/^R(0|[1-9]\d*)$/.test(baseline)) continue;
+    if (Number(baseline.slice(1)) >= Number(repo.baselineCurrent.slice(1))) continue;
+  }
+  const kind = newsKind(node, baseline, byId.get(node.id)?.state);
   if (!kind || !isValidId(node.id,kind) || !node.authors.length) continue;
   const url = hrefFor(node.id);
   const created = Date.parse(node.created);
@@ -105,12 +113,14 @@ for (const node of nodeIndex.values()) {
   const decision = kind === "finding" ? decisionFor(node.id) : null;
   if (kind === "finding" && !decision) continue;
   const label = decision ? labels[kind] + " · " + decision.label : labels[kind];
-  recordMilestones.push({node, kind, url, label, decision, date:new Date(created).toISOString().slice(0,10)});
+  milestones.push({baseline, node, kind, url, label, decision, date:new Date(created).toISOString().slice(0,10)});
 }
-recordMilestones.sort((a,b) => b.date.localeCompare(a.date) || b.node.id.localeCompare(a.node.id));
+milestones.sort((a,b) => b.date.localeCompare(a.date) || b.node.id.localeCompare(a.node.id));
+
+export const recordMilestones = milestones.filter(m => m.baseline === repo.baselineCurrent);
 
 // Recheck the record in this build. A PR label can be stale or about another file.
-export const stories = recordMilestones.flatMap(({node,kind,url,date,label,decision}) => {
+const publications = milestones.flatMap(({baseline,node,kind,url,date,label,decision}) => {
   if (!canPromote(node.id,readFileSync(join(CONTENT_ROOT,node.path),"utf8"))) return [];
   // Keep the original publication order while Atom reflects later decisions and votes.
   let latest = Date.parse(date);
@@ -119,15 +129,25 @@ export const stories = recordMilestones.flatMap(({node,kind,url,date,label,decis
     if (time > latest && time <= buildNow.getTime()) latest = time;
   }
   const at = new Date(latest).toISOString();
-  return [{id:node.id, authors:node.authors, kind, url, date, at, label,
+  return [{baseline,id:node.id, authors:node.authors, kind, url, date, at, label,
     evidence:decision ? {href:url + "#" + decision.anchor, count:decision.count,
       votes:decision.votes, support:decision.support, cutoff:decision.cutoff, timing:decision.timing} : null,
     title:topicFor(node), summary:descriptions[kind]}];
 });
 
-export const editions = (Object.keys(sections) as Section[]).map(section => ({
-  section, title: sections[section], items: section === "all" ? stories : stories.filter(s => s.kind === section),
-}));
+export const stories = publications.filter(s => s.baseline === repo.baselineCurrent);
+function bySection(items: typeof stories) {
+  return (Object.keys(sections) as Section[]).map(section => ({
+    section, title: sections[section], items: section === "all" ? items : items.filter(s => s.kind === section),
+  }));
+}
+export const editions = bySection(stories);
+export const archives = [...new Set(publications.map(s => s.baseline))]
+  .filter(b => b !== repo.baselineCurrent)
+  .sort((a,b) => Number(b.slice(1)) - Number(a.slice(1)))
+  .map(baseline => ({ baseline, editions: bySection(publications.filter(s => s.baseline === baseline)) }));
+
 export const pageSize = 12;
-export const newsPath = (section: Section, page = 1) =>
-  "/news/" + (section === "all" ? "" : section + "/") + (page > 1 ? page + "/" : "");
+export const newsPath = (section: Section, page = 1, archive?: string) =>
+  "/news/" + (archive ? "archive/" + archive.toLowerCase() + "/" : "") +
+  (section === "all" ? "" : section + "/") + (page > 1 ? page + "/" : "");

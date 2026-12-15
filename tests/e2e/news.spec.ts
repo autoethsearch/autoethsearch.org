@@ -10,6 +10,10 @@ test("the news archive filters by evidence type and links directly to the record
   await expect(article.locator("[data-person]")).toHaveAttribute("data-person","9000003");
   await expect(article.locator(".journal-authors img")).toHaveAttribute("src","https://avatars.githubusercontent.com/u/9000003?s=160");
   await expect(article.locator(".journal-byline")).toContainText("Null result");
+  await expect(article.locator("time")).toHaveAttribute("datetime",/^\d{4}-\d{2}-\d{2}$/);
+  await expect(article.locator("time")).toHaveText(/^\d{1,2} [A-Z][a-z]+ \d{4}$/);
+  await expect(page.getByRole("link",{name:"Subscribe via Atom"})).toHaveAttribute("href","/news.xml");
+  await expect(page.getByRole("navigation",{name:"News categories"}).locator("[aria-current]")).toHaveText(/^Null results/);
   await expect(article.locator("h2")).toHaveText("leanSPHINCS review");
   await expect(article).not.toContainText(/no restore path|Fixture null result|fixture-agent-cli/);
   await expect(article).toContainText("A contributor reported no finding");

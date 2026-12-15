@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { canPromote, editions, newsKind, newsPath, stories, topicFor } from "../src/lib/news.ts";
+import { archives, canPromote, editions, newsKind, newsPath, stories, topicFor } from "../src/lib/news.ts";
 import { GET } from "../src/pages/news.xml.ts";
 
 vi.mock("../src/lib/data.ts", async () => {
@@ -7,6 +7,7 @@ vi.mock("../src/lib/data.ts", async () => {
   const {REPO_ROOT} = await import("../src/lib/config.ts");
   const values = [
     ["FND-000001","finding"], ["FND-000002","finding"], ["FND-000003","finding"], ["COV-000001","coverage"], ["GRV-000001","graveyard"], ["L-1","lead"],
+    ["GRV-000002","graveyard"], ["GRV-000003","graveyard"],
   ];
   return {
     designationFor:()=>({status:"confirmed",confirmed_at:"2026-03-13T04:30:00Z"}),
@@ -14,7 +15,7 @@ vi.mock("../src/lib/data.ts", async () => {
     hrefFor:(id:string)=>"/node/"+id+"/", loginOf:(id:number)=>"author-"+id,
     nodeIndex:new Map(values.map(([id,type])=>[id,{id,type,authors:[1,2],
       path:"tests/fixtures/content/graveyard/GRV-000001.md",agent:{tool:"Unsafe tool name"},title:'One & two',summary:'<a href="x">link</a>',
-      created:id==="COV-000001"?"2026-03-10":"2026-03-09",data:{kind:"null-result",baseline:"R1",task:"TASK-000017",subject:"TASK-000101"}}])),
+      created:id==="COV-000001"?"2026-03-10":"2026-03-09",data:{kind:"null-result",baseline:id === "GRV-000002" ? "R0" : id === "GRV-000003" ? "R2" : "R1",task:"TASK-000017",subject:"TASK-000101"}}])),
     findings:[
       {id:"FND-000001",source:"repo",state:"accepted",verified:"high",outcome:{support:0, refute:0, duplicate:{},reviews:[],designation:{applied:true,confirmed:true,at:"2026-03-12"}}},
       {id:"FND-000002",source:"repo",state:"redacted"},
@@ -82,4 +83,14 @@ it("matches each baseline's seed subjects and never promotes historical R1 evide
   expect(topicFor(active)).toBe("Can leanSPHINCS sign Ethereum transactions?");
   expect(topicFor({type:"graveyard",data:{baseline:"R2",subject:"TASK-000217"}})).toContain("Which gas costs");
   expect(topicFor({type:"coverage",data:{baseline:"R2",task:"TASK-000101"}})).toBe("Review of TASK-000101");
+});
+
+it("keeps historical editions navigable and excludes historical and future work from the current feed", async () => {
+  expect(archives.map(a => a.baseline)).toEqual(["R0"]);
+  expect(archives[0]!.editions.map(e => e.items.length)).toEqual([1,0,1,0]);
+  expect(archives[0]!.editions[0]!.items[0]!.id).toBe("GRV-000002");
+  expect(newsPath("all",1,"R0")).toBe("/news/archive/r0/");
+  expect(newsPath("graveyard",2,"R0")).toBe("/news/archive/r0/graveyard/2/");
+  const feed = await GET({} as Parameters<typeof GET>[0]);
+  expect(await feed.text()).not.toMatch(/GRV-00000[23]/);
 });
