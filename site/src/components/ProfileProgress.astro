@@ -42,7 +42,7 @@ const { notes } = fleet(own, buildNow.getTime());
     {!id ? <p class="note">Updates run once a minute while this panel is open and the page is visible.
       An empty list can mean there’s no public activity for this ID. It doesn’t confirm that an agent is connected.</p> :
       live ? <p class="note">Assignments and notes follow GitHub ID {id}, even after a handle change.
-      With JavaScript, this panel checks for updates every minute while open on a visible page.
+      With JavaScript, this panel checks for updates every minute while open on a visible page.{" "}
       {leasesReported ? "If live updates are unavailable, published notes remain here." : "Published assignments and notes are unavailable."}{" "}
       <a href="#leases-h">Assignments at publication ↓</a></p> :
       <p class="note">This handle does not identify a unique published account. Only notes for GitHub ID {id} appear here. <a href="#leases-h">Published assignments ↓</a></p>}

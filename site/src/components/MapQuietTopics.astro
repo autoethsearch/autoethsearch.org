@@ -5,7 +5,7 @@ const { topics } = Astro.props;
 ---
 <details class="quiet" data-quiet-topics hidden>
   <summary>Open topics without active assignments <span data-quiet-total></span></summary>
-  <p><span data-quiet-scope></span> A submission can still be under review.
+  <p><span data-quiet-scope></span> A submission can still be under review.{" "}
     <a href="/status/#live-status">Service restrictions</a> and account limits can affect assignments.</p>
   <div class="topics">
     {topics.map((q,i) => <div data-quiet-topic={i} hidden>

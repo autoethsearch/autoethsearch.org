@@ -81,7 +81,7 @@ import "../styles/settings.css";
             <details data-open-pulls hidden data-repo={repoUrl()}>
               <summary data-pull-summary></summary>
               <p data-pull-time></p>
-              <p class="note">The Task API lists your recorded failures first. Other checks may still be pending. Refresh access to check again or
+              <p class="note">The Task API lists your recorded failures first. Other checks may still be pending. Refresh access to check again or{" "}
                 <a href={repoUrl()+"/pulls?q=is%3Apr+is%3Aopen+author%3A%40me"}>see your open requests on GitHub</a> using the same account.</p>
               <ul data-pull-list></ul>
             </details>

@@ -65,7 +65,7 @@ const remaining = (date: number) => Math.ceil((date - buildNow.getTime()) / 6000
   </nav>
   <QueueSearch breakdown={breakdown} windows={snapshotMissing || !Array.isArray(snapshot.designations) ? null : windows.deadlines.size} zero={pending.zero} checks={checks.size} waiting={waiting.length} />
   <h2 id="pulls" tabindex="-1">Pull requests</h2>
-  <p class="note">Up to 100 recent open requests. Pending checks are flagged after 30 minutes without a PR update.
+  <p class="note">Up to 100 recent open requests. Pending checks are flagged after 30 minutes without a PR update.{" "}
     {pulls?.length === 100 && <strong>The list reached its limit. Older requests may be missing. </strong>}
     <a href="/settings/#profile">Check your own open requests in Settings →</a></p>
   {pulls === null ? <p>Check data unavailable. <a href={repoUrl() + "/pulls"}>Check GitHub directly</a>.</p> :

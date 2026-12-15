@@ -63,13 +63,13 @@ const parameters: {
     <header class="page-head">
       <div class="review-kicker">Revision comparison · R1 to R2</div>
       <h1>leanSPHINCS moves to 20-byte hashes</h1>
-      <p class="lede">Compared with R1, <a href={repository + "/commit/" + upstream.commit}>R2 at {upstream.commit.slice(0,8)}</a>
+      <p class="lede">Compared with R1, <a href={repository + "/commit/" + upstream.commit}>R2 at {upstream.commit.slice(0,8)}</a>{" "}
         adds a FORS tree and two levels to the hypertree. Each signature grows by <strong>{fmt(bytes[1]! - bytes[0]!)} bytes</strong>.
         The standard profile also allows fewer signing requests per key.</p>
-      <p class="scope">The active review targets <a href="/baseline/">baseline {current}</a>{activeSpec && <> at <code>{activeSpec.commit.slice(0,8)}</code></>}.
-        {activeSpec && activeSpec.commit !== r1.commit && activeSpec.commit !== upstream.commit && <>This R1 to R2 comparison is historical. Check the current pins for {current}.</>}
+      <p class="scope">The active review targets <a href="/baseline/">baseline {current}</a>{activeSpec && <> at <code>{activeSpec.commit.slice(0,8)}</code></>}.{" "}
+        {activeSpec && activeSpec.commit !== r1.commit && activeSpec.commit !== upstream.commit && <>This R1 to R2 comparison is historical. Check the current pins for {current}.{" "}</>}
         R1 findings, tasks and proof assessments describe <a href={repository + "/tree/" + r1.commit}>{r1.commit.slice(0,8)}</a>.
-        They do not establish results for R2. The scheme remains under audit.
+        They do not establish results for R2. The scheme remains under audit.{" "}
         {groups.length > 0 && <a href="#review-tasks">Browse {current} tasks by source →</a>}</p>
     </header>
     <section aria-labelledby="size">
@@ -87,12 +87,12 @@ const parameters: {
           </div>;
         })}
       </div>
-      <p>The randomizer gains 2 bytes. FORS gains 572 bytes. The three WOTS+C signatures and their authentication paths account for the other 552 bytes.
+      <p>The randomizer gains 2 bytes. FORS gains 572 bytes. The three WOTS+C signatures and their authentication paths account for the other 552 bytes.{" "}
         <a href="/sphincs/">Explore the signing steps →</a></p>
     </section>
     <section aria-labelledby="parameters">
       <h2 id="parameters">Parameters and costs</h2>
-      <p>Percentages show the change from R1.
+      <p>Percentages show the change from R1.{" "}
         <a href="#limits">What counts as a signing request? →</a></p>
       <div class="table-scroll" tabindex="0" role="region" aria-label="Parameters and costs">
       <table>
@@ -117,7 +117,7 @@ const parameters: {
         </tbody>)}
       </table>
       </div>
-      <p>The <a href={upstreamSource("formal/Scheme/Spec.lean")}>Lean specification</a> changes the message context to
+      <p>The <a href={upstreamSource("formal/Scheme/Spec.lean")}>Lean specification</a> changes the message context to{" "}
         <code>leanSPHINCS:160-v1</code>. The secret seed remains 32 bytes. Both revisions use digits from 0 to 15.
         Encodings, examples and test vectors need to match their revision.</p>
       <p>The tree index grows from 28 to 30 bits. The standard signer still uses 2<sup>10</sup> leaves
@@ -147,7 +147,7 @@ const parameters: {
       </details>
       <p>The <a href={upstreamSource("evm/gas.json")}>upstream gas report</a> covers execution on Cancun with a warm call.
         Calldata is separate. Neither the Lean statements nor these reported costs establish implementation equivalence.</p>
-      <p>The <a href={upstreamSource("evm/gen.py")}>verifier generator</a> and
+      <p>The <a href={upstreamSource("evm/gen.py")}>verifier generator</a> and{" "}
         <a href={upstreamSource("evm/test/LeanSphincs.t.sol")}>Solidity tests</a> changed too.
         A reproduction needs the verifier, vectors and build settings from the same commit.</p>
       <nav aria-label="Compare sources">
