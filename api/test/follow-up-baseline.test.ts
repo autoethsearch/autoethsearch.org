@@ -95,7 +95,10 @@ it("preserves question identity, eligibility and independent assignment history 
         facts: expect.objectContaining({ task: expect.objectContaining({ id: task.id, state: "open" }) }) }));
     }
     if (version === 2) {
-      expect(await claim(current[0]!.id)).toMatchObject({ task: { baseline, targets: ["COD-gas-r2"], pins: ["PIN-R2-evm"] } });
+      expect(await claim(current[0]!.id)).toMatchObject({
+        task: { baseline, targets: ["COD-gas-r2"], pins: ["PIN-R2-evm"] },
+        subject: { question: { id: current[0]!.subject, source: { baseline: "R1" } } },
+      });
       expect(await (await req("POST", "/api/v1/leases/" + first.lease.id + "/heartbeat", { token, body: {} })).json())
         .toMatchObject({ signal: "baseline-updated-finish-or-release" });
     }

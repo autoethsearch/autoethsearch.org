@@ -70,6 +70,13 @@ describe("follow-up auto tasks (ADR 0033)", () => {
       token, body: claimBody, key: claimKey,
     })).json()) as { task?: { title: string } };
     expect(packet.task?.title).toBe(labels[0]);
+    expect(packet).toMatchObject({ subject: { question: {
+      id: rows[0]!.subject, label: "Follow-up",
+      title: { _untrusted: true, author_id: ASKER, content: expect.stringContaining(marker) },
+      question: { _untrusted: true, content: expect.stringContaining("How are repeated signing requests counted?") },
+      why: { _untrusted: true, content: expect.stringContaining("Check request counts.") },
+      source: { id: "FND-000004", baseline: "R0", blob_sha: expect.stringMatching(/^[a-f0-9]{40}$/) },
+    } } });
     expect(taskDisplayTitle({ ...taskRow(env.ctx, rows[0]!.id)!, synthetic: 0 })).toContain(marker);
 
     // A retry can replay a work packet saved before this fix, even after the stored task is masked.

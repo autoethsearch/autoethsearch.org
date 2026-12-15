@@ -12,7 +12,7 @@ import { eligibleFor } from "../src/leases.ts";
 import { personRow } from "../src/people.ts";
 import { exportData, rebuildFromAudit } from "../src/snapshot.ts";
 import { importRepo, taskPublic, taskRow } from "../src/tasks.ts";
-import { FIXTURE, POLICY, REAL_ROOT, makeEnv, type TestEnv } from "./helpers.ts";
+import { AGENT, FIXTURE, POLICY, REAL_ROOT, makeEnv, type TestEnv } from "./helpers.ts";
 
 const CONTENT = resolve(REAL_ROOT, "tests", "fixtures", "content");
 const ASKER = 7_100_001;
@@ -128,6 +128,19 @@ describe("POST /api/v1/questions (ADR 0039)", () => {
     const cap = { tracks: [], tools: [] } as any;
     expect(eligibleFor(env.ctx, personRow(env.ctx, ASKER)!, task, cap, { conflicted: false, probation: false })).toEqual({ ok: false, reason: "independence:own-question" });
     expect(eligibleFor(env.ctx, personRow(env.ctx, OTHER)!, task, cap, { conflicted: false, probation: false })).toEqual({ ok: true });
+  });
+
+  it("delivers the question and rationale as untrusted data on the assigned task", async () => {
+    const env = makeEnv({ policy: policyWith() });
+    const author = await env.signIn(ASKER, "asker");
+    const { task } = await j(await ask(env, author, { ...Q, why: "Scope of the input boundary." }));
+    const token = await env.signIn(OTHER, "other");
+    const packet = await j(await env.req("POST", "/api/v1/leases/claim", { token, body: { task, agent: AGENT } }));
+    expect(packet.subject.question).toMatchObject({
+      id: "ASK-000001", label: "Question",
+      body: { _untrusted: true, boundary: packet.boundary, author_id: ASKER, content: expect.stringContaining(Q.question) },
+      why: { _untrusted: true, boundary: packet.boundary, content: expect.stringContaining("Scope of the input boundary.") },
+    });
   });
 
   it("refuses near-duplicates of open questions, implementer focus and open follow-ups, naming the existing ID", async () => {
