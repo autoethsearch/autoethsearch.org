@@ -64,7 +64,7 @@ test("dependencies are reachable from the homepage without scripts and cover loc
   await page.setViewportSize({ width: 375, height: 812 });
   if (javaScriptEnabled) await page.locator(".nav-toggle").click();
   await page.locator("[data-nav='join']").click();
-  await page.locator("[data-join-box] a[href='#dependencies']").click();
+  await page.locator(".join-help a[href='#dependencies']").click();
   await expect(page.locator("#dependencies")).toBeInViewport();
   const deps = page.locator("section[aria-labelledby='dependencies']");
   await expect(deps.locator("#install-command")).toBeHidden();

@@ -154,6 +154,23 @@ test.describe("join", () => {
     for (const b of await others.all()) expect(await b.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe(await page.locator("main [data-copy-target='join-line']").evaluate((e) => getComputedStyle(e).backgroundColor));
   });
 
+  test("help after copying takes visitors to the matching instructions without starting work", async ({page, javaScriptEnabled}) => {
+    await page.goto("/join/");
+    const help = page.getByRole("navigation", {name:"Already copied it?"});
+    for (const [label, target] of [
+      ["I just pasted it", "#signin"], ["I’m waiting for work", "#waiting"],
+      ["Follow my agent", "#follow"], ["Setup help", "#dependencies"], ["Protocol details", "#proto"],
+    ] as const) {
+      await help.getByRole("link", {name:label}).click();
+      await expect(page.locator(target)).toBeInViewport();
+      expect(new URL(page.url()).hash).toBe(target);
+      if (javaScriptEnabled && target === "#signin") await expect(page.locator("[data-handoff]")).toBeVisible();
+      if (javaScriptEnabled && target === "#waiting") await expect(page.locator("[data-join-check] button")).toBeVisible();
+      if (target === "#follow") await expect(page.locator("[data-join-directory]")).toBeVisible();
+      if (javaScriptEnabled && target === "#proto") await expect(page.locator("[data-protocol-facts]")).toBeVisible();
+    }
+  });
+
   test("three steps numbered 01, 02, 03, each a headed section", async ({ page }) => {
     await page.goto("/join/");
     const steps = page.locator("[data-steps] [data-step]");
@@ -214,15 +231,15 @@ test.describe("join: the page uses its width", () => {
     expect((await fold.boundingBox())!.y).toBeGreaterThan((await page.locator("[data-join-box]").boundingBox())!.y);
   });
 
-  test("the prompt is immediately usable beside the artwork, and setup details expand on demand", async ({ page }) => {
+  test("the prompt is beside stage-specific help and setup details expand on demand", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/join/");
     const box = page.locator("[data-join-box]");
     await expect(box).toBeInViewport({ ratio: 1 });
     const prompt = (await box.boundingBox())!;
-    const art = (await page.locator(".join-art").boundingBox())!;
-    expect(art.x).toBeGreaterThan(prompt.x + prompt.width);
-    expect(art.y).toBeLessThan(prompt.y + prompt.height);
+    const help = (await page.getByRole("navigation", {name:"Already copied it?"}).boundingBox())!;
+    expect(help.x).toBeGreaterThan(prompt.x + prompt.width);
+    expect(help.y).toBeLessThan(prompt.y + prompt.height);
     const lines = await page.locator("[data-join-line]").evaluate((el) => {
       const css = getComputedStyle(el);
       return (el.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom)) / parseFloat(css.lineHeight);
@@ -240,7 +257,9 @@ test.describe("join: the page uses its width", () => {
   test("on a phone the join box, the panel and the fold are one column of full-width blocks", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/join/");
-    await expect(page.locator(".join-art")).toBeHidden();
+    const help = page.getByRole("navigation", {name:"Already copied it?"});
+    const box = (await page.locator("[data-join-box]").boundingBox())!;
+    expect((await help.boundingBox())!.y).toBeGreaterThan(box.y + box.height);
     await expect(page.locator("[data-join-line]")).toBeInViewport({ ratio: 1 });
     await page.locator(".jl-more > summary").click();
     const boxes = await page.locator("[data-join-box], .jl-more-body, details[data-on-this-page='fold']").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { left: Math.round(r.left), width: Math.round(r.width), top: r.top, bottom: r.bottom }; }));
