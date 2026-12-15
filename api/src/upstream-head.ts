@@ -50,8 +50,15 @@ export class UpstreamHead {
     return this.pending;
   }
 
-  // A status read never waits for GitHub. Missing or expired evidence is
-  // unavailable until the shared check completes, even after a prior match.
+  // A lone agent may poll less often than the TTL. Let the status endpoint
+  // await the same bounded lookup as a claim before deciding whether to pause.
+  async prepareStatus(ctx: Ctx): Promise<void> {
+    const now = ctx.now().getTime();
+    if (this.reason(ctx, now) === "upstream-main-unverified") await this.refresh(now);
+  }
+
+  // Snapshots and synchronous callers can still report a pending check
+  // immediately. Never return a prior match after it expires.
   status(ctx: Ctx) {
     const now = ctx.now().getTime();
     const reason = this.reason(ctx, now);
