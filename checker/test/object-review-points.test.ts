@@ -50,6 +50,18 @@ describe("matched object reviews (review_matched_object)", () => {
     expect(m.map((x) => [x.reviewer, x.subject])).toEqual([[8, "CON-a"], [9, "CON-a"], [8, "CON-b"], [9, "CON-b"]]);
     expect(m[0]?.review).toBe(reviews[0]!.data.id); // the earliest record
   });
+  it("uses only the first eligible vote in the current round, for nodes and graveyard records", () => {
+    const subjects = ["CON-a", "GRV-000001"];
+    const reviews = subjects.flatMap((id) => {
+      const current = (person: number, verdict: "valid" | "invalid" = "valid") => objReview(id, person, verdict, { review_round: 2 });
+      return [objReview(id, 4), current(5), current(6), current(7, "invalid"), current(7), current(8), current(9)];
+    });
+    const repo = emptyRepo({ nodes: [conRec("a")], graveyard: [grv("GRV-000001", "null-result")], reviews });
+    const excluded = new Set(reviews.filter((r) => r.data.authors?.[0] === 6).map((r) => r.data.id));
+    const c = ctx({ 5: { conflicted: true } }, { notCounted: (id) => excluded.has(id) ? "ineligible" : undefined });
+    expect(reviewsOnly(objectPoints(repo, c, pp))).toEqual(subjects.flatMap((id) => [[8, id, CP], [9, id, CP]]));
+  });
+
   it("never pays an author or co-author for reviewing their own object, and pays no proof statement check", () => {
     const own = conRec("a", { authors: [1, 2] });
     const proof = rec("proofs/PRF-000001.md", common("PRF-000001", "proof") as unknown as CommonFrontMatter);

@@ -54,6 +54,37 @@ describe("settlement of matched object reviews", () => {
     expect((POLICY.points as unknown as PointsPolicy).review_matched_object).toBe(CP);
   });
 
+  it("removes old tier matches on a new round and counts one review per object even with two authors", () => {
+    const env = makeEnv({ root: CONTENT });
+    const node = con("round", [A, A + 1]);
+    const old = [review(node.data.id, R1), review(node.data.id, R2)];
+    const matches = (id: number) => projectInputs(env.ctx, id, env.clock.now()).matched_reviews;
+    importRepo(env.ctx, "r1", "system:import", withObjects([node], old));
+    expect(matches(R1)).toBe(1);
+    const fresh = [review(node.data.id, R3), review(node.data.id, R4)];
+    for (const r of fresh) r.data.review_round = 2;
+    const updated = withObjects([node], [...old, ...fresh]);
+    importRepo(env.ctx, "r2", "system:import", updated);
+    expect(matches(R1)).toBe(0);
+    expect(matches(R3)).toBe(1);
+    expect(netOf(env.ctx, R1)).toBe(0);
+    expect(importRepo(env.ctx, "r3", "system:import", updated).ledger_posted).toBe(0);
+  });
+
+  it("closes and reopens a draft node's review task with the status of its replacement", () => {
+    const env = makeEnv({ root: CONTENT });
+    const old = con("prior"), next = con("next");
+    next.data.links = [{ type: "supersedes", target: old.data.id }];
+    const state = () => all(env.ctx.db, "SELECT base_state FROM tasks WHERE subject = ?", old.data.id);
+    const draft = withObjects([old, next], []);
+    importRepo(env.ctx, "r1", "system:import", draft);
+    expect(state()).toEqual([{ base_state: "open" }]);
+    importRepo(env.ctx, "r2", "system:import", withObjects([old, next], [review(next.data.id, R1), review(next.data.id, R2)]));
+    expect(state()).toEqual([{ base_state: "done" }]);
+    importRepo(env.ctx, "r3", "system:import", draft);
+    expect(state()).toEqual([{ base_state: "open" }]);
+  });
+
   it("reverses the entries when the outcome changes, and posts them again when it is restored", () => {
     const env = makeEnv({ root: CONTENT });
     const node = con("a");
@@ -137,6 +168,21 @@ describe("matched reviews of graveyard records", () => {
     expect(inputs.matched_distinct_days).toBe(2);
     expect(inputs.match_rate).toBe(1);
     expect(importRepo(env.ctx, "r2", "system:import", repo).ledger_posted).toBe(0);
+  });
+
+  it("keeps a graveyard task open for duplicate, old and self reviews", () => {
+    const env = makeEnv({ root: CONTENT });
+    const g = grv(6, [A], "failed-refutation");
+    const old = review(g.data.id, R1);
+    importRepo(env.ctx, "r1", "system:import", withGraveyard([g], [old]));
+    const votes = [review(g.data.id, R2), review(g.data.id, R2), review(g.data.id, A), review(g.data.id, R3)];
+    for (const v of votes) v.data.review_round = 2;
+    const open = () => all(env.ctx.db, "SELECT subject_round FROM tasks WHERE subject = ? AND base_state = 'open'", g.data.id);
+    importRepo(env.ctx, "r2", "system:import", withGraveyard([g], [old, ...votes.slice(0, 3)]));
+    expect(open()).toEqual([{ subject_round: 2 }]);
+    importRepo(env.ctx, "r3", "system:import", withGraveyard([g], [old, ...votes]));
+    expect(open()).toEqual([]);
+    expect(reviewRows(env.ctx)).toEqual([[R2, g.data.id, CP], [R3, g.data.id, CP]]);
   });
 
   it("a review against a rejected record's outcome is mismatched and unpaid; the entries reverse when the outcome changes", async () => {

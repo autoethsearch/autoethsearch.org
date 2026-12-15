@@ -1,6 +1,6 @@
 // Points (01 §9.1–9.3, REQ-901–909, policy/points.yaml). Pure: outcomes in, ledger entry drafts out.
 // All amounts are integer centipoints. The API assigns seq/time and appends; nothing is edited (REQ-903).
-import { deriveNodeStatus, nodeAcceptedAt, supersessions, type CountedReview, type DeriveContext, type FindingOutcome } from "./derive.ts";
+import { countedNodeReviews, deriveNodeStatus, nodeAcceptedAt, supersessions, type CountedReview, type DeriveContext, type FindingOutcome } from "./derive.ts";
 import type { CommonFrontMatter, FindingBundle, RecordFile, RepoContent, ReviewFrontMatter, Severity } from "./model.ts";
 
 export interface PointsPolicy {
@@ -285,12 +285,13 @@ export const REVIEWED_GRAVEYARD_KINDS: readonly string[] = ["null-result", "fail
  * object (owner decision 2026-12-12). The definition is the one the API uses to mark a review as matched for tiers
  * (`markMatched` on import): the object is a node on `main`, or a graveyard record of a kind in
  * `REVIEWED_GRAVEYARD_KINDS`, whose derived status is accepted (a
- * supporting verdict matches) or rejected (a refuting verdict matches); every review record of the object counts,
- * whatever its round. Two cases are left out here that can never be the reviewer's own credit or have no settled
+ * supporting verdict matches) or rejected (a refuting verdict matches); only counted reviews in the current round qualify.
+ * Two cases are left out here that can never be the reviewer's own credit or have no settled
  * rule: a review by one of the object's authors, and proofs (`PRF-`, whose acceptance rule is not `deriveNodeStatus`).
  * A draft, deprecated or undecided object has no matched reviews, so an entry is reversed when the outcome changes.
  */
 export function matchedObjectReviews(repo: RepoContent, ctx: DeriveContext): MatchedObjectReview[] {
+  const sup = supersessions(repo, ctx);
   const bySubject = new Map<string, RecordFile<ReviewFrontMatter>[]>();
   for (const r of repo.reviews) bySubject.set(r.data.subject, [...(bySubject.get(r.data.subject) ?? []), r]);
   const out: MatchedObjectReview[] = [];
@@ -300,17 +301,12 @@ export function matchedObjectReviews(repo: RepoContent, ctx: DeriveContext): Mat
     const reviews = bySubject.get(id);
     const authors = cleanAuthors(n.data.authors);
     if (!reviews || authors.length === 0) continue;
-    const status = deriveNodeStatus(n, reviews, ctx);
+    const status = deriveNodeStatus(n, reviews, ctx, sup.get(id));
     const side = status === "accepted" ? OBJECT_SUPPORT : status === "rejected" ? OBJECT_REFUTE : undefined;
     if (!side) continue;
-    const seen = new Set<number>();
-    const ordered = [...reviews].sort((a, b) => String(a.data.created ?? "").localeCompare(String(b.data.created ?? "")) || String(a.data.id ?? "").localeCompare(String(b.data.id ?? "")));
-    for (const r of ordered) {
-      const reviewer = r.data.authors?.[0];
-      if (typeof reviewer !== "number" || !Number.isInteger(reviewer) || authors.includes(reviewer) || seen.has(reviewer)) continue;
-      if (!side.has(String(r.data.verdict ?? ""))) continue;
-      seen.add(reviewer);
-      out.push({ subject: id, reviewer, review: String(r.data.id ?? "") });
+    for (const r of countedNodeReviews(n, reviews, ctx).counted) {
+      if (!Number.isInteger(r.reviewer) || r.reviewer <= 0 || !side.has(r.verdict)) continue;
+      out.push({ subject: id, reviewer: r.reviewer, review: r.id });
     }
   }
   return out.sort((a, b) => a.subject.localeCompare(b.subject) || a.reviewer - b.reviewer);
@@ -349,7 +345,7 @@ function cleanAuthors(a: unknown): number[] {
  * verdict plus statement-check quorum) is not what `deriveNodeStatus` evaluates.
  */
 export function acceptedObjects(repo: RepoContent, ctx: DeriveContext): AcceptedObject[] {
-  const sup = supersessions(repo);
+  const sup = supersessions(repo, ctx);
   const bySubject = new Map<string, RecordFile<ReviewFrontMatter>[]>();
   for (const r of repo.reviews) bySubject.set(r.data.subject, [...(bySubject.get(r.data.subject) ?? []), r]);
   const out: AcceptedObject[] = [];

@@ -1,6 +1,6 @@
 // Settlement of accepted graph nodes and deliverables (§9.2, REQ-908, REQ-1108; issue #584). Pure rule tests.
 import { describe, expect, it } from "vitest";
-import { acceptanceInstant, nodeAcceptedAt } from "../src/derive.ts";
+import { acceptanceInstant, deriveAll, nodeAcceptedAt } from "../src/derive.ts";
 import type { Designation } from "../src/auto-review.ts";
 import type { CommonFrontMatter, GraveyardFrontMatter, RecordFile, RepoContent, ReviewFrontMatter } from "../src/model.ts";
 import { OBJECT_POINT_EVENTS, OBJECT_REVIEW_MATCHED_EVENT, acceptedObjects, objectPoints as allObjectPoints, type PointsPolicy } from "../src/points.ts";
@@ -91,6 +91,28 @@ describe("graph points (§9.2, REQ-1108)", () => {
     const repo = emptyRepo({ nodes: [spc, old, newer, gone, prf], reviews: [spc, old, newer, gone, prf].flatMap((n) => two(n.data.id)) });
     expect(of(objectPoints(repo, ctx(), pp))).toEqual([[1, "graph-accepted", "CON-new", 70], [1, "graph-accepted", "SPC-s", 70]]);
   });
+  it("only accepted replacements retire an existing result and its review credit", () => {
+    const nodes = [conRec("old"), conRec("new", { links: [{ type: "supersedes", target: "CON-old" }] })];
+    for (const [verdict, expected] of [["draft", "accepted"], ["invalid", "accepted"], ["valid", "deprecated"]] as const) {
+      const votes = verdict === "draft" ? [] : [objReview("CON-new", 8, verdict), objReview("CON-new", 9, verdict)];
+      const repo = emptyRepo({ nodes, reviews: [...two("CON-old"), ...votes] });
+      expect(deriveAll(repo, ctx()).nodes["CON-old"]).toBe(expected);
+      expect(allObjectPoints(repo, ctx(), pp).filter((e) => e.subject === "CON-old")).toHaveLength(expected === "accepted" ? 3 : 0);
+    }
+  });
+
+  it("ignores self, mutual and longer cycles without dropping a separate valid replacement", () => {
+    const superseding = (name: string, ...targets: string[]) =>
+      conRec(name, { links: targets.map((target) => ({ type: "supersedes", target: "CON-" + target })) });
+    const nodes = [superseding("a", "a", "b"), superseding("b", "a", "c"), superseding("c", "d"), superseding("d", "b", "e"), conRec("e")];
+    const reviews = nodes.flatMap((n) => two(n.data.id));
+    for (const order of [nodes, [...nodes].reverse()]) {
+      const repo = emptyRepo({ nodes: order, reviews });
+      expect(deriveAll(repo, ctx()).nodes).toEqual({ "CON-a": "accepted", "CON-b": "accepted", "CON-c": "accepted", "CON-d": "accepted", "CON-e": "deprecated" });
+      expect(acceptedObjects(repo, ctx()).map((n) => n.subject).sort()).toEqual(["CON-a", "CON-b", "CON-c", "CON-d"]);
+    }
+  });
+
   it("reviews by an author do not accept their own node", () => {
     const n = conRec("a", { authors: [1, 2] });
     expect(objectPoints(emptyRepo({ nodes: [n], reviews: [objReview("CON-a", 2), objReview("CON-a", 8)] }), ctx(), pp)).toEqual([]);
