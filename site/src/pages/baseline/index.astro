@@ -33,17 +33,12 @@ const pinsOf = (b: string) => repo.pins.filter((p) => p.data.baseline === b).sor
 const yesNo = (v: unknown) => (v === true ? "yes" : v === false ? "no" : "not stated");
 const current = repo.baselineCurrent;
 ---
-<Base title="Baseline" description="The exact, pinned versions of the SPHINCS specification and code that this review examines: each one a repository at a full commit hash.">
+<Base title="Baseline" description="The versions of the leanSPHINCS specification and code under review, with links to the exact commits.">
   <header class="page-head">
     <h1>Baseline <span class="verbatim">{current}</span></h1>
-    {/* Say plainly what this page is before any table: readers arrive here from "What is SPHINCS?". */}
-    <p class="lede" data-baseline-what>
-      The baseline is the exact, pinned versions of the SPHINCS specification and code that this review examines. Each pin is
-      a repository at one full commit hash, and every task and finding cites the pin it is about.
-    </p>
-    <p>A baseline is an immutable, named set of pins; <code>baseline/CURRENT</code> names the active one, which is
-      <strong class="verbatim">{current}</strong>. Upstream SPHINCS material is linked and pinned, never copied into this
-      repository. A new baseline is a reviewed pull request that adds a new directory.</p>
+    <p class="lede" data-baseline-what>A baseline identifies the exact versions of the leanSPHINCS specification and code that reviewers check.</p>
+    <p>The current baseline is <strong class="verbatim">{current}</strong>. Each pin links to a specific commit.
+      Tasks and findings cite these pins so you can check the same source.</p>
   </header>
   <RevisionNote />
 
