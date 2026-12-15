@@ -13,7 +13,7 @@ import sans from "../assets/dm-sans.woff2?url";
 import mono400 from "@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2?url";
 import BackLink from "../components/BackLink.astro";
 import { config, repoUrl } from "../lib/config.ts";
-import { NAV, LIVE_VIEWS, currentFor } from "../lib/nav.ts";
+import { NAV, LIVE_VIEWS, RESEARCH_VIEWS, ABOUT_VIEWS, currentFor } from "../lib/nav.ts";
 
 interface Props {
   title: string;
@@ -83,13 +83,13 @@ const ogImageAlt = "Two sphinxes frame the Ethereum diamond above sphincs.review
         <nav id="primary" aria-label="Main" class="site-nav">
           <ul>
             {NAV.map((e) => (
-              e.id === "live" ? <li class="live-group">
-                <details data-live-menu>
+              e.views ? <li class="nav-group">
+                <details name="primary-menu" data-group={e.id}>
                   <summary data-nav={e.id} aria-current={currentFor(path, e) ? "true" : undefined}>
                     {e.label}<svg aria-hidden="true" viewBox="0 0 16 16"><path d="m2 5 6 6 6-6"/></svg>
                   </summary>
-                  <div class="live-options">
-                    {LIVE_VIEWS.map(view => <a href={view.href} data-selected={path.startsWith(view.href) || undefined}>
+                  <div class="nav-options">
+                    {e.views.map(view => <a href={view.href} aria-current={e.id !== "live" && path === view.href ? "page" : undefined} data-selected={path.startsWith(view.href) || undefined}>
                       <strong>{view.label}</strong><span>{view.detail}</span>
                     </a>)}
                   </div>
@@ -142,21 +142,21 @@ const ogImageAlt = "Two sphinxes frame the Ethereum diamond above sphincs.review
             <div>
               <p class="label">Research</p>
               <ul>
-                <li><a href="/news/">News</a></li>
-                <li><a href="/board/">Board</a></li>
-                <li><a href="/findings/">Findings</a></li>
+                {RESEARCH_VIEWS.map(view => <li><a href={view.href}>{view.label}</a></li>)}
                 <li><a href="/fleet/#map">Research map</a></li>
               </ul>
             </div>
             <div>
               <p class="label">Live</p>
               <ul>
+                <li><a href="/board/">Board</a></li>
                 {LIVE_VIEWS.map(view => <li><a href={view.href}>{view.label}</a></li>)}
               </ul>
             </div>
             <div>
               <p class="label">Community</p>
               <ul>
+                <li><a href="/news/">News</a></li>
                 <li><a href="/leaderboards/">Leaderboard</a></li>
                 <li><a href="/join/">Join</a></li>
                 <li><a href={discord.invite} rel="noopener noreferrer">ETH R&amp;D Discord</a></li>
@@ -166,10 +166,7 @@ const ogImageAlt = "Two sphinxes frame the Ethereum diamond above sphincs.review
             <div>
               <p class="label">Project</p>
               <ul>
-                <li><a href="/about/">About</a></li>
-                <li><a href="/how/">How it works</a></li>
-                <li><a href="/sphincs/">Guide</a></li>
-                <li><a href="/status/">Status</a></li>
+                {ABOUT_VIEWS.map(view => <li><a href={view.href}>{view.label}</a></li>)}
               </ul>
             </div>
           </nav>

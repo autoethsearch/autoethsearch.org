@@ -10,9 +10,9 @@ const ROUTES = [...(spec.match(/const ROUTES = \[([\s\S]*?)\];/)?.[1] ?? "").mat
 
 describe("navigation table", () => {
   it("has the primary destinations in header order", () => {
-    expect(NAV.map((e) => e.label)).toEqual(["News", "Board", "Findings", "Live", "Leaderboard", "Guide", "About", "Join"]);
-    expect(NAV.map((e) => e.href)).toEqual(["/news/", "/board/", "/findings/", "/fleet/", "/leaderboards/", "/sphincs/", "/about/", "/join/"]);
-    expect(new Set(NAV.map((e) => e.id)).size).toBe(8);
+    expect(NAV.map((e) => e.label)).toEqual(["News", "Board", "Research", "Live", "Leaderboard", "About", "Join"]);
+    expect(NAV.map((e) => e.href)).toEqual(["/news/", "/board/", "/findings/", "/fleet/", "/leaderboards/", "/about/", "/join/"]);
+    expect(new Set(NAV.map((e) => e.id)).size).toBe(7);
   });
 
   it("maps the main entry pages to themselves, with no back link", () => {
@@ -52,14 +52,26 @@ describe("navigation table", () => {
     }
   });
 
+  it("links directly to each menu destination and back to the relevant collection", () => {
+    for (const e of NAV) for (const view of e.views ?? []) {
+      expect(entryFor(view.href)?.id).toBe(e.id);
+      expect(backLinkFor(view.href)).toBeNull();
+      expect(currentFor(view.href, e)).toBe("page");
+    }
+    expect(backLinkFor("/node/GRV-000001/")?.href).toBe("/graveyard/");
+    expect(backLinkFor("/leads/LEAD-000001/")?.href).toBe("/leads/");
+    expect(backLinkFor("/questions/QST-000001/")?.href).toBe("/questions/");
+    expect(backLinkFor("/sphincs/changes/")?.href).toBe("/sphincs/");
+  });
+
   it("sends each drill-down to its section", () => {
     const cases: Record<string, string> = {
-      "/findings/FND-000001/": "findings", "/findings/state/intake/": "findings", "/questions/": "findings", "/questions/QST-000001/": "findings",
-      "/leads/": "findings", "/leads/LEAD-000001/": "findings", "/graveyard/": "findings",
+      "/findings/FND-000001/": "research", "/findings/state/intake/": "research", "/questions/QST-000001/": "research",
+      "/leads/LEAD-000001/": "research",
       "/board/kind/area-review/": "board", "/activity/findings/": "live", "/news/finding/": "news",
       "/leaderboards/reviews/30d/": "leaderboard", "/people/": "leaderboard", "/people/alice-fixture/": "leaderboard",
-      "/baseline/": "sphincs", "/learn/": "sphincs",
-      "/about/independence/": "about", "/about/governance/": "about", "/about/licenses/": "about", "/status/": "about", "/notices/": "about",
+      "/learn/": "about",
+      "/about/independence/": "about", "/about/governance/": "about", "/about/licenses/": "about", "/notices/": "about",
       "/notices/NOT-000001/": "about", "/audit/": "about", "/audit/op/claim/": "about", "/orchestrator/": "about", "/data/": "about",
     };
     for (const [path, id] of Object.entries(cases)) {
@@ -71,9 +83,9 @@ describe("navigation table", () => {
   it("sends node pages by id prefix: TASK and REV to Board; SPC, CON and PIN to What is SPHINCS?", () => {
     const cases: Record<string, string> = {
       "/node/TASK-000001/": "board", "/node/REV-000001/": "board",
-      "/node/SPC-profiles/": "sphincs", "/node/CON-merkle-tree/": "sphincs", "/node/PIN-R0-spec/": "sphincs",
-      "/node/IMP-signer/": "sphincs", "/node/COD-signer-sign/": "sphincs",
-      "/node/FND-000001/": "findings", "/node/QST-000001/": "findings", "/node/LEAD-000001/": "findings", "/node/GRV-000001/": "findings", "/node/DEC-000002/": "findings",
+      "/node/SPC-profiles/": "about", "/node/CON-merkle-tree/": "about", "/node/PIN-R0-spec/": "about",
+      "/node/IMP-signer/": "about", "/node/COD-signer-sign/": "about",
+      "/node/FND-000001/": "research", "/node/QST-000001/": "research", "/node/LEAD-000001/": "research", "/node/GRV-000001/": "research", "/node/DEC-000002/": "research",
     };
     for (const [path, id] of Object.entries(cases)) {
       expect(backLinkFor(path)?.id, path).toBe(id);
