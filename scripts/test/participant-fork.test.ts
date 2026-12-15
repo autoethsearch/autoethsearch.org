@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { participation } from "../../site/src/lib/participation.ts";
 
 const script = resolve("scripts/participant/check-fork.sh");
-const release = "protocol-v1.2.6.txt";
+const release = "protocol-v1.2.7.txt";
+const forkFlags = ["--clone=false"];
 const base = { id: 1494257570, full_name: "ethfleet/sphincs.review", fork: false, permissions: { admin: false } };
 const fork = { id: 42, full_name: "reader/contributions", fork: true, owner: { login: "reader", id: 21, type: "User" },
   parent: base, permissions: { admin: true, push: true } };
@@ -98,11 +99,27 @@ describe("participant fork guard", () => {
       .toBe(readFileSync(script, "utf8"));
     expect(protocol).toContain("First pass 4.1 and the chosen check (4.5 or 4.6)");
     expect(protocol).toContain("The normal contributor flow is open to everyone");
-    expect(protocol).toContain("gh repo fork ethfleet/sphincs.review --clone=false --remote=false");
+    const forkCommands = protocol.split("\n").map(line => line.trim()).filter(line => line.startsWith("gh repo fork "));
+    expect(forkCommands).toEqual(["gh repo fork ethfleet/sphincs.review " + forkFlags.join(" ")]);
     expect(protocol).toContain("gh pr create --repo ethfleet/sphincs.review");
     expect(protocol).not.toContain("--fork-only");
     const digest = createHash("sha256").update(readFileSync("scripts/participant/maintainer.py")).digest("hex");
     expect(protocol).toContain("     " + digest + "\n");
+  });
+  it("passes gh flag validation before repository parsing", ({ skip }) => {
+    // A malformed repository stops gh after flag validation, before it can
+    // contact GitHub. Never execute a command extracted from protocol text.
+    const cwd = mkdtempSync(join(tmpdir(), "fork-args-"));
+    tmp.push(cwd);
+    const result = spawnSync("gh", ["repo", "fork", "invalid", ...forkFlags], {
+      cwd, encoding: "utf8", timeout: 5000,
+      env: { PATH: process.env.PATH, HOME: cwd, GH_CONFIG_DIR: cwd, GH_TOKEN: "fixture",
+        GH_NO_UPDATE_NOTIFIER: "1", GH_NO_EXTENSION_UPDATE_NOTIFIER: "1", GH_PROMPT_DISABLED: "1" },
+    });
+    if (result.error && "code" in result.error && result.error.code === "ENOENT") skip("GitHub CLI is not installed");
+    if (result.error) throw result.error;
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/OWNER\/REPO/);
   });
   it("checks restricted participation and transfers real objects between offline Git repositories", () => {
     const r = spawnSync("python3", ["-IB", "scripts/test/maintainer_participation.py"], { encoding: "utf8" });
