@@ -26,6 +26,8 @@ export interface ApiConfig {
   /** Serve POST /api/v1/admin/control and GET /api/v1/admin/controls over HTTP (ADR 0030). Default off: the operator
    *  uses `hostctl control` / `hostctl controls` on the API host (over AWS SSM). Env ADMIN_HTTP_CONTROLS=1 enables. */
   adminHttpControls: boolean;
+  /** Temporary rollback compatibility for pre-v2 callers. */
+  allowLegacyInternalHmac?: boolean;
 }
 
 export interface ApiSecrets {

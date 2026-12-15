@@ -289,11 +289,16 @@ export function createApp(deps: Deps): App {
     if (!t) return { status: 404, body: { error: "invalid-input", reason: "not-found: task" } };
     return { status: 200, body: taskDetail(ctx, t) };
   }));
+  const hmacHeaders = (c: Context<Env>) => ({
+    method: c.req.method, url: new URL(c.req.url),
+    timestamp: c.req.header("x-sphincs-timestamp"), delivery: c.req.header("x-sphincs-delivery"),
+    signature: c.req.header("x-sphincs-signature-256"), signatureV2: c.req.header("x-sphincs-signature-v2"),
+  });
   app.get("/api/v1/leases", (c) => {
     if (c.req.query("include_grace") === "1") {
       unauthCall(c, "internal");
       // Grace-period leases are for internal hygiene checks: HMAC-authenticated, never cached.
-      verifyHmac(ctx, { timestamp: c.req.header("x-sphincs-timestamp"), delivery: c.req.header("x-sphincs-delivery"), signature: c.req.header("x-sphincs-signature-256") }, "", { dedupe: false });
+      verifyHmac(ctx, hmacHeaders(c), "", { dedupe: false });
       const since = iso(new Date(nowMs() - ctx.policy.leases.grace_minutes * MIN));
       return c.json({ leases: snapshotLeases(ctx, `state = 'active' OR (state IN ('expired','released') AND ended_at >= '${since}')`) });
     }
@@ -566,7 +571,6 @@ export function createApp(deps: Deps): App {
     unauthCall(c, "internal");
     await next();
   });
-  const hmacHeaders = (c: Context<Env>) => ({ timestamp: c.req.header("x-sphincs-timestamp"), delivery: c.req.header("x-sphincs-delivery"), signature: c.req.header("x-sphincs-signature-256") });
   app.post("/internal/events", async (c) => {
     const raw = await readBody(c, INTERNAL_BODY_LIMIT);
     const delivery = verifyHmac(ctx, hmacHeaders(c), raw, { dedupe: false });

@@ -20,7 +20,7 @@ describe("internal HMAC: one implementation shared by callers and the API", () =
     const env = makeEnv();
     const raw = JSON.stringify(ev);
     const ts = String(Math.floor(env.clock.now().getTime() / 1000));
-    const res = await post(env, { ...ingestSign(env.hmacKey, ts, "gh-delivery-1", raw) }, raw);
+    const res = await post(env, { ...ingestSign(env.hmacKey, ts, "gh-delivery-1", raw, { method: "POST", url: new URL("https://test/internal/events") }) }, raw);
     expect(res.status).toBe(200);
   });
 
@@ -50,4 +50,23 @@ describe("internal HMAC: one implementation shared by callers and the API", () =
     expect(verifyInternal("k", hh, "{}", new Date(now.getTime() + 301_000))).toMatchObject({ ok: false, reason: "outside-replay-window" });
     expect(verifyInternal("k", { ...hh, delivery: "d.1" }, "{}", now)).toMatchObject({ ok: false, reason: "malformed-signature-headers" });
   });
+});
+
+it("binds internal requests to method, path and the exact query, even during rollout", async () => {
+  for (const allowLegacyInternalHmac of [true, false]) {
+    const env = makeEnv({ config: { allowLegacyInternalHmac } });
+    const ts = String(Math.floor(env.clock.now().getTime() / 1000));
+    const path = "/api/v1/leases?include_grace=1&name=a%20b";
+    const get = (url: string, headers: Record<string, string>) => env.app.request(url, { headers });
+    const sign = (method: string, url: string) => ({
+      ...signInternal(env.hmacKey, ts, "read-1", "", { method, url: new URL(url, "https://test") }),
+    });
+    expect((await get(path, sign("GET", path))).status).toBe(200);
+    for (const headers of [sign("POST", path), sign("GET", "/internal/leases/verify"), sign("GET", path + "&name=b"),
+      sign("GET", "/api/v1/leases?include_grace=1&name=a+b"), { ...sign("GET", path), "x-sphincs-signature-v2": "" }]) {
+      expect((await get(path, headers)).status).toBe(401);
+    }
+    const legacy = { ...signInternal(env.hmacKey, ts, "read-1", "") };
+    expect((await get(path, legacy)).status).toBe(allowLegacyInternalHmac ? 200 : 401);
+  }
 });

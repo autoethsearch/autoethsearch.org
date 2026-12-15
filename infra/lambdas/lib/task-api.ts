@@ -71,7 +71,7 @@ export class TaskApiClient {
     if (method !== "GET") headers["content-type"] = "application/json";
     if (o.signed !== false) {
       const secret = await this.o.secret();
-      Object.assign(headers, signInternalNow(secret, body, { now: this.now(), delivery: o.delivery ?? randomUUID() }));
+      Object.assign(headers, signInternalNow(secret, body, { target: { method, url }, now: this.now(), delivery: o.delivery ?? randomUUID() }));
     }
     const attempts = o.idempotent ? this.retries + 1 : 1;
     let lastErr: unknown;

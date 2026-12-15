@@ -462,6 +462,9 @@ export interface HmacHeaders {
   timestamp: string | undefined;
   delivery: string | undefined;
   signature: string | undefined;
+  signatureV2: string | undefined;
+  method: string;
+  url: URL;
 }
 
 export function recordDelivery(ctx: Ctx, delivery: string): void {
@@ -471,7 +474,7 @@ export function recordDelivery(ctx: Ctx, delivery: string): void {
 
 /** Verify the internal HMAC headers with the shared implementation (`@sphincs/checker/internal-hmac`, ADR 0007/4002). */
 export function verifyHmac(ctx: Ctx, h: HmacHeaders, body: string, opts: { dedupe: boolean }): string {
-  const r = verifyInternal(ctx.secrets.internalHmacKey, h, body, ctx.now());
+  const r = verifyInternal(ctx.secrets.internalHmacKey, h, body, ctx.now(), h, ctx.config.allowLegacyInternalHmac);
   if (!r.ok) throw new ApiError("unauthenticated", r.reason);
   if (opts.dedupe) recordDelivery(ctx, r.delivery);
   return r.delivery;

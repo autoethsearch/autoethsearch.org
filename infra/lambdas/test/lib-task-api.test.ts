@@ -8,7 +8,7 @@ const KEY = "internal-test-key";
 const NOW = new Date("2026-12-10T12:00:00Z");
 
 function verified(r: FakeRequest) {
-  return verifyInternal(KEY, { timestamp: r.headers["x-sphincs-timestamp"], delivery: r.headers["x-sphincs-delivery"], signature: r.headers["x-sphincs-signature-256"] }, r.method === "GET" ? "" : r.body, NOW);
+  return verifyInternal(KEY, { timestamp: r.headers["x-sphincs-timestamp"], delivery: r.headers["x-sphincs-delivery"], signature: r.headers["x-sphincs-signature-256"], signatureV2: r.headers["x-sphincs-signature-v2"] }, r.method === "GET" ? "" : r.body, NOW, r);
 }
 
 function client(...routes: Parameters<typeof fakeFetch>) {
