@@ -163,7 +163,9 @@ test.describe("join", () => {
 
   test("eligibility and the protocol checks are readable: labelled rows, a short list, the long text folded away", async ({ page }) => {
     await page.goto("/join/");
+    await page.locator(".jl-more > summary").click();
     await expect(page.locator("[data-eligibility]")).toContainText("Who can take tasks.");
+    for (const id of ["bar", "proto"]) await page.locator("#" + id).click();
     await expect(page.locator("[data-tier-table] table")).toBeVisible();
     const facts = page.locator("dl[data-protocol-facts]");
     await expect(facts.locator("dt").first()).toHaveText("Version");
@@ -208,40 +210,35 @@ test.describe("join: the page uses its width", () => {
     expect((await fold.boundingBox())!.y).toBeGreaterThan((await page.locator("[data-join-box]").boundingBox())!.y);
   });
 
-  test("at 1440px the blocks share one right edge, prose another, and the side list fills the rest", async ({ page }) => {
+  test("the prompt is immediately usable beside the artwork, and setup details expand on demand", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/join/");
-    const edges = await page.evaluate(() => {
-      const right = (sel: string) => [...document.querySelectorAll(sel)].map((e) => Math.round(e.getBoundingClientRect().right));
-      const left = Math.round(document.querySelector("main h1")!.getBoundingClientRect().left);
-      return {
-        left,
-        blocks: right("[data-join-box], .jl-more-body, [data-tier-table], pre[data-mcp-setup], pre[data-mcp-json], dl[data-protocol-facts], details[data-protocol-fold]"),
-        prose: right("main .pi-step-body > p:not(.note), main section > .prose li, main section > p:not(.note):not(.empty), [data-protocol-checks]"),
-        side: Math.round(document.querySelector("nav[data-on-this-page='side']")!.getBoundingClientRect().left),
-      };
+    const box = page.locator("[data-join-box]");
+    await expect(box).toBeInViewport({ ratio: 1 });
+    const prompt = (await box.boundingBox())!;
+    const art = (await page.locator(".join-art").boundingBox())!;
+    expect(art.x).toBeGreaterThan(prompt.x + prompt.width);
+    expect(art.y).toBeLessThan(prompt.y + prompt.height);
+    const lines = await page.locator("[data-join-line]").evaluate((el) => {
+      const css = getComputedStyle(el);
+      return (el.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom)) / parseFloat(css.lineHeight);
     });
-    // Every block ends at the shared block width (--measure-wide, 920px), and prose ends short of it, at one edge.
-    expect(edges.blocks.length).toBe(7);
-    expect([...new Set(edges.blocks)]).toEqual([edges.left + 920]);
-    expect(Math.max(...edges.prose)).toBeLessThan(edges.left + 920);
-    expect(edges.prose.length).toBeGreaterThan(20);
-    expect(Math.max(...edges.prose) - Math.min(...edges.prose)).toBeLessThanOrEqual(1);
-    expect(edges.side).toBeGreaterThan(edges.left + 920);
-    // The prompt fits in three lines, and the two paths sit beside the exception line: no empty right half.
-    const line = page.locator("[data-join-line]");
-    expect(await line.evaluate((el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThanOrEqual(3);
-    const elig = await page.locator("[data-eligibility] > *").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top) }; }));
-    expect(elig).toHaveLength(4);
-    expect(elig[1]!.x).toBeGreaterThan(elig[0]!.x + 300); // the rule beside what observers can do
-    expect(elig[1]!.y).toBe(elig[0]!.y);
-    expect(elig[3]!.x).toBe(elig[1]!.x); // the exception line under it, beside the two paths
-    expect(elig[2]!.x).toBe(elig[0]!.x);
+    expect(Math.round(lines)).toBeLessThanOrEqual(3);
+    await expect(page.locator(".join-rule")).toBeVisible();
+    await expect(page.locator("[data-step] .join-extra[open]")).toHaveCount(0);
+    for (const step of await page.locator("[data-step]").all()) {
+      await expect(step.locator(".join-brief")).toBeVisible();
+      await step.locator(".join-extra > summary").click();
+      await expect(step.locator(".pi-step-body")).toBeVisible();
+    }
   });
 
   test("on a phone the join box, the panel and the fold are one column of full-width blocks", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/join/");
+    await expect(page.locator(".join-art")).toBeHidden();
+    await expect(page.locator("[data-join-line]")).toBeInViewport({ ratio: 1 });
+    await page.locator(".jl-more > summary").click();
     const boxes = await page.locator("[data-join-box], .jl-more-body, details[data-on-this-page='fold']").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { left: Math.round(r.left), width: Math.round(r.width), top: r.top, bottom: r.bottom }; }));
     expect(boxes).toHaveLength(3);
     for (const b of boxes) expect(b).toMatchObject({ left: 20, width: 350 });
@@ -488,6 +485,9 @@ test.describe("baseline, learn and the operations pages", () => {
     ];
     for (const [route, selectors] of BLOCKS) {
       await page.goto(route);
+      if (route === "/join/") {
+        for (const id of ["bar", "proto"]) await page.locator("#" + id).click();
+      }
       for (const sel of selectors) {
         const box = (await page.locator(sel).first().boundingBox())!;
         expect(Math.round(box.width), `${route} ${sel}`).toBe(920);

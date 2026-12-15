@@ -414,8 +414,10 @@ test("following separates first-time help from earlier public assignments", asyn
   await expect(history.locator("li")).toHaveCount(0);
 });
 
-test("sign-in guidance separates GitHub approval, eligibility and public work", async ({page}) => {
+test("sign-in guidance separates GitHub approval, eligibility and public work", async ({page,javaScriptEnabled}) => {
   await page.goto("/join/#signin");
+  if (!javaScriptEnabled) await page.locator("[data-step='2'] summary").first().click();
+  await expect(page.locator("[data-handoff]")).toBeVisible();
   await expect(page.locator("[data-handoff]")).toContainText("checks for approval automatically");
   await expect(page.locator('[data-status="observer"]')).toContainText("Setup stops here");
   await page.locator('[data-status="eligible"] a').click();
