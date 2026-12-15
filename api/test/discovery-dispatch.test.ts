@@ -132,3 +132,89 @@ it("falls back to directed work if another reader takes the follow-up during sel
   expect(await result.json()).toMatchObject({ task: { id: directed } });
   expect(slotCounts(env.ctx, followUp).active).toBe(1);
 });
+
+function auditQueue() {
+  const env = queue();
+  env.ctx.policy.quorum.deliverables.audit_null_result_object_reviews_required = 2;
+  const repo = env.ctx.repo!;
+  const baseline = repo.baselineCurrent;
+  const question = { ...repo.tasks[0]!, data: { ...repo.tasks[0]!.data, id: "TASK-000101", baseline, kind: "lead-research" as const } };
+  repo.tasks.push(question);
+  for (const [id, subject] of [[review, "GRV-000101"], ["TASK-980004", "GRV-000102"]] as const) {
+    const authors = [9500201];
+    add(env, id, subject, { kind: "object-review", baseline, authors });
+    repo.graveyard.push({
+      path: "graveyard/" + subject + ".md", body: "Coverage only",
+      data: { ...question.data, authors, id: subject, type: "graveyard", kind: "null-result", subject: question.data.id,
+        reason_code: "other", what_was_tried: "Read the definitions", where_it_broke: "No issue found" },
+    });
+  }
+  return env;
+}
+
+it("shares one place with directed questions only after urgent reviews and the discovery draw", async () => {
+  const urgent = auditQueue();
+  add(urgent, "TASK-980005", "FND-000099", { kind: "finding-review", severity: "critical" });
+  expect(await next(urgent, 0.99)).toBe("TASK-980005");
+  expect(await next(auditQueue(), 0.09, auto, 0.99)).toBe(followUp);
+  expect(await next(auditQueue(), 0.1, auto, 0.49)).toBe(directed);
+  expect(await next(auditQueue(), 0.1, auto, 0.5)).toBe(review);
+  expect(await next(auditQueue(), 0.99, AGENT)).toBe(directed);
+});
+
+it("limits priority to the first checks and excludes the record author", async () => {
+  const env = auditQueue();
+  env.ctx.db.prepare("UPDATE tasks SET base_state='retired' WHERE id=?").run("TASK-980004");
+  env.ctx.random = () => 0.99;
+  async function pick(id: number) {
+    const token = await env.signIn(id, "reader" + id);
+    const res = await env.req("POST", "/api/v1/leases/next", { token, body: { agent: auto } });
+    return (await res.json() as { task: { id: string } }).task.id;
+  }
+  expect(await pick(9500201)).toBe(directed);
+  expect(await pick(9500003)).toBe(review);
+  expect(await pick(9500004)).toBe(review);
+  expect(await pick(9500005)).toBe(directed);
+});
+
+it("rechecks the assessment priority limit under the lease lock", async () => {
+  const env = auditQueue();
+  env.ctx.db.prepare("UPDATE tasks SET base_state='retired' WHERE id=?").run("TASK-980004");
+  env.ctx.policy.quorum.deliverables.audit_null_result_object_reviews_required = 1;
+  expect(await next(env, 0.99, auto, 0.99)).toBe(review);
+  const setState = env.ctx.db.prepare("UPDATE leases SET state=? WHERE task=?");
+  setState.run("released", review);
+  const token = await env.signIn(9500033, "concurrent");
+  let draws = 0;
+  env.ctx.random = () => {
+    if (++draws === 2) setState.run("active", review);
+    return 0.99;
+  };
+  const res = await env.req("POST", "/api/v1/leases/next", { token, body: { agent: auto } });
+  expect(await res.json()).toMatchObject({ task: { id: directed } });
+  expect(slotCounts(env.ctx, review).active).toBe(1);
+});
+
+it("includes a neutral assessment question only for enabled, current audit null results", async () => {
+  async function packet(change: (env: TestEnv) => void) {
+    const env = auditQueue();
+    env.ctx.db.prepare("UPDATE tasks SET base_state='retired' WHERE id != ?").run(review);
+    change(env);
+    const token = await env.signIn(reader, "reader");
+    const res = await env.req("POST", "/api/v1/leases/next", { token, body: { agent: auto } });
+    expect(res.status).toBe(200);
+    return (await res.json() as { subject: { object: { assessment?: unknown } } }).subject.object;
+  }
+  expect((await packet(() => {})).assessment).toEqual({
+    source_task: "TASK-000101",
+    question: expect.stringContaining("independently reproduce"),
+  });
+  const disabled = await packet(env => { env.ctx.policy.quorum.deliverables.audit_null_result_object_reviews_required = 0; });
+  expect(disabled).not.toHaveProperty("assessment");
+  const ordinary = await packet(env => {
+    env.ctx.repo!.graveyard.find(g => g.data.id === "GRV-000101")!.data.subject = "TASK-000110";
+  });
+  expect(ordinary).not.toHaveProperty("assessment");
+  const stale = await packet(env => { env.ctx.repo!.baselineCurrent = "R2"; });
+  expect(stale).not.toHaveProperty("assessment");
+});
