@@ -1,5 +1,5 @@
 import { idPages } from "./id-pages.ts";
-import { repo } from "./data.ts";
+import { followUps, repo } from "./data.ts";
 import { publishedClaims } from "./review-task-index.ts";
 import { reviewBasis, reviewGap, reviewerCount } from "./review-basis.ts";
 
@@ -17,3 +17,4 @@ const evidence = publishedClaims.flatMap(f => {
 
 export const claims = idPages(evidence,row => row[0],64);
 export const definitions = idPages(repo.tasks.map(t => t.data.id),id => id,512);
+export const questions = idPages(followUps.map(q => q.id),id => id,512);

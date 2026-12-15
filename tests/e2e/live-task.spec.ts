@@ -125,3 +125,31 @@ test("a service delay spans task changes and expires without another request", a
   await expect(panel.locator("section")).toBeVisible();
   expect(ids).toEqual([task.id,task.id,"TASK-000001"]);
 });
+
+test("successive research tasks link to one published follow-up question", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  const subject = "LEAD-auto-FND-000001-1";
+  const research = {...task,synthetic:true,flagged:false,kind:"lead-research",subject};
+  const rows = [
+    {...research,state:"stale-baseline"},
+    {...research,baseline:"R2"},
+    {...research,subject:"LEAD-auto-FND-999999-1"},
+    {...research,flagged:true},
+  ];
+  await page.route("**/api/v1/tasks/*", route => {
+    const id = route.request().url().split("/").pop()!;
+    const index = Number(id.slice(5)) - 990000;
+    return route.fulfill({ json:{...rows[index],id} });
+  });
+  const panel = page.locator("[data-live-task]");
+  const link = panel.locator("[data-follow-up-link]");
+  for (let i=0; i<rows.length; i++) {
+    await page.goto("/board/task/#task=TASK-" + (990000+i));
+    await expect(panel.locator("[data-id]")).toHaveText("TASK-" + (990000+i));
+    await expect(panel.locator("section")).toBeVisible();
+    if (i<2) {
+      await expect(link).toBeVisible();
+      await expect(link).toHaveAttribute("href","/leads/" + subject + "/");
+    } else await expect(link).toBeHidden();
+  }
+});

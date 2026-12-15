@@ -1,5 +1,6 @@
 // Loads repo content, policy and the API snapshot once per build and derives everything pages need.
 // Derived status always comes from @sphincs/checker (REQ-311, REQ-5101); this module only joins and indexes.
+import { indexFollowUpTasks } from "./follow-up-tasks.ts";
 import { indexReviewAssignments, reviewLinkMatters } from "./review-assignments.ts";
 import { reviewIndex, reviewRecord, reviewerWindow, type MatchResult } from "./reviewer-ranking.ts";
 import { profileLinks } from "./profile-links.ts";
@@ -361,6 +362,7 @@ export const followUps: DerivedLead[] = (() => {
 })();
 /** Follow-ups not yet promoted or dropped through triage: the swarm's open questions. */
 export const openFollowUps: DerivedLead[] = followUps.filter((f) => f.state === "proposed");
+export const followUpTasks = indexFollowUpTasks(snapshot.tasks, new Set(followUps.map(f => f.id)), repo.baselineCurrent);
 for (const f of followUps) touchAuthors(f.credited);
 
 // ---------------------------------------------------------------- implementer entries (ADR 0025)
@@ -554,11 +556,13 @@ export const tasks: TaskRow[] = repo.tasks
       .filter((t) => !repo.tasks.some((r) => r.data.id === t.id))
       .map((t): TaskRow => {
         const label = labelsById.get(t.id);
+        const research = followUpTasks.byTask.get(t.id);
         return {
-          id: t.id, title: label?.title ?? t.id, kind: label?.kind ?? (t.id.startsWith("FND-") ? "finding-review" : "unknown"),
+          id: t.id, title: label?.title ?? (research ? `Follow-up ${research.subject} · ${research.baseline}` : t.id),
+          kind: research ? "lead-research" : label?.kind ?? (t.id.startsWith("FND-") ? "finding-review" : "unknown"),
           track: label?.skill_track ?? "general", min_tier: label?.min_tier ?? "T1", slots: t.slots,
-          active: t.active, fulfilled: t.fulfilled, state: t.state, holders: t.holders ?? [],
-          targets: t.id.startsWith("FND-") ? [t.id] : [], priority: label?.priority ?? 0, live: true,
+          active: t.active, fulfilled: t.fulfilled, state: research?.state ?? t.state, holders: t.holders ?? [],
+          targets: research?.targets ?? (t.id.startsWith("FND-") ? [t.id] : []), priority: label?.priority ?? 0, live: true,
         };
       }),
   )

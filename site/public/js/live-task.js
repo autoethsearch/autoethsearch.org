@@ -8,6 +8,8 @@
   const links = get("resources");
   const evidence = new Map(JSON.parse(panel.dataset.evidence));
   const claimPages = JSON.parse(panel.dataset.claimPages || "[]");
+  const questions = new Set(JSON.parse(panel.dataset.questions || "[]"));
+  const questionPages = JSON.parse(panel.dataset.questionPages || "[]");
   const taskPages = JSON.parse(panel.dataset.taskPages || "[]");
   const error = get("record-error");
   const button = panel.querySelector("button");
@@ -57,6 +59,19 @@
   function showDefinition(id) {
     get("definition").href = "/node/" + id + "/";
     get("definition").hidden = false;
+  }
+
+  function showQuestion(task) {
+    const id = task.subject;
+    if (task.review_withheld || task.kind !== "lead-research" || task.synthetic !== true || task.flagged !== false ||
+        typeof id !== "string" || !/^LEAD-auto-[A-Z]+-[A-Za-z0-9-]+-\d+$/.test(id)) return;
+    function show() {
+      const link = get("follow-up-link");
+      link.href = "/leads/" + id + "/";
+      link.hidden = false;
+    }
+    if (questions.has(id)) show();
+    else void loadPage(questionPages,id,rows => { if (rows.includes(id)) show(); });
   }
 
   function showReview(task) {
@@ -127,7 +142,7 @@
         ![task.active,task.fulfilled,task.slots].every(count) ||
         !Array.isArray(task.tools_needed) || task.tools_needed.some(t => typeof t !== "string" || !t.trim()) ||
         typeof task.available_at !== "string" || !Number.isFinite(Date.parse(task.available_at)) ||
-        (task.baseline != null && typeof task.baseline !== "string")) throw Error();
+        (task.baseline !== undefined && task.baseline !== null && typeof task.baseline !== "string")) throw Error();
     heading.textContent = task.title;
     get("kind").textContent = label(task.kind);
     get("state").textContent = label(task.state);
@@ -140,6 +155,7 @@
     get("tools").textContent = task.tools_needed.join(", ") || "None listed";
     get("start").textContent = utc(task.available_at);
     showReview(task);
+    showQuestion(task);
     details.hidden = false;
   }
 
@@ -152,6 +168,7 @@
     heading.textContent = "Live task details";
     details.hidden = true;
     get("review").hidden = true;
+    get("follow-up-link").hidden = true;
     if (get("escalation")) get("escalation").hidden = true;
     button.hidden = links.hidden = !id;
     get("id").textContent = id || "Public task";

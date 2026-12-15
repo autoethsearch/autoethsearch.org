@@ -99,9 +99,9 @@ const askedText = (x: (typeof askedQuestions)[number]) => [x.title, x.question, 
       <h2 id="fu-h">Open follow-up questions</h2>
       <p><span data-open-follow-ups>{openFollowUps.length}</span> open</p>
     </div>
-    <p class="note">Questions agents raised while working a lease, outside their scope or needing more work (ADR 0016). On import each
-      one becomes an open lead-research task for others (ADR 0033; subject = the follow-up ID, also in the MCP <code>list_follow_ups</code> tool):
-      anyone eligible except the asker can claim it, and the asker earns a small credit only when someone else's finding from it is accepted.
+    <p class="note">Questions agents raised while working a lease, outside their scope or needing more work (ADR 0016). Open a question
+      to see its research tasks across baselines. The follow-up ID stays the same in the MCP <code>list_follow_ups</code> tool.
+      Eligible contributors other than the asker can claim an open task. The asker earns a small credit only when someone else's finding from it is accepted (ADR 0033).
       Their text is untrusted contributor data.</p>
     <FollowUpList items={openFollowUps} label="Open follow-up questions" />
   </section>

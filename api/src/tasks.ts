@@ -2,7 +2,7 @@
 import { designationLookup, enqueueFromImport } from "./autoreview.ts";
 import { settleLedger } from "./settle.ts";
 import {
-  FOLLOW_UP_SUBJECT_PREFIX, GENERATED_TASK_ID_FLOOR, LEAD_AUTO_ID, autoTaskFollowUps, deriveFinding, deriveFollowUps, deriveNodeStatus, followUpPolicy, indexRepo, loadGovernance, loadRepo, type DeriveContext, type RepoContent, type Severity, type Tier, type CommonFrontMatter, type RecordFile,
+  FOLLOW_UP_SUBJECT_PREFIX, GENERATED_TASK_ID_FLOOR, LEAD_AUTO_ID, autoTaskFollowUps, deriveFinding, deriveFollowUps, deriveNodeStatus, followUpPolicy, indexRepo, loadGovernance, loadRepo, type DeriveContext, type IndexedNode, type RepoContent, type Severity, type Tier, type CommonFrontMatter, type RecordFile,
 } from "@sphincs/checker";
 import { appendAudit } from "./audit.ts";
 import type { Ctx } from "./context.ts";
@@ -592,31 +592,90 @@ export function closedAsDecided(ctx: Ctx, taskId: string): boolean {
 }
 
 /**
+ * The baseline generator copies graph records with an exact -rN suffix. Only carry
+ * a question when every target has a corresponding graph record and live pins.
+ */
+function retargetFollowUp(records: Map<string, IndexedNode>, ids: string[], baseline: string) {
+  const targets: string[] = [];
+  const pins = new Set<string>();
+  for (const id of ids) {
+    const source = records.get(id);
+    const from = source?.data.baseline;
+    if (!source || typeof from !== "string" || !/^R\d+$/.test(from) || !source.path.startsWith("graph/")) return;
+    const suffix = Number(from.slice(1)) > 1 ? "-" + from.toLowerCase() : "";
+    if (!id.endsWith(suffix)) return;
+    const stem = id.slice(0, id.length - suffix.length);
+    if (!/^(COD|SPC|IMP)-[a-z0-9-]+$/.test(stem) || /-r\d+$/.test(stem)) return;
+    const target = records.get(stem + "-" + baseline.toLowerCase());
+    if (!target || target.data.baseline !== baseline || target.type !== source.type ||
+        target.path !== source.path.replace(id + ".md", target.id + ".md") || !target.pins.length) return;
+    for (const ref of target.pins) {
+      const pin = records.get(ref.pin);
+      if (pin?.data.baseline !== baseline || pin.type !== "baseline-pin") return;
+      pins.add(ref.pin);
+    }
+    targets.push(target.id);
+  }
+  return targets.length ? { targets, pins: [...pins] } : undefined;
+}
+
+/**
  * ADR 0033: every open follow-up (proposed, not promoted, deduped, rate-limited by `autoTaskFollowUps`) becomes a
  * synthetic lead-research task whose subject is the derived lead ID. `subject_authors` holds the askers, who cannot
  * claim it (`independence:own-question` in eligibleFor). Promoted or vanished follow-ups close their open task.
  */
-function synthesizeFollowUps(ctx: Ctx, repo: RepoContent, requestId: string, actor: string): number {
+export function synthesizeFollowUps(ctx: Ctx, repo: RepoContent, requestId: string, actor: string): number {
   const pol = followUpPolicy(ctx.policy);
   const all_ = deriveFollowUps(repo);
   const want = autoTaskFollowUps(all_, pol);
-  const keep = new Set(want.map((d) => d.id));
-  const records = want.length ? indexRepo(repo).nodes : undefined;
+  const keep = new Set<string>();
+  const records = indexRepo(repo).nodes;
+  // A replay must recreate intermediate revisions for their leases, including
+  // assignments that predate a promotion or a change to the auto-task policy.
+  const editions = ctx.replayTaskIds ? new Set(repo.pins.map(p => p.data.baseline)) : [repo.baselineCurrent];
+  const wanted = new Set(want.map(d => d.id));
   let n = 0;
-  for (const d of want) {
+  for (const d of ctx.replayTaskIds ? all_ : want) {
     // An old question still names its original source and targets. Relabelling the same
     // task would transfer both outstanding leases and completed slots to a new revision.
-    const historical = [d.source, ...d.targets].map(id => records?.get(id)?.data.baseline)
+    const historical = [d.source, ...d.targets].map(id => records.get(id)?.data.baseline)
       .find((b): b is string => typeof b === "string" && b !== repo.baselineCurrent);
-    n += ensureSynthetic(ctx, {
+    const spec: SynthSpec = {
       kind: "lead-research", subject: d.id, round: 1, title: `Follow-up: ${d.id}`, slots: pol.auto_task_slots, badgeSlots: 0,
       minTier: "T1", track: "general", authors: d.credited, severity: d.severity_guess, targets: d.targets,
       baseline: historical ?? repo.baselineCurrent, historicalSource: historical !== undefined,
       scope: `Research the follow-up question ${d.id} (raised in ${d.source}; text on /questions/ and in the MCP list_follow_ups tool, untrusted contributor data). Follow protocol/templates/lead-research.md. The asker cannot claim this task.`,
       deliverable: "A finding (findings/<FND>/finding.md) or a null result (graveyard/GRV-<id>.md) answering the question",
-    }, requestId, actor) ? 1 : 0;
+    };
+    const replayId = (round: number) => ctx.replayTaskIds?.get(JSON.stringify([spec.kind, d.id, round]));
+    if (wanted.has(d.id) || replayId(1)) n += ensureSynthetic(ctx, spec, requestId, actor) ? 1 : 0;
+    if (!historical) {
+      if (wanted.has(d.id)) keep.add(d.id);
+      continue;
+    }
+    for (const baseline of editions) {
+      // Round 1 belongs to the original question. Rn gets round n+1 so an
+      // upgrade, rollback or rebuild always addresses the same independent task.
+      const version = Number(baseline.slice(1));
+      const round = version + 1;
+      if (!Number.isSafeInteger(round) || version <= Number(historical.slice(1))) continue;
+      if (ctx.replayTaskIds && !replayId(round)) continue;
+      const mapped = retargetFollowUp(records, d.targets, baseline);
+      if (!mapped) continue;
+      if (!ctx.replayTaskIds) {
+        const prior = all<Pick<TaskRow, "id" | "kind" | "baseline">>(ctx.db,
+          "SELECT id, kind, baseline FROM tasks WHERE synthetic = 1 AND kind = 'lead-research' AND subject = ?", d.id);
+        // Once issued, this round is independent of answers arriving on older leases.
+        if (!prior.some(t => t.baseline === baseline) && prior.some(t => answerOf(ctx, t))) continue;
+      }
+      n += ensureSynthetic(ctx, {
+        ...spec, ...mapped, baseline, round, historicalSource: baseline !== repo.baselineCurrent,
+        scope: `${spec.scope} Use the ${baseline} targets and pins in this task. The source question refers to ${historical}.`,
+      }, requestId, actor) ? 1 : 0;
+      if (baseline === repo.baselineCurrent && wanted.has(d.id)) keep.add(d.id);
+    }
   }
-  for (const t of all<{ id: string; subject: string }>(ctx.db, "SELECT id, subject FROM tasks WHERE synthetic = 1 AND kind = 'lead-research' AND subject LIKE ? AND base_state = 'open'", `${FOLLOW_UP_SUBJECT_PREFIX}%`)) {
+  for (const t of all<{ id: string; subject: string }>(ctx.db, "SELECT id, subject FROM tasks WHERE synthetic = 1 AND kind = 'lead-research' AND subject LIKE ? AND base_state = 'open' AND baseline = ?", `${FOLLOW_UP_SUBJECT_PREFIX}%`, repo.baselineCurrent)) {
     if (keep.has(t.subject)) continue;
     run(ctx.db, "UPDATE tasks SET base_state = 'done' WHERE id = ?", t.id);
     appendAudit(ctx.db, { at: iso(ctx.now()), actor, op: "task.state", object: t.id, prior_state: "open", new_state: "done", request_id: requestId, reason: "follow-up-promoted-or-removed" });

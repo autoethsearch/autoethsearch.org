@@ -110,7 +110,8 @@ test.describe("task board", () => {
     expect(await page.evaluate(() => !!(document.querySelector("[data-board]")!.compareDocumentPosition(document.querySelector("[data-recent-activity]")!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
     await all.click();
     await expect(page).toHaveURL(/\/activity\/$/);
-    expect(await page.locator("tbody tr[data-activity]").count()).toBeGreaterThan(10);
+    // The URL can change before the browser finishes parsing the activity table.
+    await expect(page.locator("tbody tr[data-activity]").nth(10)).toBeAttached();
   });
 });
 

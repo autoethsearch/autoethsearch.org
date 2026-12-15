@@ -30,6 +30,8 @@ export interface SnapshotTaskLive {
   escalation_progress?: { required: number; merged: number };
   /** Generated finding reviews have no repository task file. Older snapshots omit this link. */
   finding_review?: { finding: string; round: number; escalation: boolean };
+  /** Synthetic research tasks for one question can span several baselines. Older snapshots omit this link. */
+  follow_up?: { subject: string; baseline: string; targets: string[] };
   id: string;
   state: TaskState;
   slots: number;

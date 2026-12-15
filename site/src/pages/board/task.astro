@@ -1,10 +1,11 @@
 ---
 import { SKILL_TRACKS, TASK_KINDS, TASK_STATES } from "@sphincs/checker";
 import Base from "../../layouts/Base.astro";
-import { claims, definitions } from "../../lib/live-task-pages.ts";
+import { claims, definitions, questions } from "../../lib/live-task-pages.ts";
 ---
 <Base title="Live task details" noindex scripts={["/js/live-task.js"]}>
   <article data-live-task data-evidence={JSON.stringify(claims.inline)}
+    data-questions={JSON.stringify(questions.inline)} data-question-pages={JSON.stringify(questions.ranges)}
     data-claim-pages={JSON.stringify(claims.ranges)} data-task-pages={JSON.stringify(definitions.ranges)}
     data-kinds={JSON.stringify(TASK_KINDS)} data-tracks={JSON.stringify(SKILL_TRACKS)}
     data-states={JSON.stringify(TASK_STATES)} data-published={JSON.stringify(definitions.inline)}>
@@ -53,6 +54,7 @@ import { claims, definitions } from "../../lib/live-task-pages.ts";
     </section>
     <p class="note" data-record-error hidden>Published links unavailable. Refresh the task to retry.</p>
     <nav data-resources class="review-links" aria-label="Task resources" hidden>
+      <a data-follow-up-link hidden>Follow-up question →</a>
       <a data-definition hidden>Published task →</a>
       <a data-roster>View task roster →</a>
       <a data-source>Public task data (JSON) ↗</a>

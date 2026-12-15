@@ -11,7 +11,8 @@ import Ref from "../../components/Ref.astro";
 import StateLabel from "../../components/StateLabel.astro";
 import Time from "../../components/Time.astro";
 import UntrustedText from "../../components/UntrustedText.astro";
-import { followUps, nodeIndex, repo, type NodeEntry } from "../../lib/data.ts";
+import WrapId from "../../components/WrapId.astro";
+import { assignmentHref, followUpTasks, followUps, nodeIndex, repo, type NodeEntry } from "../../lib/data.ts";
 
 type Props = { node: NodeEntry; followUp?: undefined } | { node?: undefined; followUp: DerivedLead };
 export const getStaticPaths = (() => [
@@ -19,6 +20,8 @@ export const getStaticPaths = (() => [
   ...followUps.map((followUp) => ({ params: { id: followUp.id }, props: { followUp } })),
 ]) satisfies GetStaticPaths;
 const { node, followUp } = Astro.props as Props;
+const research = followUp && followUpTasks.bySubject.get(followUp.id);
+const current = research?.current;
 const lead = node ? repo.leads.find((l) => l.data.id === node.id)!.data : undefined;
 const promotes = lead?.from_follow_ups ?? [];
 const tasks = lead?.resulting_tasks ?? [];
@@ -57,8 +60,26 @@ const found = lead?.resulting_findings ?? [];
         <div><dt>Suggested task kind</dt><dd><code>{followUp.suggested_kind}</code></dd></div>
         {followUp.severity_guess && <div><dt>Severity guess</dt><dd>{followUp.severity_guess}</dd></div>}
       </dl>
-      <p class="note">This is a proposed lead derived from a merged deliverable. It is not a task: triage promotes it (or drops it) with a <code>LEAD-</code> file.
-        Raising it earns nothing; on import it becomes an open lead-research task for others, and the asker earns a small credit only when someone else's finding from it is accepted (ADR 0033).</p>
+      <section aria-labelledby="fu-research-h">
+        <h2 id="fu-research-h">Research tasks</h2>
+        {current ? (
+          <div data-current-research>
+            <p>{current.baseline} · <WrapId id={current.id} href={assignmentHref(current.id)} /> <StateLabel state={current.state} /></p>
+            {current.targets.length > 0 && <ul class="link-list">{current.targets.map(t => <li><Ref id={t} withTitle /></li>)}</ul>}
+          </div>
+        ) : <p class="muted">No confirmed {repo.baselineCurrent} task in this snapshot.</p>}
+        {research && research.history.length > 0 && (
+          <details class="fold">
+            <summary>Task history ({research.history.length})</summary>
+            <ul class="link-list">{research.history.map(task => (
+              <li>{task.baseline} · <WrapId id={task.id} href={assignmentHref(task.id)} /> <StateLabel state={task.state} />
+                {task.targets.map(t => <> · <Ref id={t} /></>)}
+              </li>
+            ))}</ul>
+          </details>
+        )}
+        <p class="note">Raising it earns nothing. The asker earns a small credit only when someone else’s finding from the question is accepted (ADR 0033).</p>
+      </section>
       <section aria-labelledby="fu-title-h">
         <h2 id="fu-title-h">Title</h2>
         <UntrustedText plain text={followUp.title} objectId={followUp.id} authorId={followUp.credited[0] ?? null} />
@@ -72,7 +93,7 @@ const found = lead?.resulting_findings ?? [];
         <UntrustedText text={followUp.why} objectId={followUp.id} authorId={followUp.credited[0] ?? null} />
       </section>
       <section aria-labelledby="fu-t-h">
-        <h2 id="fu-t-h">Touches</h2>
+        <h2 id="fu-t-h">Original targets</h2>
         {followUp.targets.length === 0 ? <p class="muted">No targets named.</p> : (
           <ul class="link-list">{followUp.targets.map((t) => <li><Ref id={t} withTitle /></li>)}</ul>
         )}

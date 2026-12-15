@@ -2,14 +2,14 @@
 import { allDesignations, replayAutoReview } from "./autoreview.ts";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { deriveFollowUps, effectiveKeyring, orchestratorBudget, followUpViews, minisignVerifyKeyring, protocolDate, renderMarkdown, type ApiSnapshot, type SnapshotFollowUp, type SnapshotIntake, type SnapshotLease, type SnapshotLedgerEntry } from "@sphincs/checker";
+import { LEAD_AUTO_ID, deriveFollowUps, effectiveKeyring, orchestratorBudget, followUpViews, minisignVerifyKeyring, protocolDate, renderMarkdown, type ApiSnapshot, type SnapshotFollowUp, type SnapshotIntake, type SnapshotLease, type SnapshotLedgerEntry } from "@sphincs/checker";
 import { allAudit, auditTail, suppressed, verifyChain, type AuditEntry } from "./audit.ts";
 import type { Ctx } from "./context.ts";
 import { mode, pauses } from "./controls.ts";
 import { all, get, run, tx } from "./db.ts";
 import { leasePublic, type LeaseRow } from "./leases.ts";
 import { publicPerson, type PersonRow } from "./people.ts";
-import { ANSWERED_RETIRED, ANSWER_REVERTED, QUESTION_BASELINE_CHANGED, bumpCounter, closedEscalations, ESCALATION_SUFFIX, importRepo, taskPublic, type TaskRow } from "./tasks.ts";
+import { ANSWERED_RETIRED, ANSWER_REVERTED, QUESTION_BASELINE_CHANGED, bumpCounter, closedEscalations, ESCALATION_SUFFIX, importRepo, synthesizeFollowUps, taskPublic, type TaskRow } from "./tasks.ts";
 import { FOCUS_SUFFIX, QUESTION_OP, QUESTION_SUFFIX, restoreAskTask, restoreSecondLook, snapshotSection } from "./implementers.ts";
 import { questionViews } from "./questions.ts";
 import { canonical, iso, parseIdNumber, parseJson, sha256 } from "./util.ts";
@@ -176,7 +176,9 @@ export function buildSnapshot(ctx: Ctx, auditTailSize = 500): ApiSnapshot {
       // Keep the review subject with the lease snapshot, independent of the optional task catalogue.
       const review = p.finding_review ? { finding_review: p.finding_review } : {};
       const escalation = p.finding_review?.escalation && progress.get(p.id);
-      return { ...review, ...(escalation ? {escalation_progress:escalation} : {}), id: p.id, state: p.state as ApiSnapshot["tasks"][number]["state"], slots: p.slots, active: p.active, fulfilled: p.fulfilled, holders: p.holders, flagged: p.flagged };
+      const followUp = p.synthetic && p.kind === "lead-research" && p.subject && LEAD_AUTO_ID.test(p.subject) && /^R\d+$/.test(p.baseline)
+        ? { follow_up: { subject: p.subject, baseline: p.baseline, targets: p.targets } } : {};
+      return { ...review, ...followUp, ...(escalation ? {escalation_progress:escalation} : {}), id: p.id, state: p.state as ApiSnapshot["tasks"][number]["state"], slots: p.slots, active: p.active, fulfilled: p.fulfilled, holders: p.holders, flagged: p.flagged };
     }),
     leases: snapshotLeases(ctx, "state = 'active' OR ended_at >= '" + cutoff + "'"),
     ...(archived.length ? {archived_review_links:archived} : {}),
@@ -395,6 +397,16 @@ export function rebuildFromAudit(ctx: Ctx, entries: AuditEntry[]): { ok: boolean
           continue;
       }
       replayed++;
+    }
+    // Only now are historical leases available for deciding whether a question
+    // was answered. Fill any new revision that was not in the original audit.
+    if (ctx.repo) {
+      suppressed.add(db);
+      try {
+        synthesizeFollowUps(ctx, ctx.repo, "rebuild", "system:rebuild");
+      } finally {
+        suppressed.delete(db);
+      }
     }
     // Counters: never re-issue an ID that appears anywhere in the replayed state.
     const ids = [
