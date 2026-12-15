@@ -1,0 +1,45 @@
+---
+import ContributorMark from "./ContributorMark.astro";
+import Person from "./Person.astro";
+import type { stories } from "../lib/news.ts";
+import { focusesFor, mapUrl } from "../lib/map-records.ts";
+
+interface Props {
+  story: (typeof stories)[number];
+  lead?: boolean;
+  continuation?: boolean;
+  archive?: string;
+}
+const { story, lead, continuation, archive } = Astro.props;
+const {id,authors,title,summary,label,evidence,url,date} = story;
+const focus = !archive && focusesFor(id)[0];
+const formatDate = new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
+---
+<article class:list={["journal-entry",{"journal-feature":lead}]} data-news={id}>
+  <div class="journal-byline">
+    <strong>{label}</strong>
+    <time datetime={date}>{formatDate.format(new Date(date))}</time>
+  </div>
+  {!continuation && <h2><a href={url}>{title}</a></h2>}
+  {evidence ? <>
+    <p>
+      <strong>{evidence.count}</strong> · <span data-vote-summary>{evidence.votes}</span>
+      {evidence.support && <><br /><span data-severity-support>{evidence.support}</span></>}
+      {evidence.cutoff && <><br />Model review cutoff · {evidence.cutoff} UTC</>}
+      {evidence.timing && <><br />{evidence.timing}.</>}
+    </p>
+    <div class="journal-actions">
+      <a href={evidence.href}>Read the decision →</a>
+      <a href={url + "#quorum-h"}>Review votes →</a>
+    </div>
+  </> : lead && <p>{summary}</p>}
+  <div class="journal-line">
+    <div class="journal-authors">
+      {authors.map(author => <span><ContributorMark id={author} /><Person id={author}/></span>)}
+    </div>
+    <div class="journal-links">
+      <a href={url}>{lead ? "Read report" : id} ↗</a>
+      {focus && <a href={mapUrl(focus,id)}>View on map ↗</a>}
+    </div>
+  </div>
+</article>

@@ -2,14 +2,13 @@
 import RevisionNote from "../../components/RevisionNote.astro";
 import "../../styles/news.css";
 import Base from "../../layouts/Base.astro";
-import ContributorMark from "../../components/ContributorMark.astro";
+import NewsEntry from "../../components/NewsEntry.astro";
 import { repo } from "../../lib/data.ts";
 import { sourcePin } from "../../lib/scheme.ts";
 import { upstream } from "../../lib/revisions.ts";
-import Person from "../../components/Person.astro";
 import JournalArt from "../../components/JournalArt.astro";
 import { archives, editions, newsPath, pageSize, type Section } from "../../lib/news.ts";
-import { focusesFor, mapUrl } from "../../lib/map-records.ts";
+import { focusesFor } from "../../lib/map-records.ts";
 
 export function getStaticPaths() {
   return [{baseline:undefined, editions}, ...archives].flatMap(({baseline, editions: categories}) =>
@@ -33,6 +32,15 @@ const formatDate = new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"long",y
 const opening = !archive && section === "all" && !items.length;
 const previous = opening && archives[0];
 const comparison = pin?.commit === upstream.commit;
+// Group only direct question links on this page. File citations can span unrelated questions.
+const [first, ...rest] = shown;
+const groups = new Map<string, typeof shown>();
+for (const story of rest) {
+  const subject = (!archive && focusesFor(story.id).find(key => key.startsWith("TASK-"))) || story.id;
+  const group = groups.get(subject) ?? [];
+  group.push(story);
+  groups.set(subject, group);
+}
 ---
 <Base title={pageTitle} description={archive ? "Historical leanSPHINCS review records for " + archive + "." : "Follow published leanSPHINCS work and check the evidence behind each update."} feed={{href:"/news.xml",title:"Research news"}}>
   <div class="journal">
@@ -45,13 +53,12 @@ const comparison = pin?.commit === upstream.commit;
     </header>
     <div class="journal-layout">
       <div class="journal-rail">
-        {archives.length > 0 && <nav aria-label="Review editions">
-          <strong class="label">Editions</strong>
+        <nav aria-label="Review editions">
           <a href="/news/" aria-current={!archive ? "true" : undefined}>Current review <span>{baseline}</span></a>
           {archives.map(a => <a href={newsPath("all",1,a.baseline)} aria-current={a.baseline===archive?"true":undefined}>Archive <span>{a.baseline}</span></a>)}
-        </nav>}
+        </nav>
         {(!opening || previous) && <nav aria-label="News categories">
-          <strong class="label">{previous ? previous.baseline + " archive" : "Browse by type"}</strong>
+          {previous && <strong class="label">{previous.baseline} archive</strong>}
           {(previous ? previous.editions : categories).map(e => (!previous || (e.section !== "all" && e.items.length > 0)) &&
             <a href={newsPath(e.section,1,previous ? previous.baseline : archive)} aria-current={!previous && e.section===section?"true":undefined}>{e.title} <span>{e.items.length}</span></a>)}
         </nav>}
@@ -93,38 +100,16 @@ const comparison = pin?.commit === upstream.commit;
               <h3><a href={url}>{title}</a></h3>
             </article>)}
         </div>}
-        {shown.map(({id,authors,title,summary,label,evidence,url,date},i) => {
-          const focus = !archive && focusesFor(id)[0];
-          const lead = i === 0 && page === 1;
-          return <article class:list={["journal-entry",{"journal-feature":lead}]} data-news={id}>
-            <div class="journal-byline">
-              <strong>{label}</strong>
-              <time datetime={date}>{formatDate.format(new Date(date))}</time>
-            </div>
-            <h2><a href={url}>{title}</a></h2>
-            {evidence ? <>
-              <p>
-                <strong>{evidence.count}</strong> · <span data-vote-summary>{evidence.votes}</span>
-                {evidence.support && <><br /><span data-severity-support>{evidence.support}</span></>}
-                {evidence.cutoff && <><br />Model review cutoff · {evidence.cutoff} UTC</>}
-                {evidence.timing && <><br />{evidence.timing}.</>}
-              </p>
-              <div class="journal-actions">
-                <a href={evidence.href}>Read the decision →</a>
-                <a href={url + "#quorum-h"}>Review votes →</a>
-              </div>
-            </> : lead && <p>{summary}</p>}
-            <div class="journal-line">
-              <div class="journal-authors">
-                {authors.map(author => <span><ContributorMark id={author} /><Person id={author}/></span>)}
-              </div>
-              <div class="journal-links">
-                <a href={url}>{id} ↗</a>
-                {focus && <a href={mapUrl(focus,id)}>View on map ↗</a>}
-              </div>
-            </div>
-          </article>
-        })}
+        {first && <div class="journal-stories">
+          <NewsEntry story={first} lead={page === 1} archive={archive} />
+          {rest.length > 0 && <div class="journal-questions">
+            <p class="label">More questions</p>
+            {Array.from(groups.values(), group =>
+              <div class="journal-topic">
+                {group.map((story,i) => <NewsEntry story={story} continuation={i > 0} archive={archive} />)}
+              </div>)}
+          </div>}
+        </div>}
         {pages>1 && <nav class="journal-line" aria-label="News pages">
           {page>1 && <a href={newsPath(section,page-1,archive)}>← Newer</a>}
           <span>Page {page} of {pages}</span>
@@ -132,7 +117,7 @@ const comparison = pin?.commit === upstream.commit;
         </nav>}
         <details class="fold">
           <summary>How we select updates</summary>
-          <p>We write headlines from review topics and order published records by their original date. A coverage note describes what someone checked. A null result means that investigation found no issue.</p>
+          <p>We write headlines from review topics. The newest update appears first, followed by records grouped by question on each page. A coverage note describes what someone checked. A null result means that investigation found no issue.</p>
           <p>Only accepted findings appear here. Automatic review can accept a finding with zero participant votes. Reviewer counts include people who disagree. Content checks and maintainer holds can keep a record out of the feed.</p>
           <p>The Atom feed covers the current baseline. <a href="/people/">Meet the contributors →</a></p>
         </details>
