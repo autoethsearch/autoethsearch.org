@@ -17,8 +17,19 @@ it("pins the distributed helper and gates the feature on the signed protocol", (
   expect(rememberedSessions(text, true)).toBe(true);
 });
 
-it("resumes, rotates, locks and revokes sessions in isolated test homes", () => {
-  const result = spawnSync("python3", ["-I", "-S", "-B", "scripts/test/device_session.py"], {
+it("pins the draft session helper without changing earlier downloads", () => {
+  const draft = readFileSync("protocol/drafts/protocol-v1.2.7.txt", "utf8");
+  const source = readFileSync("scripts/participant/session-1.2.7.py");
+  const digest = createHash("sha256").update(source).digest("hex");
+  expect(draft).toContain("https://sphincs.review/swarm/session-1.2.7.txt");
+  expect(draft).toContain("literal digest:\n     " + digest + "\n");
+  expect(source.toString()).toContain('VERSION = "1.2.7"');
+});
+
+it.each(["released", "draft"])("checks %s sessions in isolated test homes", version => {
+  const args = ["-I", "-S", "-B", "scripts/test/device_session.py"];
+  if (version === "draft") args.push("--draft");
+  const result = spawnSync("python3", args, {
     encoding: "utf8", timeout: 15000,
   });
   if (result.error) throw result.error;

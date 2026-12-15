@@ -11,7 +11,10 @@ import unittest
 from unittest.mock import patch
 import uuid
 
-source = Path(__file__).resolve().parents[1] / "participant/session.py"
+helper = "session-1.2.7.py" if "--draft" in sys.argv else "session.py"
+if "--draft" in sys.argv:
+    sys.argv.remove("--draft")
+source = Path(__file__).resolve().parents[1] / "participant" / helper
 spec = importlib.util.spec_from_file_location("device", source)
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
@@ -151,6 +154,18 @@ class Device(unittest.TestCase):
         self.assertEqual(json.loads(self.output.getvalue())["http"], 401)
         self.cli(["call", "42", "GET", "/me/attention"], [(200, ME), (200, {"items": []})])
         self.assertEqual(self.calls[-1].args[1], "/me/attention")
+
+    def test_bad_json_never_sent_and_corrected_bytes_preserved(self):
+        self.sign_in()
+        key = str(uuid.uuid4())
+        args = ["call", "42", "POST", "/reports/bug", key]
+        if m.VERSION == "1.2.7":
+            for body in [b'{"steps":"one\ntwo"}', b'[]', b'\xff', b' ' * 65536]:
+                with self.subTest(size=len(body)):
+                    self.cli(args, [], "Request not sent", body)
+        body = json.dumps({"steps": "one\ntwo"}).encode()
+        self.cli(args, [(200, ME), (200, {})], body=body)
+        self.assertEqual(self.calls[-1].args, ("POST", "/reports/bug", body, TOKENS["access_token"], key))
 
     def test_no_downgrade_and_no_ineligible_claim(self):
         self.sign_in()
