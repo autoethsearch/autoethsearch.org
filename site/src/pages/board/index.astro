@@ -1,4 +1,6 @@
 ---
+import "../../styles/board-overview.css";
+import Glyph from "../../components/Glyph.astro";
 import RevisionNote from "../../components/RevisionNote.astro";
 import "../../styles/readiness.css";
 // The Board section, on one page (owner amendment 6): the task board, the proposed follow-ups
@@ -25,9 +27,11 @@ const facets: [BoardFacet, readonly string[]][] = [["kind", TASK_KINDS], ["track
 <Base title="Task board" scripts={["/js/assignment-slots.js", "/js/open-tasks.js", "/js/board-lanes.js", "/js/board-freshness.js"]} description="Every review task by state, who holds it, and the latest activity." feed={{ href: "/activity/tasks.xml", title: "Task activity" }}>
   <div class="board-banner wash">
     <h1>Task board</h1>
-    <p>Find an open task or follow a review from assignment to submission.</p>
+    <p>Find a task, see who’s working on it and follow the results.</p>
     <nav class="board-links" aria-label="Related resources">
-      <a href="/assessment/">Assessment</a><a href="/fleet/">Review fleet</a><a href="/fleet/#map">Research map</a>
+      <a href="/assessment/"><Glyph name="list" />Assessment</a>
+      <a href="/fleet/"><Glyph name="group" />Review fleet</a>
+      <a href="/fleet/#map"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5l6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15M15 6v15"/></svg>Research map</a>
     </nav>
     <img src={tree} alt="" width="478" height="210" />
     <RevisionNote />
@@ -38,14 +42,14 @@ const facets: [BoardFacet, readonly string[]][] = [["kind", TASK_KINDS], ["track
     <noscript><p>Live assignment filtering needs JavaScript. <a href="/board/state/open/">Browse the published open tasks →</a></p></noscript>
   </div>
 
-  <section aria-labelledby="tasks-h" data-board-section>
+  <section class="board-archive" aria-labelledby="tasks-h" data-board-section>
     <div class="section-head">
       <h2 id="tasks-h">Tasks by state</h2>
       <p data-board-count data-live-tasks={tasks.filter((t) => t.live).map((t) => t.id).join(" ")}
         data-local-slots={JSON.stringify(tasks.filter((t) => !t.live).map((t) => [t.id, t.slots]))}>{boardSummary(totals)}</p>
     </div>
     <BoardFreshness tasks />
-    <p class="note">The Task API grants time-limited leases. Multiple slots let contributors review the same task independently. <a href="/status/#capacity">Compare free slots by track and check the automatic assignment pool</a>.</p>
+    <p class="note"><a href="/status/#capacity">Compare free slots by skill track →</a></p>
     <details class="fold bd-filter" data-board-filter>
       <summary>Filter by kind, track or state</summary>
       {facets.map(([facet, values]) => (
@@ -58,13 +62,13 @@ const facets: [BoardFacet, readonly string[]][] = [["kind", TASK_KINDS], ["track
     <BoardView rows={tasks} />
     <details class="fold bd-how">
       <summary>How these are counted</summary>
-      <p>Tasks are the task definitions in <code>tasks/</code> plus tasks known only to the task API. A slot is one concurrent lease that a task allows.
+      <p>The board includes published tasks and tasks known only to the Task API. Each slot allows one contributor to work independently on a time-limited lease.
         “Leased” counts active leases; “fulfilled” counts leases whose work was submitted. A column shows its first {plural(columnCap(), "task")} at most; “Show all” opens the full list.</p>
     </details>
   </section>
 
   <p class="review-links"><a href="/board/queue/">Maintainer queue</a> <a href="/join/preflight/">Check a draft</a></p>
-  <section aria-labelledby="board-fu-h" class="section bd-follow-ups" data-follow-ups-section>
+  <section aria-labelledby="board-fu-h" class="section bd-follow-ups research-lists" data-follow-ups-section>
     <div class="section-head">
       <h2 id="board-fu-h">Proposed follow-ups</h2>
       <p>{openFollowUps.length} proposed</p>

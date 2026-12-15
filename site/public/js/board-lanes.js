@@ -5,6 +5,8 @@
   const nav = document.getElementById("lanes");
   const finder = document.querySelector(".task-finder");
   const search = panel.querySelector("input");
+  const track = panel.querySelector("[data-lane-track]");
+  const tier = panel.querySelector("[data-lane-tier]");
   const clear = panel.querySelector("[data-clear-lanes]");
   const pause = panel.querySelector("[data-pause-lanes]");
   const columns = [...panel.querySelectorAll("[data-lane]")];
@@ -21,7 +23,7 @@
   const plural = (n, term) => n + " " + term + (n === 1 ? "" : "s");
   const utc = iso => iso.slice(0, 16).replace("T", " ") + " UTC";
   const free = row => Math.max(0, row.slots - row.active - row.fulfilled);
-  const available = row => row.listed && row.state === "open" && (!row.slots || free(row) > 0);
+  const available = row => !row.archive && row.listed && row.state === "open" && (!row.slots || free(row) > 0);
   const stages = [available, row => row.active > 0, row => row.fulfilled > 0 || row.records.length > 0 || row.submissions.length > 0];
   const captions = [
     row => row.slots ? free(row) + " / " + row.slots + " free" : "Unlimited",
@@ -30,6 +32,8 @@
       plural(row.records.length, "record") : plural(row.submissions.length, "open submission"),
   ];
   const empty = ["No available tasks", "No active leases", "No submitted work"];
+  const quietLinks = [["Browse all states →", "#tasks-h"], ["See recent starts →", "/fleet/#week"], ["See activity →", "#activity-h"]];
+  const label = id => id.charAt(0).toUpperCase() + id.slice(1).replaceAll("-", " ");
   function element(tag, text) {
     const node = document.createElement(tag);
     node.textContent = text;
@@ -68,15 +72,21 @@
     const details = document.createElement("details");
     const summary = document.createElement("summary");
     const key = element("small", row.id);
+    if (row.archive || row.state === "stale-baseline") {
+      const badge = element("b", row.archive ? row.archive + " archive" : "Archived");
+      badge.className = "lane-archive";
+      key.append(badge);
+    }
     key.append(element("span", captions[stage](row)));
     const term = search.value.toLowerCase().trim();
     const {shown,total,filtered} = holderPreview(row.holders,term);
     const who = stage === 1 ? shown : stage === 2 ? row.records[0]?.authors.map(a => a.name) : [];
     const others = (stage === 1 ? total : who?.length ?? 0) - 1;
-    summary.append(key, element("strong", row.title), element("span",
-      who?.length ? "@" + who[0] + (others > 0 ? " +" + others : "") : row.track + " · " + row.tier));
+    const skills = row.track ? label(row.track) + " · " + row.tier : "Requirements unreported";
+    const caption = who?.length ? "@" + who[0] + (others > 0 ? " +" + others : "") : skills;
+    summary.append(key, element("strong", row.title), element("span", caption));
     const body = document.createElement("div");
-    body.append(element("p", [row.kind, row.track, row.tier, row.state].join(" · ")));
+    body.append(element("p", [label(row.kind), skills, label(row.state)].join(" · ")));
     if (row.url) body.append(link("Task details →", row.url));
     else if (/^(TASK-\d+|unsolicited-finding)$/.test(row.id)) body.append(link("Live task details →", "/board/task/#task=" + row.id));
     if (row.map) body.append(link("Locate on map →", row.map));
@@ -127,10 +137,12 @@
   function render() {
     const term = search.value.toLowerCase().trim();
     const matches = text => text.toLowerCase().includes(term);
+    const filtering = !!(term || track.value || tier.value);
     const filtered = rows.filter(r =>
-      matches([r.id, r.title, r.track, r.kind, r.tier].join(" ")) ||
+      (!track.value || r.track === track.value) && (!tier.value || r.tier === tier.value) &&
+      (matches([r.id, r.title, r.track, r.kind, r.tier, r.archive].join(" ")) ||
       r.holders.some(h => matches("@" + h)) || r.submissions.some(p => matches("#" + p.number) || matches("@" + p.owner)) ||
-      r.records.some(s => matchesRecord(s, matches)));
+      r.records.some(s => matchesRecord(s, matches))));
     const counted = new Set();
     columns.forEach((column, i) => {
       const list = filtered.filter(stages[i]);
@@ -142,17 +154,23 @@
       lists[i] = list;
       showPage(i, 0);
       if (!list.length) {
-        cards.append(element("p", empty[i] + (term ? " match this search." : ".")));
-        if (i === 1 && !term) cards.append(link("See recent starts →", "/fleet/#week"));
+        const quiet = element("div", "");
+        quiet.className = "lane-empty";
+        const unknown = !asOf && i !== 2;
+        quiet.append(element("p", unknown ? "Slot data unavailable" : filtering ? "No matches here" : empty[i]));
+        if (!filtering) quiet.append(link(...quietLinks[i]));
+        cards.append(quiet);
       }
     });
     panel.querySelector("[data-lane-total]").textContent = plural(counted.size, "distinct task");
-    clear.hidden = !search.value;
+    clear.hidden = !(search.value || track.value || tier.value);
   }
 
   function updateTime() {
     const source = !asOf ? "Catalog only" : (asOf === panel.dataset.asOf ? "Snapshot · " : "Slots · ") + utc(asOf);
-    panel.querySelector("[data-lane-time]").textContent = source +
+    const time = panel.querySelector("[data-lane-time]");
+    time.dataset.reading = delayed ? "delayed" : paused || pending || !asOf || asOf === panel.dataset.asOf ? "saved" : "live";
+    time.textContent = source +
       (delayed ? " · Refresh delayed" : "") + (paused ? " · Paused" : pending ? " · Update waiting" : "");
     pause.hidden = !asOf;
     pause.textContent = paused ? "Resume lanes" : pending ? "Show latest" : "Pause lanes";
@@ -193,9 +211,9 @@
   });
   panel.addEventListener("toggle", () => refresh(), true);
   panel.addEventListener("focusout", () => setTimeout(() => refresh(), 0));
-  search.addEventListener("input", () => { limits.fill(pageSize); render(); });
+  for (const control of [search,track,tier]) control.addEventListener("input", () => { limits.fill(pageSize); render(); });
   clear.addEventListener("click", () => {
-    search.value = "";
+    search.value = track.value = tier.value = "";
     search.focus();
     limits.fill(pageSize);
     render();
@@ -231,8 +249,8 @@
   });
   function view() {
     // Following an in-page link must not replace the board above its target.
-    if (!panel.hidden && location.hash && !["#lanes", "#finder", "#automatic"].includes(location.hash)) return;
-    const show = location.hash === "#lanes" || !finder;
+    if (location.hash && !["#lanes", "#finder", "#automatic"].includes(location.hash) && nav.querySelector("[aria-current]")) return;
+    const show = !["#finder", "#automatic"].includes(location.hash) || !finder;
     if (finder) finder.hidden = show;
     panel.hidden = !show;
     for (const a of nav.querySelectorAll("a")) {

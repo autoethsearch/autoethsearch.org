@@ -6,10 +6,10 @@ import ProfileDirectory from "./ProfileDirectory.astro";
 import "../styles/pages-board.css";
 import TaskWorkLink from "./board/TaskWorkLink.astro";
 import BoardHolders from "./board/BoardHolders.astro";
-import Ref from "./Ref.astro";
+import WrapId from "./WrapId.astro";
 import StateLabel from "./StateLabel.astro";
 import Time from "./Time.astro";
-import { hasMoreProfiles, publishedProfiles, type TaskRow } from "../lib/data.ts";
+import { assignmentHref, hasMoreProfiles, publishedProfiles, type TaskRow } from "../lib/data.ts";
 import { boardColumns, columnCap, slotText, type BoardFacet } from "../lib/board.ts";
 
 interface Props {
@@ -47,7 +47,7 @@ const heading = (state: string) => (state.charAt(0).toUpperCase() + state.slice(
       <tbody>
         {rows.map((t) => (
           <tr data-task={t.id} data-group={t.state} data-local-slots={!t.live ? t.slots : undefined}>
-            <td><Ref id={t.id} /></td>
+            <td><WrapId id={t.id} href={assignmentHref(t.id)} /></td>
             <td class="bd-wide">{t.title}<TaskWorkLink task={t} /></td>
             {facet !== "state" && <td><StateLabel state={t.state} /></td>}
             {facet !== "kind" && <td class="nowrap">{t.kind}</td>}
@@ -73,7 +73,7 @@ const heading = (state: string) => (state.charAt(0).toUpperCase() + state.slice(
           <ul class="bd-cards">
             {c.shown.map((t) => (
               <li class="bd-card" data-task={t.id} data-group={t.state}>
-                <p class="bd-card-top"><Ref id={t.id} /> <span class="bd-card-slots" data-slots>{slotText(t)}</span></p>
+                <p class="bd-card-top"><WrapId id={t.id} href={assignmentHref(t.id)} /> <span class="bd-card-slots" data-slots>{slotText(t)}</span></p>
                 <p class="bd-card-title">{t.title}</p>
                 <TaskWorkLink task={t} />
                 <p class="bd-card-meta">{t.kind} · {t.track} · min {t.min_tier}<BoardHolders task={t} compact /><strong data-state-change></strong></p>
