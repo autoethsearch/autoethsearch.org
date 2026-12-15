@@ -1,11 +1,7 @@
+import { seedTask } from "@sphincs/checker";
 import { repo } from "./data.ts";
 
-// Each baseline has its own task identities. The R0 fixture uses the R1 layout.
-export function seedTask(baseline: string, number: number) {
-  // Reserve two blocks of 100 IDs per revision, for area and question tasks.
-  const offset = 200 * Math.max(0, Number(baseline.slice(1)) - 1);
-  return "TASK-" + String(number + offset).padStart(6, "0");
-}
+export { seedTask };
 
 // A maintainer change with independent review publishes a conclusion.
 // A task closing, a model response or an empty findings list can never set one.

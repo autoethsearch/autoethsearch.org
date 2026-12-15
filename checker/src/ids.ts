@@ -60,3 +60,16 @@ export function isUrl(s: string): boolean {
  * stay at or below it, so a proposal can never pick an ID the API has issued.
  */
 export const GENERATED_TASK_ID_FLOOR = 900_000;
+
+// Each baseline has its own task identities. The R0 fixture uses the R1 layout.
+export function seedTask(baseline: string, number: number) {
+  // Reserve two blocks of 100 IDs per revision, for area and question tasks.
+  const offset = 200 * Math.max(0, Number(baseline.slice(1)) - 1);
+  return "TASK-" + String(number + offset).padStart(6, "0");
+}
+
+/** The nine Ethereum audit questions. Exclude area checks, extensions and other revisions. */
+export function isAuditQuestion(baseline: string, id: string): boolean {
+  return /^R\d+$/.test(baseline) && /^TASK-\d{6}$/.test(id)
+    && id >= seedTask(baseline, 101) && id <= seedTask(baseline, 109);
+}

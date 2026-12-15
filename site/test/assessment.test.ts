@@ -1,3 +1,4 @@
+import { isAuditQuestion } from "@sphincs/checker";
 import { expect, it } from "vitest";
 import { checkAnswer, checkVerifier, questions, questionsFor, type Assessment } from "../src/lib/assessment.ts";
 
@@ -13,6 +14,16 @@ it("keeps all nine questions and six additional topics separately addressable", 
   expect(questionsFor("R2")[8]?.id).toBe("TASK-000309");
   expect(questionsFor("R3")[8]?.id).toBe("TASK-000509");
   expect(questionsFor("R2").some(q => questionsFor("R1").some(old => old.id === q.id))).toBe(false);
+});
+
+it("shares the current nine core task IDs with the dispatcher", () => {
+  for (const baseline of ["R0", "R1", "R2", "R3"]) {
+    const all = questionsFor(baseline);
+    expect(all.filter(q => isAuditQuestion(baseline, q.id))).toEqual(all.slice(0, 9));
+  }
+  for (const id of ["TASK-000109", "TASK-000201", "TASK-000301a", "TASK-0003050", "TASK-000501", "TASK-900001"]) {
+    expect(isAuditQuestion("R2", id)).toBe(false);
+  }
 });
 
 it("requires a reviewed conclusion with evidence linked to this question", () => {
