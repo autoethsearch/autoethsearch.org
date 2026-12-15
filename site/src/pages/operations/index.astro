@@ -1,10 +1,15 @@
 ---
 import Base from "../../layouts/Base.astro";
 import SnapshotNote from "../../components/SnapshotNote.astro";
-import { leasesReported, snapshot } from "../../lib/data.ts";
+import { findings, followUpTasks, leasesReported, nodeIndex, repo, snapshot, snapshotMissing } from "../../lib/data.ts";
 import { plural } from "../../lib/format.ts";
 import { elapsed, operations } from "../../lib/operations.ts";
+import { discoveries, validation } from "../../lib/operations-results.ts";
 import "../../styles/readiness.css";
+
+const baseline = repo.baselineCurrent;
+const results = snapshotMissing ? null : validation(findings, baseline, snapshot.generated_at);
+const follow = discoveries(followUpTasks, nodeIndex.values(), findings);
 
 const work = leasesReported ? operations(snapshot.leases, snapshot.audit, snapshot.generated_at) : null;
 ---
@@ -51,5 +56,43 @@ const work = leasesReported ? operations(snapshot.leases, snapshot.audit, snapsh
         </div>
       </>}
     </>}
+  </section>
+
+  <section class="capacity" aria-labelledby="outcomes">
+    <h2 id="outcomes">Independent review · {baseline}</h2>
+    {!results ? <p class="empty">Review data is unavailable for this build.</p> : <>
+      {results.assessed === 0 ? <p class="empty">No public findings with complete review data yet.</p> : <>
+        <p>Across this baseline, <strong>{results.withVotes} of {results.assessed}</strong> merged findings have a counted participant vote in the current round.</p>
+        <div class="review-grid queue-totals">
+          <div class="review-box">
+            <small>First counted vote</small>
+            <strong>{results.wait.value === null ? "No sample" : plural(results.wait.value, "day")}</strong>
+            Median from report date across {plural(results.wait.count, "dated finding")} in UTC calendar days
+          </div>
+          <div class="review-box">
+            <small>Awaiting a first vote</small>
+            <strong>{results.pending}</strong>
+            Open reviews with no counted votes
+          </div>
+          <div class="review-box">
+            <small>Accepted with standard support</small>
+            <strong>{results.accepted ? results.supported + " of " + results.accepted : "None accepted"}</strong>
+            Accepted findings with enough supporting votes at the verified severity and any required expert support
+          </div>
+        </div>
+      </>}
+      <p class="note">Automatic decisions add no votes. Withdrawn and redacted findings are excluded.
+        {results.incomplete > 0 && <>{" "}We also excluded {plural(results.incomplete, "finding")} with incomplete review data.</>}
+        {" "}<a href="/findings/">Check the findings →</a></p>
+    </>}
+    <h3>Follow-up questions</h3>
+    {!follow.questions ? <p class="empty">No confirmed {baseline} follow-up tasks in this snapshot.</p> : <>
+      <p>Of {plural(follow.questions, "question")} with a confirmed {baseline} task, how many led to a published result?</p>
+      <div class="review-row">At least one finding <strong>{follow.claims}</strong></div>
+      <div class="review-row">An accepted finding with standard support <strong>{follow.supported}</strong></div>
+      <div class="review-row">A report of no issue found <strong>{follow.negative}</strong></div>
+      <p class="note">A question can have multiple outcomes. A negative result describes only the work attempted.</p>
+    </>}
+    <a href="/questions/#fu-h">Explore follow-up questions →</a>
   </section>
 </Base>
