@@ -2,7 +2,7 @@
 import { designationLookup, enqueueFromImport } from "./autoreview.ts";
 import { settleLedger } from "./settle.ts";
 import {
-  FOLLOW_UP_SUBJECT_PREFIX, GENERATED_TASK_ID_FLOOR, LEAD_AUTO_ID, autoTaskFollowUps, deriveFinding, deriveFollowUps, deriveNodeStatus, countedNodeReviews, supersessions, followUpPolicy, indexRepo, loadGovernance, loadRepo, type DeriveContext, type IndexedNode, type RepoContent, type Severity, type Tier, type CommonFrontMatter, type RecordFile,
+  FOLLOW_UP_SUBJECT_PREFIX, GENERATED_TASK_ID_FLOOR, LEAD_AUTO_ID, autoTaskFollowUps, deriveFinding, deriveFollowUps, deriveNodeStatus, countedNodeReviews, supersessions, followUpPolicy, indexRepo, isAuditQuestion, loadGovernance, loadRepo, type DeriveContext, type IndexedNode, type RepoContent, type Severity, type Tier, type CommonFrontMatter, type RecordFile,
 } from "@sphincs/checker";
 import { appendAudit } from "./audit.ts";
 import type { Ctx } from "./context.ts";
@@ -500,6 +500,26 @@ function synthesize(ctx: Ctx, repo: RepoContent, requestId: string, actor: strin
   return n;
 }
 
+/** Only null results on one of the active baseline's nine audit questions need this extra check. */
+export function auditAssessments(ctx: Ctx, repo: RepoContent): Map<string, number> {
+  const required = ctx.policy.quorum.deliverables.audit_null_result_object_reviews_required;
+  const results = new Map<string, number>();
+  if (required === undefined || required === 0) return results;
+  if (typeof required !== "number" || !Number.isSafeInteger(required) || required < 1 || required > 100) {
+    throw new Error("audit_null_result_object_reviews_required must be an integer from 0 to 100");
+  }
+  const questions = new Set(repo.tasks.filter(({ data: task }) =>
+    task.baseline === repo.baselineCurrent && task.kind === "lead-research" &&
+    !task.paused && !task.retired && isAuditQuestion(repo.baselineCurrent, task.id)
+  ).map(({ data }) => data.id));
+  for (const { data } of repo.graveyard) {
+    if (data.kind === "null-result" && data.baseline === repo.baselineCurrent && questions.has(data.subject)) {
+      results.set(data.id, required);
+    }
+  }
+  return results;
+}
+
 /** Refresh review tasks and tier matches on import and when a designation changes. */
 export function syncObjectReviews(ctx: Ctx, repo: RepoContent, requestId: string, actor: string, dctx = deriveCtx(ctx)): number {
   let n = 0;
@@ -540,12 +560,14 @@ export function syncObjectReviews(ctx: Ctx, repo: RepoContent, requestId: string
       targets: [id], baseline: node.data.baseline ?? repo.baselineCurrent, pins: pinIdsOf(node.data),
     }, requestId, actor) ? 1 : 0;
   }
+  const assessments = auditAssessments(ctx, repo);
   const nullResultRequired = q.deliverables.null_result_object_reviews_required;
   for (const g of repo.graveyard) {
     if (g.data.kind !== "failed-refutation" && g.data.kind !== "null-result") continue;
-    const required = g.data.kind === "null-result" && typeof nullResultRequired === "number"
+    const ordinary = g.data.kind === "null-result" && typeof nullResultRequired === "number"
       ? nullResultRequired
       : ((q.deliverables.object_reviews_required as number) ?? 2);
+    const required = Math.max(ordinary, assessments.get(g.data.id) ?? 0);
     const reviews = nodeReviews.filter((r) => r.data.subject === g.data.id);
     // Matched as for a node: the verdict agrees with the record's
     // derived status, so these reviews count for T3 and are paid `review_matched_object` (`matchedObjectReviews`).
