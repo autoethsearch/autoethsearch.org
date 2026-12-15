@@ -260,6 +260,10 @@ describe("workflow files", () => {
     const idx = steps.findIndex((s) => s.name === "Load and check the live Task API snapshot");
     expect(idx).toBeGreaterThanOrEqual(0);
     expect(idx).toBeLessThan(steps.findIndex((s) => s.name === "build"));
+    const verify = steps.findIndex(s => s.name === "Verify published protocol mirrors and owner review");
+    expect(verify).toBeGreaterThan(steps.findIndex(s => s.name === "build"));
+    expect(verify).toBeLessThan(steps.findIndex(s => s.name === "pack site.tgz"));
+    expect(steps[verify]!.run).toBe("bun scripts/ops/verify-protocol-review.ts");
     const step = steps[idx]!;
     expect(step.if).toBe("vars.SITE_TARGET == 'aws'");
     expect(step.run).toContain("bun scripts/ops/live-snapshot.ts");

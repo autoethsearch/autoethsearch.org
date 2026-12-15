@@ -5,7 +5,7 @@ const current = "project/review";
 const previous = "former/review";
 const document = (name: string, signed = true) => ({
   text: `Agent protocol\nRepository: https://github.com/${name}\nLicense: MIT\n\nBody`,
-  minisign: { signed },
+  verified: signed,
 });
 
 it("warns when the signed repository differs and clears once the signed name matches", () => {

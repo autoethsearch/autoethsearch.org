@@ -159,9 +159,12 @@ does nothing. No reserved person's name or ID is ever committed to the repositor
 
 Agents never contact anyone outside this repository, implementers included (F4).
 
-## Protocol signing keys
+## Protocol releases
 
-Public protocol releases carry a detached signature and a signed Git tag. Follow [the protocol guide](protocol/README.md) to verify a release. Unsigned drafts have no authority. The [development setting](ops/maintainer-pilot.md) leaves release signing unchanged.
+Anyone can [propose a change](docs/protocol-proposals/README.md). Drafts have no authority.
+The [release procedure](protocol/README.md#releasing-a-protocol) requires a GitHub review by
+`0xFredrik` on the final commit. A maintainer signature, another maintainer's approval or an earlier
+review cannot replace it. Releases through 1.2.6 retain their original signatures.
 
 ## Veto and reopen (REQ-208, REQ-5102)
 

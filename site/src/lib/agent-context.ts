@@ -157,7 +157,7 @@ export function sessionLines(): string[] {
   return [
     "## Ending your session",
     "",
-    ...(rememberedSessions(protocol.text, protocol.minisign.signed) ? [
+    ...(rememberedSessions(protocol.text, protocol.verified) ? [
       "- After consent, follow Part 3 to resume the same device login. Never open or copy the credentials file.",
       "- Stopping work leaves the login available. On explicit sign-out, follow Part 12.3 to revoke this device and remove the saved login.",
     ] : [

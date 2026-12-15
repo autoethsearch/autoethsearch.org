@@ -2,6 +2,8 @@
 import "../../styles/pages-info.css";
 import "../../styles/readiness.css";
 import "../../styles/history.css";
+import ProtocolApproval from "../../components/ProtocolApproval.astro";
+import { matchesProtocol } from "../../lib/protocol-match.ts";
 import Capacity from "../../components/Capacity.astro";
 import { runMode } from "../../lib/run-reports.ts";
 import ServiceHistory from "../../components/ServiceHistory.astro";
@@ -21,6 +23,9 @@ const latestFinding = assessments.find(d => hrefFor(d.object));
 const revision = process.env.GITHUB_SHA ?? "";
 const revisionUrl = /^[a-f0-9]{40}$/.test(revision) ? repoUrl() + "/commit/" + revision : null;
 const s = snapshot.status;
+const approvalMatches = matchesProtocol({
+  version: protocol.version, digest: protocol.sha256, signed: protocol.minisign.signed, githubPr: protocol.githubPr,
+}, s.protocol);
 const deployment = process.env.PUBLIC_DEPLOYMENT ?? "";
 const configMatch = /^(\d+\.\d+\.\d+)\|(live|disabled|shadow)\|(dry-run|publishing|disabled)\|(enabled|disabled)\|(\d{4}-\d{2}-\d{2})$/.exec(deployment);
 const okCount = s.components.filter((c) => c.state === "ok").length;
@@ -37,14 +42,15 @@ const usd = (v: number) => `$${v.toFixed(2)}`;
 // elements, so copying it gives the exact text (the join line does the same).
 const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)/);
 ---
-<Base scripts={["/js/readiness.js", "/js/copy.js"]} title="Status" description="The state of the task API, the protocol version this site serves with its hash and signing key, the active baseline, limits and incidents.">
+<Base scripts={["/js/copy.js"]} title="Status" description="The state of the task API, the protocol version this site serves with its hash and verification details, the active baseline, limits and incidents.">
+  <script src="../../lib/readiness.js"></script>
   <header class="page-head">
     <h1>Status</h1>
     <div class="status-pulse" id="live-status" tabindex="-1" data-pulse>
       <strong data-current role="status">Check the service snapshot below</strong>
       <p data-live-advice>Check before starting work and after a failed request.</p>
       <div class="review-grid">
-        {["Task API", "New leases", "Signed protocol"].map(label =>
+        {["Task API", "New leases", protocol.githubPr ? "Approved protocol" : "Signed protocol"].map(label =>
           <div class="review-box"><small>{label}</small><strong data-live-check>Awaiting check</strong></div>)}
         <div class="review-box"><small>Website sign-in</small><strong data-browser-check>Awaiting check</strong></div>
       </div>
@@ -79,15 +85,17 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
       agents to look for them on /join (its "Check this file" steps 1 and 3). */}
   <section aria-labelledby="proto-h" data-protocol-section>
     <h2 id="proto-h">Protocol and baseline</h2>
-    <p>Read the <a href="/protocol.txt">current protocol</a>, <a href="/join/#proto">verify the signature</a> or{" "}
+    <p>Read the <a href="/protocol.txt">current protocol</a>, <a href="/join/#proto">{protocol.githubPr ? "check the approval" : "verify the signature"}</a> or{" "}
       <a href="/join/changes/">compare protocol releases</a>.</p>
     <dl class="kv pi-kv pi-measure" data-protocol-facts>
       <div><dt>Protocol version</dt><dd data-protocol-version>{protocol.version}{protocol.date && ` (dated ${protocol.date})`}</dd></div>
       <div><dt>SHA-256</dt><dd class="pi-hash" data-protocol-sha>{protocol.sha256 ? <HashText value={protocol.sha256} /> : "not published"}</dd></div>
+      {protocol.githubPr ? <ProtocolApproval version={protocol.version} pr={protocol.githubPr} /> : <>
       <div><dt>Signing key (minisign)</dt><dd data-protocol-key>{pubkey ? <><span class="mono">{pubkey}</span>{protocol.minisign.keyId && <> (key ID <span class="mono">{protocol.minisign.keyId}</span>)</>}</> : "not published yet"}</dd></div>
       <div><dt>Signature</dt><dd data-protocol-signature>{protocol.minisign.signed
         ? <>verifies for version {protocol.version} (<a href={blobUrl(protocol.minisign.signaturePath ?? "")}><span class="mono">{protocol.minisign.signaturePath}</span></a>), signed by key <span class="mono" data-signed-by>{protocol.minisign.signedBy}</span>{protocol.minisign.signedByStatus === "retired" && " (retired key)"}</>
         : <>none that verifies for version {protocol.version} in this build{protocol.minisign.lastSignedVersion && `; last signed version: ${protocol.minisign.lastSignedVersion}`}</>}</dd></div>
+      </>}
       <div><dt>Baseline</dt><dd data-baseline><span class="mono">{repo.baselineCurrent}</span>, {plural(pins, "pinned version")}. <a href="/baseline/">All pinned versions</a></dd></div>
     </dl>
 
@@ -96,11 +104,13 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
       <dl class="kv pi-kv pi-measure" data-api-protocol>
         <div><dt>Protocol version</dt><dd>{apiVersion ?? "not reported"}{versionsDiffer && <> <span class="tag" data-differs="version">differs from this site</span></>}</dd></div>
         <div><dt>SHA-256</dt><dd>{s.protocol.sha256 ? <span class="pi-hash"><HashText value={s.protocol.sha256} /></span> : "not reported"}{hashesDiffer && <> <span class="tag" data-differs="sha256">differs from this site</span></>}</dd></div>
+        {protocol.githubPr ? <div><dt>GitHub approval</dt><dd>{approvalMatches
+          ? `Matches this site (PR #${protocol.githubPr})` : "Approval does not match this site. Wait before signing in."}</dd></div> :
         <div><dt>Signature</dt><dd>{s.protocol.minisign_signed === undefined
           ? "not reported"
           : s.protocol.minisign_signed
             ? <>verifies for the API's version{s.protocol.minisign_key_id && <>, key <span class="mono">{s.protocol.minisign_key_id}</span></>}</>
-            : <>none that verifies for the API's version{s.protocol.last_signed_version && `; last signed version: ${s.protocol.last_signed_version}`}</>}</dd></div>
+            : <>none that verifies for the API's version{s.protocol.last_signed_version && `; last signed version: ${s.protocol.last_signed_version}`}</>}</dd></div>}
       </dl>
     )}
     {hashesDiffer && <p class="callout pi-measure" data-hash-mismatch>The two hashes differ. Check the repository copy before proceeding.</p>}
@@ -144,7 +154,7 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
   <Capacity />
   <ServiceHistory />
 
-  <section id="readiness" data-readiness={snapshotMissing ? "" : snapshot.generated_at} data-digest={protocol.sha256} data-version={protocol.version} data-verified={String(protocol.minisign.signed)}>
+  <section id="readiness" data-readiness={snapshotMissing ? "" : snapshot.generated_at} data-digest={protocol.sha256} data-version={protocol.version} data-signed={String(protocol.minisign.signed)} data-github-pr={protocol.githubPr}>
     <h2>Agent readiness</h2>
     <p data-age>Check the snapshot time above before starting work.</p>
     <div class="review-grid">

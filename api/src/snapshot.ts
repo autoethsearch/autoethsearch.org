@@ -2,7 +2,7 @@
 import { allDesignations, replayAutoReview } from "./autoreview.ts";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { LEAD_AUTO_ID, deriveFollowUps, effectiveKeyring, orchestratorBudget, followUpViews, minisignVerifyKeyring, protocolDate, renderMarkdown, type ApiSnapshot, type SnapshotFollowUp, type SnapshotIntake, type SnapshotLease, type SnapshotLedgerEntry } from "@sphincs/checker";
+import { LEAD_AUTO_ID, deriveFollowUps, effectiveKeyring, githubRelease, orchestratorBudget, followUpViews, minisignVerifyKeyring, protocolDate, renderMarkdown, type ApiSnapshot, type GitHubRelease, type SnapshotFollowUp, type SnapshotIntake, type SnapshotLease, type SnapshotLedgerEntry } from "@sphincs/checker";
 import { allAudit, auditTail, suppressed, verifyChain, type AuditEntry } from "./audit.ts";
 import type { Ctx } from "./context.ts";
 import { mode, pauses } from "./controls.ts";
@@ -23,7 +23,7 @@ export function protocolTextVersion(text: string): string | null {
 }
 
 /**
- * A protocol version's text, hash and minisign signature. The signature is returned only when it verifies against
+ * A protocol version's text, hash and release evidence. The signature is returned only when it verifies against
  * these exact bytes with the configured key (so a signature left over from an earlier text is never served as this
  * version's). A signature may sit beside the file or in the per-release copy `versions/protocol-v<v>.txt.minisig`.
  *
@@ -34,7 +34,7 @@ export function protocolTextVersion(text: string): string | null {
  * `protocol/protocol.txt` only when that file's header names it. A text without a parsable header falls back to the
  * configured version.
  */
-export function protocolInfo(ctx: Ctx, version: string): { version: string; text: string; sha256: string; minisign_signature: string | null; minisign_key_id: string | null; url: string } | null {
+export function protocolInfo(ctx: Ctx, version: string): { version: string; text: string; sha256: string; minisign_signature: string | null; minisign_key_id: string | null; github_release?: GitHubRelease; url: string } | null {
   if (!/^[0-9A-Za-z.-]+$/.test(version)) return null;
   const latest = version === "latest";
   const candidates = latest ? ["protocol/protocol.txt"] : [`protocol/versions/protocol-v${version}.txt`, `protocol/versions/${version}/protocol.txt`, "protocol/protocol.txt"];
@@ -51,7 +51,13 @@ export function protocolInfo(ctx: Ctx, version: string): { version: string; text
     if (named === null && isCurrentFile && v !== ctx.config.protocolVersion) continue;
     const sigPaths = [...new Set([`${abs}.minisig`, join(ctx.repoRoot, "protocol", "versions", `protocol-v${v}.txt.minisig`)])];
     const checked = sigPaths.filter((f) => existsSync(f)).map((f) => readFileSync(f, "utf8")).map((s) => ({ s, r: verifies(ctx, bytes, s) })).find((x) => x.r.ok) ?? null;
-    return { version: v, text, sha256: sha256(text), minisign_signature: checked?.s ?? null, minisign_key_id: checked?.r.signedBy ?? null, url: `https://github.com/${ctx.config.contentRepo}/blob/protocol-v${v}/protocol/protocol.txt` };
+    const release = checked ? null : githubRelease(ctx.repoRoot, v, bytes, isCurrentFile);
+    const source = release ? `main/protocol/versions/protocol-v${v}.txt` : `protocol-v${v}/protocol/protocol.txt`;
+    return {
+      version: v, text, sha256: release?.sha256 ?? sha256(text), url: `https://github.com/${ctx.config.contentRepo}/blob/${source}`,
+      minisign_signature: checked?.s ?? null, minisign_key_id: checked?.r.signedBy ?? null,
+      ...(release && { github_release: release }),
+    };
   }
   return null;
 }
@@ -86,7 +92,11 @@ export function statusObject(ctx: Ctx): ApiSnapshot["status"] {
     ],
     mode: m,
     pauses: pauses(ctx),
-    protocol: { version: proto?.version ?? ctx.config.protocolVersion, sha256: proto?.sha256 ?? "", minisign_pubkey: ctx.config.minisignPubkey, url: proto?.url ?? "", minisign_signed: !!proto?.minisign_signature, minisign_key_id: proto?.minisign_key_id ?? null, last_signed_version: lastSignedProtocolVersion(ctx) },
+    protocol: {
+      version: proto?.version ?? ctx.config.protocolVersion, sha256: proto?.sha256 ?? "", minisign_pubkey: ctx.config.minisignPubkey,
+      url: proto?.url ?? "", minisign_signed: !!proto?.minisign_signature, minisign_key_id: proto?.minisign_key_id ?? null,
+      last_signed_version: lastSignedProtocolVersion(ctx), ...(proto?.github_release && { github_release: proto.github_release }),
+    },
     limits: { tiers: ctx.policy.tiers.tiers, rates: { ...ctx.policy.rates, signin_start_global_per_hour: ctx.policy.rates.device_start_sustained_per_hour ?? ctx.policy.rates.signin_start_global_per_hour }, leases: { ttl_hours: ctx.policy.leases.ttl_hours, max_extensions: ctx.policy.leases.max_extensions, grace_minutes: ctx.policy.leases.grace_minutes, hoarding: ctx.policy.leases.hoarding } },
     budget: { github_api: {}, ...orchestratorBudget(now, report), job_hours_today: 0, job_hours_cap: 40 },
     repo: { size_mb: null, commits_per_day: null,

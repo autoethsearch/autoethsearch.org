@@ -1,6 +1,7 @@
 // `sphincs-gate` core for the `hygiene` handler (01 §5.9, REQ-212, 541, 563, 564, 576, 577, 581, 711, 721, 742, 754,
 // 755, 1211, 1218; 03 §2.3 D–E). Pure decision logic: GitHub and Task API access are injected by the handler.
 // The check-run output carries only structured fields generated here (REQ-577) — never free text from the PR.
+import { changesRelease, PROTOCOL_OWNER } from "../../../checker/src/protocol-review.ts";
 import { checkPr, type CommitInput, type PrFile, type PrForm } from "../../../checker/src/pr.ts";
 import { candidateShape } from "./baseline.ts";
 import { parseFrontMatter } from "../../../checker/src/frontmatter.ts";
@@ -14,7 +15,7 @@ import type { TaskKind, Tier } from "../../../checker/src/model.ts";
 export type ReasonCode =
   | "ok" | "no-form" | "tier-t0" | "no-lease" | "limit-open-prs" | "lease-unverified" | "schema" | "naming" | "trailers"
   | "paths" | "file-size" | "notification-lint" | "approval-required" | "platform-approval-required" | "superseded"
-  | "id-not-reserved" | "orchestrator-identity" | "participant-fork";
+  | "protocol-owner-approval-required" | "id-not-reserved" | "orchestrator-identity" | "participant-fork";
 
 export interface LeaseVerification {
   /**
@@ -57,6 +58,7 @@ export interface GateInput {
   approvals: Approval[];
   /** Schema/link issues from `validate` on the merged tree, restricted to changed paths. */
   treeIssues: Issue[];
+  protocolApproved?: boolean;
   verifiedDevelopmentHead?: boolean;
   /** Trusted reconstruction of the complete scheduler diff, never supplied by the PR. */
   expectedBaseline?: ReadonlyMap<string, string>;
@@ -87,7 +89,7 @@ export interface GateDecision {
  * (REQ-564). A new commit cannot clear them, so a gate that fails only for these does not count as the author's
  * failing PR (protocol 5.2 attention list, 7.5 staleness; issue 1131).
  */
-export const WAITING_REASONS: ReadonlySet<string> = new Set(["ok", "approval-required", "platform-approval-required", "lease-unverified"]);
+export const WAITING_REASONS: ReadonlySet<string> = new Set(["ok", "protocol-owner-approval-required", "approval-required", "platform-approval-required", "lease-unverified"]);
 
 /** Whether a failing gate waits only on others: its reason codes (from a decision or a check-run summary) are all waits. */
 export function waitsOnOthers(reasons: readonly string[]): boolean {
@@ -165,6 +167,9 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
   const errors = [...r.issues, ...checkFollowUpCap(input.contents, policy), ...checkFollowUpCreated(input.contents, input.files, input.now ?? new Date().toISOString()), ...input.treeIssues].filter((i) => i.level === "error");
   for (const e of errors) reasons.add(reasonFor(e.rule));
 
+  if (errors.some(e => e.rule === "protocol.release-record")) {
+    notes.push("Prepare the reviewed draft with node scripts/protocol.mjs prepare VERSION --pr " + input.pr.number + " --write");
+  }
   const kind = r.branch?.kind;
   // An orchestrator proposal is trusted only from the orchestrator bot's own account on a branch of this repository.
   const orchestratorVerified = kind === "orchestrator" && input.sameRepository === true && Number.isSafeInteger(input.pr.author_id)
@@ -256,6 +261,16 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
   if (kind === "orchestrator" && !orchestratorVerified) {
     reasons.add("orchestrator-identity");
     notes.push("Orchestrator proposals require a verified orchestrator bot author and a head in this repository.");
+  }
+  // This is additive. Neither maintainer development nor other reviewers
+  // authorize publication. Re-evaluate the exact PR head in the merge queue.
+  if (changesRelease(input.files) && !input.protocolApproved) {
+    reasons.add("protocol-owner-approval-required");
+    notes.push("Protocol changes need a review by @0xFredrik on the current commit. See protocol/README.md.");
+    if (input.pr.author_id === PROTOCOL_OWNER && /^[a-f0-9]{40}$/.test(input.pr.head_sha)) {
+      notes.push("Owner-authored PR. After reviewing the diff, use Files changed > Review changes > Comment with this line:");
+      notes.push("/approve-protocol " + input.pr.head_sha);
+    }
   }
   const signedMaintainer = policy.paths.maintainer_development === true && input.verifiedDevelopmentHead === true
     && input.author.maintainer && !input.author.unverified && input.sameRepository === true

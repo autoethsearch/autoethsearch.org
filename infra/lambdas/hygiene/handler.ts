@@ -1,3 +1,4 @@
+import { changesRelease, PROTOCOL_OWNER } from "../../../checker/src/protocol-review.ts";
 // `hygiene` handler (03 §2.3 D, 01 §5.9): turns a normalized webhook event into one `sphincs-gate` check run,
 // label changes, a close with a reason code, and (for finding PRs passing submission-gate) an intake event to the
 // Task API. GitHub and Task API access are injected ports so this stays testable without network or AWS SDKs.
@@ -37,6 +38,8 @@ export interface GithubPort {
   listFiles(number: number): Promise<PrFile[]>;
   /** File text at a commit; undefined when missing or not text. */
   readFile(sha: string, path: string): Promise<string | undefined>;
+  validRelease?(pr: PrDetails, group?: string): Promise<boolean>;
+  protocolApproved?(pr: PrDetails): Promise<boolean>;
   listApprovals(number: number): Promise<{ user_id: number }[]>;
   /** PRs for a head SHA in a merge_group batch. */
   prsForMergeGroup(headSha: string): Promise<number[]>;
@@ -236,6 +239,10 @@ export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "mer
   const siteOrDocs = !filesIncomplete && isSiteOrDocsChange(files);
   const lease: LeaseVerification = siteOrDocs ? { status: "none" } : await verify(deps, pr, contents);
   const treeIssues = await deps.validateTree(pr, changed.map((f) => f.path), mergeGroupSha);
+  const active = "protocol/protocol.txt";
+  if (files.some(f => f.path === active || f.previous === active) && !await gh.validRelease?.(pr, mergeGroupSha)) {
+    treeIssues.push({ path: active, rule: "protocol.release-record", level: "error", message: "Prepare this PR with scripts/protocol.mjs" });
+  }
   const body = pr.body ?? "";
   const shas = commits.map(c => c.sha ?? "");
   const complete = shas.length === pr.commits && shas.at(-1) === pr.head_sha
@@ -253,6 +260,7 @@ export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "mer
     ? await gh.expectedBaseline?.(pr, contents) : undefined;
   const decision = evaluateGate({
     verifiedDevelopmentHead, expectedBaseline,
+    protocolApproved: changesRelease(files) && await gh.protocolApproved?.(pr) === true,
     event,
     pr: { number, head_sha: pr.head_sha, branch: pr.head_ref, title: pr.title, body, author_id: pr.author_id, author_login: pr.author_login },
     commits, files, filesIncomplete,
@@ -381,8 +389,8 @@ export async function handleHygiene(event: NormalizedEvent, deps: HygieneDeps): 
     // labels for the PR's current head. No close and no intake here; those stay on pull_request events.
     const n = event.review.pr;
     if (!Number.isInteger(n) || n <= 0) return res;
-    // A plain comment review changes no approval (listApprovals ignores COMMENTED), so it costs no API calls.
-    if (event.kind === "pull_request_review.submitted" && event.review.state.toLowerCase() === "commented") return res;
+    // The owner can submit a head-bound release decision on their own PR.
+    if (event.kind === "pull_request_review.submitted" && event.review.state.toLowerCase() === "commented" && event.review.user_id !== PROTOCOL_OWNER) return res;
     const current = await deps.github.getPr(n);
     if (current.state !== undefined && current.state !== "open") return res;
     return handlePrGate(deps, n, event.kind);

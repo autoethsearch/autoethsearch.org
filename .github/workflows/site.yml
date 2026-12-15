@@ -68,6 +68,11 @@ jobs:
           CONTENT_REPO: ${{ github.repository }}
           PLATFORM_REPO: ${{ github.repository }}
         run: bun run build
+      - name: Verify published protocol mirrors and owner review
+        if: vars.SITE_TARGET == 'aws'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/ops/verify-protocol-review.ts
       - name: pack site.tgz
         run: tar -C site/dist --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -cf - . | gzip -n -9 > site.tgz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

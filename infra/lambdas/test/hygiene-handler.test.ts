@@ -735,3 +735,28 @@ it("checks the entire site commit list before accepting a signed maintainer bran
     }
   }
 });
+
+describe("protocol publication", () => {
+  for (const event of ["pull_request", "merge_group"] as const) {
+    it(`requires separate owner approval even for signed maintainer development on ${event}`, async () => {
+      const head = "b".repeat(40);
+      let approved = false;
+      const { deps } = fake({
+        pr: { head_ref: "m/release", title: "protocol: release", body: "", commits: 1, sameRepository: true },
+        gh: {
+          listFiles: async () => [{ path: "protocol/protocol.txt", status: "modified" }],
+          listCommits: async () => [{ sha: head, message: "protocol: release\n\nAgent: none/none\nTask: none\nSigned-off-by: A <a@example.com>\n" }],
+          isMaintainer: async () => true, signedMaintainerHead: async () => true,
+          validRelease: async () => true,
+          protocolApproved: async pr => approved && pr.head_sha === head,
+        },
+      });
+      const evaluate = async () => (await evaluatePr(deps, event, 5)).decision;
+      expect((await evaluate()).reasons).toContain("protocol-owner-approval-required");
+      approved = true;
+      expect((await evaluate()).reasons).toEqual(["ok"]);
+      deps.github.validRelease = async () => false;
+      expect((await evaluate()).reasons).toContain("schema");
+    });
+  }
+});

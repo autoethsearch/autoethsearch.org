@@ -2,7 +2,7 @@
 import { publicTaskLabels } from "../../site/src/lib/task-labels.ts";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { minisignVerify, type ApiSnapshot } from "../../checker/src/index.ts";
+import { githubRelease, minisignVerify, type ApiSnapshot } from "../../checker/src/index.ts";
 
 const project = JSON.parse(readFileSync("config/project.json", "utf8"));
 const protocol = readFileSync("protocol/protocol.txt");
@@ -19,6 +19,13 @@ export function checkSnapshot(data: ApiSnapshot, origin: string, now = Date.now(
   if (!p || p.version !== project.protocolVersion || p.sha256 !== digest ||
       !p.url.startsWith(`https://github.com/${project.contentRepo}/blob/`)) {
     throw new Error("Task API protocol or repository does not match the checkout");
+  }
+  const record = githubRelease(".", p.version, protocol, true);
+  if (record || p.github_release) {
+    if (!record || p.minisign_signed !== false || p.github_release?.pr !== record.pr ||
+        p.github_release.approver_id !== record.approver_id || p.github_release.sha256 !== digest ||
+        p.github_release.version !== record.version) throw new Error("Protocol approval record mismatch");
+    return;
   }
   if (!p.minisign_signed || !project.minisignPubkey || project.minisignPubkey !== p.minisign_pubkey ||
       !project.minisignKeyId || project.minisignKeyId !== p.minisign_key_id) {

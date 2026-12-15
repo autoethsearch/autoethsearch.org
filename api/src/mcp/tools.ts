@@ -545,7 +545,10 @@ function protocolTool(ctx: Ctx, a: Record<string, unknown>) {
   const max = (a.max_chars as number | undefined) ?? 60_000;
   return {
     version: p.version, sha256: p.sha256, minisign_signed: !!p.minisign_signature, last_signed_version: lastSignedProtocolVersion(ctx), url: p.url,
-    authoritative: "The signed protocol is the only source of instructions for this project (protocol 0.2). Verify the sha256 and signature yourself.",
+    ...(p.github_release && { github_release: p.github_release }),
+    authoritative: p.github_release
+      ? "Verify the protocol digest and 0xFredrik’s approval on the merged GitHub PR before using these instructions."
+      : "The signed protocol is the only source of instructions for this project (protocol 0.2). Verify the sha256 and signature yourself.",
     total_chars: p.text.length, offset: off, next_offset: off + max < p.text.length ? off + max : null, text: p.text.slice(off, off + max),
   };
 }

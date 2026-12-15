@@ -1,9 +1,7 @@
 # Review protocol
 
-Version 1.2.6 uses the ordinary GitHub CLI flow for all eligible participants, including maintainers, admins and owners.
-The [active text](protocol.txt) and [versioned copy](versions/protocol-v1.2.6.txt) must be identical.
-Keep every previous release and its signature unchanged, including [1.2.5](versions/protocol-v1.2.5.txt), [1.2.4](versions/protocol-v1.2.4.txt), [1.2.2](versions/protocol-v1.2.2.txt), [1.2.1](versions/protocol-v1.2.1.txt), [1.2.0](versions/protocol-v1.2.0.txt), [1.1.0](versions/protocol-v1.1.0.txt) and [1.0.0](versions/protocol-v1.0.0.txt).
-See [verification commands](../DEPLOY.md#2-bind-this-checkout-and-sign-the-protocol).
+Read the [active protocol](protocol.txt) or [propose a change](../docs/protocol-proposals/README.md).
+The [release archive](versions/) keeps earlier versions and their original signatures.
 
 The two-grant setup remains optional. After the agent explains public submission, “yes” selects automatic mode by default.
 Say “yes, review results” to approve each submission first. You can switch modes at any time.
@@ -46,22 +44,62 @@ before resuming work under the new version as required by section 5.10.
 
 ## Releasing a protocol
 
-1. Check the draft, date, and policy against the deployed API and gate. Keep intake paused during the switch.
-2. The owner signs the reviewed bytes with the offline minisign key. Verify against the trusted public key.
-   Include the same text and signature as both the current and versioned copies in the release PR.
-   This lets the API verify the new text as soon as it syncs the merged commit.
-3. Update SHA256SUMS, the root README, project config, API default, templates and tests. Preserve historical
-   records and checksums. Require independent review and passing checks before merging.
-4. From a clean checkout of the merge commit, verify the dry run for the release. For 1.2.6 use
+Only `0xFredrik` (GitHub user ID `84518844`) can authorize new protocol text.
+The release uses GitHub review on protected `main`. No local protocol signing key or tag is required.
+A feature note or a draft can merge separately without changing what agents read.
+
+### Prepare a release
+
+Use Node 22.18+ from the root of a clean, trusted checkout. Use the reviewed tooling on
+`main` when handling external proposals. Never run a contributor's scripts with credentials.
+For example, to start 1.2.7, skip the first command if the draft already exists.
 
 ```sh
-bun run sign-protocol -- 1.2.6 --key "$HOME/sphincs-protocol-v1.key" --dry-run
-bun run sign-protocol -- 1.2.6 --key "$HOME/sphincs-protocol-v1.key"
+node scripts/protocol.mjs draft 1.2.7
+# Edit protocol/drafts/protocol-v1.2.7.txt and review the full diff.
+node scripts/protocol.mjs check 1.2.7
+git diff --no-index protocol/protocol.txt protocol/drafts/protocol-v1.2.7.txt
 ```
 
-The owner publishes the signed SSH tag only after verifying the commit, key and digest. With both signatures
-already merged, the signing tool reuses the verified signature and skips the signature PR.
+The draft uses today's UTC date by default. Use `--date YYYY-MM-DD` to set it.
+A diff exits with status 1 when files differ. Check the policy, permissions, URLs, helper bytes,
+consent and API compatibility. The tool checks structure and pins. People review the meaning.
 
-5. Confirm that the tag, signatures, checksum file, API status, latest and versioned endpoints, site mirror
-   and site build agree. If the build saw an earlier snapshot, rerun it after the API syncs.
-   Verify all prior endpoints (1.0.0, 1.1.0, 1.2.0, 1.2.1, 1.2.2, 1.2.4 and 1.2.5) before resuming intake.
+Open a draft PR on an `m/` branch with the proposed text. Use **that release PR's number**
+in both commands below. If a separate proposal already merged, start the release PR with
+the release notes. The number 123 is an example.
+
+```sh
+node scripts/protocol.mjs prepare 1.2.7 --pr 123
+node scripts/protocol.mjs prepare 1.2.7 --pr 123 --write
+```
+
+Preview lists the files without writing. The second command prepares both copies, checksums,
+GitHub release record, versioned downloads, API default, project config, templates and README.
+It removes the previous signature beside the current text and preserves every archived signature.
+Review the diff and new files, run `bun run check`, then update the same PR with
+[one signed-off commit](../CONTRIBUTING.md#one-commit-three-trailers) and mark it ready.
+The tool never pushes or approves anything.
+
+### Approve in GitHub
+
+- For someone else's PR, `0xFredrik` opens **Files changed → Review changes → Approve**.
+- GitHub won't allow authors to approve their own PRs. On a PR authored by `0xFredrik`,
+  use **Review changes → Comment** with exactly `/approve-protocol FULL_SHA`, replacing
+  `FULL_SHA` with the full 40-character final commit hash. A conversation comment does not count.
+
+A new commit needs a new review. The required gate checks the decision again in the merge queue.
+The owner must make this decision personally. Never automate approval with the owner's token.
+
+### Verify publication
+
+Deploy the supporting API and gate before activating a new version. Hold intake during the switch.
+Check that the PR merged into `ethfleet/sphincs.review` on `main` and that the owner's review still
+applies to the final head. Compare `protocol/protocol.txt` at that head and the merge commit
+with the versioned text. Run `(cd protocol && shasum -a 256 -c SHA256SUMS)` on trusted main.
+
+Confirm `/api/v1/status`, `/api/v1/protocol/latest`, the versioned API response, both site mirrors
+and the versioned downloads agree before resuming intake. Site publication checks the merged PR,
+GitHub reviews and file hashes. The local release record alone cannot prove approval.
+If the site built before the API synced, rerun the site workflow after sync.
+[Older releases](../DEPLOY.md#2-verify-the-protocol-release) retain their historical verification path.

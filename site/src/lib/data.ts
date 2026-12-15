@@ -17,7 +17,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  activeImplementers, deriveFinding, deriveFollowUps, isReversalEvent, parseFrontMatter, deriveGraveyard, deriveNodeStatus, emptySnapshot, orchestratorBudget, escalationClosedFromSnapshot, loadPolicy, loadRepo, minisignKeyId, effectiveKeyring, minisignVerifyKeyring, parseKeyring, protocolDate,
+  activeImplementers, deriveFinding, deriveFollowUps, isReversalEvent, parseFrontMatter, deriveGraveyard, deriveNodeStatus, emptySnapshot, orchestratorBudget, escalationClosedFromSnapshot, loadPolicy, loadRepo, githubRelease, minisignKeyId, effectiveKeyring, minisignVerifyKeyring, parseKeyring, protocolDate,
   type ApiSnapshot, type DerivedLead, type CommonFrontMatter, type DeriveContext, type DerivedGraveyardEntry, type FindingBundle,
   type FindingOutcome, type FindingState, type Link, type NodeStatus, type Policy, type RecordFile, type RepoContent,
   type ReviewFrontMatter, type ReviewerInfo, type Severity, type SnapshotDesignation, type SnapshotImplementerEntry, type SnapshotIntake, type SnapshotPerson, type SnapshotQuestion, type SnapshotTaskLive, type TaskFrontMatter,
@@ -580,7 +580,9 @@ export interface ProtocolInfo {
   sha256: string;
   taggedUrl: string;
   rawTaggedUrl: string;
-  versions: { version: string; text: string; sha256: string }[];
+  verified: boolean;
+  githubPr: number | null;
+  versions: { version: string; text: string; sha256: string; githubPr?: number }[];
   /** minisign state derived at build time from the files this build serves (never assumed): `signed` means a
    *  signature over the current bytes verifies with `pubkey`; `lastSignedVersion` is the highest released version
    *  whose `versions/protocol-v<v>.txt.minisig` verifies against its own file. */
@@ -650,12 +652,21 @@ export const protocol: ProtocolInfo = (() => {
   const versions = versionedCopies(CONTENT_ROOT);
   if (present && !versions.some((v) => v.version === version)) versions.push({ version, text, sha256: sha256(buf) });
   versions.sort((a, b) => semverDesc(b.version, a.version) || a.version.localeCompare(b.version));
-  return { present, text, version, date: parsed.date, sha256: present ? sha256(buf) : "", taggedUrl, rawTaggedUrl, versions, minisign: minisignState(CONTENT_ROOT, version, buf, present) };
+  const minisign = minisignState(CONTENT_ROOT, version, buf, present);
+  const githubPr = present && !minisign.signed ? githubRelease(CONTENT_ROOT, version, buf, true)?.pr ?? null : null;
+  const verified = minisign.signed || githubPr !== null;
+  const history = versions.map(v => {
+    if (minisign.verifiedVersions.includes(v.version)) return v;
+    const approval = githubRelease(CONTENT_ROOT, v.version, Buffer.from(v.text));
+    return approval ? { ...v, githubPr: approval.pr } : v;
+  });
+  return { present, text, version, date: parsed.date, sha256: present ? sha256(buf) : "", taggedUrl, rawTaggedUrl,
+    versions: history, minisign, githubPr, verified };
 })();
 
 /** Short same-origin copy of the current protocol (site/src/pages/protocol.txt.ts); the tagged file stays the original. */
 export const protocolShortUrl = `${config.siteOrigin}/protocol.txt`;
-export const setupEnabled = guidedSetup(protocol.text, protocol.minisign.signed);
+export const setupEnabled = guidedSetup(protocol.text, protocol.verified);
 export const joinLine = `Help me review leanSPHINCS for Ethereum! Verify and follow ${protocolShortUrl}.`;
 
 // ---------------------------------------------------------------- ledger & leaderboards

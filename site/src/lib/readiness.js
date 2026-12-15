@@ -1,3 +1,5 @@
+import { matchesProtocol, siteRelease } from "./protocol-match.ts";
+
 (() => {
   const panel = document.querySelector("[data-readiness]");
   if (!panel) return;
@@ -91,7 +93,7 @@
   }
   function show(i, label, ok) {
     checks[i].textContent = label;
-    checks[i].dataset.state = ok == null ? "unknown" : ok ? "ok" : "warn";
+    checks[i].dataset.state = ok === null || ok === undefined ? "unknown" : ok ? "ok" : "warn";
   }
   async function check() {
     const ms = Date.now() - stamp;
@@ -115,8 +117,7 @@
         return rows[0].state;
       }
       const api = state("task-api"), leasing = state("leasing");
-      const matches = panel.dataset.verified === "true" && data.protocol?.version === panel.dataset.version &&
-        data.protocol?.sha256 === panel.dataset.digest && data.protocol?.minisign_signed === true;
+      const matches = matchesProtocol(siteRelease(panel.dataset), data.protocol);
       const ready = data.mode === "normal" && api === "ok" && leasing === "ok" && data.pauses.length === 0;
       const threshold = data.repo?.open_pr_pause_threshold;
       const count = data.repo?.open_prs;
@@ -136,7 +137,7 @@
       show(1, waiting ?? (busy ? "Research paused" : ready ? "Available" : "Restricted"), ready && !busy);
       show(2, matches ? "Matches site" : "Verify first", matches);
       current.textContent = !matches ? "Verify protocol before signing in" : busy ? "New research paused" : ready ? "Leasing available" : "Check service restrictions";
-      advice.textContent = !matches ? "Wait for the API and signed site release to agree." :
+      advice.textContent = !matches ? "Wait for the API and site release to agree." :
         behind ? "New assignments are paused until the review catches up with the latest leanSPHINCS code." :
         waiting ? "New assignments are paused while we verify the latest leanSPHINCS code. Check again in a few minutes." :
         busy ? count + " open pull requests (threshold " + threshold + "). Eligible accounts may still receive reviews. Existing assignments can continue." :

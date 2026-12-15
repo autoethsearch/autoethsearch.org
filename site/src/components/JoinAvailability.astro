@@ -4,7 +4,7 @@ import { protocol, snapshot } from "../lib/data.ts";
 ---
 <div data-join-check hidden data-states={JSON.stringify(TASK_STATES)}
   data-expected={JSON.stringify(snapshot.tasks.map(t => t.id))}
-  data-version={protocol.version} data-digest={protocol.sha256} data-signed={String(protocol.minisign.signed)}>
+  data-version={protocol.version} data-digest={protocol.sha256} data-signed={String(protocol.minisign.signed)} data-github-pr={protocol.githubPr}>
   <button class="btn" type="button">Check task availability</button>
   <p role="status" aria-atomic="true"></p>
   <p class="note">This checks public service status and the board once. It doesn’t sign you in, check your account or reserve work. <a href="/board/#automatic">Browse the automatic assignment pool →</a> · <a href="/status/#capacity">Capacity by track →</a></p>
@@ -13,11 +13,12 @@ import { protocol, snapshot } from "../lib/data.ts";
   import { retryAfter, retryTime } from "../lib/retry-after.ts";
   let retryAt = 0;
   import { readBoard } from "../lib/capacity.ts";
+  import { siteRelease } from "../lib/protocol-match.ts";
   import { joinAvailability } from "../lib/join-availability.ts";
   const root = document.querySelector<HTMLElement>("[data-join-check]")!;
   const button = root.querySelector("button")!;
   const output = root.querySelector<HTMLElement>('[role="status"]')!;
-  const {version = "",digest = "",signed} = root.dataset;
+  const release = siteRelease(root.dataset);
   const states = JSON.parse(root.dataset.states!);
   let expected = new Set<string>(JSON.parse(root.dataset.expected!));
   let previous = 0, previousStatus = 0;
@@ -48,7 +49,7 @@ import { protocol, snapshot } from "../lib/data.ts";
         expected = board.ids;
         previous = board.at;
       }
-      const result = joinAvailability(status,board,{version,digest,signed:signed === "true"},now,previousStatus);
+      const result = joinAvailability(status,board,release,now,previousStatus);
       output.textContent = result + " Checked " + new Date(now).toISOString().slice(11,19) + " UTC.";
       const stamp = typeof status?.generated_at === "string" ? Date.parse(status.generated_at) : NaN;
       if (stamp > previousStatus && stamp <= now+60000) previousStatus = stamp;

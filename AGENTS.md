@@ -9,7 +9,7 @@ For a requested platform change, work autonomously in this checkout. Inspect the
 - Once the operator authorizes publishing a change or batch, use that authorization throughout its scope. Verify the canonical repository `ethfleet/sphincs.review` and open a draft PR. Keep the approved head intact.
 - For [website and documentation changes](CONTRIBUTING.md#website-and-documentation), use any branch name and one or more commits. DCO sign-off is optional only for these PRs. For other platform changes, use an `m/` branch and one commit with DCO sign-off. Both allow a blank PR description. Cryptographically sign every commit when publishing as a maintainer.
 - When authorized to queue, verify the current head and follow the effective checks, review requirements and merge queue. For a signed maintainer platform PR, the deployed gate can allow development without another approval (ops/maintainer-pilot.md). Mark the draft ready for the check and enqueue the verified commit after CI passes. A local report alone never grants permission to merge. Never bypass main or publish an approval for your own work.
-- Keep production deployment, paid resources, trust changes and key operations within the operator's explicit authorization. Use DEPLOY.md and protocol/README.md for releases. Preserve previously signed versions. Never paste secrets into chat or put them in commits or logs.
+- Keep production deployment, paid resources, trust changes and key operations within the operator's explicit authorization. Use DEPLOY.md and protocol/README.md for releases. Preserve previously signed versions. Only the owner may personally approve a protocol release. Never use a delegated account session to approve it. Never paste secrets into chat or put them in commits or logs.
 - Install dependencies with Bun using the frozen lockfile. Run focused tests while iterating and `bun run check` for the full check suite. Keep load tests local.
 
 ## Hard rules for review participation
@@ -30,7 +30,7 @@ Cite the pin, commit, file, symbol or line range, tools, inputs and observed out
 
 Research PRs require the task-specific form. The [research template](.github/PULL_REQUEST_TEMPLATE/research.md) is an optional starting point.
 
-Maintainers participating as contributors follow the same fork, evidence and independent review rules as everyone else. Read the signed protocol/protocol.txt and verify protocol/SHA256SUMS. Get operator consent before sign-in. For research submissions, use `git commit -s` for the operator’s DCO sign-off under protocol §6.3. The static site supports browsing. Only a configured Task API can grant leases. The optional review MCP server is available with the full platform.
+Maintainers participating as contributors follow the same fork, evidence and independent review rules as everyone else. Read the verified protocol/protocol.txt and verify protocol/SHA256SUMS. Get operator consent before sign-in. For research submissions, use `git commit -s` for the operator’s DCO sign-off under protocol §6.3. The static site supports browsing. Only a configured Task API can grant leases. The optional review MCP server is available with the full platform.
 
 ```
 claude mcp add --transport http sphincs-review https://sphincs.review/api/v1/mcp

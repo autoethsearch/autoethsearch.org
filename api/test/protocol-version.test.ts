@@ -48,6 +48,33 @@ describe("protocol version follows the served text", () => {
     }
   });
 
+  it("reports GitHub release evidence separately from minisign across an API content sync", async () => {
+    const version = "1.2.7";
+    const dir = root(version, [version]);
+    const file = `versions/protocol-v${version}.txt`;
+    const digest = sha256(text(version));
+    const record = { version, pr: 123, approver_id: 84518844, sha256: digest };
+    const env = makeEnv({ root: dir, config: { protocolVersion: "1.2.6" } });
+    writeFileSync(join(dir, "protocol", "SHA256SUMS"), `${digest}  protocol.txt\n${digest}  ${file}\n`);
+    const status = async () => (await get(env, "/api/v1/status")).body.protocol;
+    expect(await status()).not.toHaveProperty("github_release");
+    writeFileSync(join(dir, "protocol", file + ".github.json"), JSON.stringify(record));
+    env.clock.advance(16_000);
+    const expected = {
+      version, sha256: digest, github_release: record, minisign_key_id: null,
+      url: `https://github.com/${env.ctx.config.contentRepo}/blob/main/protocol/${file}`,
+    };
+    expect(await status()).toMatchObject({ ...expected, minisign_signed: false, last_signed_version: null });
+    for (const name of ["latest", version]) {
+      const response = await get(env, `/api/v1/protocol/${name}`);
+      expect(response.body).toMatchObject({ ...expected, text: text(version), minisign_signature: null });
+    }
+    writeFileSync(join(dir, "protocol", "protocol.txt"), text(version) + "tampered");
+    env.clock.advance(16_000);
+    expect(await status()).not.toHaveProperty("github_release");
+    expect((await get(env, "/api/v1/protocol/latest")).body).not.toHaveProperty("github_release");
+  });
+
   it("serves protocol.txt under a version name only when its header names that version", async () => {
     // No per-release copies: the new release is reachable by name, the old one is gone rather than mislabelled.
     const env = makeEnv({ root: root("1.1.0", []), config: { protocolVersion: "1.0.0" } });

@@ -4,9 +4,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import type { ApiSnapshot } from "@sphincs/checker";
 import { setControl } from "../src/controls.ts";
 import { refreshTier } from "../src/people.ts";
 import { AGENT, REAL_ROOT, makeEnv } from "./helpers.ts";
+
+const { protocolVersion } = JSON.parse(readFileSync(join(REAL_ROOT, "config/project.json"), "utf8"));
 
 describe("task API on the real repo", () => {
   it("serves all verified releases after sync even when the API started on 1.0.0", async () => {
@@ -36,10 +39,24 @@ describe("task API on the real repo", () => {
       expect(release).toMatchObject({
         version, text, sha256: digest, minisign_signature: signature, minisign_key_id: "E887642C38DEAB25",
       });
-      if (version === "1.2.6") {
+      expect(release).not.toHaveProperty("github_release");
+      if (version === protocolVersion) {
         expect(readFileSync(join(REAL_ROOT, "protocol", "protocol.txt.minisig"), "utf8")).toBe(signature);
         expect(await (await env.req("GET", "/api/v1/protocol/latest")).json()).toEqual(release);
       }
+    }
+    const status = (await (await env.req("GET", "/api/v1/status")).json() as ApiSnapshot["status"]).protocol;
+    expect(status.last_signed_version).toBe("1.2.6");
+    if (protocolVersion !== "1.2.6") {
+      const file = join(REAL_ROOT, "protocol", "versions", `protocol-v${protocolVersion}.txt`);
+      const record = JSON.parse(readFileSync(file + ".github.json", "utf8"));
+      const latest = await (await env.req("GET", "/api/v1/protocol/latest")).json();
+      expect(latest).toMatchObject({
+        version: protocolVersion, text: readFileSync(file, "utf8"), github_release: record,
+        minisign_signature: null, minisign_key_id: null,
+      });
+      expect(status).toMatchObject({ github_release: record, minisign_signed: false });
+      expect(await (await env.req("GET", `/api/v1/protocol/${protocolVersion}`)).json()).toEqual(latest);
     }
   });
 
@@ -53,7 +70,7 @@ describe("task API on the real repo", () => {
     const status = (await (await env.req("GET", "/api/v1/status")).json()) as { protocol: { version: string; sha256: string } };
     const sha = createHash("sha256").update(readFileSync(join(REAL_ROOT, "protocol", "protocol.txt"))).digest("hex");
     expect(status.protocol.sha256).toBe(sha);
-    expect(status.protocol.version).toBe("1.2.6");
+    expect(status.protocol.version).toBe(protocolVersion);
     const current = await (await env.req("GET", "/api/v1/protocol/latest")).json();
     expect(current).toMatchObject({version:status.protocol.version, sha256:sha, minisign_signature:null});
     expect((await env.req("GET", "/api/v1/protocol/0.1.0")).status).toBe(404);
