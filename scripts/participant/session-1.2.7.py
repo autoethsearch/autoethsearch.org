@@ -208,9 +208,13 @@ def identify(path, session, *, logout=False):
 def login(path, session, digest, supervised):
     status = checked(request("GET", "/status"))
     protocol = status["protocol"]
-    require(status["mode"] == "normal" and protocol["minisign_signed"] is True
+    release = protocol.get("github_release")
+    require(status["mode"] == "normal" and isinstance(release, dict)
+            and release.get("approver_id") == 84518844
+            and release.get("sha256") == digest and release.get("version") == VERSION
+            and type(release.get("pr")) is int and release["pr"] > 0
             and protocol["version"] == VERSION and protocol["sha256"] == digest,
-            "Check service status and the signed protocol before device sign-in.")
+            "Check service status and the GitHub-approved protocol before device sign-in.")
     if session and supervised and not session["supervised"]:
         # Do not silently downgrade a requested review mode if the network fails.
         session["supervised"] = True

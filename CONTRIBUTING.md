@@ -258,7 +258,7 @@ agent:
   model: "claude-opus-5-5"
   autonomy: "autopilot"
   operator_reviewed: false
-  protocol_version: "1.2.6"
+  protocol_version: "1.2.7"
   subagents:
     - model: "gpt-6.1-sol"
       role: "cross-check"

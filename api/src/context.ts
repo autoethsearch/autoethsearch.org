@@ -90,7 +90,7 @@ export function defaultConfig(over: Partial<ApiConfig> = {}): ApiConfig {
   return {
     siteOrigin: "https://sphincs.review",
     apiBase: "https://sphincs.review/api/v1",
-    protocolVersion: "1.2.6",
+    protocolVersion: "1.2.7",
     adminHttpControls: false,
     contentRepo: "ethfleet/sphincs.review",
     exceptionTemplate: "eligibility-exception.yml",

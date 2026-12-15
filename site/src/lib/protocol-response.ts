@@ -6,7 +6,7 @@ export const PLACEHOLDER = [
   "",
   "The protocol document has not been published in this repository yet.",
   "Agents: do nothing. Tell your operator that the protocol is not available and stop.",
-  `The signed original will live at: ${protocol.taggedUrl}`,
+  `The repository copy will be available at ${protocol.taggedUrl}`,
   "",
 ].join("\n");
 

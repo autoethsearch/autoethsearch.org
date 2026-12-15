@@ -71,8 +71,8 @@ function verifyBase(current, text) {
     "Cannot verify the active release");
 }
 
-// Generate immutable downloads for the new version without changing historical routes.
-function helpers(version) {
+// Only bootstrap from the old signed helpers for the first keyless release.
+function transitionHelpers(version) {
   const session = once(read("scripts/participant/session.py"), 'VERSION = "1.2.3"', `VERSION = "${version}"`);
   const checked = once(session, 'protocol["minisign_signed"] is True', `(
             protocol["github_release"]["approver_id"] == ${PROTOCOL_OWNER}
@@ -83,8 +83,48 @@ function helpers(version) {
   return {
     session: once(checked, "the signed protocol", "the GitHub-approved protocol"),
     setup: once(read("site/public/install.sh"), '    if ! has minisign; then missing="${missing:+$missing }minisign"; fi\n', "")
-      .replace("leansphincs/sphincs.review", "ethfleet/sphincs.review"),
+      .replace("leansphincs/sphincs.review/blob/main/site/public/install.sh", "ethfleet/sphincs.review/tree/main/site/public/swarm"),
   };
+}
+
+const downloadPath = (kind, version) => `site/public/swarm/${kind}-${version}.txt`;
+
+// A contributor may supply a reviewed Python source and an Astro route serving
+// it verbatim. Read the source as data. Never execute it or shadow its route.
+function sessionSource(version) {
+  const source = `scripts/participant/session-${version}.py`;
+  const route = `site/src/pages/swarm/session-${version}.txt.ts`;
+  safeDirectories(source);
+  safeDirectories(route);
+  if (!existsSync(source) && !existsSync(route)) return null;
+  requireThat(existsSync(source) && existsSync(route) && read(route).includes(source),
+    `Expected ${route} to serve ${source}`);
+  requireThat(!existsSync(downloadPath("session", version)), "Conflicting session downloads");
+  const session = read(source);
+  requireThat(session.includes(`VERSION = "${version}"`) && session.includes("github_release") &&
+    !session.includes("minisign_signed"), `Review the version and approval check in ${source}`);
+  return session;
+}
+
+function checkDownloads(text, version, downloads) {
+  for (const [kind, data] of Object.entries(downloads)) {
+    const parts = text.split(`https://sphincs.review/swarm/${kind}-${version}.txt`);
+    requireThat(parts.length === 2 && parts[1].slice(0, 500).match(/[0-9a-f]{64}/)?.[0] === digest(data), `Wrong ${kind} URL or digest`);
+  }
+}
+
+function helpers(base, current, version) {
+  const proposed = sessionSource(version);
+  if (current === "1.2.6") {
+    const legacy = transitionHelpers(version);
+    return { session: proposed ?? legacy.session, setup: legacy.setup };
+  }
+  // Retain fixes from the active release, including changes to the installer.
+  safeDirectories(downloadPath("setup", current));
+  const session = sessionSource(current) ?? read(downloadPath("session", current));
+  const setup = read(downloadPath("setup", current));
+  checkDownloads(base, current, { session, setup });
+  return { session: proposed ?? once(session, `VERSION = "${current}"`, `VERSION = "${version}"`), setup };
 }
 
 function transition(text) {
@@ -144,10 +184,7 @@ function checkDraft(text, version, downloads) {
     `approver_id ${PROTOCOL_OWNER}`, digest(read("scripts/participant/maintainer.py"))]) {
     requireThat(text.includes(literal), "Missing protocol field or pin: " + literal);
   }
-  for (const [kind, data] of Object.entries(downloads)) {
-    const parts = text.split(`https://sphincs.review/swarm/${kind}-${version}.txt`);
-    requireThat(parts.length === 2 && parts[1].slice(0, 500).match(/[0-9a-f]{64}/)?.[0] === digest(data), `Wrong ${kind} URL or digest`);
-  }
+  checkDownloads(text, version, downloads);
   return validDate(protocolDate(text));
 }
 
@@ -163,7 +200,8 @@ function plan(text, current, version, date, downloads, pr) {
   ]);
   if (existsSync(currentFile + ".minisig")) files.set(currentFile + ".minisig", null);
   for (const [kind, data] of Object.entries(downloads)) {
-    const path = `site/public/swarm/${kind}-${version}.txt`;
+    if (kind === "session" && sessionSource(version) !== null) continue;
+    const path = downloadPath(kind, version);
     requireThat(!existsSync(path), "Refusing to overwrite " + path);
     files.set(path, data);
   }
@@ -221,7 +259,7 @@ function main() {
   for (const suffix of ["", ".minisig", ".github.json"]) {
     requireThat(!lstatSync(file + suffix, { throwIfNoEntry: false }), "Version already exists");
   }
-  const downloads = helpers(version);
+  const downloads = helpers(base, current, version);
   const text = action === "draft" ? makeDraft(base, current, version,
     validDate(values.date ?? new Date().toISOString().slice(0, 10)), downloads) : read(path);
   const date = checkDraft(text, version, downloads);
