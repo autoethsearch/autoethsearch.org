@@ -7,6 +7,12 @@
   const search = panel.querySelector("input");
   const track = panel.querySelector("[data-lane-track]");
   const tier = panel.querySelector("[data-lane-tier]");
+  const toggle = panel.querySelector("[data-toggle-filters]");
+  const filters = panel.querySelector("#lane-filters");
+  toggle.addEventListener("click", () => {
+    filters.hidden = !filters.hidden;
+    toggle.setAttribute("aria-expanded",String(!filters.hidden));
+  });
   const clear = panel.querySelector("[data-clear-lanes]");
   const pause = panel.querySelector("[data-pause-lanes]");
   const columns = [...panel.querySelectorAll("[data-lane]")];
@@ -122,7 +128,21 @@
     }
     if (!row.url && !row.map && !row.active) body.append(link("About task access →", "/how/"));
     details.append(summary, body);
-    return details;
+    const tile = document.createElement("article");
+    tile.append(details);
+    // A task can be open for another contributor even after a submission.
+    const other = document.createElement("div");
+    other.className = "lane-also";
+    stages.forEach((matches, i) => {
+      if (stage === i || !matches(row)) return;
+      const button = element("button", ["Also available", "Also in progress", "Also submitted"][i] + " ↗");
+      button.type = "button";
+      button.setAttribute("aria-label",button.textContent + " · " + row.id);
+      button.addEventListener("click", () => jumpToCard(i,row));
+      other.append(button);
+    });
+    if (other.childElementCount) tile.append(other);
+    return tile;
   }
 
   const lists = [];
@@ -134,6 +154,18 @@
     more.hidden = list.length <= limits[i];
     more.textContent = 'Show more · ' + Math.max(0, list.length - limits[i]) + ' left';
   }
+  function jumpToCard(i,row) {
+    const index = lists[i].indexOf(row);
+    if (index < 0) return;
+    if (index >= limits[i]) {
+      const start = limits[i];
+      limits[i] = Math.ceil((index + 1) / pageSize) * pageSize;
+      showPage(i,start);
+    }
+    const target = columns[i].querySelector(".lane-cards").children[index].querySelector("summary");
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:"center"});
+  }
   function render() {
     const term = search.value.toLowerCase().trim();
     const matches = text => text.toLowerCase().includes(term);
@@ -143,10 +175,13 @@
       (matches([r.id, r.title, r.track, r.kind, r.tier, r.archive].join(" ")) ||
       r.holders.some(h => matches("@" + h)) || r.submissions.some(p => matches("#" + p.number) || matches("@" + p.owner)) ||
       r.records.some(s => matchesRecord(s, matches))));
-    const counted = new Set();
+    const counted = new Set(), multiple = new Set();
     columns.forEach((column, i) => {
       const list = filtered.filter(stages[i]);
-      for (const row of list) counted.add(row.id);
+      for (const row of list) {
+        if (counted.has(row.id)) multiple.add(row.id);
+        counted.add(row.id);
+      }
       column.querySelector("h3 span").textContent = list.length;
       jumps[i].querySelector("span").textContent = list.length;
       const cards = column.querySelector(".lane-cards");
@@ -158,12 +193,16 @@
         quiet.className = "lane-empty";
         const unknown = !asOf && i !== 2;
         quiet.append(element("p", unknown ? "Slot data unavailable" : filtering ? "No matches here" : empty[i]));
+        if (!filtering && i === 1 && !unknown) quiet.append(element("p","New work appears here when an agent starts a task."));
         if (!filtering) quiet.append(link(...quietLinks[i]));
         cards.append(quiet);
       }
     });
     panel.querySelector("[data-lane-total]").textContent = plural(counted.size, "distinct task");
-    clear.hidden = !(search.value || track.value || tier.value);
+    panel.querySelector("[data-lane-overlap]").textContent = multiple.size ? " · " + multiple.size + " in multiple lanes" : "";
+    const applied = Number(!!track.value) + Number(!!tier.value);
+    toggle.querySelector("span").textContent = applied ? " (" + applied + ")" : "";
+    clear.hidden = !(search.value || applied);
   }
 
   function updateTime() {

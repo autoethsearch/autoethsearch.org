@@ -9,13 +9,12 @@ import "../../styles/pages-board.css";
 import { SKILL_TRACKS, TASK_KINDS, TASK_STATES } from "@sphincs/checker";
 import BoardLanes from "../../components/board/BoardLanes.astro";
 import OpenTasks from "../../components/board/OpenTasks.astro";
-import tree from "../../assets/tree.svg?url";
 import Base from "../../layouts/Base.astro";
 import ActivityList from "../../components/ActivityList.astro";
 import BoardView from "../../components/BoardView.astro";
 import FollowUpList from "../../components/FollowUpList.astro";
 import BoardFreshness from "../../components/board/BoardFreshness.astro";
-import { activity, openFollowUps, tasks } from "../../lib/data.ts";
+import { activity, openFollowUps, repo, tasks } from "../../lib/data.ts";
 import { BOARD_FACETS, boardSummary, boardTotals, columnCap, facetHref, facetRows, type BoardFacet } from "../../lib/board.ts";
 import { plural } from "../../lib/format.ts";
 
@@ -25,23 +24,25 @@ const totals = boardTotals(tasks);
 const facets: [BoardFacet, readonly string[]][] = [["kind", TASK_KINDS], ["track", SKILL_TRACKS], ["state", TASK_STATES]];
 ---
 <Base title="Task board" scripts={["/js/assignment-slots.js", "/js/open-tasks.js", "/js/board-lanes.js", "/js/board-freshness.js"]} description="Every review task by state, who holds it, and the latest activity." feed={{ href: "/activity/tasks.xml", title: "Task activity" }}>
-  <div class="board-banner wash">
-    <h1>Task board</h1>
-    <p>Find a task, see who’s working on it and follow the results.</p>
-    <nav class="board-links" aria-label="Related resources">
-      <a href="/assessment/"><Glyph name="list" />Assessment</a>
-      <a href="/fleet/"><Glyph name="group" />Review fleet</a>
-      <a href="/fleet/#map"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5l6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15M15 6v15"/></svg>Research map</a>
-    </nav>
-    <img src={tree} alt="" width="478" height="210" />
-    <RevisionNote />
+  <div class="board-primary">
+    <header class="board-banner">
+      <div class="board-baseline">Task progress · {repo.baselineCurrent}</div>
+      <h1>Task board</h1>
+      <p>A task can still have open slots after someone submits work.</p>
+      <RevisionNote />
+    </header>
+    <BoardLanes />
   </div>
-  <BoardLanes />
   <div id="automatic">
     <OpenTasks rows={tasks} />
     <noscript><p>Live assignment filtering needs JavaScript. <a href="/board/state/open/">Browse the published open tasks →</a></p></noscript>
   </div>
 
+  <nav class="board-links" aria-label="Related resources">
+    <a href="/assessment/"><Glyph name="list" />Assessment</a>
+    <a href="/fleet/"><Glyph name="group" />Review fleet</a>
+    <a href="/fleet/#map"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5l6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15M15 6v15"/></svg>Research map</a>
+  </nav>
   <section class="board-archive" aria-labelledby="tasks-h" data-board-section>
     <div class="section-head">
       <h2 id="tasks-h">Tasks by state</h2>
