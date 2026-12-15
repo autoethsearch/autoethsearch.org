@@ -1,16 +1,48 @@
+import { countedNodeReviews, type DeriveContext, type NodeStatus, type RepoContent } from "@sphincs/checker";
 import { IN_REVIEW_STATES, reviewGroups } from "./review-basis.ts";
 import type { FindingRow } from "./data.ts";
 
-export function progress(rows: FindingRow[], records: ReadonlyMap<string, string> | ReadonlySet<string>, reviewed: boolean) {
-  const { assessed, incomplete } = reviewGroups(rows.filter(r => records.has(r.id)));
+// The caller supplies only the topic's direct public evidence IDs. Keep a
+// missing tally separate from a known record with zero eligible votes.
+export function nullResultReviews(repo: Pick<RepoContent,"baselineCurrent"|"graveyard"|"reviews">,
+  ctx: DeriveContext, status: (id:string) => NodeStatus | null, snapshotMissing: boolean) {
+  const negatives = new Map<string, number[] | null>();
+  for (const record of repo.graveyard) {
+    const {id, baseline, kind} = record.data;
+    if (kind !== "null-result" || baseline !== repo.baselineCurrent || !record.data.subject?.startsWith("TASK-")) continue;
+    const state = status(id);
+    if (state === "deprecated") continue;
+    if (!state || snapshotMissing) { negatives.set(id, null); continue; }
+    try {
+      const { counted } = countedNodeReviews(record, repo.reviews, ctx);
+      negatives.set(id, counted.map(r => r.reviewer));
+    } catch { negatives.set(id, null); }
+  }
+  return { negatives, snapshotMissing };
+}
+
+export type TopicReviews = ReturnType<typeof nullResultReviews>;
+
+export function progress(rows: FindingRow[], records: ReadonlyMap<string, string> | ReadonlySet<string>,
+  reviewed: boolean, reviews?: TopicReviews) {
+  const groups = reviewGroups(rows.filter(r => records.has(r.id)));
+  const assessed = reviews?.snapshotMissing ? [] : groups.assessed.filter(r => r.outcome);
   const reviewers = new Set(assessed.flatMap(r => (r.outcome?.reviews ?? [])
     .filter(review => review.counted).map(review => review.reviewer)));
-  const pending = assessed.filter(r => IN_REVIEW_STATES.includes(r.state)).length;
-  const next = incomplete.length ? "Check incomplete reviews" : pending ? "Resolve open findings" : reviewed ? "Read reviewed conclusion" :
+  let incomplete = groups.merged.length - assessed.length;
+  let known = assessed.length;
+  for (const id of records.keys()) {
+    const votes = reviews?.negatives.get(id);
+    if (votes === undefined) continue;
+    if (votes === null) { incomplete++; continue; }
+    known++;
+    for (const voter of votes) reviewers.add(voter);
+  }
+  const pending = groups.merged.length && !assessed.length ? null :
+    assessed.filter(r => IN_REVIEW_STATES.includes(r.state)).length;
+  const next = incomplete ? "Check incomplete reviews" : pending ? "Resolve open findings" : reviewed ? "Read reviewed conclusion" :
     !records.size ? "Collect evidence" : "Request an independent assessment";
-  // If every relevant finding has a gap, zero would imply a known tally.
-  const unknown = incomplete.length > 0 && !assessed.length;
-  return { reviewers: unknown ? null : reviewers.size, pending: unknown ? null : pending, incomplete: incomplete.length, next };
+  return { reviewers: incomplete && !known ? null : reviewers.size, pending, incomplete, next };
 }
 
 export interface Pull {

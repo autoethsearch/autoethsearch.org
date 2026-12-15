@@ -1,5 +1,6 @@
 ---
 import "../styles/evidence-map.css";
+import { topicReviews } from "../lib/topic-votes.ts";
 import { answers } from "../lib/assessment.ts";
 import { external } from "../lib/map-publications.ts";
 import { topicFor } from "../lib/news.ts";
@@ -17,7 +18,7 @@ import MapRecords from "./MapRecords.astro";
 import { connectionRecords, fileGroup, mapTopics, mapFiles as files, recordsFor } from "../lib/map-records.ts";
 
 const topics = mapTopics.map(q => ({
-  review: topicReview(findings,new Set(recordsFor(q.id).map(r => r.id)),answers.has(q.id)),
+  review: topicReview(findings,new Set(recordsFor(q.id).map(r => r.id)),answers.has(q.id),topicReviews),
   ...q, short: q.label.replace("Extension ", "X").replace("EVM ", "E"),
 }));
 const recorded = [...topics.map(q => q.id),...files].filter(key => recordsFor(key).length).length;

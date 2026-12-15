@@ -9,6 +9,7 @@ import Person from "../components/Person.astro";
 import { plural } from "../lib/format.ts";
 import { repo, hrefFor, findings } from "../lib/data.ts";
 import { blobUrl, repoUrl } from "../lib/config.ts";
+import { topicReviews } from "../lib/topic-votes.ts";
 import { answers, checkAnswer, checkVerifier, verifier, type Assessment } from "../lib/assessment.ts";
 
 const pin = repo.pins.find(p => p.data.id === "PIN-" + repo.baselineCurrent + "-evm")?.data;
@@ -25,7 +26,7 @@ const rows = mapTopics.map(q => {
   }
   const state = answer ? "reviewed" : records.length ? "evidence" : "waiting";
   const status = answer ? "Reviewed answer" : records.length ? "Evidence awaiting assessment" : "Awaiting evidence";
-  return { ...q, records, items, answer, state, status, ...progress(findings, items, !!answer) };
+  return { ...q, records, items, answer, state, status, ...progress(findings, items, !!answer, topicReviews) };
 });
 const groups = [
   { title: "Ethereum audit questions", items: rows.slice(0, 9) },
@@ -86,7 +87,7 @@ const preview = (r: typeof first) => [r.label, r.title, r.status, plural(r.recor
     ) : <p><strong>Assessment pending.</strong> The final report must identify the build and address <a href={"#" + rows[8]!.id}>Q9</a>, the <a href={"#" + rows[11]!.id}>four Solidity checks</a>, unresolved findings and integration assumptions.</p>}
     <p>Conclusions apply only to the reviewed revision and build. A deployed contract requires separate verification of its bytecode and calling application.</p>
   </section>
-  <p>Reviewer counts include distinct people with counted votes on related findings. We exclude findings with incomplete review data from reviewer and unresolved finding counts. Any open assumptions stay visible with the conclusion.</p>
+  <p>Each reviewer counts once per topic across findings and current reports of no issue found. Only votes that count in the latest round are included. Totals exclude records with incomplete review data.</p>
   <div class="review-links"><a href="/board/queue/">Maintainer queue</a><a href="/join/preflight/">Check a draft</a></div>
   {groups.map(group => <section>
     <div class="group"><h2>{group.title}</h2><a href="#topics">All topics ↑</a></div>
@@ -94,11 +95,14 @@ const preview = (r: typeof first) => [r.label, r.title, r.status, plural(r.recor
       {group.items.map(({ id, label, title, task, records, items, answer, next, pending, incomplete, reviewers, state, status }) => <li id={id} tabindex="-1" data-stage={state}>
         <h3>{label} · {title}</h3>
         <p>{task ? <a href={hrefFor(id) ?? blobUrl("tasks/" + id + ".md")}>{id}</a> : "Task pending"} · <span class="marker"></span> {status}</p>
-        <p class="note">{plural(items.size,"evidence record")} · {reviewers === null || pending === null
-          ? "Reviewer and unresolved finding counts unavailable"
-          : <>{incomplete > 0 && "With complete review data · "}{plural(reviewers,"independent reviewer")} · {plural(pending,"unresolved finding")}</>}</p>
+        <p class="note">{plural(items.size,"evidence record")} · {incomplete > 0 && reviewers !== null && "With complete review data · "}
+          {reviewers === null ? "Reviewer count unavailable" : plural(reviewers,"independent reviewer")} · {pending === null ? "Unresolved finding count unavailable" : plural(pending,"unresolved finding")}</p>
         {incomplete > 0 && <p class="review-warning" data-assessment-gap>
-          {plural(incomplete,"finding")} with incomplete review data. <a href="/board/queue/#incomplete">Check incomplete reviews →</a>
+          {plural(incomplete,"record")} with incomplete review data. {topicReviews.snapshotMissing
+            ? <a href="/status/">Check service status →</a>
+            : records.some(r => byFinding.has(r.id) && reviewGap(byFinding.get(r.id)!))
+            ? <a href="/board/queue/#incomplete">Check incomplete reviews →</a>
+            : "See the records below."}
         </p>}
         <p><a href={mapUrl(id)}>Explore on the map →</a></p>
         <p><strong>{next}</strong>{task && <> · Task {task.state.replaceAll("-", " ")}{task.state === "open" && task.live && <> · {task.slots ? Math.max(0, task.slots - task.active - task.fulfilled) + " free slots" : "No slot limit"}</>}</>}</p>
@@ -111,11 +115,15 @@ const preview = (r: typeof first) => [r.label, r.title, r.status, plural(r.recor
         {records.length > 0 && <div class="records">
           {records.map(record => {
             const f = byFinding.get(record.id);
-            const gap = f && reviewGap(f);
+            const gap = f && (topicReviews.snapshotMissing || !f.outcome ? "Review tally unavailable" : reviewGap(f));
+            const votes = topicReviews.negatives.get(record.id);
             const basis = f && !gap && reviewBasis(f);
             return <div>
               <a href={items.get(record.id)}>{record.id} · {record.title}</a>
               <small>{record.created} {record.authors.map(author => <Person id={author} />)}</small>
+              {votes !== undefined && <div class="record-review">
+                {votes === null ? "Review tally unavailable" : plural(votes.length,"counted vote") + " on " + record.id}
+              </div>}
               {f && <div class="record-review" data-topic-finding={f.id}>
                 {gap ? <a href={"/board/queue/#claim-"+f.id}>{gap} · Check {f.id} →</a> : <>
                   <span>{f.state.replaceAll("-"," ")}{basis && basis.source === "reviews" && " by counted reviews"}</span>
