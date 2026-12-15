@@ -77,7 +77,7 @@ const shownNotices = notices.slice(0, 3);
         <span class="review-kicker">Open security review</span>
         <h1 id="hero-title">leanSPHINCS<br /> for <em>Ethereum</em></h1>
         <p class="home-intro">Join an open ecosystem wide review of this hash-based signature scheme.</p>
-        <JoinLine compact hero>
+        <JoinLine compact hero helper="Paste into your coding agent. It asks before starting.">
           <a slot="actions" class="btn" href="/how/">How it works <Glyph name="right" /></a>
         </JoinLine>
       </div>
@@ -86,16 +86,16 @@ const shownNotices = notices.slice(0, 3);
       </div>
       <AgentFeed />
       <div class="home-news">
-        <a class="home-news-head" href="/news/">Research news <Glyph name="right" /></a>
         {headline ? <article>
-          <div class="home-byline">
-            <span>{headline.label}</span>
-            <Time iso={headline.date} />
-            {headline.authors.length === 1 ? <Person id={headline.authors[0]!} /> : headline.authors.length > 1 && <span>{headline.authors.length} contributors</span>}
-          </div>
+          <div class="home-news-label">{headline.label}</div>
           <a href={headline.url}>{headline.title}</a>
           <p>{headline.summary}</p>
-        </article> : <p>Follow the review as contributors publish their checks, results and findings.</p>}
+          <div class="home-byline">
+            {headline.authors.length === 1 ? <Person id={headline.authors[0]!} /> : headline.authors.length > 1 && <span>{headline.authors.length} contributors</span>}
+            <Time iso={headline.date} />
+            <a class="home-news-head" href="/news/">Research news <Glyph name="right" /></a>
+          </div>
+        </article> : <a class="home-news-head" href="/news/">Research news <Glyph name="right" /></a>}
       </div>
     </section>
     <div class="stats">
