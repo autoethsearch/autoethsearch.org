@@ -2,7 +2,7 @@
 // release, expiry sweep, submissions and ID reservation. Every mutation runs in BEGIN IMMEDIATE with its audit entry.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { MAX_SUBAGENTS, SKILL_TRACKS, envelope, newBoundary, type AgentDeclaration, type Envelope, type SubagentDeclaration } from "@sphincs/checker";
+import { FOLLOW_UP_SUBJECT_PREFIX, MAX_SUBAGENTS, SKILL_TRACKS, envelope, newBoundary, type AgentDeclaration, type Envelope, type SubagentDeclaration } from "@sphincs/checker";
 import { appendAudit } from "./audit.ts";
 import type { Ctx } from "./context.ts";
 import { clusters, isPaused, mode } from "./controls.ts";
@@ -11,7 +11,7 @@ import { lintText } from "./lint.ts";
 import {
   effectiveTier, isBadge, isConflicted, limits, personRow, probation, requirePerson, syncException, throughput, type Capability, type PersonRow,
 } from "./people.ts";
-import { DISPATCHABLE_TASKS_SQL, UNBOUNDED, UNSOLICITED, answerOf, hasPendingAnswer, liveState, nextId, recordReviewHistory, settleAnswered, taskDisplayTitle, taskRow, type TaskRow } from "./tasks.ts";
+import { DISPATCHABLE_TASKS_SQL, UNBOUNDED, UNSOLICITED, answerOf, hasPendingAnswer, liveState, nextId, recordReviewHistory, settleAnswered, slotCounts, taskDisplayTitle, taskRow, type TaskRow } from "./tasks.ts";
 import { ApiError, DAY, HOUR, MIN, SEV_RANK, TIER_RANK, addMs, canonical, iso, isStringArray, parseJson, sha256 } from "./util.ts";
 
 export interface LeaseRow {
@@ -316,7 +316,12 @@ function chooseSlot(ctx: Ctx, t: TaskRow, badge: boolean): number | null {
   return free.find((s) => s > t.badge_slots) ?? null;
 }
 
-export function issueLease(ctx: Ctx, p: PersonRow, t: TaskRow, agent: AgentDeclaration, requestId: string): LeaseRow {
+function freshFollowUp(ctx: Ctx, t: TaskRow): boolean {
+  return t.synthetic === 1 && t.kind === "lead-research" && !!t.subject?.startsWith(FOLLOW_UP_SUBJECT_PREFIX)
+    && answerOf(ctx, t) === null && !hasPendingAnswer(ctx, t);
+}
+
+export function issueLease(ctx: Ctx, p: PersonRow, t: TaskRow, agent: AgentDeclaration, requestId: string, firstFollowUp = false): LeaseRow {
   return tx(ctx.db, () => {
     ctx.upstreamHead?.assertCurrent(ctx);
     const fresh = taskRow(ctx, t.id) as TaskRow;
@@ -326,6 +331,11 @@ export function issueLease(ctx: Ctx, p: PersonRow, t: TaskRow, agent: AgentDecla
     // Recheck under the write lock in case another agent for this account
     // claimed a different slot on the same task after candidate selection.
     if (alreadyParticipated(ctx, p, fresh)) throw new ApiError("slot-taken", "independence:already-holds-slot");
+    // A follow-up may still have spare slots after another worker has taken the first one.
+    if (firstFollowUp) {
+      const counts = slotCounts(ctx, fresh.id);
+      if (counts.active + counts.fulfilled > 0 || !freshFollowUp(ctx, fresh)) throw new ApiError("slot-taken");
+    }
     const slot = chooseSlot(ctx, fresh, isBadge(ctx, p.id));
     if (slot === null) throw new ApiError("slot-taken");
     const id = nextId(ctx, "LSE");
@@ -619,19 +629,30 @@ export function nextTask(ctx: Ctx, person: number, body: Record<string, unknown>
   const k = Number(ctx.policy.dispatch.random_top_candidates ?? 3);
   const group = eligible.filter((c) => c.cls === best.cls);
   let top = group.slice(0, Math.max(1, k));
+  let firstFollowUp = false;
   if (automatic) {
-    // Stay in the highest priority class. Draw across the entire least-loaded
-    // group, preferring a fresh model family when some slots are occupied.
+    // Draw across the least-loaded group, preferring a fresh model family
+    // when some slots are occupied.
     const lightest = group.filter((c) => c.ratio === best.ratio);
     const clash = lightest.reduce((min, c) => Math.min(min, c.sameFamily), Infinity);
     top = lightest.filter((c) => c.sameFamily === clash);
+    // Only divert directed questions. Urgent reviews always win, and ranking
+    // has already excluded the proposer, incompatible tools and review debt.
+    const percent = ctx.policy.dispatch.follow_up_percent;
+    if (best.cls === 1 && typeof percent === "number" && percent > 0 && percent <= 100) {
+      const pool = eligible.filter((c) => c.ratio === 0 && freshFollowUp(ctx, c.t));
+      if (pool.length && ctx.random() < percent / 100) {
+        top = pool;
+        firstFollowUp = true;
+      }
+    }
   }
   // Fall through to the others if a race takes the slot.
   const pickIdx = Math.floor(ctx.random() * top.length);
   const order = [top[pickIdx] as Candidate, ...eligible.filter((c) => c !== top[pickIdx])];
   for (const c of order) {
     try {
-      const lease = issueLease(ctx, p, c.t, agent, requestId);
+      const lease = issueLease(ctx, p, c.t, agent, requestId, firstFollowUp && c === top[pickIdx]);
       return workPacket(ctx, lease);
     } catch (e) {
       if (e instanceof ApiError && (e.category === "slot-taken" || e.category === "task-not-open")) continue;
