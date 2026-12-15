@@ -681,3 +681,26 @@ describe("security hardening: fork orchestrator/* rejection & unknown-person T0 
     expect(calls.closed).toEqual([[5, "tier-t0"]]);
   });
 });
+
+it("checks the entire site commit list before accepting a signed maintainer branch", async () => {
+  const shas = ["a".repeat(40), "b".repeat(40)];
+  const commits = shas.map(sha => ({ sha, message: "Fix typo\n\nSigned-off-by: Example <ex@example.org>" }));
+  const { deps } = fake({
+    pr: { commits: 2, head_ref: "patch-1", sameRepository: true, body: "Fix typos." },
+    gh: {
+      listFiles: async () => [{ path: "README.md" }],
+      listCommits: async () => commits,
+      isMaintainer: async () => true,
+      signedMaintainerHead: async (_, ids) => ids.join() === shas.join(),
+    },
+  });
+  deps.policy = { ...policy, paths: { ...policy.paths, maintainer_development: true } };
+  for (const event of ["pull_request", "merge_group"] as const) {
+    deps.github.listCommits = async () => commits;
+    expect((await evaluatePr(deps, event, 5)).decision.conclusion).toBe("success");
+    for (const partial of [commits.slice(1), commits.toReversed(), [commits[1]!, commits[1]!]]) {
+      deps.github.listCommits = async () => partial;
+      expect((await evaluatePr(deps, event, 5)).decision.reasons).toContain("trailers");
+    }
+  }
+});

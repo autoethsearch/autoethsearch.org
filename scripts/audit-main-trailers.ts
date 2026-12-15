@@ -1,13 +1,12 @@
-// Post-merge trailer audit of `main` (REQ-541, ADR 5093): every non-merge commit in a range carries `Agent:`, `Task:`
-// and `Signed-off-by:`, accepting the split squash shape GitHub writes on `main`. PR commits are gated separately and
-// strictly by sphincs-gate (`checkCommits`); this is only for commits already on `main`.
+// Post-merge audit of main (REQ-541, ADR 5093). Website and documentation squashes only need
+// DCO sign-off. The gate checks the original PR commits individually before the squash.
 //
 //   bun scripts/audit-main-trailers.ts [<rev-range>] [--json]
 //   bun scripts/audit-main-trailers.ts 367cb3c..origin/main      # default range: origin/main -20 commits
 //
 // Exit 0 when every commit passes, 1 when any fails, 2 on usage or git errors.
 import { spawnSync } from "node:child_process";
-import { checkMainCommits } from "../checker/src/pr.ts";
+import { checkMainCommits, checkSignoffs, isSiteOrDocsChange } from "../checker/src/pr.ts";
 
 export interface AuditRow {
   sha: string;
@@ -28,10 +27,21 @@ export function parseGitLog(out: string): { sha: string; message: string }[] {
     });
 }
 
-export function audit(commits: { sha: string; message: string }[]): AuditRow[] {
+// Inspect the whole squash, including both sides of renames. A missing parent (e.g. a
+// shallow checkout) or unreadable diff cannot establish eligibility for the exception.
+function siteOrDocsSquash(sha: string, cwd: string): boolean {
+  if (!/^[0-9a-f]{40}$/.test(sha)) return false;
+  const diff = spawnSync("git", ["diff-tree", "-r", "--no-renames", "--name-only", "-z", `${sha}^`, sha, "--"], { cwd, encoding: "utf8" });
+  if (diff.status !== 0 || diff.error || !diff.stdout.endsWith("\0")) return false;
+  return isSiteOrDocsChange(diff.stdout.slice(0, -1).split("\0").map((path) => ({ path })));
+}
+
+export function audit(commits: { sha: string; message: string }[], cwd = process.cwd()): AuditRow[] {
   return commits.map((c) => {
-    const issues = checkMainCommits([c]);
-    return { sha: c.sha, subject: c.message.split("\n")[0] ?? "", ok: issues.length === 0, rules: issues.map((i) => i.rule) };
+    const subject = c.message.split("\n")[0] ?? "";
+    let issues = checkMainCommits([c]);
+    if (issues.length && /\(#\d+\)$/.test(subject) && siteOrDocsSquash(c.sha, cwd)) issues = checkSignoffs([c]);
+    return { sha: c.sha, subject, ok: issues.length === 0, rules: issues.map((i) => i.rule) };
   });
 }
 

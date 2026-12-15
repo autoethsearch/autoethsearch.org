@@ -69,6 +69,7 @@ export interface GateInput {
 }
 
 export interface GateDecision {
+  siteOrDocs?: boolean;
   conclusion: "success" | "failure";
   reasons: ReasonCode[];
   issues: { path: string; rule: string }[]; // structured only: no messages derived from PR text
@@ -165,6 +166,9 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
   const errors = [...r.issues, ...checkFollowUpCap(input.contents, policy), ...checkFollowUpCreated(input.contents, input.files, input.now ?? new Date().toISOString()), ...input.treeIssues].filter((i) => i.level === "error");
   for (const e of errors) reasons.add(reasonFor(e.rule));
 
+  if (r.siteOrDocs && errors.some(e => e.rule === "pr.trailer-dco")) {
+    notes.push("Include a Signed-off-by line on each commit using git commit -s.");
+  }
   const kind = r.branch?.kind;
   // An orchestrator proposal is trusted only from the orchestrator bot's own account on a branch of this repository.
   const orchestratorVerified = kind === "orchestrator" && input.sameRepository === true && Number.isSafeInteger(input.pr.author_id)
@@ -259,7 +263,7 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
   }
   const signedMaintainer = policy.paths.maintainer_development === true && input.verifiedDevelopmentHead === true
     && input.author.maintainer && !input.author.unverified && input.sameRepository === true
-    && kind === "maintainer" && !input.filesIncomplete;
+    && (r.siteOrDocs || kind === "maintainer") && !input.filesIncomplete;
   // Only an exact reconstruction of the scheduler's diff replaces the two
   // review requirements. All other validation and queue checks still apply.
   const expected = input.expectedBaseline;
@@ -304,6 +308,7 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
   const reasonList = conclusion === "success" ? (["ok", ...reasons] as ReasonCode[]) : ([...reasons] as ReasonCode[]);
   return {
     conclusion,
+    siteOrDocs: r.siteOrDocs,
     reasons: reasonList,
     issues: errors.map((e) => ({ path: e.path, rule: e.rule })),
     labels: { add: [...add], remove: [...remove].filter((l) => !add.has(l)) },

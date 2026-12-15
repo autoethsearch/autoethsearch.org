@@ -201,6 +201,7 @@ describe("platform brand assets (ADR 0022)", () => {
     const pr = (branch: string, fs: { path: string; bytes: number }[]) =>
       checkPr({ branch, title: "site: brand", commits: [{ message: msg("none") }], files: fs }, policy);
     expect(pr("m/site", files).issues).toEqual([]);
+    expect(pr("update-brand", files).issues).toEqual([]);
     expect(rules(pr("m/site", [{ path: "site/public/og.png", bytes: caps["site/public/og.png"]! + 1 }]).issues)).toEqual(["size.brand-asset"]);
     // Not on the list: the contributor rule still applies, also on an m/ branch.
     expect(rules(pr("m/site", [{ path: "site/public/other.png", bytes: 10 }]).issues)).toEqual(["size.image-location"]);
@@ -210,12 +211,12 @@ describe("platform brand assets (ADR 0022)", () => {
   it("keeps the contributor rule for every other PR and for the bare size check", () => {
     expect(rules(checkFileSizes([real("site/public/og.png")], policy))).toEqual(["size.image-location"]);
     const c = checkPr(
-      { branch: "t/TASK-000001/12/FND-000003", title: "FND-000003 sec: a claim", commits: [{ message: msg() }], files: [real("site/public/favicon.svg")], taskKind: "area-review" },
+      { branch: "t/TASK-000001/12/FND-000003", title: "FND-000003 sec: a claim", commits: [{ message: msg() }], files: [real("site/public/favicon.svg"), {path: "findings/FND-000003/finding.md"}], taskKind: "area-review" },
       policy,
     );
     expect(rules(c.issues)).toContain("size.binary");
     expect(rules(c.issues)).toContain("paths.not-allowed");
-    const o = checkPr({ branch: "w/FND-000003", title: "FND-000003 withdraw", commits: [{ message: msg() }], files: [real("site/public/og.png")] }, policy);
+    const o = checkPr({ branch: "w/FND-000003", title: "FND-000003 withdraw", commits: [{ message: msg() }], files: [real("site/public/og.png"), {path: "findings/FND-000003/withdrawal.md"}] }, policy);
     expect(rules(o.issues)).toContain("size.image-location");
   });
 });

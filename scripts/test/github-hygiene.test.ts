@@ -1,5 +1,7 @@
 // .github hygiene files (01 REQ-701, REQ-721, §7.3, §7.4).
-import { readFileSync, readdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
@@ -207,6 +209,41 @@ describe("squash commit on main keeps the REQ-541 trailers (ADR 1005, 5092)", ()
     // Through the script's parser, as `git log -z --format=%H%x1f%B` prints it.
     const log = `${"a".repeat(40)}\x1f${split("T")}\n\0\n${"b".repeat(40)}\x1fsubject only (#1)\n\0`;
     expect(audit(parseGitLog(log)).map((r) => [r.sha[0], r.ok])).toEqual([["a", true], ["b", false]]);
+  });
+
+  it("accepts DCO alone only for confirmed site and docs squashes", async () => {
+    const { audit } = await import("../audit-main-trailers.ts");
+    const cwd = mkdtempSync(join(tmpdir(), "audit-main-"));
+    const git = (...args: string[]) => execFileSync("git", [
+      "-c", "user.name=Tester", "-c", "user.email=test@example.org", "-c", "core.hooksPath=/dev/null", ...args,
+    ], { cwd, encoding: "utf8" }).trim();
+    const save = () => {
+      git("add", ".");
+      git("commit", "--no-gpg-sign", "-qm", "Fixture");
+      return git("rev-parse", "HEAD");
+    };
+    const message = "Improve navigation (#24)\n\n* Fix links\n\n* Update copy\n\nSigned-off-by: Tester <test@example.org>";
+    try {
+      git("init", "-q", "--template=");
+      mkdirSync(join(cwd, "tasks"));
+      writeFileSync(join(cwd, "tasks/task.md"), "Protected");
+      save();
+      mkdirSync(join(cwd, "site"));
+      writeFileSync(join(cwd, "site/page.astro"), "Hello");
+      writeFileSync(join(cwd, "README.md"), "Guide");
+      const sha = save();
+      git("mv", "tasks/task.md", "site/moved.md");
+      const moved = save();
+      expect(audit([
+        { sha, message },
+        { sha, message: "No sign-off (#24)" },
+        { sha, message: message.replace(" (#24)", "") },
+        { sha: moved, message },
+        { sha: "f".repeat(40), message },
+      ], cwd).map((row) => row.ok)).toEqual([true, false, false, false, false]);
+    } finally {
+      rmSync(cwd, { force: true, recursive: true });
+    }
   });
 
   it("the post-main audit still rejects commits without the trailers, and PR commits stay strict", async () => {
