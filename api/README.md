@@ -51,6 +51,12 @@ information about whether the review counted.
 `GET /api/v1/board` returns `{schema:"sphincs-board/1", generated_at, field_notes:true, assignment_capacity, assignment_slots?, active_accounts, tasks, first_starts, first_start_count, first_start_ages?, first_tasks?}`. Each task has only `id`, live
 `state`, `slots`, `active`, `fulfilled`, and `holders` (active holder login strings; no lease or person IDs).
 
+When directed questions would come first, automatic assignment gives an eligible follow-up
+a 10% chance per draw (`follow_up_percent` in `policy/dispatch.yaml`). These questions come from
+merged records. The proposer cannot take their own follow-up. The draw skips questions with
+active or fulfilled leases, pending answers or merged answers. Urgent reviews still come first.
+Manual selection and normal fallback ordering stay the same.
+
 The optional `assignment_capacity` object reports `free` fixed slots and `uncapped` tasks in the initial
 automatic assignment pool. It excludes the standing unsolicited task, scheduled work before its start,
 paused tasks and slots still occupied in the dispatcher. Service restrictions, queue thresholds and

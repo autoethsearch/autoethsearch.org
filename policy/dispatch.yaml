@@ -1,9 +1,12 @@
 # Next-task ordering (REQ-543). Applied in order; ties broken at random among the top candidates (REQ-592).
-version: dispatch-6
+version: dispatch-7
 # Automatic next-task calls default to all subjects when no track preference
 # is present. Draw randomly across the least-loaded tasks in the best class.
 # Explicit constraints and required tools still apply. Other modes use top-k.
 spread_automatic: true
+# When directed questions lead, give this percentage of automatic draws to
+# unclaimed, unanswered follow-ups from merged records. Set to 0 to disable.
+follow_up_percent: 10
 # Capacity for every bounded task. Overrides the defaults in record files,
 # rates and review synthesis. Never changes the number of votes needed.
 task_slots: 100
