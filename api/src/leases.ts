@@ -1,8 +1,9 @@
 // Leasing lifecycle (01 §3.2, §4.5, §5.4–5.7, §5.10, §6.2): eligibility, dispatch, heartbeat, extend, notes,
 // release, expiry sweep, submissions and ID reservation. Every mutation runs in BEGIN IMMEDIATE with its audit entry.
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { FOLLOW_UP_SUBJECT_PREFIX, MAX_SUBAGENTS, SKILL_TRACKS, envelope, newBoundary, type AgentDeclaration, type Envelope, type SubagentDeclaration } from "@sphincs/checker";
+import { createHash } from "node:crypto";
+import { closeSync, constants, fstatSync, openSync, readSync, realpathSync } from "node:fs";
+import { resolve, sep } from "node:path";
+import { FOLLOW_UP_SUBJECT_PREFIX, MAX_SUBAGENTS, SKILL_TRACKS, currentRound, envelope, newBoundary, type AgentDeclaration, type Envelope, type SubagentDeclaration } from "@sphincs/checker";
 import { appendAudit } from "./audit.ts";
 import type { Ctx } from "./context.ts";
 import { clusters, isPaused, mode } from "./controls.ts";
@@ -691,10 +692,39 @@ export function claimTask(ctx: Ctx, person: number, body: Record<string, unknown
 
 // ---- work packet (REQ-572: every user-written string enveloped with one per-response boundary) --------------
 
-function readCapped(root: string, rel: string, cap = 64 * 1024): string {
-  const abs = join(root, rel);
-  if (!existsSync(abs) || statSync(abs).size > cap) return "";
-  return readFileSync(abs, "utf8");
+const EVIDENCE_CAP = 64 * 1024;
+type PacketFile =
+  | { bytes: Buffer; size_bytes: number; omitted?: never }
+  | { omitted: "missing" | "unavailable"; size_bytes?: never }
+  | { omitted: "exceeds-packet-cap"; size_bytes: number; cap_bytes: number };
+
+/** Read at most the cap, from regular files in this checkout only. Never follow evidence symlinks. */
+function packetFile(root: string, rel: string, cap: number): PacketFile {
+  try {
+    const base = realpathSync(root);
+    const path = resolve(base, rel);
+    if (!path.startsWith(base + sep) || realpathSync(path) !== path) return { omitted: "unavailable" };
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const file = fstatSync(fd);
+      if (!file.isFile()) return { omitted: "unavailable" };
+      if (file.size > cap) return { omitted: "exceeds-packet-cap", size_bytes: file.size, cap_bytes: cap };
+      const bytes = Buffer.alloc(file.size);
+      if (readSync(fd, bytes, 0, bytes.length, 0) !== file.size) return { omitted: "unavailable" };
+      return { bytes, size_bytes: bytes.length };
+    } finally {
+      closeSync(fd);
+    }
+  } catch (e) {
+    return { omitted: (e as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "unavailable" };
+  }
+}
+
+/** Git object ID for the exact bytes of the review subject, including front matter (protocol §6.6). */
+function subjectBlobSha(root: string, rel: string): string | null {
+  const subject = packetFile(root, rel, 256 * 1024);
+  if (subject.omitted) return null;
+  return createHash("sha1").update(`blob ${subject.size_bytes}\0`).update(subject.bytes).digest("hex");
 }
 
 export function notesFor(ctx: Ctx, taskId: string, after: number, boundary: string) {
@@ -716,19 +746,33 @@ export function workPacket(ctx: Ctx, l: LeaseRow): Record<string, unknown> {
       const author = f.authors?.[0] ?? null;
       subject.finding = {
         id: f.id,
+        path: bundle.finding.path,
+        subject_blob_sha: subjectBlobSha(ctx.repoRoot, bundle.finding.path),
+        review_round: t.subject_round ?? currentRound(bundle),
         claimed_severity: f.claimed_severity,
         finding_type: f.finding_type,
         authors: f.authors,
         title: envelope(String(f.title ?? ""), f.id, author, boundary),
         claim: envelope(String(f.claim ?? ""), f.id, author, boundary),
         body: envelope(bundle.finding.body, f.id, author, boundary),
-        evidence: bundle.evidence.map((p) => ({ path: p, content: envelope(readCapped(ctx.repoRoot, p), `${f.id}:${p}`, author, boundary) })),
+        evidence: bundle.evidence.map((path) => {
+          const file = packetFile(ctx.repoRoot, path, EVIDENCE_CAP);
+          const info = file.omitted ? file : { size_bytes: file.size_bytes };
+          const text = file.omitted ? "" : file.bytes.toString("utf8");
+          return { path, ...info, content: envelope(text, `${f.id}:${path}`, author, boundary) };
+        }),
       };
     } else {
       const node = [...ctx.repo.nodes, ...ctx.repo.graveyard].find((n) => n.data.id === sid);
       if (node) {
         const author = node.data.authors?.[0] ?? null;
-        subject.object = { id: sid, path: node.path, authors: node.data.authors, title: envelope(String(node.data.title ?? ""), sid, author, boundary), body: envelope(node.body, sid, author, boundary) };
+        subject.object = {
+          id: sid, path: node.path, authors: node.data.authors,
+          subject_blob_sha: subjectBlobSha(ctx.repoRoot, node.path),
+          review_round: t.subject_round ?? 1,
+          title: envelope(String(node.data.title ?? ""), sid, author, boundary),
+          body: envelope(node.body, sid, author, boundary),
+        };
       }
     }
   }
