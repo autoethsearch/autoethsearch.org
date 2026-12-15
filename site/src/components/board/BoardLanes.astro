@@ -61,17 +61,22 @@ const label = (id: string) => id[0]!.toUpperCase() + id.slice(1).replaceAll("-",
       <input type="search" placeholder="Task, @person or #PR" aria-keyshortcuts="/" />
       <kbd aria-hidden="true">/</kbd>
     </label>
-    <select aria-label="Skill track" data-lane-track>
-      <option value="">All skill tracks</option>
-      {tracks.map(t => <option value={t}>{label(t)}</option>)}
-    </select>
-    <select aria-label="Minimum tier" data-lane-tier>
-      <option value="">All tiers</option>
-      {tiers.map(t => <option value={t}>Min. {t}</option>)}
-    </select>
+    <button class="btn" type="button" aria-expanded="false" aria-controls="lane-filters" data-toggle-filters>
+      <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M6 12h12M9 19h6"/></svg>Filters<span></span>
+    </button>
+    <div id="lane-filters" hidden>
+      <select aria-label="Skill track" data-lane-track>
+        <option value="">All skill tracks</option>
+        {tracks.map(t => <option value={t}>{label(t)}</option>)}
+      </select>
+      <select aria-label="Minimum tier" data-lane-tier>
+        <option value="">All tiers</option>
+        {tiers.map(t => <option value={t}>Min. {t}</option>)}
+      </select>
+    </div>
   </div>
   <div class="lane-summary">
-    <span role="status" data-lane-total></span>
+    <strong role="status"><span data-lane-total></span><span data-lane-overlap></span></strong>
     <button type="button" data-clear-lanes hidden>Clear</button>
     <span data-lane-time></span>
     <button type="button" data-pause-lanes hidden>Pause lanes</button>
@@ -97,7 +102,7 @@ const label = (id: string) => id[0]!.toUpperCase() + id.slice(1).replaceAll("-",
     ))}
   </div>
   <div class="lane-guide">
-    <p>Tasks with multiple slots can appear in several lanes. Submitted work can include unverified claims.</p>
+    <p>Submitted work can include unverified claims.</p>
     <a href="/fleet/#week">Weekly task starts →</a>
   </div>
   <p class="note">{snapshotMissing ? "Slot data unavailable." : "Slots refresh every minute while the board is visible."} Published records and open submissions update with the site.</p>
