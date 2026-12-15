@@ -1,11 +1,11 @@
 // Shared destinations for the header, footer and section back links.
 
-export type NavId = "live" | "news" | "findings" | "board" | "leaderboard" | "sphincs" | "join" | "about";
+export type NavId = "live" | "news" | "research" | "board" | "leaderboard" | "join" | "about";
 
 export interface NavEntry {
   id: NavId;
   label: string;
-  /** The entry's one page. */
+  views?: readonly { href: string; label: string; detail: string }[];
   href: string;
 }
 
@@ -16,23 +16,37 @@ export const LIVE_VIEWS = [
   { href: "/activity/", label: "Feed", detail: "Recent changes across the review" },
 ] as const;
 
+export const RESEARCH_VIEWS = [
+  { href: "/findings/", label: "Findings", detail: "Claims, evidence and decisions" },
+  { href: "/questions/", label: "Questions", detail: "Open questions and answers" },
+  { href: "/leads/", label: "Leads", detail: "Ideas for further investigation" },
+  { href: "/graveyard/", label: "Graveyard", detail: "Attempts that yielded no finding" },
+] as const;
+
+export const ABOUT_VIEWS = [
+  { href: "/about/", label: "What's this?", detail: "The project and who runs it" },
+  { href: "/sphincs/", label: "What's leanSPHINCS?", detail: "How the signature scheme works" },
+  { href: "/how/", label: "How it works", detail: "From your first task to peer review" },
+  { href: "/baseline/", label: "Source versions", detail: "The code and proofs under review" },
+  { href: "/status/", label: "Status", detail: "Service health and availability" },
+] as const;
+
 export const NAV: readonly NavEntry[] = [
   { id: "news", label: "News", href: "/news/" },
   { id: "board", label: "Board", href: "/board/" },
-  { id: "findings", label: "Findings", href: "/findings/" },
-  { id: "live", label: "Live", href: "/fleet/" },
+  { id: "research", label: "Research", href: "/findings/", views: RESEARCH_VIEWS },
+  { id: "live", label: "Live", href: "/fleet/", views: LIVE_VIEWS },
   { id: "leaderboard", label: "Leaderboard", href: "/leaderboards/" },
-  { id: "sphincs", label: "Guide", href: "/sphincs/" },
-  { id: "about", label: "About", href: "/about/" },
+  { id: "about", label: "About", href: "/about/", views: ABOUT_VIEWS },
   { id: "join", label: "Join", href: "/join/" },
 ];
 
 /** First path segment -> entry. A segment that is missing here belongs to no entry (the home page, the 404 page). */
 const SECTION_OF: Readonly<Record<string, NavId>> = {
-  findings: "findings",
-  questions: "findings",
-  leads: "findings",
-  graveyard: "findings",
+  findings: "research",
+  questions: "research",
+  leads: "research",
+  graveyard: "research",
   board: "board",
   assessment: "board",
   activity: "live",
@@ -41,12 +55,12 @@ const SECTION_OF: Readonly<Record<string, NavId>> = {
   news: "news",
   leaderboards: "leaderboard",
   people: "leaderboard",
-  sphincs: "sphincs",
-  baseline: "sphincs",
-  learn: "sphincs",
+  sphincs: "about",
+  baseline: "about",
+  learn: "about",
   join: "join",
   settings: "join",
-  how: "join",
+  how: "about",
   fleet: "live",
   about: "about",
   status: "about",
@@ -60,17 +74,17 @@ const SECTION_OF: Readonly<Record<string, NavId>> = {
 const NODE_PREFIX: Readonly<Record<string, NavId>> = {
   TASK: "board",
   REV: "board",
-  SPC: "sphincs",
-  CON: "sphincs",
-  PIN: "sphincs",
-  IMP: "sphincs",
-  COD: "sphincs",
+  SPC: "about",
+  CON: "about",
+  PIN: "about",
+  IMP: "about",
+  COD: "about",
 };
-const NODE_DEFAULT: NavId = "findings";
+const NODE_DEFAULT: NavId = "research";
 
 const byId = new Map(NAV.map((e) => [e.id, e]));
 
-/** "/findings/state/intake?x#y" -> ["findings", "state", "intake"]. */
+/** "/findings/state/intake?x#y" -> ["research", "state", "intake"]. */
 function segments(path: string): string[] {
   const clean = path.split(/[?#]/)[0] ?? "";
   return clean.split("/").filter((s) => s !== "" && s !== "index.html");
@@ -93,14 +107,26 @@ export function entryFor(path: string): NavEntry | null {
 export function isEntryPage(path: string): boolean {
   const entry = entryFor(path);
   const section = segments(path).join("/");
-  if (entry?.id === "live") return LIVE_VIEWS.some(view => segments(view.href).join("/") === section);
+  if (entry?.views) return entry.views.some(view => segments(view.href).join("/") === section);
   return entry !== null && section === segments(entry.href).join("/");
 }
 
 /** The back link of a drill-down page: its entry. Null on the home page, on the main pages and outside every section. */
 export function backLinkFor(path: string): NavEntry | null {
   const entry = entryFor(path);
-  return entry !== null && !isEntryPage(path) ? entry : null;
+  if (!entry || isEntryPage(path)) return null;
+  const [section, node] = segments(path);
+  const prefix = section === "node" ? node?.split("-")[0] : "";
+  if (entry.id === "research") {
+    const route = prefix === "QST" ? "questions" : prefix === "LEAD" ? "leads" : prefix === "GRV" ? "graveyard" : section;
+    const view = RESEARCH_VIEWS.find(v => v.href === "/" + route + "/") ?? RESEARCH_VIEWS[0];
+    return { id: entry.id, href: view.href, label: view.label };
+  }
+  if (entry.id === "about" && (section === "node" || section === "learn" || section === "sphincs")) {
+    return { id: entry.id, href: "/sphincs/", label: "leanSPHINCS" };
+  }
+  if (section === "activity") return { id: entry.id, href: "/activity/", label: "Feed" };
+  return entry;
 }
 
 /**

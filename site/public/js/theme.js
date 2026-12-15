@@ -40,9 +40,10 @@
     const menu = document.querySelector(".nav-toggle");
     const nav = document.getElementById("primary");
     if (menu && nav) {
-      const live = nav.querySelector("[data-live-menu]");
+      const opened = () => nav.querySelector("details[data-group][open]");
       const closeOutside = event => {
-        if (live?.open && !live.contains(event.target)) live.open = false;
+        const group = opened();
+        if (group && !group.contains(event.target)) group.open = false;
       };
       document.addEventListener("click", closeOutside);
       document.addEventListener("focusin", event => {
@@ -53,9 +54,10 @@
         menu.setAttribute("aria-expanded", String(menu.getAttribute("aria-expanded") !== "true"));
       });
       document.addEventListener("keydown", (event) => {
-        if (event.key === "Escape" && live?.open) {
-          live.open = false;
-          live.querySelector("summary").focus();
+        const group = opened();
+        if (event.key === "Escape" && group) {
+          group.open = false;
+          group.querySelector("summary").focus();
           return;
         }
         if (event.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
