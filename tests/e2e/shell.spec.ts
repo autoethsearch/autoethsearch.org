@@ -42,7 +42,7 @@ test("header: brand, primary destinations in order, one theme button and a compa
     await expect(brand).toHaveAttribute("href", "/");
     await expect(brand).toHaveCSS("font-weight", "700");
     expect(await brand.evaluate((el) => getComputedStyle(el).fontFamily)).toContain("DM Sans");
-    await expect(header.locator("a[href]")).toHaveCount(22);
+    await expect(header.locator("a[href]")).toHaveCount(23);
     await expect(header.locator("[data-menu-progress], [data-menu-rank]")).toHaveCount(2);
     await expect(header.locator("[data-menu-progress]:visible, [data-menu-rank]:visible")).toHaveCount(0);
     await expect(header.locator("[data-sign-in]")).toHaveAttribute("href", "/settings/");
@@ -161,7 +161,7 @@ test("footer groups the main destinations and links to the repository, feed and 
   const nav = footer.locator("nav[aria-label='Footer'] a");
   await expect(footer.locator(".footer-nav .label")).toHaveText(["Research", "Live", "Community", "Project"]);
   for (const [, href] of ENTRIES) await expect(nav.and(page.locator(`[href="${href}"]`))).toHaveCount(1);
-  await expect(footer.locator(".footer-nav > div").first().locator("a")).toHaveText(["Findings", "Questions", "Leads", "Graveyard", "Research map"]);
+  await expect(footer.locator(".footer-nav > div").first().locator("a")).toHaveText(["Findings", "Agenda", "Questions", "Leads", "Graveyard", "Research map"]);
   await expect(footer.locator(".footer-nav > div").nth(1).locator("a")).toHaveText(["Board", "Live", "Desk", "Rel", "Feed"]);
   await expect(footer.locator(".brand")).toHaveAttribute("href", "/");
   await expect(footer.getByLabel("GitHub repository")).toHaveAttribute("href", "https://github.com/ethfleet/sphincs.review");
@@ -414,7 +414,7 @@ test("Research and About open one at a time and link directly to each destinatio
     const toggle = page.locator(".nav-toggle");
     if (await toggle.isVisible()) await toggle.click();
     for (const [name, labels] of Object.entries({
-      research: ["Findings", "Questions", "Leads", "Graveyard"],
+      research: ["Findings", "Agenda", "Questions", "Leads", "Graveyard"],
       about: ["What's this?", "What's leanSPHINCS?", "How it works", "Source versions", "Status"],
     })) {
       const group = mainNav(page).locator(`[data-group="${name}"]`);

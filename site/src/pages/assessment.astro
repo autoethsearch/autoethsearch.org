@@ -74,7 +74,7 @@ const preview = (r: typeof first) => [r.label, r.title, r.status, plural(r.recor
     </div>
   </nav>
   <p>Choose a topic to see its evidence and next step. A separate, independently reviewed assessment explains what the evidence supports. A closed task or a report of no finding leaves the question open.</p>
-  <div class="review-links">{upstream && <a href={upstream + "audit/audit-scope.md"}>Ethereum audit scope</a>}<a href="/board/state/open/">Open tasks</a><a href="/findings/">All findings</a><a href="/fleet/#map">Research map</a></div>
+  <div class="review-links">{upstream && <a href={upstream + "audit/audit-scope.md"}>Ethereum audit scope</a>}<a href="/agenda/">Research agenda</a><a href="/board/state/open/">Open tasks</a><a href="/findings/">All findings</a><a href="/fleet/#map">Research map</a></div>
   <section class="verifier" aria-labelledby="solidity">
     <h2 id="solidity">LeanSphincs.sol</h2>
     {upstream && pin && <p>Reviewed source target <a href={upstream + "evm/src/LeanSphincs.sol"}>evm/src/LeanSphincs.sol at {pin.commit.slice(0,12)}</a></p>}
