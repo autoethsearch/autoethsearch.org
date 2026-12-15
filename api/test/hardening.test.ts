@@ -7,18 +7,13 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { HttpGitHubClient } from "../src/github.ts";
-import { ApiError, hmacHex } from "../src/util.ts";
+import { signInternal } from "@sphincs/checker/internal-hmac";
+import { ApiError } from "../src/util.ts";
 import { FIXTURE, makeEnv, REAL_ROOT } from "./helpers.ts";
 
-function signedRaw(hmacKey: string, nowSec: number, raw: string, delivery = "del-1"): Record<string, string> {
-  const ts = String(nowSec);
-  const sig = `sha256=${hmacHex(hmacKey, `${ts}.${delivery}.${raw}`)}`;
-  return {
-    "x-sphincs-timestamp": ts,
-    "x-sphincs-delivery": delivery,
-    "x-sphincs-signature-256": sig,
-    "content-type": "application/json",
-  };
+function signedRaw(hmacKey: string, nowSec: number, raw: string, delivery: string, path: string): Record<string, string> {
+  const target = { method: "POST", url: new URL(path, "https://local.test") };
+  return { ...signInternal(hmacKey, String(nowSec), delivery, raw, target), "content-type": "application/json" };
 }
 
 async function freePort(): Promise<number> {
@@ -92,7 +87,7 @@ describe("input validation hardening", () => {
         n++;
         const r = await env.app.request(p, {
           method: "POST",
-          headers: signedRaw(env.hmacKey, nowSec, raw, `bad-${n}`),
+          headers: signedRaw(env.hmacKey, nowSec, raw, `bad-${n}`, p),
           body: raw,
         });
         expect(r.status, `${p} ${raw}`).toBe(400);
@@ -103,14 +98,14 @@ describe("input validation hardening", () => {
     const badRaw = "{not-json";
     const rBad = await env.app.request("/internal/orchestrator/credential", {
       method: "POST",
-      headers: signedRaw(env.hmacKey, nowSec, badRaw, "reuse-del-1"),
+      headers: signedRaw(env.hmacKey, nowSec, badRaw, "reuse-del-1", "/internal/orchestrator/credential"),
       body: badRaw,
     });
     expect(rBad.status).toBe(400);
     const goodRaw = JSON.stringify({ run_id: "run-reuse-1" });
     const rGood = await env.app.request("/internal/orchestrator/credential", {
       method: "POST",
-      headers: signedRaw(env.hmacKey, nowSec, goodRaw, "reuse-del-1"),
+      headers: signedRaw(env.hmacKey, nowSec, goodRaw, "reuse-del-1", "/internal/orchestrator/credential"),
       body: goodRaw,
     });
     expect(rGood.status).toBe(200);
@@ -118,7 +113,7 @@ describe("input validation hardening", () => {
     // Empty body parses as {} and hits normal field validation (400), not 500.
     const rEmpty = await env.app.request("/internal/quotas/consume", {
       method: "POST",
-      headers: signedRaw(env.hmacKey, nowSec, "", "empty-del-1"),
+      headers: signedRaw(env.hmacKey, nowSec, "", "empty-del-1", "/internal/quotas/consume"),
       body: "",
     });
     expect(rEmpty.status).toBe(400);

@@ -5,7 +5,7 @@ import { createApp, type App } from "../src/app.ts";
 import { defaultConfig, type ApiConfig } from "../src/context.ts";
 import { openDb } from "../src/db.ts";
 import type { DeviceFlowPoll, DeviceFlowStart, GitHubClient, Viewer } from "../src/github.ts";
-import { hmacHex } from "../src/util.ts";
+import { signInternal } from "@sphincs/checker/internal-hmac";
 
 export const FIXTURE = resolve(import.meta.dirname, "fixtures", "repo");
 export const REAL_ROOT = resolve(import.meta.dirname, "..", "..");
@@ -143,10 +143,10 @@ export function makeEnv(opts: { root?: string; dbPath?: string; random?: () => n
       const raw = body === undefined ? "" : JSON.stringify(body);
       const ts = String(o.ts ?? Math.floor(clock.now().getTime() / 1000));
       const delivery = o.delivery ?? randomUUID();
-      const sig = `sha256=${hmacHex(o.key ?? hmacKey, `${ts}.${delivery}.${raw}`)}`;
+      const signed = signInternal(o.key ?? hmacKey, ts, delivery, raw, { method: o.method ?? "POST", url: new URL(path, "https://local.test") });
       return app.app.request(path, {
         method: o.method ?? "POST",
-        headers: { "x-sphincs-timestamp": ts, "x-sphincs-delivery": delivery, "x-sphincs-signature-256": sig, "content-type": "application/json" },
+        headers: { ...signed, "content-type": "application/json" },
         body: (o.method ?? "POST") === "GET" ? undefined : raw,
       });
     },

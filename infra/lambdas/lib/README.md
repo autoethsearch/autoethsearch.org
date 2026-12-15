@@ -80,3 +80,13 @@ Messages from webhook-ingest are the JSON `NormalizedEvent` (`webhook-ingest/cor
 bodies on `JOB_QUEUE_URL` and `ORCHESTRATOR_QUEUE_URL`, and the async-invoke payloads for hygiene, merge-queue and
 site-deployer. Deduplicate on `delivery`: an event can arrive twice (ADR 5024, 5026). Routing table: `routesFor` and
 `sideRoutesFor` in `core.ts`.
+
+### Internal HMAC rollout
+
+Deploy every TaskApiClient caller first. Callers send both the legacy signature and
+`x-sphincs-signature-v2` over the method, serialized path and query, timestamp, delivery ID and body.
+Confirm that the origin receives both headers on a signed GET with a query and a POST.
+Then deploy the API, which requires both signatures by default. Allow old Lambda invocations
+and retries to drain before switching. For a temporary mixed fleet or rollback only, set
+`ALLOW_LEGACY_INTERNAL_HMAC=1` on the API before reverting callers. Remove it once callers
+are upgraded. An invalid v2 signature always fails. Never log signatures or secrets.
