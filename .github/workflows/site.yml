@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      actions: read
       checks: read
       pull-requests: read
       statuses: read
@@ -60,6 +61,17 @@ jobs:
             echo "PUBLIC_QUEUE_FILE=$RUNNER_TEMP/queue.json" >> "$GITHUB_ENV"
           else
             echo "::warning::Public queue unavailable for this snapshot"
+          fi
+      - name: Sample merge queue CI without logs or contributor text
+        if: vars.SITE_TARGET == 'aws'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if timeout 20 gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=merge_group&per_page=100" \
+            --jq '[.workflow_runs[] | {id, head_branch, run_attempt, conclusion}]' > "$RUNNER_TEMP/queue-ci.json"; then
+            echo "QUEUE_CI_FILE=$RUNNER_TEMP/queue-ci.json" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Merge queue CI unavailable for this snapshot"
           fi
       - name: build
         env:
