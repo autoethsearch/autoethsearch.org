@@ -201,7 +201,7 @@ const TEXT = /\.(?:md|ya?ml|json|txt|lean|v|toml|csv)$/;
  * Evaluate the current PR head without writing checks, labels or intake events. Path rules use the PR's own diff;
  * tree rules use the merge result (`mergeGroupSha`: the merge group commit the PR is being evaluated in).
  */
-export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "merge_group", number: number, mergeGroupSha?: string): Promise<{ pr: PrDetails; decision: GateDecision }> {
+export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "merge_group", number: number, mergeGroupSha?: string): Promise<{ pr: PrDetails; decision: GateDecision; verifiedLease?: string }> {
   const gh = deps.github;
   const pr = await gh.getPr(number);
   const [commits, files, rawApprovals] = await Promise.all([gh.listCommits(number), gh.listFiles(number), gh.listApprovals(number)]);
@@ -268,7 +268,7 @@ export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "mer
     sameRepository: pr.sameRepository, authorFork: pr.authorFork,
     orchestratorBotUserId: deps.orchestratorBotUserId,
   }, deps.policy);
-  return { pr, decision };
+  return { pr, decision, verifiedLease: lease.status === "active" || lease.status === "grace" ? lease.lease : undefined };
 }
 
 const SIGNOFF_GUIDE = "https://github.com/ethfleet/sphincs.review/blob/main/CONTRIBUTING.md#fix-a-missing-sign-off";
@@ -305,10 +305,10 @@ export function authorChecks(d: GateDecision): "passing" | "failing" {
   return d.conclusion === "success" || waitsOnOthers(d.reasons) ? "passing" : "failing";
 }
 
-async function intakeEvent(deps: HygieneDeps, pr: PrDetails, d: GateDecision): Promise<Record<string, unknown>> {
+async function intakeEvent(deps: HygieneDeps, pr: PrDetails, d: GateDecision, verifiedLease?: string): Promise<Record<string, unknown>> {
   const ev: Record<string, unknown> = {
     type: "pr.opened", pr: pr.number, author: pr.author_id, author_login: pr.author_login,
-    lease: d.siteOrDocs ? null : parseBranch(pr.head_ref)?.lease ?? null, checks: authorChecks(d),
+    lease: d.siteOrDocs ? null : verifiedLease ?? null, checks: authorChecks(d),
     pr_url: `${deps.repoUrl}/pull/${pr.number}`,
   };
   if (d.intake) {
@@ -425,7 +425,7 @@ export async function handleHygiene(event: NormalizedEvent, deps: HygieneDeps): 
 }
 
 async function handlePrGate(deps: HygieneDeps, number: number, kind: string): Promise<HygieneResult> {
-  const { pr, decision } = await evaluatePr(deps, "pull_request", number);
+  const { pr, decision, verifiedLease } = await evaluatePr(deps, "pull_request", number);
   const res: HygieneResult = { evaluated: [pr.number], closed: [], intake: [] };
   // Only the check is SHA-scoped. Defer a failed lookup until PR-number moderation completes.
   let invalidationFailure: { error: unknown } | undefined;
@@ -455,8 +455,10 @@ async function handlePrGate(deps: HygieneDeps, number: number, kind: string): Pr
     res.closed.push(pr.number);
   }
   // Record the PR with the Task API (REQ-1211 intake only once submission-gate passed; never for closed PRs).
-  if (!decision.close && /^pull_request\.(?:opened|reopened|synchronize|edited)$/.test(kind)) {
-    const ev = await intakeEvent(deps, pr, decision);
+  const live = !decision.close && (pr.state === undefined || pr.state === "open");
+  if (live && /^pull_request\.(?:opened|reopened|synchronize|edited)$/.test(kind)) {
+    const ev = await intakeEvent(deps, pr, decision, verifiedLease);
+    if (kind === "pull_request.reopened") ev.reopened = true;
     if (kind === "pull_request.synchronize") ev.type = "pr.synchronized";
     try {
       await deps.api.postEvent(ev);
@@ -464,6 +466,9 @@ async function handlePrGate(deps: HygieneDeps, number: number, kind: string): Pr
     } catch {
       // The reconciler sweeper retries from GitHub state (REQ-741); never fail the check for this.
     }
+  } else if (live && kind !== RECHECK_KIND && decision.conclusion === "success" && !guardFailure && !res.skipped && !invalidationFailure) {
+    // Successful approval and label changes clear stale attention without re-importing the PR.
+    await deps.api.postEvent({ type: "pr.checks", pr: pr.number, conclusion: "success" }).catch(() => {});
   }
   if (guardFailure) throw guardFailure.error;
   if (invalidationFailure) throw invalidationFailure.error;

@@ -345,6 +345,12 @@ describe("hygiene re-evaluates on review events", () => {
     });
   const reasons = (c: unknown) => /reasons: ([^\n]*)/.exec((c as { output: { summary: string } }).output.summary)?.[1] ?? "";
 
+  it("reports a fresh pass on approval without re-importing the submission", async () => {
+    const { deps, calls } = fake();
+    await handleHygiene(review("submitted", "approved"), deps);
+    expect(calls.events).toEqual([{ type: "pr.checks", pr: 5, conclusion: "success" }]);
+  });
+
   it.each(["queue-tip", "lookup-error"])("updates only labels on review without publishing a check: %s", async (mode) => {
     const { deps, calls } = fake({ api: { verifyLease: async () => { throw new Error("Lease API unavailable"); } } });
     const error = new Error("Queue tip lookup failed");
@@ -545,10 +551,11 @@ describe("hygiene verifies the form lease of a review branch", () => {
     expect(calls.closed).toEqual([]);
   });
   it("a fulfilled lease still verifies, so a corrected PR for the same REV ID passes after an earlier one closed", async () => {
-    // GET /internal/leases/verify reports a fulfilled lease valid, outside any grace window (api/src/ops.ts).
+    // The verified review lease also goes to intake.
     const { deps, calls } = reviewPr("LSE-000266", async () => ({ ...OK, state: "fulfilled", in_grace: false }) as never);
     await handleHygiene(ev(), deps);
     expect(calls.checks[0]).toMatchObject({ conclusion: "success" });
+    expect(calls.events[0]).toMatchObject({ lease: "LSE-000266" });
     expect(calls.closed).toEqual([]);
   });
   it("closes with no-lease when the lease is someone else's or no longer valid", async () => {
