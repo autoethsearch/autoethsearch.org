@@ -132,11 +132,11 @@ describe("hygiene handler", () => {
     const GC_MSG = "TASK-000001 graph-curation: link two concepts\n\nbody\n\nAgent: claude-code/claude-opus-5-5\nTask: TASK-000001\nSigned-off-by: A <a@users.noreply.github.com>\n";
     const NODE = "graph/concepts/CON-example.md";
     const gcPr = (verifyLease: TaskApiPort["verifyLease"]) => fake({
-      pr: { head_ref: "t/TASK-000001/7", title: "TASK-000001 graph-curation: link two concepts", body: FORM.replace("finding: FND-000010", "finding: none") },
+      pr: { base_sha: "a".repeat(40), head_ref: "t/TASK-000001/7", title: "TASK-000001 graph-curation: link two concepts", body: FORM.replace("finding: FND-000010", "finding: none") },
       gh: {
         listCommits: async () => [{ sha: "c".repeat(40), message: GC_MSG }],
         listFiles: async () => [{ path: NODE, status: "modified", bytes: 300 }],
-        readFile: async (_sha, path) => (path === NODE ? "A plain node.\n" : undefined),
+        readFile: async (_sha, path) => (path === NODE ? "---\nid: CON-example\n---\nA plain node.\n" : undefined),
       },
       api: { person: async () => ({ tier: "T3", open_prs: 1 }), verifyLease },
     });
@@ -766,4 +766,69 @@ describe("protocol publication", () => {
       expect((await evaluate()).reasons).toContain("schema");
     });
   }
+});
+
+describe("trusted record ownership", () => {
+  const finding = "findings/FND-000010/finding.md";
+  const evidence = "findings/FND-000010/evidence/trace.txt";
+  const withdrawal = "findings/FND-000010/withdrawal.md";
+  const main = "a".repeat(40);
+  const parent = "c".repeat(40);
+  const group = "d".repeat(40);
+  const original = "---\nid: FND-000010\ncreated: 2026-12-01\nauthors: [11, 42]\n---\nOriginal";
+  const updated = original.replace("Original", "Amended");
+  const withdrawn = "---\nid: FND-000010\ncreated: 2026-12-02\nauthors: [42]\n---\nWithdraw";
+  function change(path: string, before: string | undefined, after = updated, maintainer = false) {
+    const withdraw = path === withdrawal;
+    return fake({
+      pr: {
+        base_sha: main, head_ref: withdraw ? "w/FND-000010" : "a/FND-000010", authorFork: true,
+        title: withdraw ? "FND-000010 withdraw: invalid" : "FND-000010 amend: clarify assumptions",
+        body: FORM.replace("TASK-000001", "none").replace("lease: 7", "lease: none"),
+      },
+      gh: {
+        listCommits: async () => [{ message: MSG.replace("Task: TASK-000001", "Task: none") }],
+        listFiles: async () => [{ path, status: withdraw ? "added" : "modified" }],
+        readFile: async (sha, name) => {
+          if (sha === main) return name === finding ? before : undefined;
+          if (sha === parent) return name === finding ? original : undefined;
+          return name === path ? after : undefined;
+        },
+        queuedRevision: async () => ({ parent, changed: false }),
+        isMaintainer: async () => maintainer,
+      },
+    }).deps;
+  }
+  it.each([[finding, updated], [evidence, "trace"], [withdrawal, withdrawn]])("requires the original author's identity for %s", async (path, after) => {
+    const check = async (before?: string, maintainer = false) => (await evaluatePr(change(path, before, after, maintainer), "pull_request", 5)).decision;
+    expect((await check(original)).conclusion).toBe("success");
+    for (const maintainer of [false, true]) {
+      const bad = await check(original.replace("42", "22"), maintainer);
+      expect(bad.issues).toContainEqual({ path: finding, rule: "gate.not-finding-author" });
+      expect(bad.close).toBeNull();
+    }
+    for (const missing of [undefined, "invalid", original.replace("FND-000010", "FND-000011")]) {
+      expect((await check(missing)).issues).toContainEqual({ path: finding, rule: "gate.missing-base-finding" });
+    }
+  });
+  it("uses the preceding squash as the trusted base during queue checks", async () => {
+    const deps = change(finding, original.replace("42", "22"));
+    expect((await evaluatePr(deps, "merge_group", 5, group)).decision.conclusion).toBe("success");
+  });
+  it.each(["FND-000010", "2026-12-01", "11, 42"])("keeps the original metadata (%s)", async value => {
+    const deps = change(finding, original, updated.replace(value, "43"));
+    expect((await evaluatePr(deps, "pull_request", 5)).decision.issues).toContainEqual({ path: finding, rule: "gate.immutable-metadata" });
+  });
+  it("blocks misattributed findings before intake", async () => {
+    const { deps, calls } = fake({ gh: { readFile: async () => original } });
+    const result = await handleHygiene(ev(), deps);
+    expect(result.intake).toEqual([]);
+    expect(calls.checks[0]).toMatchObject({ conclusion: "failure" });
+  });
+  it("rejects rewriting findings or evidence through ordinary task branches", async () => {
+    for (const path of [finding, evidence]) {
+      const { deps } = fake({ gh: { listFiles: async () => [{ path, status: "modified" }] } });
+      expect((await evaluatePr(deps, "pull_request", 5)).decision.reasons).toContain("paths");
+    }
+  });
 });

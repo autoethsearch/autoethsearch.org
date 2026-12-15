@@ -3,6 +3,7 @@
 // The check-run output carries only structured fields generated here (REQ-577) — never free text from the PR.
 import { changesRelease, PROTOCOL_OWNER } from "../../../checker/src/protocol-review.ts";
 import { checkPr, type CommitInput, type PrFile, type PrForm } from "../../../checker/src/pr.ts";
+import { recordOwnership } from "./record-ownership.ts";
 import { candidateShape } from "./baseline.ts";
 import { parseFrontMatter } from "../../../checker/src/frontmatter.ts";
 import { SEQ_ID } from "../../../checker/src/ids.ts";
@@ -52,6 +53,7 @@ export interface GateInput {
   filesIncomplete?: boolean;
   /** Text of added/changed content files (path → text), for content lint. */
   contents: Record<string, string>;
+  baseContents?: ReadonlyMap<string, string>;
   form?: PrForm;
   author: { tier: Tier; open_prs: number; maintainer: boolean; open_prs_limit?: number; unverified?: boolean };
   lease: LeaseVerification;
@@ -176,6 +178,13 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
   const orchestratorVerified = kind === "orchestrator" && input.sameRepository === true && Number.isSafeInteger(input.pr.author_id)
     && input.pr.author_id > 0 && String(input.pr.author_id) === input.orchestratorBotUserId;
   const isRecordPr = !r.platform && kind !== "maintainer";
+
+  if (isRecordPr && r.branch && !orchestratorVerified) {
+    for (const e of recordOwnership(r.branch, input.pr.author_id, input.files, input.contents, input.baseContents ?? new Map())) {
+      errors.push(e);
+      reasons.add(reasonFor(e.rule));
+    }
+  }
 
   // Maintainers using task branches participate on the same terms as contributors.
   const wrongFork = isRecordPr && kind !== "orchestrator"
