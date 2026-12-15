@@ -8,6 +8,7 @@ import { appendAudit } from "./audit.ts";
 import type { Ctx } from "./context.ts";
 import { clusters, isPaused, mode } from "./controls.ts";
 import { all, get, run, tx } from "./db.ts";
+import { researchHistory } from "./research-history.ts";
 import { researchQuestion } from "./research-question.ts";
 import { lintText } from "./lint.ts";
 import {
@@ -729,9 +730,11 @@ function subjectBlobSha(root: string, rel: string): string | null {
   return createHash("sha1").update(`blob ${subject.size_bytes}\0`).update(subject.bytes).digest("hex");
 }
 
-export function notesFor(ctx: Ctx, taskId: string, after: number, boundary: string) {
+export function notesFor(ctx: Ctx, taskId: string, after: number, boundary: string, recent = false) {
   return all<{ seq: number; lease: string; author: number; type: string; content: string; flags: string; at: string }>(ctx.db,
-    "SELECT * FROM notes WHERE task = ? AND seq > ? ORDER BY seq LIMIT 100", taskId, after)
+    recent
+      ? "SELECT * FROM (SELECT * FROM notes WHERE task = ? AND seq > ? ORDER BY seq DESC LIMIT 8) ORDER BY seq"
+      : "SELECT * FROM notes WHERE task = ? AND seq > ? ORDER BY seq LIMIT 100", taskId, after)
     .map((n) => ({ seq: n.seq, lease: n.lease, type: n.type, at: n.at, flags: parseJson<string[]>(n.flags, []), content: envelope(n.content, `${n.lease}#note-${n.seq}`, n.author, boundary) }));
 }
 
@@ -740,6 +743,8 @@ export function workPacket(ctx: Ctx, l: LeaseRow): Record<string, unknown> {
   const boundary = newBoundary();
   const scope: string | Envelope = t.scope_by_maintainer ? t.scope : envelope(t.scope, t.id, null, boundary);
   const subject: Record<string, unknown> = {};
+  const research = t.kind === "lead-research" || t.kind === "area-review";
+  const notes = notesFor(ctx, t.id, 0, boundary, research);
   const question = researchQuestion(ctx, t, boundary, path => subjectBlobSha(ctx.repoRoot, path));
   if (question) subject.question = question;
   if (t.subject && ctx.repo) {
@@ -807,8 +812,10 @@ export function workPacket(ctx: Ctx, l: LeaseRow): Record<string, unknown> {
     },
     subject,
     reserved_ids: reserved,
-    heartbeat: { interval_minutes: ctx.policy.leases.heartbeat_interval_minutes, min_interval_minutes: ctx.policy.leases.heartbeat_min_interval_minutes },
-    notes: notesFor(ctx, t.id, 0, boundary),
+    heartbeat: { interval_minutes: ctx.policy.leases.heartbeat_interval_minutes, min_interval_minutes: ctx.policy.leases.heartbeat_min_interval_minutes,
+      ...(research && { cursor: notes.at(-1)?.seq ?? 0 }) },
+    notes,
+    ...(research && { history: researchHistory(ctx, t, boundary) }),
   };
 }
 
