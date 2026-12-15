@@ -8,7 +8,7 @@ max_image_bytes: 204800
 image_types: [png, webp]
 # Platform brand assets (ADR 0022): exact paths, each with its own byte cap. Generated outputs are listed
 # in site/brand/SHA256SUMS. Source files are pinned in site/brand/SOURCES.sha256.
-# Allowed only in a platform PR from a maintainer branch (m/<area>); every other PR
+# Allowed in website/docs-only PRs and platform PRs on m/<area>. Other PRs
 # keeps the contributor rule (images only under explainer/, REQ-771).
 platform_brand_assets:
   site/brand/og.svg: 32768

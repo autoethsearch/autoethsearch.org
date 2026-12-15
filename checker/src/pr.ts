@@ -100,6 +100,23 @@ export interface CommitInput {
   message: string;
 }
 
+function validSignoffs(trailers: Map<string, string[]> | undefined): boolean {
+  const values = trailers?.get("signed-off-by");
+  return !!values?.length && values.every(s => /^\S.* <[^<>\s@]+@[^<>\s]+>$/.test(s));
+}
+
+/** Website and documentation contributors certify each commit, including intermediate commits. */
+export function checkSignoffs(commits: CommitInput[]): Issue[] {
+  if (!commits.length) return [err("commits", "pr.commit-count", "expected at least one commit")];
+  const issues: Issue[] = [];
+  commits.forEach((c, i) => {
+    if (!validSignoffs(parseTrailers(c.message))) {
+      issues.push(err(`commit ${c.sha ?? i + 1}`, "pr.trailer-dco", "needs a Signed-off-by: Name <email> trailer (DCO)"));
+    }
+  });
+  return issues;
+}
+
 /**
  * REQ-541: exactly one commit whose message ends with `Agent: <tool>/<model>`, `Task: <TASK-id|none>` and
  * `Signed-off-by:` trailers. `Task` must name the branch's task on `t/` branches (`unsolicited-finding` on a finding
@@ -128,8 +145,7 @@ export function checkCommits(commits: CommitInput[], branch?: BranchInfo): Issue
       }
       if (!branch.task && branch.kind !== "orchestrator" && v !== "none") out.push(err(where, "pr.trailer-task", `lease-free ${branch.kind} PRs use \`Task: none\``));
     }
-    const sob = one("Signed-off-by");
-    if (!sob?.length || !sob.every((s) => /^\S.* <[^<>\s@]+@[^<>\s]+>$/.test(s))) out.push(err(where, "pr.trailer-dco", "needs a `Signed-off-by: Name <email>` trailer (DCO)"));
+    if (!validSignoffs(t)) out.push(err(where, "pr.trailer-dco", "needs a `Signed-off-by: Name <email>` trailer (DCO)"));
   });
   return out;
 }
@@ -183,8 +199,7 @@ export function checkMainCommits(commits: CommitInput[]): Issue[] {
     if (agent?.length !== 1 || !AGENT_TRAILER.test(agent[0] ?? "")) out.push(err(where, "main.trailer-agent", "needs exactly one `Agent: <tool>/<model>` trailer"));
     const task = t.get("task");
     if (task?.length !== 1 || !TASK_TRAILER.test(task[0] ?? "")) out.push(err(where, "main.trailer-task", "needs exactly one `Task: <TASK-id | unsolicited-finding | none>` trailer"));
-    const sob = t.get("signed-off-by");
-    if (!sob?.length || !sob.every((s) => /^\S.* <[^<>\s@]+@[^<>\s]+>$/.test(s))) out.push(err(where, "main.trailer-dco", "needs a `Signed-off-by: Name <email>` trailer (DCO)"));
+    if (!validSignoffs(t)) out.push(err(where, "main.trailer-dco", "needs a `Signed-off-by: Name <email>` trailer (DCO)"));
   });
   return out;
 }
@@ -322,6 +337,13 @@ function isUnsafePath(p: string): boolean {
   return !p || p.startsWith("/") || p.includes("\\") || p.includes("//") || p.split("/").some((s) => s === "" || s === "." || s === "..");
 }
 
+/** Classify the complete diff, never a contributor-supplied branch name or label. */
+export function isSiteOrDocsChange(files: PrFile[]): boolean {
+  return files.length > 0 && files.every(f => f.status !== "renamed" || !!f.previous)
+    && withRenameSources(files).every(({ path }) => !isUnsafePath(path)
+      && (path.startsWith("site/") || path.startsWith("docs/") || (!path.includes("/") && path.endsWith(".md"))));
+}
+
 /** Root files (`/*`) and every platform path need a human maintainer (REQ-701, REQ-753). */
 export function isPlatformPath(path: string, policy: Policy): boolean {
   return !path.includes("/") || matchAny(path, policy.paths.platform) || matchAny(path, EXTRA_PLATFORM);
@@ -379,8 +401,8 @@ const BINARY_EXT = /\.(?:png|jpe?g|gif|webp|svg|bmp|ico|pdf|zip|gz|tgz|xz|bz2|7z
 
 /**
  * REQ-771: 256 KB per file, 1 MB for proof sources, images only under explainer/ from the allowed types, < 200 KB.
- * ADR 0022: a platform PR from a maintainer branch (`platformBrand`) may also carry the exact paths in
- * `platform_brand_assets`, each within its own byte cap. Contributor PRs never get this exception.
+ * ADR 0022: a site-only or maintainer platform PR (`platformBrand`) may also carry the exact paths in
+ * `platform_brand_assets`, each within its own byte cap. Research submissions never get this exception.
  */
 export function checkFileSizes(files: PrFile[], policy: Policy, opts: { platformBrand?: boolean } = {}): Issue[] {
   const p = policy.paths as unknown as { max_file_bytes: number; max_proof_file_bytes: number; max_image_bytes: number; image_types: string[]; platform_brand_assets?: Record<string, number> };
@@ -428,6 +450,7 @@ export interface PrInput {
 }
 
 export interface PrCheckResult {
+  siteOrDocs: boolean;
   issues: Issue[];
   branch?: BranchInfo;
   paths: PathClassification;
@@ -454,19 +477,24 @@ export function checkOrgOnlyTick(body: string | undefined, branch: BranchInfo | 
 /** All PR-level hygiene checks in one call. Content/schema checks run separately on the merged tree (validate.ts). */
 export function checkPr(input: PrInput, policy: Policy): PrCheckResult {
   const issues: Issue[] = [];
-  const branch = parseBranch(input.branch);
-  issues.push(...checkPrNaming(input.branch, input.title, input.form, { taskKind: input.taskKind }));
-  issues.push(...checkCommits(input.commits, branch));
+  const siteOrDocs = !input.filesIncomplete && isSiteOrDocsChange(input.files);
+  const branch = siteOrDocs ? undefined : parseBranch(input.branch);
+  if (siteOrDocs) {
+    issues.push(...checkSignoffs(input.commits));
+  } else {
+    issues.push(...checkPrNaming(input.branch, input.title, input.form, { taskKind: input.taskKind }));
+    issues.push(...checkCommits(input.commits, branch));
+  }
   const orgs = policy.contentLint.upstream_orgs;
   issues.push(...lintNotifications(input.title, "PR title", orgs));
   if (input.body) issues.push(...lintNotifications(input.body, "PR body", orgs));
-  issues.push(...checkOrgOnlyTick(input.body, branch));
+  if (!siteOrDocs) issues.push(...checkOrgOnlyTick(input.body, branch));
   input.commits.forEach((c, i) => issues.push(...lintNotifications(c.message, `commit ${c.sha ?? i + 1}`, orgs)));
   const files = withRenameSources(input.files);
   if (input.filesIncomplete) issues.push(err("files", "paths.incomplete", "the PR changes more files than could be listed; split it"));
   issues.push(...checkTreeEntries(files));
   const paths = classifyPaths(files, policy);
-  issues.push(...checkFileSizes(files, policy, { platformBrand: branch?.kind === "maintainer" && paths.platform.length > 0 }));
+  issues.push(...checkFileSizes(files, policy, { platformBrand: siteOrDocs || (branch?.kind === "maintainer" && paths.platform.length > 0) }));
   const kind = branch && pathKind(branch, input.taskKind);
   if (kind) issues.push(...checkPaths(kind, files, policy, { finding: branch?.finding, review: branch?.review }));
   else if (branch && (branch.kind === "deliverable" || branch.kind === "finding" || branch.kind === "review") && !input.taskKind) {
@@ -474,9 +502,10 @@ export function checkPr(input: PrInput, policy: Policy): PrCheckResult {
   }
   return {
     issues,
+    siteOrDocs,
     branch,
     paths,
-    platform: paths.platform.length > 0 || branch?.kind === "maintainer" || input.filesIncomplete === true,
+    platform: siteOrDocs || paths.platform.length > 0 || branch?.kind === "maintainer" || input.filesIncomplete === true,
     approvalGated: paths.approvalGated.length > 0 || branch?.kind === "orchestrator",
   };
 }

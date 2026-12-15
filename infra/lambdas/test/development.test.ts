@@ -12,7 +12,7 @@ function fixture() {
   const repository = { databaseId: 1494257570, ref: { target: { oid: base } }, pullRequest: {
     author, state: "OPEN", isDraft: false, headRepository: { databaseId: 1494257570 },
     headRefName: pr.head_ref, baseRefName: "main", baseRefOid: base, headRefOid: head, changedFiles: 1,
-    commits: { totalCount: 1, nodes: [{ commit: { oid: head,
+    commits: { totalCount: 1, pageInfo: { hasNextPage: false, endCursor: null as string | null }, nodes: [{ commit: { oid: head,
       signature: { isValid: true, state: "VALID", signer: { databaseId: author.databaseId } } } }] },
     latestOpinionatedReviews: { pageInfo: { hasNextPage: false }, nodes: [] as { state: string }[] },
   } };
@@ -20,7 +20,7 @@ function fixture() {
     { id: author.databaseId, login: author.login, since: "", reason: "", granted_by: "" },
   ] };
   const reader = { repo: "ethfleet/sphincs.review", graphql: async <T>() => ({ repository }) as T };
-  return { reader, governance, repository, p: repository.pullRequest, check: () => signedMaintainerHead(reader, { sha: base, governance }, pr) };
+  return { reader, governance, repository, p: repository.pullRequest, check: (commits?: string[]) => signedMaintainerHead(reader, { sha: base, governance }, pr, commits) };
 }
 
 it("binds the signature, roster, PR, outstanding reviews and main policy to the current head", async () => {
@@ -69,4 +69,24 @@ it("retains review for unverified branches, records, mixed PRs and rename source
       "tasks/TASK-000001.md", "findings/FND-000001/decisions/x.md"].map(path => ({ files: [change, { ...change, path }] })),
     { files: [{ ...change, status: "renamed" as const, previous: "reviews/REV-000002.md" }] },
   ]) expect(evaluateGate({ ...input, ...fields }, active).reasons).toContain("platform-approval-required");
+});
+
+
+it("checks earlier signatures and the exact list of commits across pages", async () => {
+  const prior = "c".repeat(40);
+  const f = fixture();
+  f.p.commits.totalCount = 2;
+  const first = structuredClone(f.repository);
+  const commits = first.pullRequest.commits;
+  commits.nodes[0]!.commit.oid = prior;
+  commits.pageInfo = { hasNextPage: true, endCursor: "first" };
+  f.reader.graphql = async <T>(_q?: string, vars?: { after?: string }) =>
+    ({ repository: vars?.after === "first" ? f.repository : first }) as T;
+  expect(await f.check([prior, head])).toBe(true);
+  expect(await f.check([base, head])).toBe(false);
+  commits.nodes[0]!.commit.signature.signer.databaseId = 2;
+  expect(await f.check([prior, head])).toBe(false);
+  commits.nodes[0]!.commit.signature.signer.databaseId = author.databaseId;
+  commits.pageInfo.hasNextPage = false;
+  expect(await f.check([prior, head])).toBe(false);
 });

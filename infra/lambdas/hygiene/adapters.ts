@@ -249,7 +249,7 @@ export function makeGithubPort(gh: GitHubClient, trees: HeadTrees, trusted: Trus
       const repo = p.head.repo;
       const authorFork = !sameRepository && repo?.fork === true && repo.owner?.type === "User"
         && repo.owner.id === p.user?.id && repo.owner.id > 0;
-      return { number: p.number, head_sha: p.head.sha, head_ref: p.head.ref, sameRepository, authorFork, title: p.title, body: p.body, author_id: p.user?.id ?? 0, author_login: p.user?.login ?? "", state: p.state, changed_files: p.changed_files };
+      return { number: p.number, head_sha: p.head.sha, head_ref: p.head.ref, sameRepository, authorFork, title: p.title, body: p.body, author_id: p.user?.id ?? 0, author_login: p.user?.login ?? "", state: p.state, changed_files: p.changed_files, commits: p.commits };
     },
     async listCommits(n): Promise<CommitInput[]> {
       return (await gh.listPrCommits(n)).map((c) => ({ sha: c.sha, message: c.commit.message }));
@@ -302,7 +302,7 @@ export function makeGithubPort(gh: GitHubClient, trees: HeadTrees, trusted: Trus
       }
       return [...nums].sort((a, b) => a - b);
     },
-    signedMaintainerHead: pr => signedMaintainerHead(gh, trusted, pr),
+    signedMaintainerHead: (pr, commits) => signedMaintainerHead(gh, trusted, pr, commits),
     expectedBaseline: (pr, contents) => expectedBaseline(gh, trees, trusted.sha, pr, contents, read),
     async isMaintainer(userId) {
       return maintainers.has(userId);

@@ -5,7 +5,7 @@
 import { parseFrontMatter } from "../../../checker/src/frontmatter.ts";
 import type { Issue } from "../../../checker/src/issues.ts";
 import type { Policy } from "../../../checker/src/policy.ts";
-import { parseBranch, type CommitInput, type PrFile, type PrForm } from "../../../checker/src/pr.ts";
+import { isSiteOrDocsChange, parseBranch, type CommitInput, type PrFile, type PrForm } from "../../../checker/src/pr.ts";
 import type { TaskKind, Tier } from "../../../checker/src/model.ts";
 import { BudgetExhaustedError } from "../lib/github.ts";
 import type { NormalizedEvent } from "../webhook-ingest/core.ts";
@@ -28,6 +28,7 @@ export interface PrDetails {
   state?: string;
   /** GitHub's count of changed files; the file listing stops at 3000. Unknown counts as incomplete. */
   changed_files?: number;
+  commits?: number;
 }
 
 export interface GithubPort {
@@ -39,7 +40,7 @@ export interface GithubPort {
   listApprovals(number: number): Promise<{ user_id: number }[]>;
   /** PRs for a head SHA in a merge_group batch. */
   prsForMergeGroup(headSha: string): Promise<number[]>;
-  signedMaintainerHead?(pr: PrDetails): Promise<boolean>;
+  signedMaintainerHead?(pr: PrDetails, commits: string[]): Promise<boolean>;
   expectedBaseline?(pr: PrDetails, contents: Record<string, string>): Promise<Map<string, string> | undefined>;
   isMaintainer(userId: number): Promise<boolean>;
   postCheckRun(run: { name: string; head_sha: string; external_id: string; conclusion: "success" | "failure"; output: { title: string; summary: string } }): Promise<void>;
@@ -231,14 +232,22 @@ export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "mer
     if (t !== undefined) contents[f.path] = t;
   }
   // After the contents: a review PR may name its lease only in the review record it adds.
-  const lease = await verify(deps, pr, contents);
+  const filesIncomplete = files.length !== pr.changed_files;
+  const siteOrDocs = !filesIncomplete && isSiteOrDocsChange(files);
+  const lease: LeaseVerification = siteOrDocs ? { status: "none" } : await verify(deps, pr, contents);
   const treeIssues = await deps.validateTree(pr, changed.map((f) => f.path), mergeGroupSha);
   const body = pr.body ?? "";
+  const shas = commits.map(c => c.sha ?? "");
+  const complete = shas.length === pr.commits && shas.at(-1) === pr.head_sha
+    && shas.every(Boolean) && new Set(shas).size === shas.length;
+  if (siteOrDocs && !complete) {
+    treeIssues.push({ path: "commits", rule: "pr.commit-count", level: "error", message: "Incomplete commit list" });
+  }
   // Verify the live PR again for the queue. Do not rely on a passing PR check or a PR-supplied identity.
   const verifiedDevelopmentHead = deps.policy.paths.maintainer_development === true && maintainer
-    && !authorUnverified && pr.sameRepository === true && parseBranch(pr.head_ref)?.kind === "maintainer"
-    && commits.length === 1 && commits[0]?.sha === pr.head_sha && files.length === pr.changed_files
-    && (await gh.signedMaintainerHead?.(pr)) === true;
+    && !authorUnverified && pr.sameRepository === true && !filesIncomplete
+    && (siteOrDocs ? complete : parseBranch(pr.head_ref)?.kind === "maintainer" && shas.length === 1 && shas[0] === pr.head_sha)
+    && (await gh.signedMaintainerHead?.(pr, shas)) === true;
   const expectedBaseline = verifiedDevelopmentHead && candidateShape(pr.head_ref, files)
     && !approvals.some(a => a.maintainer && !a.involved && a.user_id !== pr.author_id)
     ? await gh.expectedBaseline?.(pr, contents) : undefined;
@@ -246,7 +255,7 @@ export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "mer
     verifiedDevelopmentHead, expectedBaseline,
     event,
     pr: { number, head_sha: pr.head_sha, branch: pr.head_ref, title: pr.title, body, author_id: pr.author_id, author_login: pr.author_login },
-    commits, files, filesIncomplete: pr.changed_files === undefined || files.length < pr.changed_files,
+    commits, files, filesIncomplete,
     contents, form: parsePrForm(body), author: { ...author, maintainer, unverified: authorUnverified }, lease, approvals, treeIssues,
     sameRepository: pr.sameRepository, authorFork: pr.authorFork,
     orchestratorBotUserId: deps.orchestratorBotUserId,
@@ -275,7 +284,7 @@ export function authorChecks(d: GateDecision): "passing" | "failing" {
 async function intakeEvent(deps: HygieneDeps, pr: PrDetails, d: GateDecision): Promise<Record<string, unknown>> {
   const ev: Record<string, unknown> = {
     type: "pr.opened", pr: pr.number, author: pr.author_id, author_login: pr.author_login,
-    lease: parseBranch(pr.head_ref)?.lease ?? null, checks: authorChecks(d),
+    lease: d.siteOrDocs ? null : parseBranch(pr.head_ref)?.lease ?? null, checks: authorChecks(d),
     pr_url: `${deps.repoUrl}/pull/${pr.number}`,
   };
   if (d.intake) {

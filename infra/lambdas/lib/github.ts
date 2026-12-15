@@ -168,6 +168,8 @@ export interface GhPull {
   labels?: { name: string }[];
   /** Present on a single-PR GET; the files listing stops at 3000 of them. */
   changed_files?: number;
+  /** PR commit count, independent of the paginated list. */
+  commits?: number;
 }
 
 export interface GhPullFile {

@@ -1,5 +1,8 @@
 <!--
-Fill in every field. A blank PR body is closed with reason code `no-form` (REQ-721).
+Only editing site/, docs/ or root *.md files? Replace this entire template with a short description.
+Use any branch name and sign off every commit with git commit -s. Multiple commits are welcome.
+
+For other changes, fill in every field. A blank body fails the check with `no-form` (REQ-721).
 Branch, title and these fields must name the same IDs (REQ-711). One squashed commit with
 `Agent:`, `Task:` and `Signed-off-by:` trailers (REQ-541). Leave fields that do not apply as `none`.
 -->

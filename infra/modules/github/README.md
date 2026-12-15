@@ -144,7 +144,11 @@ need owner identity data such as a billing email. They also feed the read-only d
 
 ## Squash commit message (REQ-541)
 
-Each PR is a single commit whose message ends in the trailer block `Agent: <tool>/<model>`, `Task: <TASK-id|none>`
+Enable **Require contributors to sign off on web-based commits**. Every PR commit needs a DCO sign-off.
+[Website and documentation PRs](../../../CONTRIBUTING.md#website-and-documentation) may contain multiple
+commits. The gate checks each sign-off before merge. The audit checks the resulting squash on main.
+
+Other PRs have a single commit whose message ends in the trailer block `Agent: <tool>/<model>`, `Task: <TASK-id|none>`
 and `Signed-off-by: Name <email>`. `sphincs-gate` checks this (ADR 1005). With "Pull request title and commit
 details", the squash commit on `main` is `<PR title> (#<n>)`, a blank line, then the commit's message, so the
 trailer block stays the last paragraph. `hygiene` relies on that ` (#<n>)` suffix to find the PRs in a merge group.

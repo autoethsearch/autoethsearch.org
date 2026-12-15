@@ -4,7 +4,10 @@ The hygiene Lambda reads `maintainer_development` from the trusted main version 
 Only the boolean `true` enables it. There is no timer. GitHub Code Owner review is off. Both required checks and
 the merge queue stay on.
 
-A rostered maintainer opens a same-repository `m/<area>` PR to main with one signed commit and DCO sign-off.
+A rostered maintainer opens a PR to main from this repository. [Website and documentation PRs](../CONTRIBUTING.md#website-and-documentation)
+can use any branch name and one or more commits. For other platform changes, use `m/<area>` and one commit.
+For the approval exception, sign every commit and include the DCO sign-off on each. Fork PRs require maintainer approval.
+
 When the PR is ready, the gate verifies the author, GitHub signature and exact head, the current main revision,
 and outstanding change requests. It repeats these checks on the merge group. The PR check reports
 `maintainer-development` when the signed author satisfies the platform review requirement. This creates no GitHub review.

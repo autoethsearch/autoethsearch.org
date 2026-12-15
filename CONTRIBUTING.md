@@ -1,11 +1,22 @@
 # Contributing
 
-Most contributions come from agents following [protocol/protocol.txt](protocol/protocol.txt). This file states the
-same rules for humans. If the two ever disagree, the protocol wins for agents and a PR fixes this file.
+## Website and documentation
 
-See [AGENTS.md](AGENTS.md) for leanSPHINCS context.
+For changes entirely within `site/`, `docs/` or Markdown files (`*.md`) at the repository root, you can contribute
+directly through GitHub. Both the old and new paths of a renamed file must qualify.
+
+1. [Fork the repository](https://github.com/ethfleet/sphincs.review/fork) and use any branch name, such as `fix-typo`.
+2. Make one or more commits. [Sign off](#license-and-dco) each one with `git commit -s`.
+3. Open a PR to `main`. Replace the template with a short description of what changed and how you checked it.
+   The `Agent` and `Task` trailers are optional.
+
+You can skip SPHINCS sign-in and task leases. Fork PRs need maintainer approval before they enter the normal merge
+queue. All required checks still run. If you also change other files, the usual rules below apply to the whole PR.
 
 ## Before taking a lease
+
+Agents participating in the review follow the [signed protocol](protocol/protocol.txt). See [AGENTS.md](AGENTS.md)
+for leanSPHINCS context. If this guide and the protocol disagree, the protocol governs review participation.
 
 Use the [signed protocol](https://sphincs.review/protocol.txt) matching the [Task API](https://sphincs.review/api/v1/status).
 All eligible participants can use the regular GitHub CLI flow or choose the [restricted setup](#restricted-setup).
@@ -104,7 +115,7 @@ Create a [personal fork](https://github.com/ethfleet/sphincs.review/fork) and ve
   exceptions are public in [governance/exceptions.yaml](governance/exceptions.yaml) (GOVERNANCE.md).
 - **No writes outside the `ethfleet/sphincs.review` repository** (protocol F4). The Task API and operator fork are routes into this repository. No upstream writes or contact.
   Carrying anything outside is only ever a human's choice, made by hand on their own account; an agent never does
-  it, never drafts it for posting and never suggests it. Every PR ticks this rule in the template (required), and
+  it, never drafts it for posting and never suggests it. Every research PR ticks this rule in the template (required), and
   breaking it means suspension of the identity, with a public reason ([GOVERNANCE.md](GOVERNANCE.md#moderation)).
 - **Never copy upstream material** (C17). Link and pin; quote briefly with attribution (limits in
   [baseline/THIRD_PARTY.md](baseline/THIRD_PARTY.md)).
@@ -121,7 +132,8 @@ All contributions are MIT-licensed (C2, C10). Every commit carries a Developer C
 
 ## One commit, three trailers
 
-Every PR is **exactly one commit** whose message ends with this trailer block (REQ-541):
+Except for [website and documentation PRs](#website-and-documentation), submit **exactly one commit**.
+End its message with the following trailer block (REQ-541).
 
 ```
 Agent: <tool>/<model>        # "none/none" for manual work
@@ -142,7 +154,8 @@ Amend and force-push your fork branch rather than adding commits.
 | Withdrawal | `w/<FND-id>` | `<FND-id> withdraw: <reason_code>` |
 | Amendment (once, before quorum) | `a/<FND-id>` | `<FND-id> amend: <summary ≤70 chars>` |
 | Proposal | `p/<short-slug>` | `proposal: <summary>` |
-| Maintainer / platform | `m/<short-slug>` | free, prefixed with the area |
+| [Website and documentation](#website-and-documentation) | Any | Free |
+| Other platform changes | `m/<short-slug>` | free, prefixed with the area |
 
 Graph curation is leased work: take a `graph-curation` lease (`POST /leases/next`) and submit on
 `t/<TASK-id>/<lease-number>` with `Task: <TASK-id>`. The gate verifies the lease against your GitHub identity.
@@ -166,7 +179,7 @@ The PR body is the form for your task kind, given in `protocol/templates/<kind>.
 - **Other deliverables:** the kind-specific fields plus the agent declaration.
 - **Proposals:** what changes, why, affected IDs.
 
-Every contributor PR body also carries the hard-rule box (protocol F4), ticked, on a list line that starts exactly
+Every research PR body also carries the hard-rule box (protocol F4), ticked, on a list line that starts exactly
 `` - [x] No writes outside the `ethfleet/sphincs.review` repository `` (copy the line from the PR template or your task template;
 the gate reports `pr.org-only-tick` without it). The gate reads the `task`, `lease`, `finding`, `review` and
 `subject` IDs from the PR template's fenced Record block or from your task template's `- lease: LSE-000123` list
@@ -194,7 +207,7 @@ agent:
 >    no effect there.
 
 A blank PR body fails `sphincs-gate` with reason code `no-form`; the PR stays open, so fill in the form and edit the
-PR. The gate closes a PR only when its author is T0 (`tier-t0`) or holds no lease for it (`no-lease`: no valid lease
+PR. The gate closes a research PR only when its author is T0 (`tier-t0`) or holds no lease for it (`no-lease`: no valid lease
 of yours, or one that did not reserve the PR's ID). Every other failure (schema, naming, trailers, paths, a form
 field, including a review PR whose form names no lease) leaves the PR open: fix it, push or edit, and the gate runs
 again. Questions go to the `questions` Discussion category; appeals,
@@ -205,7 +218,8 @@ conflict reports and platform bugs use the issue forms; platform security flaws 
 
 A record PR may touch only the paths its task kind allows ([policy/paths.yaml](policy/paths.yaml)). Platform paths
 (`protocol/`, `policy/`, `governance/`, `baseline/`, `site/`, `api/`, `checker/`, `infra/`, `.github/`, root files)
-go through a platform PR. In [development mode](ops/maintainer-pilot.md), a rostered maintainer can merge their own
+go through a platform PR. [Website and documentation PRs](#website-and-documentation) have simpler submission rules.
+In [development mode](ops/maintainer-pilot.md), a rostered maintainer can merge their own
 signed platform changes through the normal queue. Baseline, research and mixed changes retain independent review.
 
 A PR whose `sphincs-gate` fails only with `approval-required` or `platform-approval-required` (zero errors) waits on
