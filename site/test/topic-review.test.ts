@@ -21,8 +21,8 @@ it("separates published work, participant votes and a reviewed answer", () => {
 it("flags gaps ahead of answers and never implies an unavailable count is zero", () => {
   const missing = topicReview(rows,new Set(["c"]),true);
   expect(missing.stage).toBe("incomplete");
-  expect(missing.summary).toBe("1 record · 1 finding with incomplete reviews");
+  expect(missing.summary).toBe("1 record · Review data unavailable");
   const mixed = topicReview(rows,new Set(["a","b","c"]),false);
   expect(mixed.stage).toBe("incomplete");
-  expect(mixed.summary).toContain("1 counted reviewer");
+  expect(mixed.summary).toContain("1 counted reviewer on complete records");
 });
