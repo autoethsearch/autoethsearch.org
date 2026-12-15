@@ -17,7 +17,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  activeImplementers, deriveFinding, deriveFollowUps, isReversalEvent, parseFrontMatter, deriveGraveyard, deriveNodeStatus, emptySnapshot, orchestratorBudget, escalationClosedFromSnapshot, loadPolicy, loadRepo, githubRelease, minisignKeyId, effectiveKeyring, minisignVerifyKeyring, parseKeyring, protocolDate,
+  activeImplementers, deriveFinding, deriveFollowUps, isReversalEvent, parseFrontMatter, deriveGraveyard, deriveNodeStatus, supersessions, emptySnapshot, orchestratorBudget, escalationClosedFromSnapshot, loadPolicy, loadRepo, githubRelease, minisignKeyId, effectiveKeyring, minisignVerifyKeyring, parseKeyring, protocolDate,
   type ApiSnapshot, type DerivedLead, type CommonFrontMatter, type DeriveContext, type DerivedGraveyardEntry, type FindingBundle,
   type FindingOutcome, type FindingState, type Link, type NodeStatus, type Policy, type RecordFile, type RepoContent,
   type ReviewFrontMatter, type ReviewerInfo, type Severity, type SnapshotDesignation, type SnapshotImplementerEntry, type SnapshotIntake, type SnapshotPerson, type SnapshotQuestion, type SnapshotTaskLive, type TaskFrontMatter,
@@ -498,6 +498,7 @@ export function backlinks(id: string): Map<string, ShownLink[]> {
 }
 
 const allReviews: RecordFile<ReviewFrontMatter>[] = [...repo.reviews, ...repo.findings.flatMap((b) => b.reviews)];
+const supersededBy = supersessions(repo, deriveCtx);
 export function nodeStatus(id: string): NodeStatus | null {
   const n = nodeIndex.get(id);
   if (!n || !/^(CON|SPC|COD|IMP|QST|EXP|TVS|ADP|PRF|GRV)-/.test(id)) return null;
@@ -505,7 +506,7 @@ export function nodeStatus(id: string): NodeStatus | null {
     return deriveNodeStatus(
       { path: n.path, data: n.data as unknown as CommonFrontMatter, body: n.body },
       allReviews.filter((r) => r.data.subject === id),
-      deriveCtx,
+      deriveCtx, supersededBy.get(id),
     );
   } catch {
     return n.data.deprecated ? "deprecated" : "draft";

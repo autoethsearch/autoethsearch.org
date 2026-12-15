@@ -11,17 +11,17 @@
 // Off switch: AUTO_REVIEW=0 (or no AUTO_REVIEW_FUNCTION_NAME): nothing is queued, dispatched or invoked; stored
 // designations keep their effect until a maintainer clears them (`auto-review clear`).
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { join, sep } from "node:path";
 import {
-  designationEffect, isProofRelated, deriveFinding, deriveNodeStatus, envelope, parseAutoReviewOutput, type AutoReviewJob, type AutoReviewKind,
+  designationEffect, isProofRelated, deriveFinding, deriveNodeStatus, supersessions, envelope, parseAutoReviewOutput, type AutoReviewJob, type AutoReviewKind,
   type CitationRef, type Designation, type RecordFile, type RepoContent, type Severity,
 } from "@sphincs/checker";
 import { appendAudit } from "./audit.ts";
 import type { Ctx } from "./context.ts";
 import { all, get, run, tx } from "./db.ts";
 import { settleLedger } from "./settle.ts";
-import { deriveCtx, refreshAllTiers } from "./tasks.ts";
+import { deriveCtx, refreshAllTiers, syncObjectReviews } from "./tasks.ts";
 import { ApiError, iso } from "./util.ts";
 
 export const AUTO_REVIEW_LIMITS = { perItemUsd: 2, perDayUsd: 50, perMonthUsd: 1000 } as const;
@@ -124,8 +124,41 @@ export function allDesignations(ctx: Ctx) {
 
 // ---------------------------------------------------------------- enqueue
 
-function hashRecord(r: RecordFile<unknown>): string {
-  return createHash("sha256").update(JSON.stringify([r.path, r.data, r.body])).digest("hex");
+function hashRecord(r: RecordFile<unknown>, evidence: string[] = []): string {
+  return createHash("sha256").update(JSON.stringify([r.path, r.data, r.body, ...evidence])).digest("hex");
+}
+
+// Include attached evidence in the identity of a review. Bound disk I/O, and never
+// transfer a confirmation when the evidence could not be compared in full.
+function evidenceHashes(root: string, files: string[]): string[] | null {
+  if (!files.length) return [];
+  let remaining = 8 * 1024 * 1024;
+  try {
+    const prefix = realpathSync(root) + sep;
+    const hashes: string[] = [];
+    for (const file of files) {
+      const path = realpathSync(join(root, file));
+      if (!path.startsWith(prefix)) return null;
+      const stat = statSync(path);
+      remaining -= stat.size;
+      if (!stat.isFile() || remaining < 0) return null;
+      hashes.push(file, createHash("sha256").update(readFileSync(path)).digest("hex"));
+    }
+    return hashes;
+  } catch {
+    return null;
+  }
+}
+
+// Only the update timestamp is cosmetic. A claim, attachment, pin, author or body
+// change requires a fresh confirmation even if the model reaches the same verdict.
+function reviewedSubstance(ctx: Ctx, job: JobRow): string | null {
+  const bundle = ctx.repo?.findings.find((b) => b.finding.data.id === job.object);
+  if (!bundle) return null;
+  const evidence = evidenceHashes(ctx.repoRoot, bundle.evidence);
+  if (!evidence || hashRecord(bundle.finding, evidence) !== job.content_hash) return null;
+  const { updated: _, ...data } = bundle.finding.data;
+  return hashRecord({ ...bundle.finding, data }, evidence);
 }
 
 interface Candidate {
@@ -137,17 +170,19 @@ interface Candidate {
 }
 
 function candidates(ctx: Ctx, repo: RepoContent): Candidate[] {
-  const dctx = { ...deriveCtx(ctx), designation: undefined }; // what the reviews alone say
+  const current = deriveCtx(ctx);
+  const supersededBy = supersessions(repo, current);
+  const dctx = { ...current, designation: undefined }; // what the reviews alone say
   const out: Candidate[] = [];
   for (const b of repo.findings) {
     const id = String(b.finding.data.id);
     const st = deriveFinding(b, dctx).state;
-    out.push({ kind: "finding", object: id, hash: hashRecord(b.finding as RecordFile<unknown>), open: ["in-review", "reopened", "contested", "escalated-review"].includes(st) });
+    out.push({ kind: "finding", object: id, hash: hashRecord(b.finding, evidenceHashes(ctx.repoRoot, b.evidence) ?? b.evidence), open: ["in-review", "reopened", "contested", "escalated-review"].includes(st) });
   }
   for (const n of repo.nodes as RecordFile<{ id?: string; type?: string }>[]) {
     const id = n.data.id;
     if (typeof id !== "string") continue;
-    const st = deriveNodeStatus(n as never, repo.reviews.filter((r) => r.data.subject === id), dctx);
+    const st = deriveNodeStatus(n as never, repo.reviews.filter((r) => r.data.subject === id), dctx, supersededBy.get(id));
     out.push({ kind: "object", object: id, hash: hashRecord(n as RecordFile<unknown>), open: st === "draft" });
   }
   return out;
@@ -355,7 +390,9 @@ export const resettleForTest = (ctx: Ctx, requestId: string): number => resettle
 
 function resettle(ctx: Ctx, requestId: string): number {
   if (!ctx.repo) return 0;
-  const n = settleLedger(ctx, ctx.repo, requestId);
+  const repo = ctx.repo;
+  tx(ctx.db, () => syncObjectReviews(ctx, repo, requestId, "system:auto-review"));
+  const n = settleLedger(ctx, repo, requestId);
   tx(ctx.db, () => refreshAllTiers(ctx, requestId));
   return n;
 }
@@ -392,17 +429,25 @@ export function applyResult(ctx: Ctx, ev: Record<string, unknown>, requestId: st
   const effect = designationEffect(j.kind, v.severity, v.verdict);
   const proofRelated = (j.kind === "finding" && proofRelatedRecord(ctx, j.object)) || v.proof_related;
   const prior = designationRow(ctx, j.object);
+  const substance = effect === "provisional" ? reviewedSubstance(ctx, j) : null;
+  const carry = prior?.confirmed_by && substance && prior.effect === effect && prior.verdict === v.verdict &&
+    prior.severity === v.severity && prior.duplicate_of === v.duplicate_of && prior.proof_related === Number(proofRelated) &&
+    get<{ hash: string }>(ctx.db, `SELECT json_extract(data, '$.substance') AS hash FROM audit
+      WHERE object = ? AND op = 'auto-review.designate' AND json_extract(data, '$.job') = ? ORDER BY seq DESC LIMIT 1`,
+    j.object, prior.job)?.hash === substance;
+  const confirmed_by = carry ? prior.confirmed_by : null;
+  const confirmed_at = carry ? prior.confirmed_at : null;
   tx(ctx.db, () => {
     run(ctx.db, "UPDATE auto_review_jobs SET state = 'done', actual_micros = ?, updated_at = ? WHERE id = ?", j.actual_micros + cost, now, j.id);
     run(ctx.db, `INSERT INTO designations (object, kind, job, content_hash, verdict, severity, confidence, duplicate_of, citations, reasoning, model, cost_micros, effect, confirmed_by, confirmed_at, at, proof_related)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,?,?) ON CONFLICT(object) DO UPDATE SET kind=excluded.kind, job=excluded.job, content_hash=excluded.content_hash,
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(object) DO UPDATE SET kind=excluded.kind, job=excluded.job, content_hash=excluded.content_hash,
       verdict=excluded.verdict, severity=excluded.severity, confidence=excluded.confidence, duplicate_of=excluded.duplicate_of, citations=excluded.citations,
-      reasoning=excluded.reasoning, model=excluded.model, cost_micros=excluded.cost_micros, effect=excluded.effect, confirmed_by=NULL, confirmed_at=NULL, at=excluded.at,
+      reasoning=excluded.reasoning, model=excluded.model, cost_micros=excluded.cost_micros, effect=excluded.effect, confirmed_by=excluded.confirmed_by, confirmed_at=excluded.confirmed_at, at=excluded.at,
       proof_related=excluded.proof_related, prover_verified_by=NULL, prover_verified_at=NULL, prover_evidence=NULL`,
-      j.object, j.kind, j.id, j.content_hash, v.verdict, v.severity, v.confidence, v.duplicate_of, JSON.stringify(v.citations), v.reasoning, model, cost, effect, now, proofRelated ? 1 : 0);
+      j.object, j.kind, j.id, j.content_hash, v.verdict, v.severity, v.confidence, v.duplicate_of, JSON.stringify(v.citations), v.reasoning, model, cost, effect, confirmed_by, confirmed_at, now, proofRelated ? 1 : 0);
     appendAudit(ctx.db, {
       at: now, actor: "system:auto-review", op: "auto-review.designate", object: j.object, prior_state: prior ? prior.verdict : null, new_state: v.verdict, request_id: requestId,
-      data: { job: j.id, kind: j.kind, content_hash: j.content_hash, verdict: v.verdict, severity: v.severity, confidence: v.confidence, duplicate_of: v.duplicate_of, citations: v.citations, reasoning: v.reasoning, model, cost_micros: cost, effect, at: now, proof_related: proofRelated },
+      data: { job: j.id, kind: j.kind, content_hash: j.content_hash, verdict: v.verdict, severity: v.severity, confidence: v.confidence, duplicate_of: v.duplicate_of, citations: v.citations, reasoning: v.reasoning, model, cost_micros: cost, effect, at: now, proof_related: proofRelated, substance, confirmed_by, confirmed_at },
     });
   });
   const posted = resettle(ctx, requestId);
@@ -525,8 +570,10 @@ export function replayAutoReview(ctx: Ctx, e: { op: string; object: string; acto
   switch (e.op) {
     case "auto-review.designate":
       run(ctx.db, `INSERT OR REPLACE INTO designations (object, kind, job, content_hash, verdict, severity, confidence, duplicate_of, citations, reasoning, model, cost_micros, effect, confirmed_by, confirmed_at, at, proof_related)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,?,?)`, e.object, String(d.kind), String(d.job), String(d.content_hash), String(d.verdict), (d.severity as string | null) ?? null,
-        Number(d.confidence), (d.duplicate_of as string | null) ?? null, JSON.stringify(d.citations ?? []), String(d.reasoning ?? ""), String(d.model ?? ""), Number(d.cost_micros ?? 0), String(d.effect), String(d.at ?? e.at), d.proof_related === true ? 1 : 0);
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, e.object, String(d.kind), String(d.job), String(d.content_hash), String(d.verdict), (d.severity as string | null) ?? null,
+        Number(d.confidence), (d.duplicate_of as string | null) ?? null, JSON.stringify(d.citations ?? []), String(d.reasoning ?? ""), String(d.model ?? ""), Number(d.cost_micros ?? 0), String(d.effect),
+        typeof d.confirmed_by === "string" ? d.confirmed_by : null, typeof d.confirmed_at === "string" ? d.confirmed_at : null,
+        String(d.at ?? e.at), d.proof_related === true ? 1 : 0);
       run(ctx.db, `INSERT INTO auto_review_jobs (id, kind, object, content_hash, state, actual_micros, day, month, created_at, updated_at) VALUES (?,?,?,?, 'done', ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET state = 'done', actual_micros = excluded.actual_micros`, String(d.job), String(d.kind), e.object, String(d.content_hash), Number(d.cost_micros ?? 0), e.at.slice(0, 10), e.at.slice(0, 7), e.at, e.at);
       return true;

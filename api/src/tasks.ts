@@ -2,7 +2,7 @@
 import { designationLookup, enqueueFromImport } from "./autoreview.ts";
 import { settleLedger } from "./settle.ts";
 import {
-  FOLLOW_UP_SUBJECT_PREFIX, GENERATED_TASK_ID_FLOOR, LEAD_AUTO_ID, autoTaskFollowUps, deriveFinding, deriveFollowUps, deriveNodeStatus, followUpPolicy, indexRepo, loadGovernance, loadRepo, type DeriveContext, type IndexedNode, type RepoContent, type Severity, type Tier, type CommonFrontMatter, type RecordFile,
+  FOLLOW_UP_SUBJECT_PREFIX, GENERATED_TASK_ID_FLOOR, LEAD_AUTO_ID, autoTaskFollowUps, deriveFinding, deriveFollowUps, deriveNodeStatus, countedNodeReviews, supersessions, followUpPolicy, indexRepo, loadGovernance, loadRepo, type DeriveContext, type IndexedNode, type RepoContent, type Severity, type Tier, type CommonFrontMatter, type RecordFile,
 } from "@sphincs/checker";
 import { appendAudit } from "./audit.ts";
 import type { Ctx } from "./context.ts";
@@ -495,7 +495,23 @@ function synthesize(ctx: Ctx, repo: RepoContent, requestId: string, actor: strin
       }
     }
   }
+  n += syncObjectReviews(ctx, repo, requestId, actor, dctx);
+  n += synthesizeFollowUps(ctx, repo, requestId, actor);
+  return n;
+}
+
+/** Refresh review tasks and tier matches on import and when a designation changes. */
+export function syncObjectReviews(ctx: Ctx, repo: RepoContent, requestId: string, actor: string, dctx = deriveCtx(ctx)): number {
+  let n = 0;
+  const q = ctx.policy.quorum;
+  const supersededBy = supersessions(repo, dctx);
   const nodeReviews = repo.reviews;
+  // A later round, conflict or supersession can invalidate a previously matched review.
+  // Leave explicit outcomes intact, including those written before the source was tagged.
+  run(ctx.db, `UPDATE review_history SET matched = NULL
+    WHERE matched IS NOT NULL AND source IN ('repo','lease') AND subject NOT LIKE 'FND-%'
+    AND NOT EXISTS (SELECT 1 FROM audit WHERE op = 'review.result' AND object = review_history.subject
+      AND json_extract(data, '$.reviewer') = review_history.reviewer)`);
   for (const r of nodeReviews) {
     const subj = repo.nodes.find((x) => x.data.id === r.data.subject) ?? repo.graveyard.find((x) => x.data.id === r.data.subject);
     recordReviewHistory(ctx, r.data.authors?.[0], subj?.data.authors ?? [], r.data.subject, r.data.created, "repo");
@@ -503,20 +519,21 @@ function synthesize(ctx: Ctx, repo: RepoContent, requestId: string, actor: strin
   for (const node of repo.nodes) {
     const id = node.data.id;
     if (typeof id !== "string") continue;
-    const status = deriveNodeStatus(node, nodeReviews.filter((r) => r.data.subject === id), dctx);
-    markMatched(ctx, id, status === "accepted" ? "support" : status === "rejected" ? "refute" : null,
-      nodeReviews.filter((r) => r.data.subject === id && typeof r.data.authors?.[0] === "number").map((r) => ({ reviewer: r.data.authors?.[0] as number, verdict: r.data.verdict })));
+    const reviews = nodeReviews.filter((r) => r.data.subject === id);
+    const status = deriveNodeStatus(node, reviews, dctx, supersededBy.get(id));
+    const { counted, round } = countedNodeReviews(node, reviews, dctx);
+    markMatched(ctx, id, status === "accepted" ? "support" : status === "rejected" ? "refute" : null, counted);
     // Decided (accepted or rejected, by reviews or by the automatic designation, ADR 0035) or deprecated: no review
     // task is made, and one made while the node was a draft is closed, as for a decided finding above.
     if (status !== "draft") {
       closeSubjectReviewTasks(ctx, id, requestId, actor);
       continue;
     }
-    reopenSubjectReviewTasks(ctx, id, requestId, actor);
+    reopenSubjectReviewTasks(ctx, id, round, requestId, actor);
     const prefix = id.split("-")[0] as string;
     const isProof = prefix === "PRF";
     n += ensureSynthetic(ctx, {
-      kind: isProof ? "statement-check" : "object-review", subject: id, round: 1, title: `${isProof ? "Statement check" : "Object review"} of ${id}`,
+      kind: isProof ? "statement-check" : "object-review", subject: id, round, title: `${isProof ? "Statement check" : "Object review"} of ${id}`,
       slots: (isProof ? (q.quorum.medium ?? 3) : q.curated_node.accept_supporting) + q.spare_review_slots, badgeSlots: isProof && badgeSlotAt(q, "medium") ? 1 : 0,
       minTier: isProof ? "T2" : "T1", track: TRACK_BY_NODE[prefix] ?? "general", authors: node.data.authors ?? [], severity: null,
       historicalSource: !!node.data.baseline && node.data.baseline !== repo.baselineCurrent,
@@ -532,20 +549,20 @@ function synthesize(ctx: Ctx, repo: RepoContent, requestId: string, actor: strin
     const reviews = nodeReviews.filter((r) => r.data.subject === g.data.id);
     // Matched as for a node: the verdict agrees with the record's
     // derived status, so these reviews count for T3 and are paid `review_matched_object` (`matchedObjectReviews`).
-    const status = deriveNodeStatus(g as RecordFile<CommonFrontMatter>, reviews, dctx);
-    markMatched(ctx, g.data.id, status === "accepted" ? "support" : status === "rejected" ? "refute" : null,
-      reviews.filter((r) => typeof r.data.authors?.[0] === "number").map((r) => ({ reviewer: r.data.authors?.[0] as number, verdict: r.data.verdict })));
-    if (required <= 0 || reviews.length >= required) {
+    const node = g as RecordFile<CommonFrontMatter>;
+    const status = deriveNodeStatus(node, reviews, dctx, supersededBy.get(g.data.id));
+    const { counted, round } = countedNodeReviews(node, reviews, dctx);
+    markMatched(ctx, g.data.id, status === "accepted" ? "support" : status === "rejected" ? "refute" : null, counted);
+    if (required <= 0 || counted.length >= required || status !== "draft") {
       closeSubjectReviewTasks(ctx, g.data.id, requestId, actor);
       continue;
     }
-    reopenSubjectReviewTasks(ctx, g.data.id, requestId, actor);
+    reopenSubjectReviewTasks(ctx, g.data.id, round, requestId, actor);
     n += ensureSynthetic(ctx, {
-      kind: "object-review", subject: g.data.id, round: 1, title: `Object review of ${g.data.id}`, slots: required,
+      kind: "object-review", subject: g.data.id, round, title: `Object review of ${g.data.id}`, slots: required,
       badgeSlots: 0, minTier: "T1", track: "general", authors: g.data.authors ?? [], severity: null, targets: [g.data.id], baseline: g.data.baseline ?? repo.baselineCurrent, pins: pinIdsOf(g.data),
     }, requestId, actor) ? 1 : 0;
   }
-  n += synthesizeFollowUps(ctx, repo, requestId, actor);
   return n;
 }
 
@@ -557,7 +574,7 @@ function pinIdsOf(data: { pins?: unknown }): string[] {
 /** Audit reason of a review task the import closed because its subject no longer needs reviews. */
 export const SUBJECT_DECIDED = "subject-decided";
 const SUBJECT_UNDECIDED = "subject-undecided";
-/** The synthetic review kinds whose subject is a graph node, a deliverable or a graveyard record (round 1, subject = its ID). */
+/** The synthetic review kinds whose subject is a graph node, a deliverable or a graveyard record (subject = its ID). */
 const OBJECT_REVIEW_KINDS = "('object-review', 'statement-check')";
 
 /**
@@ -566,8 +583,9 @@ const OBJECT_REVIEW_KINDS = "('object-review', 'statement-check')";
  * the task are not touched and may still heartbeat, submit and be credited. Second-look and focus tasks have a
  * suffixed subject and are not matched.
  */
-function closeSubjectReviewTasks(ctx: Ctx, subject: string, requestId: string, actor: string): void {
-  for (const t of all<{ id: string }>(ctx.db, `SELECT id FROM tasks WHERE synthetic = 1 AND kind IN ${OBJECT_REVIEW_KINDS} AND subject = ? AND base_state = 'open'`, subject)) {
+function closeSubjectReviewTasks(ctx: Ctx, subject: string, requestId: string, actor: string, keepRound?: number): void {
+  for (const t of all<{ id: string; subject_round: number }>(ctx.db, `SELECT id, subject_round FROM tasks WHERE synthetic = 1 AND kind IN ${OBJECT_REVIEW_KINDS} AND subject = ? AND base_state = 'open'`, subject)) {
+    if (t.subject_round === keepRound) continue;
     run(ctx.db, "UPDATE tasks SET base_state = 'done' WHERE id = ?", t.id);
     appendAudit(ctx.db, { at: iso(ctx.now()), actor, op: "task.state", object: t.id, prior_state: "open", new_state: "done", request_id: requestId, reason: SUBJECT_DECIDED, data: { subject } });
   }
@@ -578,8 +596,9 @@ function closeSubjectReviewTasks(ctx: Ctx, subject: string, requestId: string, a
  * thresholds) gets its review task back. Without this the closed task would block a new one for good, because a
  * subject has one review task per round. Only tasks closed by `closeSubjectReviewTasks` are reopened.
  */
-function reopenSubjectReviewTasks(ctx: Ctx, subject: string, requestId: string, actor: string): void {
-  for (const t of all<{ id: string }>(ctx.db, `SELECT id FROM tasks WHERE synthetic = 1 AND kind IN ${OBJECT_REVIEW_KINDS} AND subject = ? AND base_state = 'done'`, subject)) {
+function reopenSubjectReviewTasks(ctx: Ctx, subject: string, round: number, requestId: string, actor: string): void {
+  closeSubjectReviewTasks(ctx, subject, requestId, actor, round);
+  for (const t of all<{ id: string }>(ctx.db, `SELECT id FROM tasks WHERE synthetic = 1 AND kind IN ${OBJECT_REVIEW_KINDS} AND subject = ? AND subject_round = ? AND base_state = 'done'`, subject, round)) {
     if (!closedAsDecided(ctx, t.id)) continue;
     run(ctx.db, "UPDATE tasks SET base_state = 'open' WHERE id = ?", t.id);
     appendAudit(ctx.db, { at: iso(ctx.now()), actor, op: "task.state", object: t.id, prior_state: "done", new_state: "open", request_id: requestId, reason: SUBJECT_UNDECIDED, data: { subject } });

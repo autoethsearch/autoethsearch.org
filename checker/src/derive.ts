@@ -406,6 +406,14 @@ export function deriveFinding(bundle: FindingBundle, ctx: DeriveContext): Findin
   };
 }
 
+/** The active round and eligible reviews used for status, reviewer credit and open slots. */
+export function countedNodeReviews(node: RecordFile<CommonFrontMatter>, reviews: RecordFile<ReviewFrontMatter>[], ctx: DeriveContext) {
+  const mine = reviews.filter((r) => r.data.subject === node.data.id);
+  const round = mine.reduce((latest, r) => Math.max(latest, r.data.review_round ?? 1), 1);
+  const counted = classifyReviews(node.data.id, node.data.authors ?? [], mine, round, ctx).filter((r) => r.counted);
+  return { round, counted };
+}
+
 /**
  * Status of a curated node / deliverable from its object-reviews (REQ-1108, §11.2).
  * 2 supporting counted reviews → accepted; 2 refuting → rejected; `deprecated: true` or a superseding node → deprecated.
@@ -423,8 +431,8 @@ export function deriveNodeStatus(
   const des = ctx.designation?.(String(node.data.id));
   if (mine.length === 0 && !des) return "draft";
   if (mine.length === 0 && des) return designationNodeStatus(des) ?? "draft";
-  const round = Math.max(...mine.map((r) => r.data.review_round ?? 1));
-  const t = tally(classifyReviews(node.data.id, node.data.authors ?? [], mine, round, ctx));
+  const { round, counted } = countedNodeReviews(node, mine, ctx);
+  const t = tally(counted);
   const need = ctx.policy.quorum.curated_node;
   const accepted = t.S.length >= need.accept_supporting && (node.data.type !== "explainer" || Number(ctx.policy.quorum.deliverables.explainer_badge_approvals ?? 1) === 0 || t.S.some((r) => r.human_badge));
   const rejected = t.R.length >= need.reject_refuting;
@@ -457,8 +465,7 @@ export function nodeAcceptedAt(node: RecordFile<CommonFrontMatter>, reviews: Rec
   if (des && designationNodeStatus(des) === "accepted") candidates.push(...[des.at, des.accepted_since].filter((x): x is string => typeof x === "string").map(acceptanceInstant));
   const mine = reviews.filter((r) => r.data.subject === node.data.id);
   if (mine.length > 0) {
-    const round = Math.max(...mine.map((r) => r.data.review_round ?? 1));
-    const S = tally(classifyReviews(node.data.id, node.data.authors ?? [], mine, round, ctx)).S;
+    const S = tally(countedNodeReviews(node, mine, ctx).counted).S;
     const need = ctx.policy.quorum.curated_node.accept_supporting;
     const nth = S[need - 1]?.created;
     const badge = node.data.type === "explainer" && Number(ctx.policy.quorum.deliverables.explainer_badge_approvals ?? 1) !== 0;
@@ -568,19 +575,41 @@ export interface DerivedAll {
   graveyard: DerivedGraveyardEntry[];
 }
 
-/** Supersession: `supersedes` links (declared on the newer node) deprecate their targets (§11.2). */
-export function supersessions(repo: RepoContent): Map<string, string[]> {
-  const m = new Map<string, string[]>();
+/** Only independently accepted replacements deprecate other records. Ignore every edge in a cycle. */
+export function supersessions(repo: RepoContent, ctx: DeriveContext): Map<string, string[]> {
+  const claims = new Map<string, Set<string>>();
   for (const n of [...repo.nodes, ...repo.graveyard] as RecordFile<CommonFrontMatter>[]) {
-    for (const l of n.data.links ?? []) if (l.type === "supersedes") m.set(l.target, [...(m.get(l.target) ?? []), n.data.id]);
+    const links = n.data.links?.filter((l) => l.type === "supersedes" && l.target !== n.data.id);
+    if (!links?.length || deriveNodeStatus(n, repo.reviews, ctx) !== "accepted") continue;
+    for (const link of links) {
+      const by = claims.get(link.target) ?? new Set<string>();
+      by.add(n.data.id);
+      claims.set(link.target, by);
+    }
   }
-  return m;
+  // Inspect the original graph so the result is independent of record order.
+  function reaches(start: string, goal: string): boolean {
+    const seen = new Set([start]);
+    for (const id of seen) {
+      for (const next of claims.get(id) ?? []) {
+        if (next === goal) return true;
+        seen.add(next);
+      }
+    }
+    return false;
+  }
+  const active = new Map<string, string[]>();
+  for (const [target, by] of claims) {
+    const replacements = [...by].filter((id) => !reaches(id, target));
+    if (replacements.length) active.set(target, replacements.sort());
+  }
+  return active;
 }
 
 /** Run the whole rule over a repo: every finding outcome, node status and graveyard entry (REQ-5101). */
 export function deriveAll(repo: RepoContent, ctx: DeriveContext, releasedLeases: ReleasedLease[] = []): DerivedAll {
   const findings = repo.findings.map((b) => deriveFinding(b, ctx));
-  const sup = supersessions(repo);
+  const sup = supersessions(repo, ctx);
   const nodes: Record<string, NodeStatus> = {};
   for (const n of [...repo.nodes, ...repo.graveyard] as RecordFile<CommonFrontMatter>[]) {
     nodes[n.data.id] = deriveNodeStatus(n, repo.reviews, ctx, sup.get(n.data.id));

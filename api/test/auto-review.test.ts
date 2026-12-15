@@ -150,6 +150,30 @@ describe("auto-review designation", () => {
     expect(allAudit(s.env.ctx.db).some((e) => e.op === "auto-review.confirm")).toBe(true);
   });
 
+  it.each(["timestamp", "evidence", "claim", "severity"])("binds a repeated confirmation to reviewed substance and replays it (%s)", async (change) => {
+    const s = setup();
+    const [job] = await queueAndDispatch(s, "finding");
+    await runJob(s.env, job!, [verdict(job!, { severity: "high" })]);
+    const id = "FND-000004";
+    confirmDesignation(s.env.ctx, id, "operator:test", "reviewed", "c");
+    const repo = loadRepo(CONTENT);
+    const b = repo.findings.find((f) => f.finding.data.id === id)!;
+    b.finding.data.updated = "2026-12-20";
+    if (change === "claim") b.finding.data.claim += " Revised.";
+    if (change === "evidence") b.evidence.push(b.finding.path);
+    importRepo(s.env.ctx, "again", "system:import", repo);
+    await dispatch(s.env.ctx);
+    const next = s.jobs.find((j) => j.object === id && j.job_id !== job!.job_id)!;
+    await runJob(s.env, next, [verdict(next, { severity: change === "severity" ? "critical" : "high" })]);
+    const actor = change === "timestamp" ? "operator:test" : null;
+    const confirmation = (db: typeof s.env.ctx.db) => get(db, "SELECT confirmed_by FROM designations WHERE object = ?", id);
+    expect(confirmation(s.env.ctx.db)).toEqual({ confirmed_by: actor });
+    const rebuilt = makeCtx({ db: openDb(":memory:"), clock: s.env.clock, github: s.env.gh, repoRoot: FIXTURE, config: s.env.ctx.config, secrets: s.env.ctx.secrets, policy: s.env.ctx.policy, random: () => 0 });
+    rebuildFromAudit(rebuilt, allAudit(s.env.ctx.db));
+    expect(confirmation(rebuilt.db)).toEqual({ confirmed_by: actor });
+    rebuilt.db.close();
+  });
+
   it("invalid JSON is retried once; two malformed answers mark the job auto-review-failed and alert", async () => {
     const s = setup();
     const [job] = await queueAndDispatch(s, "finding");

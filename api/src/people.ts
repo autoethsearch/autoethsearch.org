@@ -152,7 +152,8 @@ export function projectInputs(ctx: Ctx, id: number, now: Date): Record<string, n
     return orig !== undefined && entries.some((e) => e.seq > r.seq && e.event === orig.event && e.subject === orig.subject && e.centipoints > 0 && !reversed.has(e.seq));
   };
   const lastReversal = entries.filter((e) => e.event === REVERSAL_EVENT && !restored(e)).reduce((last, e) => Math.max(last, Date.parse(e.at)), -Infinity);
-  const reviews = all<{ matched: number | null; at: string; violation: number }>(ctx.db, "SELECT matched, at, violation FROM review_history WHERE reviewer = ?", id);
+  const reviews = all<{ matched: number | null; at: string; violation: number }>(ctx.db, `SELECT MAX(matched) AS matched, MIN(at) AS at, MAX(violation) AS violation
+    FROM review_history WHERE reviewer = ? GROUP BY subject`, id);
   const decided = reviews.filter((r) => r.matched !== null);
   const matched = decided.filter((r) => r.matched === 1);
   const points = entries.reduce((s, e) => s + e.centipoints, 0);
@@ -294,7 +295,7 @@ export function probation(ctx: Ctx, p: PersonRow): { on: boolean; until: string 
   let started = p.probation_started;
   if (started) {
     const until = new Date(new Date(started).getTime() + pol.pause_days * DAY);
-    const matchedSince = get<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM review_history WHERE reviewer = ? AND matched = 1 AND at >= ?", p.id, started)?.n ?? 0;
+    const matchedSince = get<{ n: number }>(ctx.db, "SELECT COUNT(DISTINCT subject) AS n FROM review_history WHERE reviewer = ? AND matched = 1 AND at >= ?", p.id, started)?.n ?? 0;
     if (now < until && matchedSince < pol.or_matched_reviews) return { on: true, until: iso(until) };
     // Period over: a new trigger needs a new refutation after the period ended.
     const newer = get<{ n: number }>(ctx.db, "SELECT COUNT(*) AS n FROM ledger WHERE person = ? AND event = 'finding-refuted' AND at > ?", p.id, iso(until))?.n ?? 0;
