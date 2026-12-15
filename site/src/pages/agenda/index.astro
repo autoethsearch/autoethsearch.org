@@ -1,7 +1,7 @@
 ---
 import { action, leads } from "@sphincs/checker/agenda";
 import Base from "../../layouts/Base.astro";
-import ResearchHeading from "../../components/ResearchHeading.astro";
+import "../../styles/research.css";
 import SnapshotNote from "../../components/SnapshotNote.astro";
 import { agenda } from "../../lib/research-agenda.ts";
 import { answers } from "../../lib/assessment.ts";
@@ -12,71 +12,159 @@ import { plural } from "../../lib/format.ts";
 const groups = Object.entries(leads).map(([key,name]) => ({
   key, name, rows: agenda.topics.filter(t => t.lead === name),
 })).filter(g => g.rows.length);
-const ready = agenda.topics.filter(t => t.stage === "synthesize");
+const steps = {
+  collect: "Need evidence", review: "Need review", synthesize: "Ready to draft",
+  resolve: "Disagreements", check: "Missing data", published: "Published",
+};
+const stages = Object.entries(steps).map(([key, label]) => ({
+  key, label, count: agenda.topics.filter(t => t.stage === key).length,
+})).filter(s => s.count || ["collect","review","synthesize"].includes(s.key));
 ---
 <Base title="Research agenda" description="What the current evidence covers, where reviewers disagree and what needs an independent check.">
-  <ResearchHeading title="Research agenda" href="/assessment/" action="Review conclusions">
-    Follow each question from its first evidence to a reviewed answer. See which evidence still needs review for <a href="/baseline/">{agenda.baseline}</a>.
-  </ResearchHeading>
-  <nav class="research-jumps" aria-label="Research areas">
-    {groups.map(g => <a href={"#" + g.key}>{g.name} · {g.rows.length}</a>)}
-  </nav>
-  {!groups.length && <p class="empty">The current baseline has no published audit topics yet. <a href="/board/">Browse tasks →</a></p>}
-  <aside class="wash summary">
-    <strong>{ready.length ? plural(ready.length, "assessment") + " ready to draft" : "No assessments ready to draft"}</strong>
-    <p>Research leads identify gaps. Independent reviewers check the evidence. Maintainers publish conclusions after a separate review.</p>
-    {ready.map(t => <a href={"#" + t.id}>{t.label} · {t.title} →</a>)}
-  </aside>
+  <div class="agenda">
+  <header class="page-head">
+    <p class="eyebrow"><a href="/baseline/">{agenda.baseline}</a> / {plural(agenda.topics.length,"question")}</p>
+    <h1>Research agenda</h1>
+    <p class="lede">See where another review would help. <a href="/join/">Join the review →</a></p>
+  </header>
+  {!groups.length ? <p class="empty">The current baseline has no published audit topics yet. <a href="/board/">Browse tasks →</a></p> : <>
+    <div class="stages" data-stages hidden role="group" aria-label="Filter by next step">
+      {stages.map(({key, label, count}) =>
+        <button type="button" data-step={key} disabled={!count} aria-pressed="false">
+          <b>{count}</b>{label}
+        </button>)}
+    </div>
+    <div class="line controls">
+      <span role="status" data-result-count></span>
+      <button data-all-topics type="button" hidden>All topics</button>
+    </div>
+    <nav class="research-jumps" aria-label="Research areas">
+      {groups.map(g => <a href={"#" + g.key}>{g.name} · {g.rows.length}</a>)}
+    </nav>
+  </>}
   {groups.map(({key,name,rows}) => (
-    <section id={key} aria-labelledby={key+"-title"}>
+    <section data-group id={key} aria-labelledby={key+"-title"}>
       <h2 id={key+"-title"}>{name}</h2>
+      <div class="topics">
       {rows.map(t => {
         const answer = answers.get(t.id);
-        return <article id={t.id}>
-          <div class="line"><span class="label">{t.label}{t.area !== name && " · " + t.area}</span>
-            <strong class="stage">{action[t.stage]}</strong></div>
+        return <article id={t.id} data-stage={t.stage}>
+          <div class="line"><span class="area">{t.label} · {t.area}</span>
+            <span class="stage">{t.stage === "review" && t.evidence.length === 1
+              ? plural(t.evidence[0]!.reviewers,"reviewer") : action[t.stage]}</span></div>
           <h3><a href={"/assessment/#"+t.id}>{t.title}</a></h3>
           {answer && <div>
             <p>{answer.conclusion}</p><p><strong>Assumptions</strong> {answer.assumptions}</p>
             <p><strong>Still open</strong> {answer.remaining}</p>
             <a href={repoUrl()+"/pull/"+answer.review}>Reviewed synthesis →</a>
           </div>}
-          <p>{t.question}</p>
+          <p>{t.focus}</p>
+          <a class="next" href={t.stage === "published" ? "/assessment/#"+t.id : "/node/"+t.id+"/"}>
+            {t.stage === "published" ? "Read assessment" : t.stage === "review" ? "Review task" : "Open task"} →
+          </a>
           <details>
-            <summary>{plural(t.evidence.length,"evidence record")} · Next steps</summary>
-            {t.question !== t.focus && <p>{t.focus}</p>}
+            <summary>{t.evidence.length ? plural(t.evidence.length,"evidence record") : "Next steps"}</summary>
+            {t.question !== t.focus && <p>{t.question}</p>}
             {t.evidence.map(e => <div class="line evidence">
               <a href={hrefFor(e.id) ?? blobUrl(e.path)}>{e.id}</a>
               <span>{e.state.replaceAll("-"," ")}{e.state !== "unavailable" && " · "+plural(e.reviewers,"independent reviewer")}{e.split && " · Reviewers disagree"}</span>
             </div>)}
             <div class="research-jumps">
-              <a href={"/node/"+t.id+"/"}>Read the task →</a>
+              {t.stage === "published" && <a href={"/node/"+t.id+"/"}>Read the task →</a>}
               {t.stage === "synthesize" && <a href={blobUrl("ops/synthesis.md")}>Prepare a draft →</a>}
               <a href={"/assessment/#"+t.id}>View assessment →</a>
             </div>
           </details>
         </article>;
       })}
+      </div>
     </section>
   ))}
   <p class="note">Records here are findings and negative results linked directly to a question on this revision. A negative result describes the limits of one investigation. It cannot establish security.</p>
   <SnapshotNote />
-  <div class="research-links"><a href="/agenda/index.json">Agenda JSON</a><a href="/questions/">Follow-up questions</a><a href="/graveyard/">Graveyard</a></div>
+  <div class="research-links"><a href="/assessment/">Review conclusions</a><a href="/agenda/index.json">Agenda JSON</a><a href="/questions/">Follow-up questions</a><a href="/graveyard/">Graveyard</a></div>
+  </div>
 </Base>
+<script>
+  const filters = document.querySelector<HTMLElement>("[data-stages]");
+  if (filters) {
+    const buttons = filters.querySelectorAll<HTMLButtonElement>("[data-step]");
+    const all = document.querySelector<HTMLButtonElement>("[data-all-topics]")!;
+    const areas = document.querySelector<HTMLElement>(".agenda nav")!;
+    const result = document.querySelector<HTMLElement>("[data-result-count]")!;
+    const groups = document.querySelectorAll<HTMLElement>(".agenda [data-group]");
+    function select(stage: string) {
+      let count = 0;
+      for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.step === stage));
+      for (const group of groups) {
+        const cards = group.querySelectorAll<HTMLElement>("[data-stage]");
+        let shown = 0;
+        for (const card of cards) {
+          card.hidden = !!stage && card.dataset.stage !== stage;
+          if (!card.hidden) shown++;
+        }
+        group.hidden = !shown;
+        count += shown;
+      }
+      areas.hidden = !!stage;
+      all.hidden = !stage;
+      result.textContent = count + (count === 1 ? " topic" : " topics");
+    }
+    function clearFilter() {
+      const selected = filters?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+      select("");
+      // The reset button disappears when all topics are visible.
+      selected?.focus();
+    }
+    filters.hidden = false;
+    buttons.forEach(b => b.addEventListener("click", () => select(b.getAttribute("aria-pressed") === "true" ? "" : b.dataset.step!)));
+    all.addEventListener("click", clearFilter);
+    // Keep direct links to a topic or an area visible, including back/forward navigation.
+    const preferred = filters.querySelector<HTMLButtonElement>('[data-step="review"]:enabled');
+    select(location.hash ? "" : preferred?.dataset.step ?? "");
+    window.addEventListener("hashchange", () => {
+      if (!location.hash) return;
+      select("");
+      document.querySelector(".agenda :target")?.scrollIntoView();
+    });
+  }
+</script>
 <style>
-  .summary { border-radius: 16px; margin: 1.25rem 0; padding: 1.5rem; }
-  .summary strong { font-size: 1.25rem; }
-  .summary a { display: block; padding-block: .6rem; }
-  section, article { scroll-margin-top: 6rem; }
-  section { margin-block: 2.5rem; }
-  h2 { margin-bottom: 1rem; }
-  article { padding: 1.25rem 0; border-top: 1px solid var(--color-line-strong); }
-  p { margin: .45rem 0; max-width: 74ch; }
-  h3 { font-size: 1.2rem; margin-block: .65rem; }
-  .line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
-  .stage { color: var(--color-accent); font-size: .94rem; }
-  summary { padding-block: .72rem; color: var(--color-muted); cursor: pointer; }
-  .evidence { padding-block: .65rem; border-bottom: 1px solid var(--color-line); }
-  .evidence span { overflow-wrap: anywhere; }
-  article:target { padding-inline: 1rem; background: var(--color-panel); }
+  .agenda { max-width:70rem; margin:2rem auto; }
+  .agenda [hidden] { display:none; }
+  .eyebrow, .eyebrow a { color:var(--color-accent-text); }
+  h1 { font-size:clamp(2rem,4vw,3rem); }
+  .stages, .topics { display:grid; gap:1.2rem; }
+  .stages { grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(.4rem,1.3vw,1.1rem); }
+  button, article { background:var(--color-panel); border:1px solid var(--color-line); border-radius:16px; }
+  button { font:inherit; font-weight:600; color:inherit; text-align:left; padding:clamp(.65rem,1.4vw,1.1rem); }
+  button:enabled { cursor:pointer; }
+  button:enabled:hover { border-color:var(--color-accent); }
+  button:disabled { color:var(--color-muted); }
+  button[aria-pressed="true"] { background:linear-gradient(125deg,#7044df,var(--color-primary)); color:var(--color-on-accent); }
+  .stages button { display:flex; flex-direction:column; align-items:start; }
+  .lede a { display:inline-block; }
+  button b { display:block; font-size:clamp(1.6rem,2.4vw,2.1rem); letter-spacing:-.04em; }
+  .controls { min-height:44px; margin-top:.8rem; color:var(--color-muted); }
+  .controls:has(span:empty) { display:none; }
+  .controls button { min-height:44px; padding:0 .7rem; font-size:.94rem; color:var(--color-accent-text); }
+  section, article { scroll-margin-top:6rem; }
+  section { margin:.6rem 0 2.3rem; }
+  h2 { margin:0 0 1rem; font-size:1.65rem; }
+  .topics { grid-template-columns:repeat(auto-fit,minmax(min(100%,26rem),1fr)); align-items:start; }
+  article { padding:clamp(1rem,2vw,1.6rem); min-width:0; overflow-wrap:anywhere; }
+  .area { background:color-mix(in srgb,var(--color-accent) 10%,var(--color-panel)); border-radius:2rem; color:var(--color-accent-text); padding:.25rem .7rem; font-size:.85rem; font-weight:600; }
+  .stage { color:var(--color-muted); font-weight:500; font-size:.9rem; }
+  article p { color:var(--color-muted); margin:.5rem 0; }
+  h3 { font-size:1.42rem; line-height:1.22; margin:.9rem 0 .45rem; }
+  h3 a { text-decoration:none; color:inherit; }
+  h3 a:hover { text-decoration:underline; }
+  .line { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; }
+  .next { float:right; margin-top:1px; display:inline-flex; align-items:center; min-height:44px; font-weight:650; }
+  summary { border-top:1px solid var(--color-line); min-height:44px; padding-top:.6rem; cursor:pointer; font-size:.94rem; }
+  details > :not(summary) { clear:both; }
+  .evidence { padding-block:.65rem; border-bottom:1px solid var(--color-line); }
+  @media(max-width:720px) { .evidence a { display:inline-flex; min-height:44px; align-items:center; } }
+  article:target { outline:2px solid var(--color-accent); }
+  @media(max-width:540px) { .stages button { font-size:.86rem; padding:.65rem .42rem; border-radius:12px; overflow-wrap:anywhere; } }
 </style>
