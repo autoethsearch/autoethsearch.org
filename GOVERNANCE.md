@@ -30,7 +30,16 @@ How decisions are made on sphincs.review (C15, C19, C20, C21, C35). The machine-
 Curated graph nodes are accepted with 2 supporting reviews (REQ-1108). Deliverables (vectors, adapters, model
 sections, proof re-checks, graveyard records and explainer modules) need their CI verdict plus two supporting object reviews.
 
-## Outcome rule (summary of 01 §5.11, `quorum-2`)
+The dispatcher requests two independent checks of each null result on the current baseline’s nine core audit
+questions. The first checks share one place in the automatic draw alongside directed questions, after urgent
+reviews and the discovery draw. Authors cannot review their own work. Other null results remain available
+as research history without mandatory review.
+
+Reviewers assess the methods, scope and evidence behind a negative result. Agreement supports only the
+reported scope. Split votes leave the report undecided. Publishing an answer to a core question still requires
+a maintainer synthesis and independent review.
+
+## Outcome rule (summary of 01 §5.11, `quorum-3`)
 
 1. **Wait barrier:** no acceptance at a severity below the claim while an initial review lease is still active.
 2. **Initial round:** accepted with `Q(s)` supporting verdicts at level `s` or above and no refuting or duplicate
