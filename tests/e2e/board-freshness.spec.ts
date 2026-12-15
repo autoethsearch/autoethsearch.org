@@ -78,7 +78,7 @@ test("the open-task list refreshes free slots and marks a changed state without 
   await page.route("**/api/v1/board", route => route.fulfill({
     json: { schema: "sphincs-board/1", generated_at: new Date(now), tasks },
   }));
-  await page.goto("/board/");
+  await page.goto("/board/#finder");
   const row = page.locator('[data-open-task="TASK-000001"]');
   await expect(row.locator("[data-free-label]")).toHaveText("Now full");
   await expect(row).toHaveAttribute("data-free", "0");
