@@ -1,6 +1,6 @@
 // .github hygiene files (01 REQ-701, REQ-721, §7.3, §7.4).
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -8,6 +8,7 @@ import { parse } from "yaml";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const GH = join(ROOT, ".github");
+const RESEARCH_TEMPLATE = join(GH, "PULL_REQUEST_TEMPLATE", "research.md");
 
 const REQ_701 = [
   "/*", "/.github/**", "/infra/**", "/api/**", "/site/**", "/orchestrator/**", "/checker/**", "/scripts/**", "/tests/**",
@@ -77,11 +78,17 @@ describe("issue and discussion forms (REQ-721, §7.3)", () => {
     expect(readdirSync(join(GH, "ISSUE_TEMPLATE"))).toContain(project.exceptionTemplate);
     expect((parse(readFileSync(join(GH, "ISSUE_TEMPLATE", project.exceptionTemplate), "utf8")) as { name: string }).name).toBe("Eligibility exception request");
   });
-  it("governance/exceptions.yaml is maintainer-owned and the PR template asks for no self-declarations (ADR 0019)", () => {
+  it("offers a research form without a default pull request template", () => {
+    for (const dir of [GH, ROOT, join(ROOT, "docs")].filter(existsSync)) {
+      expect(readdirSync(dir).filter(name => /^pull_request_template\.(md|txt)$/i.test(name)), dir).toEqual([]);
+    }
+    expect(readFileSync(RESEARCH_TEMPLATE, "utf8")).toContain("No writes outside");
+  });
+  it("governance/exceptions.yaml is maintainer-owned and the research template asks for no self-declarations (ADR 0019)", () => {
     expect(codeowners().get("/governance/**")?.length).toBeGreaterThan(0);
     const paths = readFileSync(join(ROOT, "policy", "paths.yaml"), "utf8");
     expect(paths).toMatch(/governance\/\*\*/);
-    const tpl = readFileSync(join(GH, "pull_request_template.md"), "utf8");
+    const tpl = readFileSync(RESEARCH_TEMPLATE, "utf8");
     expect(tpl).not.toMatch(/employer|funder|author.ties|^## Conflicts/im);
   });
   it("has the questions discussion form", () => {
@@ -169,7 +176,7 @@ describe("Ruleset M and the merge queue agree with the checklist and the workflo
 
 describe("squash commit on main keeps the REQ-541 trailers (ADR 1005, 5092)", () => {
   const commit = ["t/TASK-000123/42/FND-000007: Sign flip in the verifier", "", "Body of the one commit.", "", "Agent: claude-code/claude-opus-5-5", "Task: TASK-000123", "Signed-off-by: A Contributor <a@example.org>"].join("\n");
-  const prBody = readFileSync(join(GH, "pull_request_template.md"), "utf8");
+  const prBody = readFileSync(RESEARCH_TEMPLATE, "utf8");
 
   it("'Pull request title and commit details' (PR_TITLE + COMMIT_MESSAGES) keeps the trailer block last", async () => {
     const { checkCommits, parseTrailers } = await import("../../checker/src/pr.ts");

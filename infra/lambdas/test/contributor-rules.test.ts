@@ -51,8 +51,19 @@ it("accepts a GitHub editor credit update without trailers once a maintainer app
   }
 });
 
-it("still requires a description and a nonempty commit list", () => {
-  expect(check({ pr: { ...pr, body: "  " } }).reasons).toContain("no-form");
+it("allows a title alone for site and docs changes but still requires independent approval", () => {
+  for (const event of ["pull_request", "merge_group"] as const) {
+    for (const path of ["README.md", "docs/guide.md", "site/src/pages/index.astro"]) {
+      const update = { event, pr: { ...pr, body: "" }, files: [{ path }] };
+      expect(check({ ...update, approvals: [] })).toMatchObject({
+        conclusion: "failure", reasons: ["platform-approval-required"], close: null,
+      });
+      expect(check(update)).toMatchObject({ conclusion: "success", intake: null });
+    }
+  }
+});
+
+it("still requires a nonempty commit list", () => {
   expect(check({ commits: [] }).issues.map(i => i.rule)).toContain("pr.commit-count");
 });
 

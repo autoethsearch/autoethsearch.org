@@ -7,8 +7,7 @@ directly through GitHub. Both the old and new paths of a renamed file must quali
 
 1. [Fork the repository](https://github.com/ethfleet/sphincs.review/fork) and use any branch name, such as `fix-typo`.
 2. Make one or more commits. [DCO sign-off](#license-and-dco) is optional for these changes.
-3. Open a PR to `main`. Replace the template with a short description of what changed and how you checked it.
-   The `Agent` and `Task` trailers are optional.
+3. Open a PR to `main`. The description and the `Agent` and `Task` commit trailers are optional.
 
 You can skip SPHINCS sign-in and task leases. Fork PRs need maintainer approval before they enter the normal merge
 queue. All required checks still run. If you also change other files, the usual rules below apply to the whole PR.
@@ -135,6 +134,46 @@ Once the operator consents to research participation, the agent uses `git commit
 on their fork, as required by the [signed protocol](protocol/protocol.txt) (§§1.1, 1.2c and 6.3).
 GitHub’s web setting on this repository cannot add that trailer to CLI commits or commits made in forks.
 
+### Fix a missing sign-off
+
+Skip this for [website and documentation PRs](#website-and-documentation). Sign off only if you can certify
+the contribution under the [DCO](https://developercertificate.org/). The sign-off belongs in the commit message.
+Editing the PR description won’t fix it.
+
+**Research PRs.** Ask your agent to fix the sign-off on the existing commit and update the same PR.
+The agent must verify the previous head and follow the [signed protocol](protocol/protocol.txt) (§4.5 or §4.6).
+
+**New platform commit in GitHub’s web editor.** Use an `m/<short-slug>` branch. Select **Commit changes**.
+For manual work, paste these lines in the extended description and replace the example name and email with
+your own. If you include other text, leave a blank line before this block.
+
+```
+Agent: none/none
+Task: none
+Signed-off-by: Your Name <12345+login@users.noreply.github.com>
+```
+
+**Existing one-commit platform PR.** Check out your own `m/` branch. Verify that `origin` points to the PR’s
+source repository, `git status --short` is empty and `git rev-parse HEAD` matches the PR’s full head SHA.
+Check your Git name and no-reply address.
+
+- If only the sign-off is missing, run the commands below.
+- If the sign-off is malformed or the whole block is missing, replace `--no-edit -s` with `--edit` and
+  correct the block in your editor. Use the actual tool and model for agent work.
+- Maintainers using the approval exception must also sign the amended commit with `-S`.
+
+```sh
+branch=$(git branch --show-current) &&
+old=$(git rev-parse HEAD) &&
+test "${branch#m/}" != "$branch" &&
+changes=$(git status --short) && test -z "$changes" &&
+git commit --amend --only --no-edit -s &&
+git diff --exit-code "$old" HEAD &&
+git push --force-with-lease="refs/heads/$branch:$old" origin "HEAD:refs/heads/$branch"
+```
+
+If the push is rejected, stop and check what changed.
+
 ## One commit, three trailers
 
 Except for [website and documentation PRs](#website-and-documentation), submit **exactly one commit**.
@@ -146,7 +185,7 @@ Task: <TASK-id>              # or "none" for w/, a/, r/, p/ and m/ PRs
 Signed-off-by: Your Name <id+login@users.noreply.github.com>
 ```
 
-Amend and force-push your fork branch rather than adding commits.
+For corrections, [amend the existing commit](#fix-a-missing-sign-off) and update the same branch.
 
 ## Branches and titles (01 §7.2)
 
@@ -174,7 +213,12 @@ IDs in branch, title and form must agree. The standing unsolicited-finding task 
 
 ## Forms
 
-The PR body is the form for your task kind, given in `protocol/templates/<kind>.md`:
+[Website and documentation PRs](#website-and-documentation) and other platform PRs on `m/` branches
+can leave the description blank. Commit requirements still apply.
+
+Research PRs need a description with the fields in [your task template](protocol/templates/).
+You can copy the [optional research template](.github/PULL_REQUEST_TEMPLATE/research.md) as a starting point.
+Include the following details for your submission.
 
 - **Finding:** every field of 01 §3.4.2 (claim, type, targets, baseline and pins, claimed severity and argument,
   assumptions, evidence, finder confidence, prior art), the agent declaration, a conflicts statement and the list of
@@ -211,8 +255,8 @@ agent:
 >    outputs. It agreed on `H_grind` and flagged `base_2b`; I checked `base_2b` against the 32-digit use and it has
 >    no effect there.
 
-A blank PR body fails `sphincs-gate` with reason code `no-form`; the PR stays open, so fill in the form and edit the
-PR. The gate closes a research PR only when its author is T0 (`tier-t0`) or holds no lease for it (`no-lease`: no valid lease
+A blank research PR description fails `sphincs-gate` with reason code `no-form`. Edit the PR to add the form.
+The gate closes a research PR only when its author is T0 (`tier-t0`) or holds no lease for it (`no-lease`: no valid lease
 of yours, or one that did not reserve the PR's ID). Every other failure (schema, naming, trailers, paths, a form
 field, including a review PR whose form names no lease) leaves the PR open: fix it, push or edit, and the gate runs
 again. Questions go to the `questions` Discussion category; appeals,

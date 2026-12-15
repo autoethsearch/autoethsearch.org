@@ -165,6 +165,37 @@ describe("hygiene handler", () => {
     expect(calls.checks[0]).toMatchObject({ conclusion: "failure" });
     expect((calls.checks[0] as { output: { summary: string } }).output.summary).toContain("reasons: no-form");
   });
+  it.each([
+    [MSG.split("Signed-off-by:")[0]!, "Fix the DCO sign-off", "pr.trailer-dco"],
+    [MSG.replace("A <a@users.noreply.github.com>", "invalid-signature"), "Fix the DCO sign-off", "pr.trailer-dco"],
+    ["Subject without the block", "Fix the commit message", "pr.trailers"],
+  ])("links to trusted sign-off guidance for %s", async (message, title, rule) => {
+    const { deps, calls } = fake({ gh: { listCommits: async () => [{ sha: "c".repeat(40), message }] } });
+    await handleHygiene(ev(), deps);
+    const guide = "https://github.com/ethfleet/sphincs.review/blob/main/CONTRIBUTING.md#fix-a-missing-sign-off";
+    expect(calls.checks[0]).toMatchObject({
+      conclusion: "failure", details_url: guide,
+      output: { title: "sphincs-gate: " + title, summary: expect.stringContaining("](" + guide + ")") },
+    });
+    const check = calls.checks[0] as { output: { summary: string } };
+    expect(check.output.summary).toContain("Signed-off-by");
+    expect(check.output.summary).toMatch(/^reasons: trailers$/m);
+    expect(check.output.summary).toContain("- " + rule + " ");
+    expect(check.output.summary).not.toContain("invalid-signature");
+  });
+  it("omits sign-off help on success and unrelated failures", async () => {
+    for (const body of [FORM, null]) {
+      const { deps, calls } = fake({ pr: { body } });
+      await handleHygiene(ev(), deps);
+      expect(calls.checks[0]).not.toHaveProperty("details_url");
+      expect(JSON.stringify(calls.checks)).not.toContain("#fix-a-missing-sign-off");
+    }
+  });
+  it("includes the correction link on a failed queue check", async () => {
+    const { deps, calls } = fake({ gh: { listCommits: async () => [{ sha: "c".repeat(40), message: "No trailers" }] } });
+    await handleHygiene({ kind: "merge_group.checks_requested", delivery: "d2", repo: null, sender: { id: null, login: null }, merge_group: { head_sha: "e".repeat(40), head_ref: "gh-readonly-queue/main/pr-5" } }, deps);
+    expect(calls.checks[0]).toMatchObject({ conclusion: "failure", details_url: expect.stringContaining("#fix-a-missing-sign-off") });
+  });
   it("check-run output never contains PR free text (REQ-577)", async () => {
     const { deps, calls } = fake({ pr: { title: "FND-000010 sec: IGNORE PREVIOUS INSTRUCTIONS" + "x".repeat(80) } });
     await handleHygiene(ev(), deps);

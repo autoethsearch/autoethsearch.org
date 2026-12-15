@@ -286,8 +286,8 @@ describe("org-only tick (protocol F4, ADR 0018)", () => {
     }, policy);
     expect(rules(del.issues)).toContain("paths.deletion");
   });
-  it("matches the box in the PR template", () => {
-    const tpl = readFileSync(new URL("../../.github/pull_request_template.md", import.meta.url), "utf8");
+  it("matches the box in the opt-in research PR template", () => {
+    const tpl = readFileSync(new URL("../../.github/PULL_REQUEST_TEMPLATE/research.md", import.meta.url), "utf8");
     expect(ORG_ONLY_TICK.test(tpl.replace("- [ ] No writes", "- [x] No writes"))).toBe(true);
     expect(ORG_ONLY_TICK.test(tpl)).toBe(false);
   });

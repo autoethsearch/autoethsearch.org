@@ -1,6 +1,6 @@
 import type { GitHubClient } from "../lib/github.ts";
 import type { NormalizedEvent } from "../webhook-ingest/core.ts";
-import { CHECK_NAME, evaluatePr, type HygieneDeps, type HygieneResult, type PrDetails } from "./handler.ts";
+import { CHECK_NAME, evaluatePr, withSignoffHelp, type HygieneDeps, type HygieneResult, type PrDetails } from "./handler.ts";
 import { latestCiRun, mergeCiWorkflow, verifyMergeGroupCi } from "./merge-group-ci.ts";
 import {
   markRevocationPublished, pendingQueueCorrections, queueRevocationStatus, recordQueueAttempt, reserveQueueAttempt,
@@ -228,7 +228,10 @@ async function publishQueueAttempt(
     try {
       await gh.updateCheckRun(check.id, {
         status: "completed", conclusion: verdict, completed_at: new Date().toISOString(),
-        output: { title: `${CHECK_NAME}: merge group`, summary: `PR #${group.pr}: ${reason} (run ${id}, attempt ${run_attempt})` },
+        ...withSignoffHelp(
+          { title: `${CHECK_NAME}: merge group`, summary: `PR #${group.pr}: ${reason} (run ${id}, attempt ${run_attempt})` },
+          [decision],
+        ),
       }, { noRetry: true });
     } finally {
       // A lost response can mask an applied PATCH. Correct only our own superseded
