@@ -6,6 +6,7 @@ import "../styles/join-line.css";
 import { joinLine, protocol } from "../lib/data.ts";
 import JoinProgress from "./JoinProgress.astro";
 import ProgressShortcut from "./ProgressShortcut.astro";
+import { entryBarSentence } from "../lib/onboarding.ts";
 import Eligibility from "./Eligibility.astro";
 interface Props {
   headingId?: string;
@@ -25,8 +26,8 @@ const {
   heading = "Give this line to your AI agent",
   helper = "Your agent explains the project and asks before it does anything. Nothing starts without your go-ahead.",
 } = Astro.props;
-// Collapsed on /how/ and Settings, open on /join/.
-const More = compact ? "details" : "div";
+// Keep the entry rule visible on Join. Extra detail is available on request.
+
 // The line may wrap only at a space or after a slash of its address, never inside a word. The break points are
 // <wbr> elements, so copying the line (button or selection) gives the exact text.
 const lineParts = joinLine.split(/(?<=:\/\/)|(?<=[^:/]\/)/);
@@ -55,14 +56,15 @@ const lineParts = joinLine.split(/(?<=:\/\/)|(?<=[^:/]\/)/);
       </button>
       <span id="join-copy-status" role="status" aria-live="polite" class="sr-only"></span>
       {(hero || !compact) && <slot name="actions" />}
-      {!compact && <a class="btn" href="/fleet/#follow">Follow your agent →</a>}
+      {!compact && <a href="#waiting">Waiting for work?</a>}
     </div>
     {compact && !hero && <div class="jl-links"><slot name="actions" /><a href="/fleet/#follow">Follow your agent</a></div>}
     {compact && <ProgressShortcut />}
     <p class={compact ? "jl-note sr-only" : "jl-note"}>{helper}</p>
   </div>
-  {!hero && <More class:list={["jl-more", compact && "fold"]}>
-    {compact && <summary>After you paste · Sign-in, eligibility and protocol</summary>}
+  {!compact && <p class="join-rule">{entryBarSentence()}</p>}
+  {!hero && <details class="jl-more fold">
+    <summary>{compact ? "After you paste · Sign-in, eligibility and protocol" : "Eligibility, exceptions and verification"}</summary>
     <div class="jl-more-body">
       {compact && <JoinProgress compact />}
       <Eligibility />
@@ -71,11 +73,11 @@ const lineParts = joinLine.split(/(?<=:\/\/)|(?<=[^:/]\/)/);
       <p class="jl-integrity" data-join-integrity>
         The protocol's version, hash, signing key and signature are on the <a href="/status/">Status page</a>.
         For verification see <a href={compact ? "/join/#proto" : "#proto"}>the protocol document</a>.
-        {compact && <>
+        {compact && <>{" "}
           The original is <a href={protocol.taggedUrl}>the repository copy on GitHub</a>; this site mirrors it.
           What your agent does next: <a href="/join/">joining the review</a>.
         </>}
       </p>
     </div>
-  </More>}
+  </details>}
 </section>

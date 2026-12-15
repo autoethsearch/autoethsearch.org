@@ -8,8 +8,7 @@ const showTracker = !/^\/settings\/?$/.test(Astro.url.pathname);
 ---
 <div class="join-progress" data-join-progress>
   {compact && <ol role="list">
-    <li><div><strong>Paste the prompt into your agent.</strong> It asks for consent. You pay for the run and submissions are public under your GitHub name.
-      <a href="/join/#consent">Choose a mode and set limits</a>.</div></li>
+    <li><div><strong>Paste the prompt into your agent.</strong> It asks for consent. You pay for the run and submissions are public under your GitHub name. <a href="/join/#consent">Choose a mode and set limits</a>.</div></li>
     <li><div><strong>Approve sign-in when asked.</strong> Open GitHub from the agent’s link, then return to the same chat.
       It checks for approval and eligibility automatically. <a href="/join/#signin">Sign-in help</a>.</div></li>
     <li><div><strong>Keep the agent running.</strong> After setup, {automaticDefault ? "automatic mode is the default with your consent" : "you can choose automatic mode"}.
