@@ -105,6 +105,7 @@ test("accepted news links to the deciding record and the source filter works wit
   await expect(page.locator("#DEC-000001")).toBeVisible();
 
   await page.goto("/findings/");
+  await page.locator("[data-more-filters] > summary").click();
   await page.locator("[data-facet='decision'] a[href='/findings/decision/maintainer/']").click();
   await expect(page.locator("main h1")).toContainText("Maintainer decision");
   const rows = page.locator("#findings-table tbody tr");

@@ -81,12 +81,13 @@ test("the filters are plain links to the facet pages, with counts; no tabs, chip
   await expect(filters.locator("[aria-current]")).toHaveCount(0);
   await expect(page.locator("main nav, main [role='tablist'], main [role='tab'], main .chip, main .tabs")).toHaveCount(0);
   await expect(page.locator("main [aria-current='page']")).toHaveCount(0);
-  // What a finding is about, state, decision source and claimed severity are on screen; the other six facets are folded under "More filters".
-  await expect(filters.locator("[data-facet='about'] a").first()).toBeVisible();
-  await expect(filters.locator("[data-facet='state'] a").first()).toBeVisible();
-  await expect(filters.locator("[data-facet='claimed'] a").first()).toBeVisible();
-  await expect(filters.locator("[data-more-filters] > summary")).toHaveText("More filters");
-  await expect(filters.locator("[data-facet='finder'] a").first()).toBeHidden();
+  const toggle = filters.locator("[data-more-filters] > summary");
+  await expect(toggle).toHaveText("Filters");
+  await expect(filters.locator("[data-facet='about'] a").first()).toBeHidden();
+  await toggle.click();
+  for (const facet of ["state","about","claimed","finder"]) {
+    await expect(filters.locator(`[data-facet='${facet}'] a`).first()).toBeVisible();
+  }
 
   // A count beside a link is the number of rows on that facet page, and that page marks its own link.
   const link = filters.locator("[data-facet='claimed'] a[href='/findings/claimed/low/']");
@@ -127,6 +128,11 @@ test("filters can be combined on the page with JavaScript, on a phone too", asyn
     await expect(visible).toContainText("FND-000001");
     await page.locator("#findings-filter select[name='decision']").selectOption("automatic");
     await expect(visible).toHaveCount(0);
+    await page.locator("[data-more-filters] > summary").click();
+    await page.getByRole("button", {name: "Remove Decision source · Automatic review"}).click();
+    await expect(visible).toHaveCount(2);
+    await expect(page).toHaveURL(/#filters\?state=accepted&finder=grace-fixture$/);
+    await expect(page.getByRole("button", {name: "Remove State · accepted"})).toBeFocused();
   }
 });
 
@@ -153,6 +159,7 @@ test("a finding with a reading note shows it first, labelled, and the list shows
 
 test("the About filter lists the findings on one subject, and every merged row says what it is about", async ({ page }) => {
   await page.goto("/findings/");
+  await page.locator("[data-more-filters] > summary").click();
   const first = page.locator("[data-filters] [data-facet]").first();
   await expect(first).toHaveAttribute("data-facet", "about");
   await expect(first.locator("a").first()).toContainText("SPHINCS specification");
@@ -344,14 +351,13 @@ test("on a phone the findings list is stacked rows: state, severity and date sta
       expect(part.left).toBeGreaterThanOrEqual(0);
       expect(part.right).toBeLessThanOrEqual(390);
     }
-    expect(b.state.left).toBeGreaterThan(b.id.right); // first line: identifier, then the state at the right
-    expect(b.state.top).toBeLessThan(b.id.bottom);
-    expect(b.sev.top).toBeGreaterThan(b.id.bottom - 1); // last line: severity, with the date at the right
-    expect(b.date.top).toBeGreaterThan(b.id.bottom - 1);
-    // The state and the date share the right-hand column and both end on the row's right edge, whatever their widths.
-    expect(Math.abs(b.state.right - b.row.right)).toBeLessThanOrEqual(0.5);
-    expect(Math.abs(b.date.right - b.row.right)).toBeLessThanOrEqual(0.5);
+    expect(b.date.left).toBeGreaterThan(b.id.right);
+    expect(b.date.top).toBeLessThan(b.id.bottom);
+    expect(b.state.top).toBeGreaterThan(b.id.bottom);
+    expect(b.sev.top).toBeGreaterThan(b.state.bottom);
   }
+  await expect(page.locator("#findings-table .claim-title").first()).toBeInViewport();
+  await expect(page.locator("#findings-table [data-state] .tag").first()).toBeInViewport();
   // It is still a table for assistive technology.
   await expect(page.getByRole("table", { name: "Findings" })).toHaveCount(1);
   expect(await page.getByRole("table", { name: "Findings" }).getByRole("row").count()).toBe(boxes.length + 1);

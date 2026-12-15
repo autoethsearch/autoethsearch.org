@@ -202,3 +202,13 @@
     [data-implementer-entry] > p a { padding-block: calc(22px - 0.575em); }
   }
 }
+
+@layer components {
+  .finding-input { position:relative; flex:1 1 17rem; max-width:32rem; min-width:0; }
+  .finding-input input { width:100%; padding-right:44px; }
+  .finding-input input::-webkit-search-cancel-button { display:none; }
+  .finding-input button { position:absolute; inset:0 0 0 auto; width:44px; cursor:pointer; font-size:22px; }
+  .finding-selections:not(:empty) { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0; }
+  .finding-selections button { cursor:pointer; max-width:100%; overflow-wrap:anywhere; padding:6px 12px; min-height:44px;
+    color:var(--color-accent-text); background:color-mix(in srgb,var(--color-accent) 9%,var(--color-panel)); border-radius:12px; font-size:15px; }
+}

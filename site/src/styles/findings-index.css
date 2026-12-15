@@ -1,0 +1,64 @@
+/* The first result and its review status lead the index. Single-facet pages keep their compact tables. */
+.findings-index {
+  max-width: 1120px;
+  margin: clamp(0px, 2vw, 24px) auto 0;
+  --inset: clamp(15px, 2vw, 24px);
+}
+.findings-index .eyebrow { text-transform: none; letter-spacing: normal; }
+.findings-index [data-section] { position: relative; }
+.findings-index .page-head h1 { margin-bottom: 8px; }
+.findings-index .filters { border: 0; padding: 0; }
+.findings-index .finding-search:not([hidden]) { display: block; margin: 0; }
+.findings-index .finding-input { width: calc(100% - 112px); }
+.findings-index .finding-input input { border-radius: 12px; background: var(--color-panel); padding-left: 14px; min-height: 48px; }
+.findings-index .finding-search [role=status]:not(:empty) { margin-top: 16px; }
+.findings-index .filter-more summary {
+  display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--color-ink);
+  height: 48px; width: 102px; font-weight: 600; cursor: pointer; text-decoration: none; padding: 0;
+  border-radius: 12px; border: 1px solid var(--color-line-strong); background: var(--color-panel);
+}
+.findings-index .filter-more summary::before { content: none; }
+.findings-index .filter-more[open] summary { color: var(--color-accent-text); border-color: currentColor; }
+.findings-index .finding-search:not([hidden]) + .filters summary { position: absolute; top: 0; left: min(100% - 102px, 32rem + 10px); }
+.findings-index .filter-rows { margin-top: 18px; }
+.findings-index .list-count {
+  display: flex; justify-content: space-between; max-width: none; margin: 20px 0 16px; font-size: 15px;
+}
+.findings-index [data-section]:has([role=status]:not(:empty)) .list-count { display: none; }
+.finding-results { display: grid; align-items: start; gap: 24px; margin: 12px 0 24px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 870px) {
+  .finding-results { grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr); gap: 28px; }
+}
+.finding-guide > div {
+  padding: var(--inset); border-radius: 18px; background: var(--wash); border: 1px solid var(--color-line);
+}
+.finding-guide h2 { margin: 0; font-size: 20px; }
+.finding-guide p { color: var(--color-muted); margin: 8px 0; font-size: 16px; }
+.finding-guide .research-note { margin: 0; }
+.finding-guide .research-note summary { color: var(--color-accent-text); font-weight: 600; }
+.finding-guide > a { display: flex; align-items: center; min-height: 58px; border-bottom: 1px solid var(--color-line); font-weight: 600; font-size: 16px; }
+
+/* Reflow the semantic table so IDs and dates line up even when titles wrap. */
+.finding-results .table-scroll.findings-scroll { box-shadow: none; overflow: visible; border: none; border-radius: 0; margin: 0; background: transparent; }
+.finding-results #findings-table { display: block; min-width: 0; }
+.finding-results thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.finding-results tbody { display: grid; gap: 16px; }
+.finding-results #findings-table tr:not([hidden]) {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: 12px 6px; min-width: 0; padding: var(--inset); background: var(--color-panel);
+  border: 1px solid var(--color-line); border-radius: 18px;
+}
+.finding-results #findings-table td {
+  display: block; min-width: 0; grid-column: 1 / -1; grid-row: auto; padding: 0; border: 0;
+  background: transparent; text-align: left; justify-self: stretch; font-size: 14px; overflow-wrap: anywhere;
+}
+.finding-results #findings-table td:first-child { grid-column: 1; grid-row: 1; }
+.finding-results #findings-table td.col-date { grid-column: 2; grid-row: 1; }
+.finding-results .claim-title { display: block; font-size: clamp(20px, 2vw, 25px); line-height: 1.22; letter-spacing: -.03em; font-weight: 650; }
+.finding-results [data-vote-summary] { font-size: 14px; color: var(--color-muted); margin-left: 6px; }
+.finding-results .tag-state { border-radius: 20px; background: color-mix(in srgb, var(--color-accent) 11%, var(--color-panel)); border-color: transparent; }
+.finding-results .claim-links { display: flex; gap: 8px 14px; flex-wrap: wrap; margin-top: 18px; border-top: 1px solid var(--color-line); padding-top: 16px; }
+.claim-links > span { min-width: 0; display: flex; align-items: center; gap: 7px; }
+.finding-results .claim-links a[data-person] { color: var(--color-ink); white-space: normal; }
+.claim-links > a { margin-left: auto; font-weight: 650; }
+.claim-initial { flex: 0 0 28px; display: grid; place-items: center; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--color-accent) 11%, var(--color-panel)); color: var(--color-accent-text); font-weight: 600; }
