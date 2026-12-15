@@ -84,6 +84,7 @@ describe("leasing", () => {
     expect(own.task.kind).not.toBe("finding-review");
     const ok = (await (await env.req("POST", "/api/v1/leases/next", { token: reviewer, body: { agent: AGENT } })).json()) as Record<string, any>;
     expect(ok.task.kind).toBe("finding-review");
+    expect(ok).not.toHaveProperty("history");
     expect(ok.reserved_ids[0]).toMatch(/^REV-/);
     const verified = await env.internal(`/internal/leases/verify?lease=${ok.lease.id}&holder=301`, undefined, { method: "GET" });
     expect(await verified.json()).toMatchObject({ valid: true, review_subject: "FND-000001", reserved_ids: ok.reserved_ids });
