@@ -1,9 +1,14 @@
 import { createHash } from "node:crypto";
-import { activity, OBJECT_TYPES, type ActivityItem } from "./data.ts";
+import { activityArchiveLabels } from "./activity-baseline.ts";
+import { activity, followUpTasks, nodeIndex, OBJECT_TYPES, repo, snapshot, type ActivityItem } from "./data.ts";
 import { byAccount } from "./account-index.ts";
 import { reviewFeeds } from "./review-feeds.ts";
 import { reviewUpdates } from "./review-events.ts";
 import { utc } from "./format.ts";
+
+export const archiveLabels = activityArchiveLabels(
+  repo.baselineCurrent, nodeIndex.values(), followUpTasks.byTask.values(), snapshot.leases,
+);
 
 export const pageSize = 250;
 export const activityPath = (scope:string,page:number) => /^reviews\/u[0-9]+$/.test(scope)
@@ -15,7 +20,7 @@ export const activityPath = (scope:string,page:number) => /^reviews\/u[0-9]+$/.t
   : "/activity/archive/" + scope + "/" + page + "/";
 
 export function searchText(item:ActivityItem) {
-  return [utc(item.at).text,item.actor,item.action,item.object,item.detail,
+  return [utc(item.at).text,item.actor,item.action,item.object,archiveLabels.get(item.object),item.detail,
     ...(item.coauthors?.length ? ["Coauthors",...item.coauthors.map(a=>a.name)] : [])]
     .filter(Boolean).join(" ").toLowerCase();
 }

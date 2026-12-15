@@ -16,7 +16,7 @@ const rows = items.slice(start,start+pageSize);
   data-index={hash ? "/activity/search/"+hash+".json" : undefined} data-size={pageSize}
   data-total={items.length} data-page={page} data-scope={scope}>
   <label for="event-search">Search these events</label>
-  <input id="event-search" type="search" maxlength="120" placeholder="Name, action, ID or detail" autocomplete="off" />
+  <input id="event-search" type="search" maxlength="120" placeholder="Name, action, ID, archive or detail" autocomplete="off" />
   <button type="button" class="btn">Clear</button>
   <output for="event-search" aria-live="polite"></output>
   {pages > 1 && <div class="ac-pages" data-log-matches hidden>
