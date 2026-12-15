@@ -1,6 +1,7 @@
 ---
 import RevisionNote from "../../components/RevisionNote.astro";
-import ResearchHeading from "../../components/ResearchHeading.astro";
+import "../../styles/research.css";
+import "../../styles/findings-index.css";
 import "../../styles/pages-b.css";
 import Base from "../../layouts/Base.astro";
 import FindingsList from "../../components/FindingsList.astro";
@@ -18,34 +19,48 @@ const related = [
 ---
 <Base title="Findings" description="Browse claims about leanSPHINCS by review status, severity and decision. Read the evidence behind each outcome."
   scripts={["/js/research-links.js", "/js/filter.js"]} feed={{ href: "/activity/findings.xml", title: "Finding activity" }}>
-  <ResearchHeading title="Findings" action="Review progress" href="/board/queue/#evidence">
-    Follow each claim about leanSPHINCS from the initial report to the reviews and decision.
-  </ResearchHeading>
-  <details class="fold research-note">
-    <summary>How findings are decided</summary>
-    <p>New claims from open pull requests appear in the next snapshot as <span class="unverified">[UNVERIFIED CLAIM]</span>.
-      Under <code>{policy.quorum.version}</code>, counted reviews, a maintainer decision or an automatic review can decide the outcome.
-      A model can accept a finding before any participant reviews it.</p>
-  </details>
-  <RevisionNote />
+  <div class="findings-index">
+    <header class="page-head">
+      <p class="eyebrow">Research / {repo.baselineCurrent}</p>
+      <h1>Findings</h1>
+      <p class="lede">Follow each claim about leanSPHINCS from first report to decision.</p>
+    </header>
 
-  <section aria-label="Findings list" data-section="findings">
-    {findings.length ? <FindingsList rows={findings} /> : <div class="research-empty">
-      <h2>No findings published yet</h2>
-      <p>A review can document what was checked or rule out an idea without producing a finding. An empty list doesn’t establish safety.</p>
-      <div>
-        <a href="/assessment/#topics">Explore the audit questions →</a>
-        <a href="/activity/coverage/">Read coverage notes →</a>
-        <a href="/graveyard/">See approaches ruled out →</a>
-      </div>
-    </div>}
-    <SnapshotNote />
-  </section>
+    <section aria-label="Findings list" data-section="findings">
+      {findings.length ? <FindingsList rows={findings}>
+        <aside class="finding-guide" aria-label="Understanding findings">
+          <div>
+            <h2>How to read a finding</h2>
+            <p>Check the review status before relying on a claim. Automated assessments add no votes.</p>
+            <details class="fold research-note">
+              <summary>How findings are decided</summary>
+              <p>New claims from open pull requests appear in the next snapshot as <span class="unverified">[UNVERIFIED CLAIM]</span>.
+                Under <code>{policy.quorum.version}</code>, counted reviews, a maintainer decision or an automatic review can decide the outcome.
+                A model can accept a finding before any participant reviews it.</p>
+            </details>
+          </div>
+          <a href="/board/queue/#evidence">Review progress →</a>
+          <a href="/agenda/">Research agenda →</a>
+          <RevisionNote />
+        </aside>
+      </FindingsList> : <div class="research-empty">
+        <h2>No findings published yet</h2>
+        <RevisionNote />
+        <p>A review can document what was checked or rule out an idea without producing a finding. An empty list doesn’t establish safety.</p>
+        <div>
+          <a href="/assessment/#topics">Explore the audit questions →</a>
+          <a href="/activity/coverage/">Read coverage notes →</a>
+          <a href="/graveyard/">See approaches ruled out →</a>
+        </div>
+      </div>}
+      <SnapshotNote />
+    </section>
 
-  <div class="research-links">
-    <span class="research-label">Related research</span>
-    {related.map(([key, count]) => (
-      <a href={`/${key}/`} data-all={key} id={key}><span id={key + "-h"}>{count} →</span></a>
-    ))}
+    <div class="research-links">
+      <span class="research-label">Related research</span>
+      {related.map(([key, count]) => (
+        <a href={`/${key}/`} data-all={key} id={key}><span id={key + "-h"}>{count} →</span></a>
+      ))}
+    </div>
   </div>
 </Base>

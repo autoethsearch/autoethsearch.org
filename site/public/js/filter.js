@@ -18,6 +18,7 @@
 
     const search = document.querySelector("[data-finding-search]");
     const input = search?.querySelector("input");
+    const tags = document.querySelector("[data-finding-selections]");
     const pages = document.querySelector("[data-finding-pages]");
     const more = document.querySelector("[data-more-findings]");
     const pageNumber = pages?.querySelector("input");
@@ -91,6 +92,24 @@
       if (number) active.push({name:"pr",value:number});
       note.hidden = !pull.value.trim();
       const term = input?.value.trim().toLowerCase().replace(/\s+/g," ") || "";
+      if (search) search.querySelector("[data-reset-search]").hidden = !input.value;
+      if (tags) {
+        tags.replaceChildren();
+        for (const sel of active) {
+          const label = sel.name === "pr" ? "PR #" + number :
+            sel.labels[0].querySelector("span").textContent + " · " + sel.selectedOptions[0].textContent;
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.textContent = label + " ×";
+          remove.setAttribute("aria-label", "Remove " + label);
+          remove.addEventListener("click", () => {
+            (sel.name === "pr" ? pull : sel).value = "";
+            update();
+            (tags.firstElementChild || input).focus();
+          });
+          tags.append(remove);
+        }
+      }
       matches = [];
       for (const row of rows) {
         const match = !invalid && !malformed && active.every(sel =>
@@ -103,6 +122,9 @@
       all = saved?.all === true && matches.length > size;
       start = index >= 0 && !all ? Math.floor(index/size)*size : 0;
       display();
+      if (search && !term && !active.length && !invalid && !malformed && rows.length <= size) {
+        search.querySelector('[role="status"]').textContent = "";
+      }
       if (saved && search) {
         const target = index < 0 ? input : [...matches[index].querySelectorAll("a")].find(a=>a.getAttribute("href")===saved.href)
           ?? matches[index].querySelector("a");
@@ -111,7 +133,7 @@
         requestAnimationFrame(()=>{ if (document.activeElement===target) target.scrollIntoView({block:"center"}); });
       }
       if (search && (invalid || malformed)) search.querySelector('[role="status"]').textContent =
-        invalid ? "A linked filter is unavailable." : "Check the PR number in More filters.";
+        invalid ? "A linked filter is unavailable." : "Check the PR number in filters.";
       const count = matches.length + " of " + rows.length + (matches.length > size && pages && !all ? " match" : " shown");
       out.textContent = invalid ? "A linked filter is unavailable. Change or clear the filters to see results." :
         malformed ? "Enter a positive PR number, for example #123." : count;
