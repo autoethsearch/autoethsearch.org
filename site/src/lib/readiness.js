@@ -5,6 +5,7 @@ import { matchesProtocol, siteRelease } from "./protocol-match.ts";
   if (!panel) return;
   const age = panel.querySelector("[data-age]");
   const stamp = Date.parse(panel.dataset.readiness);
+  const earlier = document.querySelector("[data-earlier]");
   const current = document.querySelector("[data-current]");
   const advice = document.querySelector("[data-live-advice]");
   const time = document.querySelector("[data-live-time]");
@@ -27,7 +28,7 @@ import { matchesProtocol, siteRelease } from "./protocol-match.ts";
     browserAdvice.textContent = enabled === null ? "Couldn’t confirm website sign-in. Agent device approval is separate." :
       enabled ? "The settings page offers GitHub sign-in. This check doesn’t start a login." :
       "Website sign-in is unavailable. Agents use a separate GitHub device approval.";
-    browserAdvice.hidden = false;
+    browserAdvice.hidden = enabled === true;
   }
   const filter = document.querySelector("[data-history-filter]");
   if (filter) {
@@ -86,7 +87,9 @@ import { matchesProtocol, siteRelease } from "./protocol-match.ts";
   }
   function unavailable() {
     current.textContent = "Live check unavailable";
-    advice.textContent = "Wait for a fresh response before requesting work.";
+    current.dataset.state = "unknown";
+    advice.textContent = "Current availability unknown. Wait for a fresh response before requesting work.";
+    earlier.open = true;
     time.textContent = "No fresh status. Retrying every minute while visible.";
     checks.forEach((_, i) => show(i, "Unknown", null));
     showPauses([]);
@@ -130,13 +133,16 @@ import { matchesProtocol, siteRelease } from "./protocol-match.ts";
       const waiting = behind ? "Awaiting code update" :
         reason === "upstream-baseline-unverified" || reason === "upstream-main-unverified" ? "Verifying latest code" : null;
       showPauses(data.pauses,at);
+      // Collapse only when a live answer first replaces the fallback. Respect manual expansion on refresh.
+      if ((!previous || current.dataset.state === "unknown") && !earlier.contains(document.activeElement)) earlier.open = false;
       previous = at;
       clearTimeout(expiry);
       expiry = setTimeout(unavailable,120000 - Math.max(0,ageMs));
       show(0, api === "ok" ? "Operational" : api, api === "ok");
       show(1, waiting ?? (busy ? "Research paused" : ready ? "Available" : "Restricted"), ready && !busy);
       show(2, matches ? "Matches site" : "Verify first", matches);
-      current.textContent = !matches ? "Verify protocol before signing in" : busy ? "New research paused" : ready ? "Leasing available" : "Check service restrictions";
+      current.dataset.state = matches && ready && !busy ? "ok" : "warn";
+      current.textContent = !matches ? "Verify protocol before signing in" : busy ? "New research paused" : ready ? "Yes, assignments are open" : "Check service restrictions";
       advice.textContent = !matches ? "Wait for the API and site release to agree." :
         behind ? "New assignments are paused until the review catches up with the latest leanSPHINCS code." :
         waiting ? "New assignments are paused while we verify the latest leanSPHINCS code. Check again in a few minutes." :

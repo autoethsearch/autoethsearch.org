@@ -356,7 +356,7 @@ test.describe("status", () => {
     expect(await page.locator("[data-pauses] tbody th").first().evaluate((th) => getComputedStyle(th).whiteSpace)).toBe("normal");
   });
 
-  test("protocol version, hash, signing key, signature and baseline are labelled rows near the top", async ({ page }) => {
+  test("status leads with availability and links to labelled protocol and baseline rows", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/status/");
     const facts = page.locator("dl[data-protocol-facts]");
@@ -366,8 +366,10 @@ test.describe("status", () => {
     await expect(facts.locator("[data-protocol-key]")).not.toBeEmpty();
     await expect(facts.locator("[data-protocol-signature]")).not.toBeEmpty();
     await expect(facts.locator("[data-baseline] a[href='/baseline/']")).toHaveCount(1);
-    // Easy to find: the first section of the page, with its heading in the first screen.
-    expect(await page.locator("main section").first().getAttribute("data-protocol-section")).not.toBeNull();
+    await expect(page.locator("#capacity-title")).toBeInViewport();
+    const jump = page.locator('main a[href="#proto-h"]');
+    await expect(jump).toBeInViewport();
+    await jump.click();
     await expect(page.locator("[data-protocol-section] h2")).toBeInViewport();
     await expect(page.locator("[data-protocol-section] h2")).toHaveText("Protocol and baseline");
   });
