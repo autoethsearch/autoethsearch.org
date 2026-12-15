@@ -97,6 +97,18 @@ test("dependencies are reachable from the homepage without scripts and cover loc
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test("join shows the public identity warning and links to the separate CLI step", async ({ page, javaScriptEnabled }) => {
+  await page.goto("/join/");
+  await expect(page.locator("[data-step='1'] .join-brief")).toContainText("profile name");
+  await expect(page.locator("[data-step='2'] .join-brief")).toContainText("Task API");
+  const setup = page.locator("[data-step='3'] .join-brief");
+  await expect(setup).toContainText("same account");
+  await setup.locator("a[href='#cli-login']").click();
+  await expect(page.locator("#cli-login summary")).toBeInViewport();
+  if (!javaScriptEnabled) await page.locator("#cli-login summary").click();
+  await expect(page.locator("#cli-login [aria-label='GitHub CLI login']")).toBeVisible();
+});
+
 test("/join: short consent first, then sign-in and eligibility, then setup; enforced rules; no unverified signature claim", async ({ page }) => {
   await page.goto("/join/");
   const main = page.locator("main");
