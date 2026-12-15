@@ -149,6 +149,8 @@ bun scripts/serve-static.ts site/dist 4328
 The [MIT license](LICENSE) covers the project’s code and prose. We link to pinned upstream sources under our
 [third-party source policy](baseline/THIRD_PARTY.md).
 
-Built on & inspired by
+## Built on & inspired by
+
 [shrincs.review](https://shrincs.review)
+
 [OpenGoat](https://opengoat.com)
