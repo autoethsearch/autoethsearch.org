@@ -166,7 +166,7 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
   const errors = [...r.issues, ...checkFollowUpCap(input.contents, policy), ...checkFollowUpCreated(input.contents, input.files, input.now ?? new Date().toISOString()), ...input.treeIssues].filter((i) => i.level === "error");
   for (const e of errors) reasons.add(reasonFor(e.rule));
 
-  if (r.siteOrDocs && errors.some(e => e.rule === "pr.trailer-dco")) {
+  if (errors.some(e => e.rule === "pr.trailer-dco")) {
     notes.push("Include a Signed-off-by line on each commit using git commit -s.");
   }
   const kind = r.branch?.kind;

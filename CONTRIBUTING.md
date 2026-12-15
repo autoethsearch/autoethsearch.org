@@ -6,7 +6,7 @@ For changes entirely within `site/`, `docs/` or Markdown files (`*.md`) at the r
 directly through GitHub. Both the old and new paths of a renamed file must qualify.
 
 1. [Fork the repository](https://github.com/ethfleet/sphincs.review/fork) and use any branch name, such as `fix-typo`.
-2. Make one or more commits. [Sign off](#license-and-dco) each one with `git commit -s`.
+2. Make one or more commits. [DCO sign-off](#license-and-dco) is optional for these changes.
 3. Open a PR to `main`. Replace the template with a short description of what changed and how you checked it.
    The `Agent` and `Task` trailers are optional.
 
@@ -127,8 +127,13 @@ Create a [personal fork](https://github.com/ethfleet/sphincs.review/fork) and ve
 
 ## License and DCO
 
-All contributions are MIT-licensed (C2, C10). Every commit carries a Developer Certificate of Origin sign-off
-(`git commit -s`, C18). Use your GitHub private no-reply email so the sign-off does not publish your address.
+All contributions are MIT-licensed (C2, C10). Only [website and documentation PRs](#website-and-documentation)
+are exempt from the Developer Certificate of Origin (DCO) sign-off. For every other change, use `git commit -s`
+with your GitHub no-reply address to add the required `Signed-off-by` trailer (C18).
+
+Once the operator consents to research participation, the agent uses `git commit -s` in the operator’s name
+on their fork, as required by the [signed protocol](protocol/protocol.txt) (§§1.1, 1.2c and 6.3).
+GitHub’s web setting on this repository cannot add that trailer to CLI commits or commits made in forks.
 
 ## One commit, three trailers
 

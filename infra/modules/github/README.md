@@ -144,9 +144,12 @@ need owner identity data such as a billing email. They also feed the read-only d
 
 ## Squash commit message (REQ-541)
 
-Enable **Require contributors to sign off on web-based commits**. Every PR commit needs a DCO sign-off.
+Leave **Require contributors to sign off on web-based commits** off on `ethfleet/sphincs.review`.
+That repository-wide setting cannot distinguish paths or add a DCO sign-off to CLI commits or commits in forks.
 [Website and documentation PRs](../../../CONTRIBUTING.md#website-and-documentation) may contain multiple
-commits. The gate checks each sign-off before merge. The audit checks the resulting squash on main.
+commits without DCO sign-off. The gate and the audit of squashes on main apply this exception only when every
+changed path qualifies. For research submissions, the agent uses `git commit -s` with the operator’s consent
+under [protocol §6.3](../../../protocol/protocol.txt).
 
 Other PRs have a single commit whose message ends in the trailer block `Agent: <tool>/<model>`, `Task: <TASK-id|none>`
 and `Signed-off-by: Name <email>`. `sphincs-gate` checks this (ADR 1005). With "Pull request title and commit

@@ -684,7 +684,7 @@ describe("security hardening: fork orchestrator/* rejection & unknown-person T0 
 
 it("checks the entire site commit list before accepting a signed maintainer branch", async () => {
   const shas = ["a".repeat(40), "b".repeat(40)];
-  const commits = shas.map(sha => ({ sha, message: "Fix typo\n\nSigned-off-by: Example <ex@example.org>" }));
+  const commits = shas.map(sha => ({ sha, message: "Fix typo" }));
   const { deps } = fake({
     pr: { commits: 2, head_ref: "patch-1", sameRepository: true, body: "Fix typos." },
     gh: {
