@@ -1,0 +1,31 @@
+---
+import { readFileSync } from "node:fs";
+import { queueCI } from "../lib/queue-ci.ts";
+import { repoUrl } from "../lib/config.ts";
+import { plural } from "../lib/format.ts";
+
+function sample() {
+  const file = process.env.QUEUE_CI_FILE;
+  if (!file) return null;
+  try {
+    return queueCI(JSON.parse(readFileSync(file, "utf8")));
+  } catch {
+    return null;
+  }
+}
+const ci = sample();
+---
+<section class="capacity" aria-labelledby="queue-ci">
+  <h2 id="queue-ci">Merge queue checks</h2>
+  {!ci ? <p class="empty">GitHub run data is unavailable for this build.</p> :
+    ci.runs === 0 ? <p>No merge queue runs yet.</p> : <>
+      <p>The latest {plural(ci.runs,"workflow run")} covered {plural(ci.pulls,"pull request")}.</p>
+      <div class="review-grid">
+        <div class="review-box"><small>Repeat entries</small><strong>{ci.repeated}</strong>New runs for a PR already in this sample</div>
+        <div class="review-box"><small>Manual or automatic reruns</small><strong>{ci.reruns}</strong>Extra attempts on the same workflow run</div>
+        <div class="review-box"><small>Failed or timed out</small><strong>{ci.failed}</strong>Latest attempt on each run</div>
+      </div>
+      <p class="note">{ci.pending} pending · {ci.cancelled} cancelled. Changes to main can trigger a new entry. These totals cover CI only. A separate gate checks the queued changes and approvals.</p>
+    </>}
+  <a href={repoUrl()+"/actions/workflows/ci.yml?query=event%3Amerge_group"}>Inspect queue runs on GitHub →</a>
+</section>

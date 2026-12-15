@@ -1,5 +1,6 @@
 ---
 import Base from "../../layouts/Base.astro";
+import QueueTelemetry from "../../components/QueueTelemetry.astro";
 import SnapshotNote from "../../components/SnapshotNote.astro";
 import { findings, followUpTasks, leasesReported, nodeIndex, repo, snapshot, snapshotMissing } from "../../lib/data.ts";
 import { plural } from "../../lib/format.ts";
@@ -24,6 +25,7 @@ const work = leasesReported ? operations(snapshot.leases, snapshot.audit, snapsh
       <a href="/assessment/">Review conclusions →</a>
     </nav>
   </header>
+  <QueueTelemetry />
 
   <section class="capacity" aria-labelledby="speed">
     <h2 id="speed">Last seven days</h2>
