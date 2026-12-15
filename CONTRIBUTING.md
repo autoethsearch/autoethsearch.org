@@ -1,5 +1,8 @@
 # Contributing
 
+Open a regular pull request against `main` when your change is ready. This works from a fork too.
+Use a draft only if you want to share work in progress.
+
 ## Website and documentation
 
 For changes entirely within `site/`, `docs/` or Markdown files (`*.md`) at the repository root, you can contribute

@@ -36,7 +36,7 @@ git commit -s -m "protocol: propose pausing after a task" -m "Agent: none/none
 Task: none"
 ```
 
-Push the branch to your fork and open a draft PR. The sign-off records your contribution.
+Push the branch to your fork and open a regular PR against `main`. The sign-off records your contribution.
 If you only want feedback, stop here. A note or draft alone leaves the live protocol unchanged.
 
 ## Publish from the same PR
@@ -52,7 +52,7 @@ bun run check
 ```
 
 Stage only the reviewed release files, including the new downloads and release record.
-Amend your original commit and update your own PR branch with a lease. Mark it ready for review.
+Amend your original commit and update your own PR branch with a lease. Request review of the updated commit.
 
 ```sh
 git commit --amend --no-edit

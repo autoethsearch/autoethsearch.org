@@ -145,16 +145,18 @@ else
   candidate -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin "HEAD:refs/heads/$branch"
 fi
 if [[ -z $pr ]]; then
-  pr=$(gh pr create -R "$repo" --draft --base main --head "$branch" --title "$title" --body-file "$tmp/body")
+  pr=$(gh pr create -R "$repo" --base main --head "$branch" --title "$title" --body-file "$tmp/body")
   [[ $pr =~ ^https://github.com/ethfleet/sphincs[.]review/pull/([1-9][0-9]*)$ ]]
   pr=${BASH_REMATCH[1]}
+  ready=true
 fi
 [[ $(upstream) == "$sha" && $(gh api repos/$repo/commits/main --jq .sha) == "$base" ]]
-if [[ $ready == false ]]; then
-  gh api "repos/$repo/pulls/$pr" | jq -e --arg head "$head" --arg branch "$branch" '
-  .state == "open" and .draft == true and .base.ref == "main" and
+gh api "repos/$repo/pulls/$pr" | jq -e --argjson ready "$ready" --arg head "$head" --arg branch "$branch" '
+  .state == "open" and .draft == ($ready | not) and .base.ref == "main" and
   .head.repo.id == 1494257570 and .head.ref == $branch and .head.sha == $head' >/dev/null ||
-  fail "Proposal #$pr changed before it could be marked ready"
+  fail "Proposal #$pr changed before verification"
+# Recover a draft left by an earlier scheduler. New proposals open ready.
+if [[ $ready == false ]]; then
   gh pr ready -R "$repo" "$pr"
 fi
 echo "https://github.com/$repo/pull/$pr"

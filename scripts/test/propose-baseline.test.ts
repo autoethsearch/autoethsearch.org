@@ -39,7 +39,7 @@ gh() {
     *"/check-runs?"*) echo "$runs" ;;
     "api graphql "*) echo "ENQUEUED $*" >&2 ;;
 
-    "pr create "*) echo CREATED >&2; echo https://github.com/ethfleet/sphincs.review/pull/7 ;;
+    "pr create "*) [[ $* != *--draft* ]] || exit 91; echo CREATED >&2; echo https://github.com/ethfleet/sphincs.review/pull/7 ;;
     "pr ready -R ethfleet/sphincs.review 7") echo READY >&2 ;;
     *) echo "Unexpected gh $*" >&2; exit 89 ;;
   esac
@@ -63,9 +63,9 @@ it("does not suppress a failed lookup or silently reuse a closed proposal", () =
 });
 it("resumes a verified orphan branch or draft without pushing a second commit", () => {
   for (const list of [[],[draft]]) {
-    const r = run(list);
+    const r = run(list, "checked", {...draft, draft: list.length > 0});
     expect(r.status,r.stderr).toBe(0);
-    expect(r.stderr).toContain("READY");
+    expect(r.stderr.includes("READY")).toBe(list.length > 0);
     expect(r.stderr.includes("CREATED")).toBe(!list.length);
   }
 });
