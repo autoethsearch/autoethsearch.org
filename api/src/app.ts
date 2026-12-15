@@ -12,7 +12,7 @@ import {
 import { makeCtx, type Ctx, type Deps } from "./context.ts";
 import { get, run } from "./db.ts";
 import {
-  attention, claimTask, extend, heartbeat, leasePublic, leaseRow, linkSubmission, nextTask, postNote, release, reserveIds, settleRequest, sweep, type LeaseRow,
+  attention, claimTask, extend, heartbeat, leasePublic, leaseRow, linkSubmission, needsReviewId, nextTask, postNote, release, reserveIds, settleRequest, sweep, type LeaseRow,
 } from "./leases.ts";
 import {
   acceptAnswer, approveRunner, confirmHuman, consumeQuota, control, listControls, handleEvent, me, myLedger, reassign, recordDelivery, report, revoke, updateProfile,
@@ -42,10 +42,17 @@ const CACHE_PARAMS = ["kind", "state", "after", "limit", "object", "op"];
 
 type Env = { Variables: { requestId: string; raw: string } };
 
-/** Idempotency replays may contain a work packet cached before follow-up titles were made safe. */
+/** Old idempotency records can contain peer review notes or unmasked follow-up titles. */
 function safeReplayedLeasePacket(ctx: Ctx, path: string, body: string): string {
-  if (path !== "/api/v1/leases/next" && path !== "/api/v1/leases/claim") return body;
-  const packet = JSON.parse(body) as { task?: { id?: unknown; title?: unknown } } | null;
+  if (path !== "/api/v1/leases/next" && path !== "/api/v1/leases/claim" && !path.endsWith("/heartbeat")) return body;
+  const packet = JSON.parse(body) as {
+    task?: { id?: unknown; title?: unknown; kind?: string }; lease?: { kind?: string }; notes?: unknown[];
+  } | null;
+  const kind = packet?.lease?.kind ?? packet?.task?.kind;
+  if (kind && packet?.notes?.length && needsReviewId(ctx.policy, kind)) {
+    packet.notes = [];
+    return JSON.stringify(packet);
+  }
   if (!packet?.task || typeof packet.task.id !== "string") return body;
   const t = taskRow(ctx, packet.task.id);
   if (!t || t.synthetic !== 1 || t.kind !== "lead-research" || !LEAD_AUTO_ID.test(t.subject ?? "")) return body;

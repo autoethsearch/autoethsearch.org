@@ -16,7 +16,7 @@ import { lintText } from "./lint.ts";
 import {
   effectiveTier, isBadge, isConflicted, limits, personRow, probation, requirePerson, syncException, throughput, type Capability, type PersonRow,
 } from "./people.ts";
-import { DISPATCHABLE_TASKS_SQL, UNBOUNDED, UNSOLICITED, answerOf, hasPendingAnswer, liveState, nextId, recordReviewHistory, settleAnswered, slotCounts, taskDisplayTitle, taskRow, type TaskRow } from "./tasks.ts";
+import { DISPATCHABLE_TASKS_SQL, UNBOUNDED, UNSOLICITED, answerOf, auditAssessments, hasPendingAnswer, liveState, nextId, recordReviewHistory, settleAnswered, slotCounts, taskDisplayTitle, taskRow, type TaskRow } from "./tasks.ts";
 import { ApiError, DAY, HOUR, MIN, SEV_RANK, TIER_RANK, addMs, canonical, iso, isStringArray, parseJson, sha256 } from "./util.ts";
 
 export interface LeaseRow {
@@ -326,7 +326,7 @@ function freshFollowUp(ctx: Ctx, t: TaskRow): boolean {
     && answerOf(ctx, t) === null && !hasPendingAnswer(ctx, t);
 }
 
-export function issueLease(ctx: Ctx, p: PersonRow, t: TaskRow, agent: AgentDeclaration, requestId: string, firstFollowUp = false): LeaseRow {
+export function issueLease(ctx: Ctx, p: PersonRow, t: TaskRow, agent: AgentDeclaration, requestId: string, initial?: "follow-up" | number): LeaseRow {
   return tx(ctx.db, () => {
     ctx.upstreamHead?.assertCurrent(ctx);
     const fresh = taskRow(ctx, t.id) as TaskRow;
@@ -337,10 +337,13 @@ export function issueLease(ctx: Ctx, p: PersonRow, t: TaskRow, agent: AgentDecla
     // Recheck under the write lock in case another agent for this account
     // claimed a different slot on the same task after candidate selection.
     if (alreadyParticipated(ctx, p, fresh)) throw new ApiError("slot-taken", "independence:already-holds-slot");
-    // A follow-up may still have spare slots after another worker has taken the first one.
-    if (firstFollowUp) {
+    // A follow-up or assessment may still have capacity after another worker fills its priority slots.
+    if (initial !== undefined) {
       const counts = slotCounts(ctx, fresh.id);
-      if (counts.active + counts.fulfilled > 0 || !freshFollowUp(ctx, fresh)) throw new ApiError("slot-taken");
+      const limit = initial === "follow-up" ? 1 : initial;
+      if (counts.active + counts.fulfilled >= limit || (initial === "follow-up" && !freshFollowUp(ctx, fresh))) {
+        throw new ApiError("slot-taken");
+      }
     }
     const slot = chooseSlot(ctx, fresh, isBadge(ctx, p.id));
     if (slot === null) throw new ApiError("slot-taken");
@@ -516,7 +519,7 @@ function openReviewSlotsFor(ctx: Ctx, p: PersonRow, cap: Capability, prob: boole
 }
 
 interface Candidate {
-  t: TaskRow;
+  t: OpenTask;
   cls: number;
   ratio: number;
   priority: number;
@@ -640,6 +643,8 @@ export function nextTask(ctx: Ctx, person: number, body: Record<string, unknown>
   const group = eligible.filter((c) => c.cls === best.cls);
   let top = group.slice(0, Math.max(1, k));
   let firstFollowUp = false;
+  let assessment: Candidate | undefined;
+  let target: number | undefined;
   if (automatic) {
     // Draw across the least-loaded group, preferring a fresh model family
     // when some slots are occupied.
@@ -656,13 +661,25 @@ export function nextTask(ctx: Ctx, person: number, body: Record<string, unknown>
         firstFollowUp = true;
       }
     }
+    // A whole batch of outstanding audit checks gets the weight of one directed question.
+    // Share only the first assignments. Extra slots stay at ordinary review priority.
+    if (best.cls === 1 && !firstFollowUp && ctx.repo) {
+      const checks = auditAssessments(ctx, ctx.repo);
+      assessment = eligible.find(({ t }) => t.synthetic === 1 && t.kind === "object-review"
+        && t.subject && t.active + t.fulfilled < (checks.get(t.subject) ?? 0));
+      if (assessment?.t.subject) {
+        target = checks.get(assessment.t.subject);
+        top.push(assessment);
+      }
+    }
   }
   // Fall through to the others if a race takes the slot.
   const pickIdx = Math.floor(ctx.random() * top.length);
   const order = [top[pickIdx] as Candidate, ...eligible.filter((c) => c !== top[pickIdx])];
   for (const c of order) {
     try {
-      const lease = issueLease(ctx, p, c.t, agent, requestId, firstFollowUp && c === top[pickIdx]);
+      const initial = c === assessment ? target : firstFollowUp && c === top[pickIdx] ? "follow-up" : undefined;
+      const lease = issueLease(ctx, p, c.t, agent, requestId, initial);
       return workPacket(ctx, lease);
     } catch (e) {
       if (e instanceof ApiError && (e.category === "slot-taken" || e.category === "task-not-open")) continue;
@@ -750,7 +767,8 @@ export function workPacket(ctx: Ctx, l: LeaseRow): Record<string, unknown> {
   const scope: string | Envelope = t.scope_by_maintainer ? t.scope : envelope(t.scope, t.id, null, boundary);
   const subject: Record<string, unknown> = {};
   const research = t.kind === "lead-research" || t.kind === "area-review";
-  const notes = notesFor(ctx, t.id, 0, boundary, research);
+  // Independent reviews start with the actual subject, without unsolicited peer opinions (§7.2).
+  const notes = needsReviewId(ctx.policy, l.kind) ? [] : notesFor(ctx, t.id, 0, boundary, research);
   const question = researchQuestion(ctx, t, boundary, path => subjectBlobSha(ctx.repoRoot, path));
   if (question) subject.question = question;
   if (t.subject && ctx.repo) {
@@ -781,7 +799,16 @@ export function workPacket(ctx: Ctx, l: LeaseRow): Record<string, unknown> {
       const node = [...ctx.repo.nodes, ...ctx.repo.graveyard].find((n) => n.data.id === sid);
       if (node) {
         const author = node.data.authors?.[0] ?? null;
+        // The source ID is checked against the active seed tasks. Never copy peer verdicts or prose into the brief.
+        const assessment = t.kind === "object-review" && t.subject === sid && t.baseline === ctx.repo.baselineCurrent
+          && node.data.type === "graveyard" && "subject" in node.data && auditAssessments(ctx, ctx.repo).has(sid)
+          ? {
+              source_task: node.data.subject,
+              question: "Which checks can you independently reproduce from the pinned evidence, and what remains outside the scope of this null result?",
+            }
+          : undefined;
         subject.object = {
+          ...(assessment ? { assessment } : {}),
           id: sid, path: node.path, authors: node.data.authors,
           subject_blob_sha: subjectBlobSha(ctx.repoRoot, node.path),
           review_round: t.subject_round ?? 1,
@@ -872,7 +899,7 @@ export function heartbeat(ctx: Ctx, person: number, id: string, body: Record<str
     // A busy task may have more than a page of notes between heartbeats.
     // Advance only through rows actually scanned, including our own notes.
     const page = notesFor(ctx, l.task, cursor, boundary);
-    const notes = page.filter((n) => n.lease !== l.id);
+    const notes = needsReviewId(ctx.policy, l.kind) ? [] : page.filter((n) => n.lease !== l.id);
     const nextCursor = page.at(-1)?.seq ?? cursor;
     const st = t.base_state;
     const signal = st === "paused" || st === "retired" || isPaused(ctx, t.kind, t.id) ? "stop" : st === "stale-baseline" ? "baseline-updated-finish-or-release" : "continue";

@@ -137,6 +137,11 @@ Each evidence entry includes the file size in bytes when known. Check `omitted` 
 content. Missing, unreadable and oversized files carry `missing`, `unavailable` or `exceeds-packet-cap`
 respectively. The last includes `cap_bytes` (64 KiB). An empty file has a zero size and no omission reason.
 
+To support independent judgment (§7.2), review packets and heartbeats (including reproduction checks)
+return an empty `notes` array. The heartbeat cursor still advances and control signals are unchanged.
+Reviewers can post progress as usual. Notes remain public, so this avoids unsolicited exposure to
+other reviewers’ opinions without promising secrecy.
+
 A submission link needs a matching GitHub author and lease. If the link arrives first, the API returns
 `pending: true` and verifies it automatically. Each account can have eight pending links for up to 24 hours.
 Only a verified closing link fulfills the assignment. After a normal unmerged close, the lease sweeper
