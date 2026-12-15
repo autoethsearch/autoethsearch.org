@@ -15,66 +15,52 @@
     }
   }
 
-  // Both homepage controls share one selectable prompt and clipboard attempt.
+  // Preview the homepage prompt before copying. Keep it selectable on failure.
   function effortPreview() {
     const panel = document.getElementById("effort-prompt");
     if (!panel) return;
-    const top = document.querySelector("[data-effort-trigger]");
     const button = document.querySelector('button[data-copy-target="join-line"]');
-    if (!top || !button) return;
+    if (!button) return;
     const caption = panel.querySelector("[data-effort-caption]");
-    const triggers = [button,top];
-    let anchor, timer;
+    let timer;
     function close() {
       clearTimeout(timer);
-      if (anchor) anchor.setAttribute("aria-expanded","false");
+      button.setAttribute("aria-expanded","false");
       panel.hidden = true;
-      anchor = undefined;
     }
     function render() {
       const state = button.dataset.copyState;
-      top.toggleAttribute("data-copied", state === "copied");
       panel.dataset.result = state || "";
-      caption.textContent = state === "copied" ? "Copied to your clipboard" :
+      caption.textContent = state === "copied" ? "Copied. Paste into your coding agent. It will ask before it starts." :
         state === "failed" ? "Select the line and copy it manually" : "Click to copy this line";
     }
-    function open(trigger) {
+    function open() {
       clearTimeout(timer);
-      if (anchor === trigger) return;
-      close();
-      anchor = trigger;
-      trigger.parentElement.append(panel);
-      trigger.setAttribute("aria-expanded","true");
+      if (!panel.hidden) return;
+      button.setAttribute("aria-expanded","true");
       panel.hidden = false;
-      panel.classList.toggle("below", trigger === top || trigger.getBoundingClientRect().top < panel.offsetHeight + 86);
+      panel.classList.toggle("below", button.getBoundingClientRect().top < panel.offsetHeight + 86);
       render();
     }
     function leave() {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        if (!panel.matches(":hover") && !anchor?.matches(":hover,:focus-visible") &&
+        if (!panel.matches(":hover") && !button.matches(":hover,:focus-visible") &&
             !window.getSelection()?.containsNode(panel,true)) close();
       },200);
     }
     panel.hidden = true;
-    top.hidden = false;
-    for (const trigger of triggers) {
-      trigger.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") open(trigger); });
-      trigger.addEventListener("focus", () => { if (trigger.matches(":focus-visible")) open(trigger); });
-      trigger.addEventListener("pointerleave",leave);
-      trigger.addEventListener("blur",leave);
-      trigger.addEventListener("click", e => {
-        if (trigger === button && !e.isTrusted && anchor === top) return;
-        open(trigger);
-        if (trigger === top) button.click();
-      });
-    }
+    button.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") open(); });
+    button.addEventListener("focus", () => { if (button.matches(":focus-visible")) open(); });
+    button.addEventListener("pointerleave",leave);
+    button.addEventListener("blur",leave);
+    button.addEventListener("click",open);
     panel.addEventListener("pointerleave",leave);
     panel.addEventListener("click", () => {
       if (window.getSelection()?.isCollapsed && panel.dataset.result !== "failed") button.click();
     });
     document.addEventListener("pointerdown", e => {
-      if (anchor && !panel.contains(e.target) && !anchor.contains(e.target)) close();
+      if (!panel.hidden && !panel.contains(e.target) && !button.contains(e.target)) close();
     });
     document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
     new MutationObserver(render).observe(button,{ attributes:true, attributeFilter:["data-copy-state"] });

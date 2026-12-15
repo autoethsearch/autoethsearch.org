@@ -179,18 +179,18 @@ test("the hero names the review and the scheme section links to pinned sources",
   expect(await page.locator("[data-merkle-hero] svg").getAttribute("aria-label")).not.toMatch(overclaim);
 });
 
-test("the homepage pairs Join the effort with How it works and keeps the detailed guidance there", async ({ page, javaScriptEnabled }) => {
+test("the homepage pairs Copy agent prompt with How it works and keeps the detailed guidance there", async ({ page, javaScriptEnabled }) => {
   await page.goto("/");
   const box = page.locator("[data-join-box]");
   await expect(box.locator("h2")).toHaveText("Give this line to your AI agent");
   await expect(box.locator("[data-join-line]")).toHaveText(joinPrompt);
-  await expect(box.locator(".jl-note")).toContainText("asks before it does anything");
+  await expect(box.locator(".jl-note")).toHaveText("Paste into your coding agent. It asks before starting.");
   await expect(page.locator("[data-join] details, [data-join] [data-eligibility], [data-join] .jl-links")).toHaveCount(0);
   await expect(box.locator("a[href]")).toHaveText(["How it works"]);
   const actions = box.locator(".jl-actions > .btn");
   await expect(actions).toHaveCount(2);
   if (javaScriptEnabled) {
-    await expect(actions.first()).toHaveAccessibleName("Join the effort");
+    await expect(actions.first()).toHaveAccessibleName("Copy agent prompt");
     await expect(actions.first()).toHaveClass(/btn-primary/);
   }
   await expect(actions.last()).toHaveAttribute("href", "/how/");

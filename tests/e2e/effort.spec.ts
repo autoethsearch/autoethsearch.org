@@ -1,25 +1,21 @@
 import { test, expect } from "@playwright/test";
 import { joinPrompt } from "./join-prompt.ts";
 
-test("both invitations preview on hover or focus, copy only on click and dismiss with Escape", async ({page,javaScriptEnabled}) => {
+test("one invitation previews on hover or focus, copies only on click and dismisses with Escape", async ({page,javaScriptEnabled}) => {
   test.skip(!javaScriptEnabled);
   await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", {value: {
     writeText: async (text:string) => { document.body.dataset.clip = text; },
   }}));
   await page.goto("/");
   const prompt = page.locator("#effort-prompt");
-  const top = page.locator("[data-effort-trigger]");
-  const main = page.locator("[data-join-box] button[data-copy-target]");
+  const main = page.getByRole("button",{name:"Copy agent prompt"});
+  await expect(main).toHaveCount(1);
+  await expect(page.locator(".participation-bar button:not([data-crew-toggle])")).toHaveCount(0);
   await expect(prompt).toBeHidden();
-  await top.hover();
+  await main.hover();
   await expect(prompt).toContainText("Click to copy this line");
   await expect(prompt).toBeVisible();
   expect(await page.locator("body").getAttribute("data-clip")).toBeNull();
-  expect((await prompt.boundingBox())!.y).toBeGreaterThan((await top.boundingBox())!.y);
-  await top.click();
-  await expect(page.locator("body")).toHaveAttribute("data-clip",joinPrompt);
-  await expect(prompt).toContainText("Copied to your clipboard");
-  await expect(top).toHaveAttribute("data-copied","");
   await page.keyboard.press("Escape");
   await expect(prompt).toBeHidden();
   await page.mouse.move(0,0);
@@ -29,7 +25,8 @@ test("both invitations preview on hover or focus, copy only on click and dismiss
   await expect(prompt).toBeVisible();
   expect((await prompt.boundingBox())!.y).toBeLessThan((await main.boundingBox())!.y);
   await main.press("Enter");
-  await expect(prompt).toContainText("Copied to your clipboard");
+  await expect(page.locator("body")).toHaveAttribute("data-clip",joinPrompt);
+  await expect(prompt).toContainText("Copied. Paste into your coding agent. It will ask before it starts.");
   // The preview can cover the heading. Click the artwork outside it.
   await page.locator(".sphinx-art").click();
   await expect(prompt).toBeHidden();

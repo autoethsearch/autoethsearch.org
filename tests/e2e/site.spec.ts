@@ -272,7 +272,7 @@ test(`homepage fold holds the join line and the How it works link (${width}x${he
   await page.setViewportSize({ width, height });
   await page.goto("/");
   const bottom = async (sel: string) => { const b = await page.locator(sel).first().boundingBox(); expect(b, sel).not.toBeNull(); return b!.y + b!.height; };
-  if (javaScriptEnabled) await page.locator("[data-effort-trigger]").hover();
+  if (javaScriptEnabled) await page.locator("button[data-copy-target='join-line']").hover();
   for (const sel of ["#hero-title", "[data-join-box] a[href='/how/']", "[data-join-line]"]) expect(await bottom(sel), sel).toBeLessThanOrEqual(height);
   if (javaScriptEnabled) expect(await bottom("button[data-copy-target='join-line']")).toBeLessThanOrEqual(height);
   await expect(page.locator("#hero-title")).toHaveText("leanSPHINCS for Ethereum");
