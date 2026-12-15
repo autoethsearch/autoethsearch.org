@@ -280,6 +280,37 @@ describe("(b) review tasks close when their subject is decided", () => {
     expect(taskRow(env2.ctx, t2.id)?.base_state).toBe("done");
   });
 
+  it("requests only current audit assessments and counts distinct, independent reviewers", () => {
+    const policy = structuredClone(POLICY);
+    policy.quorum.deliverables.audit_null_result_object_reviews_required = 2;
+    const env = makeEnv({ root: CONTENT, policy });
+    const baseline = "R2";
+    const question = { ...base.tasks[0]!, data: { ...base.tasks[0]!.data, id: "TASK-000301", kind: "lead-research" as const, baseline, pins: [] } };
+    const [core, historical, extension, missing] = [grv(1), grv(2), grv(3), grv(4)] as const;
+    for (const g of [core, historical, extension, missing]) Object.assign(g.data, { baseline, subject: question.data.id });
+    historical.data.baseline = "R1";
+    extension.data.subject = "TASK-000310";
+    missing.data.subject = "TASK-000302";
+    const repo = { ...withObjects({ graveyard: [core, historical, extension, missing] }), tasks: [question], baselineCurrent: baseline };
+    importRepo(env.ctx, "initial", "system:import", repo);
+    const t = reviewTask(env.ctx, core.data.id)!;
+    expect(t).toMatchObject({ baseline, subject_authors: JSON.stringify([A]), base_state: "open" });
+    for (const g of [historical, extension, missing]) expect(reviewTask(env.ctx, g.data.id)).toBeUndefined();
+
+    repo.reviews.push(review(core.data.id, A), review(core.data.id, R1), review(core.data.id, R1));
+    importRepo(env.ctx, "one", "system:import", repo);
+    expect(taskRow(env.ctx, t.id)?.base_state).toBe("open");
+    repo.reviews.push(review(core.data.id, R2));
+    importRepo(env.ctx, "two", "system:import", repo);
+    expect(taskRow(env.ctx, t.id)?.base_state).toBe("done");
+
+    repo.reviews.pop();
+    importRepo(env.ctx, "one-again", "system:import", repo);
+    expect(taskRow(env.ctx, t.id)?.base_state).toBe("open");
+    importRepo(env.ctx, "advance", "system:import", { ...repo, baselineCurrent: "R3" });
+    expect(taskRow(env.ctx, t.id)?.base_state).toBe("done");
+  });
+
   it("second-look and other suffixed subjects are not matched by a node's closure", () => {
     const env = makeEnv({ root: CONTENT });
     const repo = withObjects({ nodes: [con("a")] });
