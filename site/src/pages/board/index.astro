@@ -1,8 +1,8 @@
 ---
 import RevisionNote from "../../components/RevisionNote.astro";
 import "../../styles/readiness.css";
-// The Board section, on one page (owner amendment 6): the task board, the proposed follow-ups that are not tasks
-// yet (ADR 0016 puts them on the public board), then the latest activity with a link to the full log.
+// The Board section, on one page (owner amendment 6): the task board, the proposed follow-ups
+// (ADR 0016 puts them on the public board), then the latest activity with a link to the full log.
 import "../../styles/pages-board.css";
 import { SKILL_TRACKS, TASK_KINDS, TASK_STATES } from "@sphincs/checker";
 import BoardLanes from "../../components/board/BoardLanes.astro";
@@ -67,9 +67,9 @@ const facets: [BoardFacet, readonly string[]][] = [["kind", TASK_KINDS], ["track
   <section aria-labelledby="board-fu-h" class="section bd-follow-ups" data-follow-ups-section>
     <div class="section-head">
       <h2 id="board-fu-h">Proposed follow-ups</h2>
-      <p>{openFollowUps.length} proposed · not tasks yet</p>
+      <p>{openFollowUps.length} proposed</p>
     </div>
-    <p class="note">Follow-up questions from merged work wait here for triage, which turns them into <code>lead-research</code> tasks. They cannot be leased.</p>
+    <p class="note">Open a question to see its source and task history. A linked research task shows the current baseline’s assignment.</p>
     <FollowUpList items={openFollowUps.slice(0, FOLLOW_UPS)} empty="No proposed follow-ups." />
     <p class="more-link"><a href="/leads/">All leads →</a></p>
   </section>

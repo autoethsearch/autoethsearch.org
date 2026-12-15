@@ -9,6 +9,7 @@ import {
 } from "@sphincs/checker";
 import type { Ctx } from "../context.ts";
 import { all, get } from "../db.ts";
+import { parseJson } from "../util.ts";
 import { escalationClosedLookup } from "../tasks.ts";
 
 /** Kinds the MCP tools filter on. `node` covers the curated graph (SPC, CON, COD, IMP, QST, EXP, PRF, TVS, ADP). */
@@ -166,12 +167,13 @@ function build(ctx: Ctx, repo: RepoContent): Corpus {
   }
   const followUps = deriveFollowUps(repo);
   for (const f of followUps) {
+    const task = followUpTask(ctx, f.id, repo.baselineCurrent);
     put(mk({
-      id: f.id, kind: "follow-up", type: "follow-up", path: f.source_path, created: f.created, updated: f.created, authors: f.credited, targets: f.targets,
+      id: f.id, kind: "follow-up", type: "follow-up", path: f.source_path, created: f.created, updated: f.created, authors: f.credited, targets: task?.targets ?? f.targets, baseline: task ? repo.baselineCurrent : null,
       state: f.state, severity: f.severity_guess, links: [{ type: "derived-from", target: f.source }],
       text: { title: f.title, question: f.question, why: f.why },
       // ADR 0033: the open auto task (lead-research, claimable by anyone but the asker) and the asker credit.
-      facts: { source: f.source, suggested_kind: f.suggested_kind, promoted_to: f.promoted_to, points: 0, task: followUpTask(ctx, f.id), asker_credit_centipoints: Number((ctx.policy.points as Record<string, unknown>).follow_up_credit ?? 0) },
+      facts: { source: f.source, suggested_kind: f.suggested_kind, promoted_to: f.promoted_to, points: 0, task, source_targets: f.targets, asker_credit_centipoints: Number((ctx.policy.points as Record<string, unknown>).follow_up_credit ?? 0) },
     }));
   }
   for (const g of repo.graveyard) {
@@ -276,10 +278,11 @@ export function score(e: Entry, q: Set<string>, raw: string): number {
 }
 
 /** ADR 0033: the synthetic lead-research task created for follow-up `id` on import, if any. */
-function followUpTask(ctx: Ctx, id: string): { id: string; state: string } | null {
+function followUpTask(ctx: Ctx, id: string, baseline: string) {
   try {
-    const t = get<{ id: string; base_state: string }>(ctx.db, "SELECT id, base_state FROM tasks WHERE synthetic = 1 AND kind = 'lead-research' AND subject = ?", id);
-    return t ? { id: t.id, state: t.base_state } : null;
+    const t = get<{ id: string; base_state: string; targets: string }>(ctx.db,
+      "SELECT id, base_state, targets FROM tasks WHERE synthetic = 1 AND kind = 'lead-research' AND subject = ? AND baseline = ?", id, baseline);
+    return t ? { id: t.id, state: t.base_state, targets: parseJson<string[]>(t.targets, []) } : null;
   } catch {
     return null;
   }
