@@ -9,6 +9,8 @@ import type { Ctx } from "./context.ts";
 import { clusters, isPaused, mode } from "./controls.ts";
 import { all, get, run, tx } from "./db.ts";
 import { researchHistory } from "./research-history.ts";
+import { dailyLead, leadBrief } from "./research-lead.ts";
+import { chooseMethod, suggestedMethod } from "./research-method.ts";
 import { researchQuestion } from "./research-question.ts";
 import { lintText } from "./lint.ts";
 import {
@@ -360,9 +362,13 @@ export function issueLease(ctx: Ctx, p: PersonRow, t: TaskRow, agent: AgentDecla
     if (isFindingKind(ctx, fresh.kind)) reserved.push(nextId(ctx, "FND"));
     if (needsReviewId(ctx.policy, fresh.kind)) reserved.push(nextId(ctx, "REV"));
     for (const rid of reserved) run(ctx.db, "INSERT INTO lease_ids (id, lease, prefix, person, at, preallocated) VALUES (?,?,?,?,?,1)", rid, id, rid.split("-")[0] as string, p.id, iso(now));
+    const method = agent.autonomy === "autopilot" ? chooseMethod(ctx, fresh) : undefined;
+    const lead = agent.autonomy === "autopilot" ? dailyLead(ctx, fresh, iso(now).slice(0, 10)) : undefined;
     appendAudit(ctx.db, {
       at: iso(now), actor: actorOf(p.id), op: "lease.issue", object: id, prior_state: null, new_state: "active", request_id: requestId,
-      data: { task: fresh.id, slot, holder: p.id, kind: fresh.kind, agent, issued_at: iso(now), expires_at: iso(expires), hard_deadline: iso(hard), points_locked: points, reserved_ids: reserved },
+      data: { task: fresh.id, slot, holder: p.id, kind: fresh.kind, agent, issued_at: iso(now), expires_at: iso(expires), hard_deadline: iso(hard), points_locked: points, reserved_ids: reserved,
+        ...(lead && { research_lead: lead }),
+        ...(method && { suggested_method: method, method_baseline: fresh.baseline }) },
     });
     return leaseRow(ctx, id) as LeaseRow;
   });
@@ -815,7 +821,8 @@ export function workPacket(ctx: Ctx, l: LeaseRow): Record<string, unknown> {
     heartbeat: { interval_minutes: ctx.policy.leases.heartbeat_interval_minutes, min_interval_minutes: ctx.policy.leases.heartbeat_min_interval_minutes,
       ...(research && { cursor: notes.at(-1)?.seq ?? 0 }) },
     notes,
-    ...(research && { history: researchHistory(ctx, t, boundary) }),
+    ...(research && { history: researchHistory(ctx, t, boundary), suggested_method: suggestedMethod(ctx, l.id),
+      research_lead: leadBrief(ctx, t, l.id) }),
   };
 }
 
