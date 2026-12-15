@@ -153,6 +153,9 @@ describe("focus tasks without an approval step (rates.yaml implementer_focus, ow
     expect(peekFirstTask(env.ctx, personRow(env.ctx, PLAIN)!)).toMatchObject(expected);
     const packet = await j(await env.req("POST", "/api/v1/leases/claim", { token, body: { agent: AGENT, task } }));
     expect(packet.task).toMatchObject(expected);
+    expect(packet.subject.question).toMatchObject({ id: "IMN-000001", label: "Implementer", why: null,
+      body: { _untrusted: true, boundary: packet.boundary, author_id: IMPL, content: expect.stringContaining("Question about Legacy title?") },
+    });
   });
 
   it("a focus proposal opens a lead-research task at once; nobody approves it", async () => {

@@ -8,6 +8,7 @@ import { appendAudit } from "./audit.ts";
 import type { Ctx } from "./context.ts";
 import { clusters, isPaused, mode } from "./controls.ts";
 import { all, get, run, tx } from "./db.ts";
+import { researchQuestion } from "./research-question.ts";
 import { lintText } from "./lint.ts";
 import {
   effectiveTier, isBadge, isConflicted, limits, personRow, probation, requirePerson, syncException, throughput, type Capability, type PersonRow,
@@ -739,6 +740,8 @@ export function workPacket(ctx: Ctx, l: LeaseRow): Record<string, unknown> {
   const boundary = newBoundary();
   const scope: string | Envelope = t.scope_by_maintainer ? t.scope : envelope(t.scope, t.id, null, boundary);
   const subject: Record<string, unknown> = {};
+  const question = researchQuestion(ctx, t, boundary, path => subjectBlobSha(ctx.repoRoot, path));
+  if (question) subject.question = question;
   if (t.subject && ctx.repo) {
     const sid = t.subject.split("#")[0] as string;
     const bundle = ctx.repo.findings.find((f) => f.finding.data.id === sid);
