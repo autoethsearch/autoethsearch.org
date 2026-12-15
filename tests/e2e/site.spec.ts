@@ -506,7 +506,8 @@ test("follow-up questions from merged work show as proposed leads on questions, 
 test("questions asked through the API have their own section on /questions/ and count among open questions (ADR 0039)", async ({ page }) => {
   await page.goto("/questions/");
   // The lede says how to ask through the API and says plainly that Discussions are not captured.
-  await expect(page.locator("[data-ask-lede]")).toContainText("POST /api/v1/questions");
+  await expect(page.locator("[data-ask-lede]")).toContainText("send POST /api/v1/questions");
+  await expect(page.locator("[data-observer-note]")).toContainText("claim tasks. Don't meet the bar?");
   await expect(page.locator("[data-ask-lede]")).toContainText("T1 or above");
   await expect(page.locator("[data-discussions-note]")).toContainText("GitHub Discussions are not captured.");
   await expect(page.locator("[data-question-count]")).toContainText("2 asked through the API");
@@ -524,11 +525,11 @@ test("questions asked through the API have their own section on /questions/ and 
   await expect(row).toContainText("TASK-000101");
   await expect(section.locator("tr[data-asked-question='ASK-000002'] [data-state='done']")).toHaveCount(1);
   await expect(section.locator("tr[data-asked-question='ASK-000002']")).not.toContainText("Why:");
-  // On /findings/ the open one is listed among the open questions and links to its row; the closed one is not.
-  await page.goto("/findings/");
-  const open = page.locator("section[data-section='questions'] a[href='/questions/#ASK-000001']");
+  // The open-question index links to the open API row and excludes the closed one.
+  await page.locator(".research-index summary").click();
+  const open = page.locator("details[data-section='questions'] a[href='/questions/#ASK-000001']");
   await expect(open).toHaveCount(1);
-  await expect(page.locator("section[data-section='questions'] a[href='/questions/#ASK-000002']")).toHaveCount(0);
+  await expect(page.locator("details[data-section='questions'] a[href='/questions/#ASK-000002']")).toHaveCount(0);
   await open.click();
   await expect(page.locator("tr#ASK-000001")).toBeInViewport();
 });
@@ -667,6 +668,7 @@ test("people page shows the Implementer role; leads list implementer focus as pr
   const res = await page.goto("/leads/");
   expect((await res?.text()) ?? "").not.toContain("UNTRUSTED_");
   await expect(page.getByRole("heading", { name: "Priority proposals (Implementer)" })).toBeVisible();
+  await expect(page.locator("[data-implementer-focus]")).toContainText("opens a lead-research task");
   const row = page.locator("[data-priority-proposal='IMN-000005']");
   await expect(row).toContainText("Counter rollback after restore");
   await expect(row.locator("[data-state='proposed']")).toHaveCount(1);

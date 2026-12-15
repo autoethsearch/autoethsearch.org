@@ -1,10 +1,7 @@
 import { overclaim } from "../security-copy.ts";
 import { expect, test, type Page } from "@playwright/test";
 
-// The Findings section (owner amendment 6 of 2026-12-11): /findings/ is ONE page that holds the findings list with
-// its filters, then "Open questions", "Leads" and "Graveyard" as sections with one "All N ... →" link each. The full
-// lists, the facet pages and the record pages are drill-downs. Runs on the fixture build (scripts/e2e-build.sh).
-
+// Each Research destination can be linked directly, including by legacy Findings bookmarks.
 const FULL_LISTS = ["/questions/", "/leads/", "/graveyard/"];
 const RECORDS = ["/findings/FND-000001/", "/findings/FND-000090/", "/questions/QST-000001/", "/leads/LEAD-000001/", "/leads/LEAD-auto-FND-000001-1/",
   "/node/CON-merkle-tree/", "/node/TASK-000001/", "/node/REV-000001/", "/node/PIN-R0-spec/"];
@@ -14,41 +11,58 @@ const FAMILIES = ["/findings/", "/findings/state/intake/", "/findings/FND-000001
 
 const count = async (page: Page, selector: string) => page.locator(selector).count();
 
-test("/findings/ holds four sections in order: the findings list, open questions, leads and the graveyard", async ({ page }) => {
+test("Findings focuses on the complete claims table and links to the other research pages", async ({ page }) => {
   await page.goto("/findings/");
   await expect(page.locator("main h1")).toHaveText("Findings");
-  expect(await page.locator("main section[data-section]").evaluateAll((els) => els.map((e) => e.getAttribute("data-section")))).toEqual(["findings", "questions", "leads", "graveyard"]);
-  await expect(page.locator("main h2:visible")).toHaveText(["Open questions", "Leads", "Graveyard"]);
-
-  // The findings list: every finding in one table, with a count that matches its rows.
+  await expect(page.locator("main section[data-section]")).toHaveCount(1);
+  await expect(page.locator("main [data-rows], main [data-leads], main [data-graveyard-entries]")).toHaveCount(0);
   const rows = await count(page, "section[data-section='findings'] #findings-table tbody tr");
   expect(rows).toBeGreaterThanOrEqual(8);
   await expect(page.locator("[data-findings-count]")).toContainText(`${rows} findings`);
   await expect(page.locator("#findings-table thead th")).toHaveText(["ID", "Title", "State", "Severity", "Reported"]);
-
-  // Each of the other three: one sentence, at most ten rows, one link to the full list.
-  for (const [key, href, noun] of [["questions", "/questions/", "questions?"], ["leads", "/leads/", "leads?"], ["graveyard", "/graveyard/", "entr(y|ies)"]] as const) {
-    const sec = page.locator(`section[data-section='${key}']`);
-    await expect(sec, key).toHaveAttribute("id", key);
-    await expect(sec.locator(".section-head + .note"), key).toHaveCount(1);
-    const n = await sec.locator(`[data-rows='${key}'] > li`).count();
-    expect(n, key).toBeGreaterThan(0);
-    expect(n, key).toBeLessThanOrEqual(10);
-    const all = sec.locator("a[data-all]");
-    await expect(all, key).toHaveCount(1);
-    await expect(all, key).toHaveAttribute("href", href);
-    await expect(all, key).toHaveText(new RegExp(`^All \\d+ ${noun} →$`));
-  }
-  // The page says where its lower sections are, in a sentence, and the anchors exist.
-  for (const id of ["questions", "leads", "graveyard"]) await expect(page.locator(`main .page-head a[href='#${id}']`)).toHaveCount(1);
+  for (const href of FULL_LISTS) await expect(page.locator(`main a[data-all][href='${href}']`)).toHaveCount(1);
+  await page.getByText("How findings are decided").click();
+  await expect(page.locator(".research-note .unverified")).toBeVisible();
+  await expect(page.locator(".research-note")).toContainText("A model can accept a finding before any participant reviews it.");
 });
 
-test("the 'All N' links carry the counts of the full list pages", async ({ page }) => {
+test("old findings bookmarks reach focused pages with or without JavaScript", async ({ page, javaScriptEnabled }) => {
+  for (const href of FULL_LISTS) {
+    for (const suffix of ["", "-h"]) {
+      const key = href.slice(1, -1);
+      await page.goto("/findings/#" + key + suffix);
+      if (!javaScriptEnabled) {
+        const link = page.locator(`main [data-all='${key}']`);
+        await expect(link).toBeInViewport();
+        await link.click();
+      }
+      await expect(page).toHaveURL(new RegExp(href + "$"));
+      await expect(page.locator("main h1")).toHaveText(key[0]!.toUpperCase() + key.slice(1));
+      await expect(page.locator("#findings-table")).toHaveCount(0);
+    }
+  }
+});
+
+test("research tables show every column and field name on narrow screens", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  for (const route of ["/questions/", "/leads/"]) {
+    await page.goto(route);
+    const tables = page.locator(".research-lists .table-scroll");
+    expect(await tables.count()).toBeGreaterThan(1);
+    for (const table of await tables.all()) {
+      await expect(table.getByRole("table")).toHaveCount(1);
+      await expect(table.locator(".research-field").first()).toBeVisible();
+      expect(await table.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+  }
+});
+
+test("related research counts match the full list pages", async ({ page }) => {
   await page.goto("/findings/");
   const n = async (key: string) => Number((await page.locator(`a[data-all='${key}']`).innerText()).match(/\d+/)?.[0]);
   const [questions, leads, entries] = [await n("questions"), await n("leads"), await n("graveyard")];
   await page.goto("/questions/");
-  await expect(page.locator("[data-question-count]")).toContainText(new RegExp(`^${questions} questions?:`));
+  await expect(page.locator("[data-question-count]")).toContainText(new RegExp(`^${questions} questions?`));
   expect((await count(page, "[data-asked-question]")) + (await count(page, "[data-question]")) + (await count(page, "[data-follow-up]"))).toBe(questions);
   await page.goto("/leads/");
   expect(await count(page, "[data-lead]")).toBe(leads);
@@ -409,6 +423,8 @@ test("timestamps are time elements in the site's one format; no raw ISO text", a
   // Every row of a list carries its date as a time element.
   await page.goto("/findings/");
   expect(await count(page, "#findings-table tbody td:last-child time")).toBe(await count(page, "#findings-table tbody tr"));
+  await page.goto("/questions/");
+  await page.locator(".research-index summary").click();
   expect(await count(page, "[data-rows] .row-date time")).toBe(await count(page, "[data-rows] > li"));
   await page.goto("/graveyard/");
   expect(await count(page, "[data-entry] .entry-meta time")).toBe(await count(page, "[data-entry]"));
@@ -416,13 +432,12 @@ test("timestamps are time elements in the site's one format; no raw ISO text", a
 
 test("counts use the right plural", async ({ page }) => {
   await page.goto("/findings/");
-  await expect(page.locator("a[data-all='leads']")).toHaveText("All 1 lead →");
-  await expect(page.locator("section[data-section='leads'] .section-head > p")).toHaveText("1 lead");
-  await expect(page.locator("section[data-section='graveyard'] .section-head > p")).toHaveText("4 entries");
+  await expect(page.locator("a[data-all='leads']")).toHaveText("1 lead →");
+  await expect(page.locator("a[data-all='graveyard']")).toHaveText("4 graveyard entries →");
   await page.goto("/leads/");
   await expect(page.locator("[data-lead-count]")).toContainText(/^1 lead,/);
   await page.goto("/questions/");
-  await expect(page.locator("main .section-head > p").first()).toHaveText("1 question");
+  await expect(page.locator("#eq-h + p")).toHaveText("1 question");
   for (const route of FAMILIES) {
     await page.goto(route);
     expect(await page.locator("main").innerText(), route).not.toMatch(/\b1 (findings|questions|leads|entries|follow-ups|proposals|slots|targets)\b/);
@@ -446,8 +461,13 @@ test("the graveyard keeps one anchor per entry, and a finding links to its entry
   await expect(link).toHaveCount(1);
   await link.click();
   await expect(page).toHaveURL(/\/graveyard\/#GRV-auto-FND-000003$/);
-  await expect(page.locator("li[id='GRV-auto-FND-000003']")).toBeInViewport();
-  await expect(page.locator("li[id='GRV-auto-FND-000003']")).toContainText("withdrawn");
+  const result = page.locator("li[id='GRV-auto-FND-000003']");
+  await expect(result).toBeInViewport();
+  await expect(result.locator(".entry-title")).toHaveText("Signer rejects an empty message");
+  await expect(result.locator(".entry-revision")).toHaveText("Review · R0");
+  await expect(result.locator(".entry-subject a")).toHaveAttribute("href", "/findings/FND-000003/");
+  await expect(page.locator("[data-entry='GRV-000001'] a[href='/node/GRV-000001/']")).toBeVisible();
+  await expect(result.locator(".entry-meta strong")).toHaveText("Withdrawn");
 });
 
 test("old-theme leftovers are gone: no uppercase transforms, nothing under 13px, labels in sentence case", async ({ page }) => {
