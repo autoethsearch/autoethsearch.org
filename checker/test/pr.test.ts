@@ -47,10 +47,23 @@ describe("branches and trailers (REQ-541, §7.2)", () => {
   it("requires one commit with Agent, Task and Signed-off-by", () => {
     const b = parseBranch("t/TASK-000001/12/FND-000003");
     expect(checkCommits([{ message: msg() }], b)).toEqual([]);
+    expect(rules(checkCommits([{ message: msg().split("\nSigned-off-by:")[0]! }], b))).toEqual(["pr.trailer-dco"]);
     expect(rules(checkCommits([{ message: msg() }, { message: msg() }], b))).toEqual(["pr.commit-count"]);
     expect(rules(checkCommits([{ message: "subject only" }], b))).toEqual(["pr.trailers"]);
     expect(rules(checkCommits([{ message: msg("TASK-000002") }], b))).toEqual(["pr.trailer-task"]);
     expect(rules(checkCommits([{ message: "s\n\nAgent: noslash\nTask: none\nSigned-off-by: x" }]))).toEqual(["pr.trailer-agent", "pr.trailer-dco"]);
+  });
+  it("waives sign-off only for complete site, docs and root Markdown diffs", () => {
+    const files = [{ path: "site/index.astro" }, { path: "docs/guide.md" }, { path: "README.md" }];
+    const input = {
+      branch: "m/docs", title: "docs: explain", files,
+      commits: [{ message: "Explain\n\nAgent: none/none\nTask: none" }],
+    };
+    expect(checkPr(input, policy)).toMatchObject({ siteOrDocs: true, issues: [] });
+    const mixed = checkPr({ ...input, files: [...files, { path: "api/src/app.ts" }] }, policy);
+    expect(rules(mixed.issues)).toContain("pr.trailer-dco");
+    const incomplete = checkPr({ ...input, filesIncomplete: true }, policy);
+    expect(rules(incomplete.issues)).toEqual(expect.arrayContaining(["pr.trailer-dco", "paths.incomplete"]));
   });
   it("the Agent trailer is <tool>/<model>; names may contain spaces (issue 754)", () => {
     const agent = (v: string) => rules(checkCommits([{ message: `s\n\nAgent: ${v}\nTask: none\nSigned-off-by: A <a@b.c>` }]));

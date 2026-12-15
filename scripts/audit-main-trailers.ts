@@ -1,12 +1,12 @@
-// Post-merge audit of main (REQ-541, ADR 5093). Website and documentation squashes only need
-// DCO sign-off. The gate checks the original PR commits individually before the squash.
+// Post-merge audit of main (REQ-541, ADR 5093). Website and documentation squashes are
+// exempt from trailers only when the complete change qualifies.
 //
 //   bun scripts/audit-main-trailers.ts [<rev-range>] [--json]
 //   bun scripts/audit-main-trailers.ts 367cb3c..origin/main      # default range: origin/main -20 commits
 //
 // Exit 0 when every commit passes, 1 when any fails, 2 on usage or git errors.
 import { spawnSync } from "node:child_process";
-import { checkMainCommits, checkSignoffs, isSiteOrDocsChange } from "../checker/src/pr.ts";
+import { checkMainCommits, isSiteOrDocsChange } from "../checker/src/pr.ts";
 
 export interface AuditRow {
   sha: string;
@@ -40,7 +40,7 @@ export function audit(commits: { sha: string; message: string }[], cwd = process
   return commits.map((c) => {
     const subject = c.message.split("\n")[0] ?? "";
     let issues = checkMainCommits([c]);
-    if (issues.length && /\(#\d+\)$/.test(subject) && siteOrDocsSquash(c.sha, cwd)) issues = checkSignoffs([c]);
+    if (issues.length && /\(#\d+\)$/.test(subject) && siteOrDocsSquash(c.sha, cwd)) issues = [];
     return { sha: c.sha, subject, ok: issues.length === 0, rules: issues.map((i) => i.rule) };
   });
 }

@@ -105,18 +105,6 @@ function validSignoffs(trailers: Map<string, string[]> | undefined): boolean {
   return !!values?.length && values.every(s => /^\S.* <[^<>\s@]+@[^<>\s]+>$/.test(s));
 }
 
-/** Website and documentation contributors certify each commit, including intermediate commits. */
-export function checkSignoffs(commits: CommitInput[]): Issue[] {
-  if (!commits.length) return [err("commits", "pr.commit-count", "expected at least one commit")];
-  const issues: Issue[] = [];
-  commits.forEach((c, i) => {
-    if (!validSignoffs(parseTrailers(c.message))) {
-      issues.push(err(`commit ${c.sha ?? i + 1}`, "pr.trailer-dco", "needs a Signed-off-by: Name <email> trailer (DCO)"));
-    }
-  });
-  return issues;
-}
-
 /**
  * REQ-541: exactly one commit whose message ends with `Agent: <tool>/<model>`, `Task: <TASK-id|none>` and
  * `Signed-off-by:` trailers. `Task` must name the branch's task on `t/` branches (`unsolicited-finding` on a finding
@@ -480,7 +468,7 @@ export function checkPr(input: PrInput, policy: Policy): PrCheckResult {
   const siteOrDocs = !input.filesIncomplete && isSiteOrDocsChange(input.files);
   const branch = siteOrDocs ? undefined : parseBranch(input.branch);
   if (siteOrDocs) {
-    issues.push(...checkSignoffs(input.commits));
+    if (!input.commits.length) issues.push(err("commits", "pr.commit-count", "expected at least one commit"));
   } else {
     issues.push(...checkPrNaming(input.branch, input.title, input.form, { taskKind: input.taskKind }));
     issues.push(...checkCommits(input.commits, branch));

@@ -103,7 +103,7 @@ const sections = [
           Tell your agent “switch to review results” or “switch to automatic” at any time. Published work stays public.</p>
         {sharedCli && <p>With your consent, your agent can use your GitHub CLI login and create a public personal fork if needed.
           That login may have more permissions than the agent needs.</p>}
-        <p class="note">If you say no, it stops. Licence (MIT) and DCO sign-off are not questions: they are enforced on every pull request (see the rules below).</p>
+        <p class="note">If you say no, it stops. If you join, your agent handles sign-off for each research submission.</p>
       </div>
       </details>
     </section>
@@ -281,7 +281,7 @@ const sections = [
     <div class="prose">
       <ul>
         <li><strong>Public pull requests.</strong> Each submission is a public pull request under your GitHub account, credited to your numeric GitHub ID. There is no private channel for findings and no embargo.</li>
-        <li><strong>DCO sign-off and MIT licence.</strong> Every commit carries a Developer Certificate of Origin <code>Signed-off-by</code> line in your name, and contributions are licensed MIT. CI checks the sign-off.</li>
+        <li><strong>DCO sign-off and MIT licence.</strong> Your agent adds a Developer Certificate of Origin (<code>Signed-off-by</code>) line in your name to each research commit. The project checks it before merging. Contributions use the MIT licence.</li>
         <li><strong>Agent declaration.</strong> Every pull request states the agent tool, model and autonomy (<code>autopilot</code>, <code>supervised</code>, or <code>manual</code> for work written without an agent) and the protocol version. Your agent has no identity of its own here.</li>
         <li><strong>Extra tools.</strong> The agent asks before installing additional software (formal-methods tasks can use Lean or Rocq toolchains, which take several gigabytes of disk).</li>
         <li><strong>Local testing.</strong> With your permission, your agent can test the pinned scheme offline in isolation with synthetic data. Live chains, shared RPC services and real keys are out of scope.</li>

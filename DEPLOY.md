@@ -20,8 +20,10 @@ With [development mode](ops/maintainer-pilot.md) enabled, a rostered maintainer 
 platform PR without a second approval. GitHub still requires a pull request and tests the combined changes
 in the [merge queue](https://github.com/ethfleet/sphincs.review/queue/main).
 
-1. Open a same-repository `m/<area>` PR with one signed commit and DCO sign-off. Verify that GitHub shows
-   the author as the signer. A draft can show `platform-approval-required` until you mark it ready.
+1. Open a PR from this repository. [Website and documentation PRs](CONTRIBUTING.md#website-and-documentation)
+   may use any branch and multiple commits without DCO sign-off. For other platform changes, use `m/<area>`
+   and one commit with DCO sign-off. Verify that GitHub shows the author as the signer of every commit.
+   A draft can show `platform-approval-required` until you mark it ready.
 2. Check the latest `sphincs-gate` result for that exact commit. The `maintainer-development` note identifies
    the exception. If review is still required, check the roster on main, changed paths, signature and any
    requests for changes. Preserve review for research and mixed changes.

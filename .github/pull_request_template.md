@@ -1,6 +1,6 @@
 <!--
 Only editing site/, docs/ or root *.md files? Replace this entire template with a short description.
-Use any branch name and sign off every commit with git commit -s. Multiple commits are welcome.
+Use any branch name and one or more commits. DCO sign-off is optional for these changes.
 
 For other changes, fill in every field. A blank body fails the check with `no-form` (REQ-721).
 Branch, title and these fields must name the same IDs (REQ-711). One squashed commit with

@@ -7,8 +7,8 @@ const head = "b".repeat(40);
 const pr = { number: 5, head_sha: head, branch: "alice-patch-1", title: "Clarify the introduction",
   body: "Explain the project in plain language.", author_id: 42, author_login: "alice" };
 const signOff = "\n\nSigned-off-by: Alice <42+alice@users.noreply.github.com>\n";
-const first = { sha: "a".repeat(40), message: "Clarify the introduction" + signOff };
-const last = { sha: head, message: "Fix a typo" + signOff };
+const first = { sha: "a".repeat(40), message: "Clarify the introduction" };
+const last = { sha: head, message: "Fix a typo" };
 const approval: Approval = { user_id: 57, maintainer: true, tier: "T3", involved: false };
 const readme = { path: "README.md", status: "modified" as const, bytes: 42 };
 
@@ -21,7 +21,7 @@ function check(overrides: Partial<GateInput>) {
   }, policy);
 }
 
-it("allows a plain description and signed-off commits from a first-time contributor through the queue", () => {
+it("allows a plain description and trailer-free commits from a first-time contributor through the queue", () => {
   const files = [readme, { path: "site/src/pages/index.astro" }, { path: "docs/guide/start.md" }];
   for (const event of ["pull_request", "merge_group"] as const) {
     expect(check({ event, files })).toMatchObject({ conclusion: "success", close: null, intake: null });
@@ -37,12 +37,23 @@ it("allows a plain description and signed-off commits from a first-time contribu
   }
 });
 
-it("requires a description and a DCO sign-off on every commit, including earlier ones", () => {
-  expect(check({ pr: { ...pr, body: "  " } }).reasons).toContain("no-form");
-  for (const commits of [[], [{ ...first, message: "No sign-off" }, last],
-    [first, { ...last, message: "Fix a typo\n\nSigned-off-by: Alice" }]]) {
-    expect(check({ commits }).reasons).toContain("trailers");
+it("accepts a GitHub editor credit update without trailers once a maintainer approves it", () => {
+  const update = {
+    pr: { ...pr, number: 108, title: "Revise credits", body: "Updated credits section to acknowledge sources." },
+    files: [readme], sameRepository: true, authorFork: false,
+    commits: [{ sha: head, message: "Revise credits" }],
+  };
+  for (const event of ["pull_request", "merge_group"] as const) {
+    const pending = check({ ...update, event, approvals: [] });
+    expect(pending.reasons).toEqual(["platform-approval-required"]);
+    expect(pending.notes.join(" ")).not.toContain("Signed-off-by");
+    expect(check({ ...update, event }).conclusion).toBe("success");
   }
+});
+
+it("still requires a description and a nonempty commit list", () => {
+  expect(check({ pr: { ...pr, body: "  " } }).reasons).toContain("no-form");
+  expect(check({ commits: [] }).issues.map(i => i.rule)).toContain("pr.commit-count");
 });
 
 it("limits the approval exception to verified same-repository maintainers", () => {
@@ -69,6 +80,7 @@ it("requires the whole diff, including rename sources, to qualify", () => {
 it("still requires a lease, the record form and one commit with agent and task trailers for research", () => {
   const result = check({
     pr: { ...pr, branch: "t/TASK-000001/7/FND-000010", title: "FND-000010 sec: a short claim" },
+    commits: [first, last].map(c => ({ ...c, message: c.message + signOff })),
     author: { tier: "T1", maintainer: false, open_prs: 1 }, files: [{ path: "findings/FND-000010/finding.md" }],
   });
   expect(result.close).toBe("no-lease");

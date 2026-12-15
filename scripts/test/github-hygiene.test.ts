@@ -211,7 +211,7 @@ describe("squash commit on main keeps the REQ-541 trailers (ADR 1005, 5092)", ()
     expect(audit(parseGitLog(log)).map((r) => [r.sha[0], r.ok])).toEqual([["a", true], ["b", false]]);
   });
 
-  it("accepts DCO alone only for confirmed site and docs squashes", async () => {
+  it("accepts trailer-free squashes only for confirmed site and docs changes", async () => {
     const { audit } = await import("../audit-main-trailers.ts");
     const cwd = mkdtempSync(join(tmpdir(), "audit-main-"));
     const git = (...args: string[]) => execFileSync("git", [
@@ -222,13 +222,15 @@ describe("squash commit on main keeps the REQ-541 trailers (ADR 1005, 5092)", ()
       git("commit", "--no-gpg-sign", "-qm", "Fixture");
       return git("rev-parse", "HEAD");
     };
-    const message = "Improve navigation (#24)\n\n* Fix links\n\n* Update copy\n\nSigned-off-by: Tester <test@example.org>";
+    const message = "Improve navigation (#24)\n\n* Fix links\n\n* Update copy";
     try {
       git("init", "-q", "--template=");
       mkdirSync(join(cwd, "tasks"));
       writeFileSync(join(cwd, "tasks/task.md"), "Protected");
       save();
       mkdirSync(join(cwd, "site"));
+      mkdirSync(join(cwd, "docs"));
+      writeFileSync(join(cwd, "docs/guide.md"), "Guide");
       writeFileSync(join(cwd, "site/page.astro"), "Hello");
       writeFileSync(join(cwd, "README.md"), "Guide");
       const sha = save();
@@ -236,11 +238,14 @@ describe("squash commit on main keeps the REQ-541 trailers (ADR 1005, 5092)", ()
       const moved = save();
       expect(audit([
         { sha, message },
-        { sha, message: "No sign-off (#24)" },
+        { sha, message: "Revise credits (#108)" },
+        { sha, message: message + "\n\nSigned-off-by: Tester <test@example.org>" },
         { sha, message: message.replace(" (#24)", "") },
         { sha: moved, message },
         { sha: "f".repeat(40), message },
-      ], cwd).map((row) => row.ok)).toEqual([true, false, false, false, false]);
+      ], cwd).map((row) => row.ok)).toEqual([true, true, true, false, false, false]);
+      expect(audit([{ sha: moved, message: "Update (#25)\n\nAgent: none/none\nTask: none" }], cwd)[0]?.rules)
+        .toContain("main.trailer-dco");
     } finally {
       rmSync(cwd, { force: true, recursive: true });
     }
