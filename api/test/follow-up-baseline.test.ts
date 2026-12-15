@@ -50,7 +50,7 @@ function fixture() {
 }
 
 it("preserves question identity, eligibility and independent assignment history through R2, R3 and replay", async () => {
-  const { ctx, root, advance, rows, clock, signIn, req } = fixture();
+  const { ctx, root, advance, rows, clock, signIn, req, internal } = fixture();
   const old = rows();
   expect(old.map(t => JSON.parse(t.targets))).toEqual([["COD-gas"], ["SPC-profiles"], ["COD-checks", "COD-gas"], ["SPC-overview"]]);
   const token = await signIn(9100101, "other");
@@ -58,6 +58,7 @@ it("preserves question identity, eligibility and independent assignment history 
   clock.advance(16 * MIN);
   const first = await claim(old[0]!.id);
   const second = await claim(old[1]!.id);
+  expect((await internal("/internal/events", { type: "pr.opened", pr: 101, author: 9100101, lease: second.lease.id })).status).toBe(200);
   expect(await (await req("POST", "/api/v1/leases/" + second.lease.id + "/submissions", {
     token, body: { pr: 101, closing: true },
   })).json()).toMatchObject({ state: "fulfilled" });

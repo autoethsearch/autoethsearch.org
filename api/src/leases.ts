@@ -327,6 +327,7 @@ export function issueLease(ctx: Ctx, p: PersonRow, t: TaskRow, agent: AgentDecla
     ctx.upstreamHead?.assertCurrent(ctx);
     const fresh = taskRow(ctx, t.id) as TaskRow;
     const now = ctx.now();
+    if (personRow(ctx, p.id)?.suspended_reason) throw new ApiError("not-eligible", "holder-suspended");
     if (liveState(ctx, fresh) !== "open" || fresh.available_at > iso(now)) throw new ApiError("task-not-open", liveState(ctx, fresh));
     checkConcurrentLimit(ctx, p);
     // Recheck under the write lock in case another agent for this account
@@ -935,7 +936,10 @@ export function release(ctx: Ctx, person: number, id: string, body: Record<strin
     const systemOnly = ctx.policy.leases.system_release_reasons ?? [];
     const allowed = ctx.policy.leases.release_reasons.filter((r) => !systemOnly.includes(r));
     if (typeof reason !== "string" || !allowed.includes(reason)) throw new ApiError("invalid-input", `reason must be one of ${allowed.join(",")}`);
-    if (l.state === "released" && l.release_reason === reason) return { lease: leasePublic(ctx, l), replayed: true };
+    // The confirmation webhook may arrive between a pending receipt and the §6.10 release.
+    if ((l.state === "released" && l.release_reason === reason) || (l.state === "fulfilled" && reason === "submitted")) {
+      return { lease: leasePublic(ctx, l), replayed: true };
+    }
     if (l.state !== "active") throw new ApiError("invalid-input", `lease-${l.state}`);
     const now = ctx.now();
     run(ctx.db, "UPDATE leases SET state = 'released', release_reason = ?, ended_at = ? WHERE id = ?", reason, iso(now), l.id);
@@ -1036,6 +1040,24 @@ export function sweep(ctx: Ctx, now: Date = ctx.now(), requestId = `sweep-${now.
     }
     run(ctx.db, "DELETE FROM idempotency WHERE at < ?", iso(new Date(now.getTime() - Number(ctx.policy.rates.idempotency_window_hours ?? 24) * HOUR)));
     run(ctx.db, "DELETE FROM deliveries WHERE at < ?", iso(new Date(now.getTime() - DAY)));
+    run(ctx.db, "DELETE FROM pending_submissions WHERE at < ?", iso(addMs(now, -DAY)));
+    // Keep a replacement window after the last closing PR is withdrawn. An unresolved replacement still
+    // protects its slot. A late webhook or a merge observed since the close also prevents release.
+    const cutoff = iso(addMs(now, -ctx.policy.leases.grace_minutes * MIN));
+    const orphans = all<{ lease: string }>(ctx.db, `SELECT DISTINCT s.lease FROM prs p
+      JOIN submissions s ON s.pr = p.pr AND s.closing = 1 JOIN leases l ON l.id = s.lease
+      WHERE p.state = 'closed' AND p.updated_at <= ? AND l.state = 'fulfilled'
+        AND NOT EXISTS (SELECT 1 FROM submissions c LEFT JOIN prs r ON r.pr = c.pr
+          WHERE c.lease = s.lease AND c.closing = 1 AND (r.state IS NOT 'closed' OR r.updated_at > ?))
+        AND NOT EXISTS (SELECT 1 FROM pending_submissions u WHERE u.lease = s.lease AND u.closing = 1)
+      LIMIT 100`, cutoff, cutoff);
+    for (const { lease } of orphans) {
+      run(ctx.db, "UPDATE leases SET state = 'released', release_reason = 'no-progress', ended_at = ? WHERE id = ?", iso(now), lease);
+      appendAudit(ctx.db, { at: iso(now), actor: "system:sweeper", op: "lease.release", object: lease,
+        prior_state: "fulfilled", new_state: "released", reason: "no-progress", request_id: requestId,
+        data: { ended_at: iso(now), release_reason: "no-progress", close_reason: "no-replacement" } });
+      released.push(lease);
+    }
     run(ctx.db, "DELETE FROM signin_addresses WHERE at < ?", iso(new Date(now.getTime() - 30 * DAY)));
     run(ctx.db, "DELETE FROM device_flows WHERE expires_at < ?", iso(new Date(now.getTime() - HOUR)));
   });
@@ -1070,49 +1092,118 @@ export function prNumberFromUrl(contentRepo: string, url: unknown): number | nul
   return Number(num);
 }
 
+interface SubmissionReceipt { claim_hash: string; receipt_time: string; closing: number; finding_id: string | null }
+interface PendingLink extends SubmissionReceipt { lease: string; holder: number; at: string }
+
+function canLink(ctx: Ctx, l: LeaseRow, at: Date): boolean {
+  return l.state === "active" || l.state === "fulfilled" ||
+    ((l.state === "expired" || (l.state === "released" && l.release_reason === "submitted")) && inGrace(ctx, l, at));
+}
+
+function submissionPr(ctx: Ctx, pr: number) {
+  return get<{ author: number; state: string; lease: string | null }>(ctx.db, "SELECT author, state, lease FROM prs WHERE pr = ?", pr);
+}
+
+function linkedElsewhere(ctx: Ctx, pr: number, lease: string): boolean {
+  return !!get(ctx.db, "SELECT 1 FROM submissions WHERE pr = ? AND lease != ? LIMIT 1", pr, lease);
+}
+
+// Called under the same write transaction as PR intake or a direct link. Only confirmed records reach here.
+function recordSubmission(ctx: Ctx, actor: string, l: LeaseRow, pr: number, input: SubmissionReceipt, requestId: string): Record<string, unknown> {
+  const { claim_hash: hash, receipt_time: receipt, finding_id: findingId } = input;
+  const closing = Boolean(input.closing);
+  const now = ctx.now();
+  const prUrl = `https://github.com/${ctx.config.contentRepo}/pull/${pr}`;
+  const prev = get<SubmissionReceipt>(ctx.db, "SELECT * FROM submissions WHERE lease = ? AND pr = ?", l.id, pr);
+  run(ctx.db,
+    `INSERT INTO submissions (lease, pr, pr_url, claim_hash, receipt_time, closing, finding_id, at) VALUES (?,?,?,?,?,?,?,?)
+     ON CONFLICT(lease, pr) DO UPDATE SET claim_hash = excluded.claim_hash, receipt_time = excluded.receipt_time, closing = excluded.closing, finding_id = excluded.finding_id, pr_url = excluded.pr_url`,
+    l.id, pr, prUrl, hash, receipt, closing ? 1 : 0, findingId, iso(now));
+  // Quick submissions are flagged, never blocked (ADR 0032), so reviewers look harder.
+  const quickMin = Number((ctx.policy.leases as { quick_submission_flag_minutes?: number }).quick_submission_flag_minutes ?? 0);
+  const quick = quickMin > 0 && new Date(receipt).getTime() - new Date(l.issued_at).getTime() < quickMin * MIN;
+  if (quick && !prev) run(ctx.db, "INSERT OR IGNORE INTO advisory (kind, object, at) VALUES ('quick-submission', ?, ?)", `${l.id}#pr${pr}`, iso(now));
+  if (!prev || prev.claim_hash !== hash || prev.closing !== Number(closing) || prev.finding_id !== findingId) {
+    appendAudit(ctx.db, { at: iso(now), actor, op: "lease.submission", object: l.id, prior_state: l.state, new_state: l.state, request_id: requestId, reason: prev && prev.claim_hash !== hash ? "receipt-reset" : null, data: { pr, pr_url: prUrl, claim_hash: hash, receipt_time: receipt, closing, finding_id: findingId } });
+  }
+  let state = l.state;
+  // A late verified receipt can be recorded without taking a slot that another agent now occupies.
+  const replaced = (l.state === "expired" || l.state === "released") &&
+    get(ctx.db, "SELECT 1 FROM leases WHERE task = ? AND slot = ? AND state IN ('active', 'fulfilled') LIMIT 1", l.task, l.slot);
+  if (closing && l.state !== "fulfilled" && !replaced) {
+    run(ctx.db, "UPDATE leases SET state = 'fulfilled', ended_at = COALESCE(ended_at, ?) WHERE id = ?", iso(now), l.id);
+    appendAudit(ctx.db, { at: iso(now), actor, op: "lease.fulfill", object: l.id, prior_state: l.state, new_state: "fulfilled", request_id: requestId, data: { pr } });
+    state = "fulfilled";
+    const t = taskRow(ctx, l.task);
+    if (t && isReviewKind(ctx, t.kind)) recordReviewHistory(ctx, l.holder, parseJson<number[]>(t.subject_authors, []), t.subject ?? t.id, iso(now), "lease");
+  }
+  return { lease: l.id, pr, state, receipt_time: receipt, claim_hash: hash, closing, ...(quick ? { flags: ["quick-submission"] } : {}) };
+}
+
+/** Webhooks can arrive after §6.9. Only one matching assignment can be confirmed. A wrong guess does not
+ * block the real author or fail the webhook. Retain the original receipt time, including through §6.10. */
+export function reconcilePendingSubmissions(ctx: Ctx, pr: number, requestId: string, branchFinding?: unknown): void {
+  const known = submissionPr(ctx, pr);
+  if (!known) return;
+  if (known.state !== "closed" && (!known.author || !known.lease)) return;
+  const row = get<PendingLink>(ctx.db, "SELECT * FROM pending_submissions WHERE pr = ? AND holder = ? AND lease = ?", pr, known.author, known.lease);
+  run(ctx.db, "DELETE FROM pending_submissions WHERE pr = ?", pr);
+  if (!row || known.state === "closed" || row.at < iso(addMs(ctx.now(), -DAY))) return;
+  const l = leaseRow(ctx, row.lease);
+  if (!l || l.holder !== known.author || personRow(ctx, l.holder)?.suspended_reason || linkedElsewhere(ctx, pr, l.id)) return;
+  if (l.reassigned_at || !canLink(ctx, l, new Date(row.at))) return;
+  if (typeof branchFinding === "string") {
+    if (!get(ctx.db, "SELECT 1 FROM lease_ids WHERE id = ? AND lease = ? AND prefix = 'FND'", branchFinding, l.id)) return;
+    row.finding_id = branchFinding;
+    if (l.kind === "area-review" || l.kind === "lead-research") row.closing = 0;
+  }
+  recordSubmission(ctx, "internal:webhook", l, pr, row, requestId);
+}
+
 export function linkSubmission(ctx: Ctx, actor: string, l: LeaseRow, body: Record<string, unknown>, requestId: string): Record<string, unknown> {
   return tx(ctx.db, () => {
     // protocol.txt 6.9 sends only {"pr_url"}; the number is taken from it when "pr" is absent.
     const urlPr = prNumberFromUrl(ctx.config.contentRepo, body.pr_url);
     if (body.pr_url !== undefined && urlPr === null) throw new ApiError("invalid-input", "pr_url");
     const pr = body.pr ?? urlPr;
-    if (typeof pr !== "number" || !Number.isInteger(pr) || pr < 1) throw new ApiError("invalid-input", "pr");
+    if (typeof pr !== "number" || !Number.isInteger(pr) || pr < 1 || pr > 10_000_000) throw new ApiError("invalid-input", "pr");
     if (urlPr !== null && urlPr !== pr) throw new ApiError("invalid-input", "pr_url");
-    const prUrl = `https://github.com/${ctx.config.contentRepo}/pull/${pr}`;
+    const fresh = leaseRow(ctx, l.id) as LeaseRow;
+    const now = ctx.now();
+    const pending = get<PendingLink>(ctx.db, "SELECT * FROM pending_submissions WHERE lease = ? AND pr = ? AND at >= ?", fresh.id, pr, iso(addMs(now, -DAY)));
+    const received = pending && actor === "internal:webhook" ? new Date(pending.at) : now;
+    if (!canLink(ctx, fresh, received) || fresh.reassigned_at) throw new ApiError("invalid-input", `lease-${fresh.state}-outside-grace`);
+    if (personRow(ctx, fresh.holder)?.suspended_reason) throw new ApiError("not-eligible", "holder-suspended");
+    const known = submissionPr(ctx, pr);
+    if (known?.author && known.author !== fresh.holder) throw new ApiError("not-eligible", "pr-author-mismatch");
+    if (known?.state === "closed") throw new ApiError("invalid-input", "pr-closed");
+    if ((known?.lease && known.lease !== fresh.id) || linkedElsewhere(ctx, pr, fresh.id)) throw new ApiError("invalid-input", "pr-linked-to-another-lease");
+
+    const prev = get<SubmissionReceipt>(ctx.db, "SELECT * FROM submissions WHERE lease = ? AND pr = ?", fresh.id, pr);
+    const prior = prev ?? pending;
+    const findingId = typeof body.finding_id === "string" ? body.finding_id : prior?.finding_id ?? null;
+    if (findingId && !get(ctx.db, "SELECT 1 FROM lease_ids WHERE id = ? AND lease = ? AND prefix = 'FND'", findingId, fresh.id)) throw new ApiError("invalid-input", "finding-id-not-reserved-under-lease");
+    const multi = fresh.kind === "area-review" || fresh.kind === "lead-research";
+    const closeRequested = typeof body.closing === "boolean" ? body.closing : prior ? !!prior.closing : true;
+    const closing = !!prev?.closing || (!(multi && findingId) && closeRequested);
     const claim = typeof body.claim === "string" ? body.claim : "";
     const evidence = typeof body.evidence === "string" ? body.evidence : "";
     const targets = isStringArray(body.targets) ? body.targets : [];
-    const findingId = typeof body.finding_id === "string" ? body.finding_id : null;
-    const fresh = leaseRow(ctx, l.id) as LeaseRow;
-    const now = ctx.now();
-    const linkable = fresh.state === "active" || fresh.state === "fulfilled" || ((fresh.state === "expired" || (fresh.state === "released" && fresh.release_reason === "submitted")) && inGrace(ctx, fresh, now));
-    if (!linkable) throw new ApiError("invalid-input", `lease-${fresh.state}-outside-grace`);
-    if (findingId && !get(ctx.db, "SELECT 1 AS x FROM lease_ids WHERE id = ? AND lease = ?", findingId, l.id)) throw new ApiError("invalid-input", "finding-id-not-reserved-under-lease");
-    const multi = fresh.kind === "area-review" || fresh.kind === "lead-research";
-    const closing = typeof body.closing === "boolean" ? body.closing : !(multi && findingId);
-    const hash = claimHash(claim, targets, evidence);
-    const prev = get<{ claim_hash: string; receipt_time: string }>(ctx.db, "SELECT claim_hash, receipt_time FROM submissions WHERE lease = ? AND pr = ?", l.id, pr);
-    const receipt = prev && prev.claim_hash === hash ? prev.receipt_time : iso(now);
-    run(ctx.db,
-      `INSERT INTO submissions (lease, pr, pr_url, claim_hash, receipt_time, closing, finding_id, at) VALUES (?,?,?,?,?,?,?,?)
-       ON CONFLICT(lease, pr) DO UPDATE SET claim_hash = excluded.claim_hash, receipt_time = excluded.receipt_time, closing = excluded.closing, finding_id = excluded.finding_id, pr_url = excluded.pr_url`,
-      l.id, pr, prUrl, hash, receipt, closing ? 1 : 0, findingId, iso(now));
-    // Quick submissions are flagged, never blocked (ADR 0032), so reviewers look harder.
-    const quickMin = Number((ctx.policy.leases as { quick_submission_flag_minutes?: number }).quick_submission_flag_minutes ?? 0);
-    const quick = quickMin > 0 && now.getTime() - new Date(fresh.issued_at).getTime() < quickMin * MIN;
-    if (quick && !prev) run(ctx.db, "INSERT OR IGNORE INTO advisory (kind, object, at) VALUES ('quick-submission', ?, ?)", `${l.id}#pr${pr}`, iso(now));
-    if (!prev || prev.claim_hash !== hash) {
-      appendAudit(ctx.db, { at: iso(now), actor, op: "lease.submission", object: l.id, prior_state: fresh.state, new_state: fresh.state, request_id: requestId, reason: prev ? "receipt-reset" : null, data: { pr, pr_url: prUrl, claim_hash: hash, receipt_time: receipt, closing, finding_id: findingId } });
+    // The protocol sends only a URL. Never wipe a receipt already supplied by verified finding intake.
+    const hash = prior && body.claim === undefined && body.evidence === undefined && body.targets === undefined ? prior.claim_hash : claimHash(claim, targets, evidence);
+    const receipt = prior && prior.claim_hash === hash ? prior.receipt_time : iso(now);
+    if (known?.author === fresh.holder && known.lease === fresh.id) {
+      run(ctx.db, "DELETE FROM pending_submissions WHERE pr = ?", pr);
+      return recordSubmission(ctx, actor, fresh, pr, { claim_hash: hash, receipt_time: receipt, closing: Number(closing), finding_id: findingId }, requestId);
     }
-    let state = fresh.state;
-    if (closing && (fresh.state === "active" || fresh.state === "expired")) {
-      run(ctx.db, "UPDATE leases SET state = 'fulfilled', ended_at = COALESCE(ended_at, ?) WHERE id = ?", iso(now), l.id);
-      appendAudit(ctx.db, { at: iso(now), actor, op: "lease.fulfill", object: l.id, prior_state: fresh.state, new_state: "fulfilled", request_id: requestId, data: { pr } });
-      state = "fulfilled";
-      const t = taskRow(ctx, l.task);
-      if (t && isReviewKind(ctx, t.kind)) recordReviewHistory(ctx, l.holder, parseJson<number[]>(t.subject_authors, []), t.subject ?? t.id, iso(now), "lease");
+    // A pending receipt never counts as a submission, grants review credit, or claims this PR for the caller.
+    const pendingLimit = 8;
+    if (!pending && get(ctx.db, "SELECT 1 FROM pending_submissions WHERE holder = ? AND at >= ? LIMIT 1 OFFSET ?", fresh.holder, iso(addMs(now, -DAY)), pendingLimit - 1)) {
+      throw new ApiError("limit-reached", "unverified-submissions");
     }
-    return { lease: l.id, pr, state, receipt_time: receipt, claim_hash: hash, closing, ...(quick ? { flags: ["quick-submission"] } : {}) };
+    run(ctx.db, `INSERT OR REPLACE INTO pending_submissions (lease, pr, holder, claim_hash, receipt_time, closing, finding_id, at)
+      VALUES (?,?,?,?,?,?,?,?)`, fresh.id, pr, fresh.holder, hash, receipt, closing ? 1 : 0, findingId, pending?.at ?? iso(now));
+    return { lease: fresh.id, pr, state: fresh.state, pending: true, receipt_time: receipt, claim_hash: hash, closing };
   });
 }
 

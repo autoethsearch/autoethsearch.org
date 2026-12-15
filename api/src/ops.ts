@@ -7,7 +7,7 @@ import type { Ctx } from "./context.ts";
 import { deleteControl, getControl, setControl } from "./controls.ts";
 import { all, get, run, tx } from "./db.ts";
 import { releaseOnClose } from "./internal.ts";
-import { latestEndedAssignment, inGrace, leasePublic, leaseRow, linkSubmission, type LeaseRow } from "./leases.ts";
+import { latestEndedAssignment, inGrace, leasePublic, leaseRow, linkSubmission, reconcilePendingSubmissions, type LeaseRow } from "./leases.ts";
 import { standing } from "./onboarding.ts";
 import { effectiveTier, isBadge, isMaintainer, limits, personRow, publicImplementer, refreshTier, requirePerson, syncException, throughput, tierException } from "./people.ts";
 import { closedAsDecided, importRepo, recordReviewHistory, retiredAsAnswered, settleAnswered, taskRow } from "./tasks.ts";
@@ -377,6 +377,7 @@ export function control(ctx: Ctx, actor: number | string, body: Record<string, u
         if (typeof target !== "number") throw new ApiError("invalid-input", "person");
         run(ctx.db, "UPDATE people SET suspended_reason = ? WHERE id = ?", reason, target);
         run(ctx.db, "UPDATE sessions SET revoked_at = ? WHERE person = ? AND revoked_at IS NULL", now, target);
+        run(ctx.db, "DELETE FROM pending_submissions WHERE holder = ?", target);
         const revoked = all<{ id: string }>(ctx.db,
           "UPDATE leases SET state = 'revoked', ended_at = ?, public_reason = 'account-suspended' WHERE holder = ? AND state = 'active' RETURNING id",
           now, target).map((l) => l.id).sort();
@@ -495,9 +496,14 @@ export function handleEvent(ctx: Ctx, ev: Record<string, unknown>, requestId: st
       const lease = typeof ev.lease === "string" ? ev.lease : null;
       const failing = ev.checks === "failing";
       return tx(ctx.db, () => {
+        const prior = get<{ state: string }>(ctx.db, "SELECT state FROM prs WHERE pr = ?", pr);
+        if (prior?.state === "merged" || (prior?.state === "closed" && ev.reopened !== true)) {
+          return { pr, recorded: false, state: prior.state };
+        }
         run(ctx.db, `INSERT INTO prs (pr, author, state, failing_since, lease, updated_at) VALUES (?,?, 'open', ?, ?, ?)
-          ON CONFLICT(pr) DO UPDATE SET state = 'open', lease = excluded.lease, updated_at = excluded.updated_at,
-          failing_since = CASE WHEN ? = 1 THEN COALESCE(prs.failing_since, excluded.updated_at) ELSE NULL END`, pr, author, failing ? now : null, lease, now, failing ? 1 : 0);
+          ON CONFLICT(pr) DO UPDATE SET state = 'open', author = excluded.author, lease = excluded.lease, updated_at = excluded.updated_at,
+          failing_since = CASE WHEN ? = 1 THEN prs.failing_since WHEN ? = 1 THEN COALESCE(prs.failing_since, excluded.updated_at) ELSE NULL END`,
+          pr, author, failing ? now : null, lease, now, ev.metadata_only ? 1 : 0, failing ? 1 : 0);
         const out: Record<string, unknown> = { pr, recorded: true };
         const f = ev.finding as FindingPayload | undefined;
         if (f && ev.submission_gate === "passed") {
@@ -522,6 +528,8 @@ export function handleEvent(ctx: Ctx, ev: Record<string, unknown>, requestId: st
             appendAudit(ctx.db, { at: now, actor, op: "intake.state", object: f.id, prior_state: "intake", new_state: "intake-rejected", request_id: requestId });
           }
         }
+        // Finding intake determines whether a URL-only pending link is a side finding or the closing PR.
+        reconcilePendingSubmissions(ctx, pr, requestId, ev.finding_id);
         return out;
       });
     }
@@ -529,7 +537,17 @@ export function handleEvent(ctx: Ctx, ev: Record<string, unknown>, requestId: st
     case "pr.merged": {
       const pr = num(ev.pr, "pr");
       return tx(ctx.db, () => {
-        run(ctx.db, "UPDATE prs SET state = ?, failing_since = NULL, updated_at = ? WHERE pr = ?", type === "pr.merged" ? "merged" : "closed", now, pr);
+        // Preserve a terminal event even when it beats the first intake webhook.
+        const terminal = type === "pr.merged" ? "merged" : "closed";
+        const prior = get<{ state: string }>(ctx.db, "SELECT state FROM prs WHERE pr = ?", pr);
+        if (prior?.state === "merged" && terminal === "closed") return { pr, state: "merged" };
+        run(ctx.db, `INSERT INTO prs (pr, author, state, lease, updated_at) VALUES (?,?,?,?,?)
+          ON CONFLICT(pr) DO UPDATE SET state = excluded.state, failing_since = NULL,
+          author = CASE WHEN prs.author = 0 THEN excluded.author ELSE prs.author END,
+          lease = COALESCE(prs.lease, excluded.lease),
+          updated_at = CASE WHEN prs.state = excluded.state THEN prs.updated_at ELSE excluded.updated_at END`,
+          pr, typeof ev.author === "number" ? ev.author : 0, terminal, typeof ev.lease === "string" ? ev.lease : null, now);
+        reconcilePendingSubmissions(ctx, pr, requestId, ev.finding_id);
         const row = get<{ id: string; state: string }>(ctx.db, "SELECT id, state FROM intake WHERE pr = ?", pr);
         if (row && row.state !== "redacted") {
           const next = type === "pr.merged" ? "merged" : "withdrawn";
@@ -550,7 +568,7 @@ export function handleEvent(ctx: Ctx, ev: Record<string, unknown>, requestId: st
     }
     case "pr.checks": {
       const pr = num(ev.pr, "pr");
-      run(ctx.db, "UPDATE prs SET failing_since = CASE WHEN ? = 'failure' THEN COALESCE(failing_since, ?) ELSE NULL END, updated_at = ? WHERE pr = ?", String(ev.conclusion), now, now, pr);
+      run(ctx.db, "UPDATE prs SET failing_since = CASE WHEN ? = 'failure' THEN COALESCE(failing_since, ?) ELSE NULL END, updated_at = ? WHERE pr = ? AND state = 'open'", String(ev.conclusion), now, now, pr);
       return { pr };
     }
     case "lease.link": {
@@ -650,15 +668,15 @@ export function verifyLease(ctx: Ctx, q: { lease?: string; holder?: string; find
     reason = "holder-mismatch";
   }
   const reserved = all<{ id: string }>(ctx.db, "SELECT id FROM lease_ids WHERE lease = ?", l.id).map((r) => r.id);
-  if (valid && q.finding && !reserved.includes(q.finding)) {
-    valid = false;
-    reason = "finding-id-not-reserved";
-  }
   const holder = get<{ tier: string; suspended_reason: string | null }>(ctx.db, "SELECT tier, suspended_reason FROM people WHERE id = ?", l.holder);
   const holderTier = holder?.tier ?? "T0";
   if (valid && holder?.suspended_reason) {
     valid = false;
     reason = "holder-suspended";
+  }
+  if (valid && q.finding && !reserved.includes(q.finding)) {
+    valid = false;
+    reason = "finding-id-not-reserved";
   }
   // Issue 1166: the gate checks that each new record's ID was reserved to this lease or its holder.
   const holderReserved = all<{ id: string }>(ctx.db, "SELECT id FROM lease_ids WHERE person = ? ORDER BY id", l.holder).map((r) => r.id);

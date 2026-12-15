@@ -83,8 +83,8 @@ export function mergedSlots(ctx: Ctx, taskId: string): number {
 /**
  * Live task state (§4.1): stored base state plus the automatic open/full/awaiting-outcome/done moves (REQ-402).
  * A task whose slots are all fulfilled is `awaiting-outcome` while a submitted pull request is still open, and
- * `done` once every slot's work is merged (REQ-403). A slot whose only pull request was closed unmerged keeps the
- * task in `awaiting-outcome`: no policy says when such a slot is offered again.
+ * `done` once every slot's work is merged (REQ-403). A closed, unmerged slot stays in `awaiting-outcome`
+ * during the replacement grace period. The lease sweep releases it if no closing submission remains.
  */
 export function liveState(ctx: Ctx, t: Pick<TaskRow, "id" | "base_state" | "slots">, counts = slotCounts(ctx, t.id)): string {
   if (t.base_state !== "open") return t.base_state;

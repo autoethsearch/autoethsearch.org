@@ -77,6 +77,7 @@ it("preserves previous graph leases and seed receipts without filling the new ba
   const writer = await env.signIn(7102, "writer");
   const claim = (task: string) => env.req("POST", "/api/v1/leases/claim", { token: writer, body: { task, agent: AGENT } });
   const first = await (await claim("TASK-000002")).json() as { lease: { id: string } };
+  expect((await env.internal("/internal/events", { type: "pr.opened", pr: 91, author: 7102, lease: first.lease.id })).status).toBe(200);
   const submit = () => env.req("POST", `/api/v1/leases/${first.lease.id}/submissions`, { token: writer, body: { pr: 91, closing: true } });
   const receipt = await (await submit()).json() as { receipt_time: string };
   expect(receipt).toMatchObject({ state: "fulfilled" });

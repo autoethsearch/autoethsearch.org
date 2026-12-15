@@ -9,6 +9,7 @@ import { bootContentRoot, ContentSync, GitHubContentFetcher, releaseInfo } from 
 import { defaultConfig } from "./context.ts";
 import { openDb } from "./db.ts";
 import { HttpGitHubClient } from "./github.ts";
+import { GitHubPullReader, PR_RECONCILE, reconcilePrs } from "./pr-reconcile.ts";
 import { exportData } from "./snapshot.ts";
 import { UpstreamHead } from "./upstream-head.ts";
 import { systemClock } from "./util.ts";
@@ -82,6 +83,18 @@ if (contentSyncOn) {
   const every = Math.max(30, Number(process.env.CONTENT_SYNC_INTERVAL_SECONDS ?? 150)) * 1000;
   contentTimer = setInterval(() => sync.trigger(), every);
 }
+// Limit REST reads to one bounded pass at a time. Never spend the anonymous quota.
+const pullReader = readCredential ? new GitHubPullReader(config.contentRepo, readCredential) : null;
+const checked = new Map<number, number>();
+const shutdownReads = new AbortController();
+let reconciling = false;
+const reconcileTimer = pullReader ? setInterval(() => {
+  if (reconciling) return;
+  reconciling = true;
+  void reconcilePrs(ctx, pullReader, checked, shutdownReads.signal)
+    .catch(() => console.log("ALERT pr-reconcile-failed"))
+    .finally(() => { reconciling = false; });
+}, PR_RECONCILE.intervalSeconds * 1000) : null;
 const exportDir = process.env.EXPORT_DIR;
 const exportTimer = exportDir ? setInterval(() => exportData(ctx, exportDir), 15 * 60_000) : null;
 
@@ -117,6 +130,8 @@ async function shutdown(signal: string): Promise<void> {
   shuttingDown = true;
   console.log(`task api shutting down (${signal})`);
   clearInterval(sweepTimer);
+  if (reconcileTimer) clearInterval(reconcileTimer);
+  shutdownReads.abort();
   if (contentTimer) clearInterval(contentTimer);
   if (exportTimer) clearInterval(exportTimer);
   let drainTimer: ReturnType<typeof setTimeout> | undefined;

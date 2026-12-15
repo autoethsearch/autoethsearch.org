@@ -299,6 +299,7 @@ describe("3. retiring an answered question", () => {
     expect(leaseState(env, lc)).toBe("active");
     env.clock.advance(5 * MIN);
     expect(await j(await env.req("POST", `/api/v1/leases/${lc}/heartbeat`, { token: c, body: {} }))).toMatchObject({ state: "active", signal: "continue" });
+    expect((await env.internal("/internal/events", { type: "pr.opened", pr: 972, author: 9_400_173, lease: lc })).status).toBe(200);
     expect((await env.req("POST", `/api/v1/leases/${lc}/submissions`, { token: c, body: { pr: 972, claim: "c", evidence: "e" } })).status).toBe(200);
     expect(leaseState(env, lc)).toBe("fulfilled");
     // An admin reassign of a released slot does not reopen it.

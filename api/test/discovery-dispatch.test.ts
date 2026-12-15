@@ -86,12 +86,12 @@ it.each(["active", "fulfilled", "pending", "answered"] as const)(
     const db = env.ctx.db;
     if (state === "fulfilled") db.prepare("UPDATE leases SET state = 'fulfilled' WHERE id = ?").run(lease.id);
     if (state === "pending" || state === "answered") {
+      expect((await env.internal("/internal/events", { type: "pr.opened", pr: 34, author: 9500003, lease: lease.id })).status).toBe(200);
       const result = await env.req("POST", "/api/v1/leases/" + lease.id + "/submissions", { token, body: { pr: 34, closing: true } });
       expect(result.status).toBe(200);
       // Isolate answer checks from occupancy. A released slot can still have a linked submission.
       db.prepare("UPDATE leases SET state = 'released' WHERE id = ?").run(lease.id);
-      db.prepare("INSERT INTO prs(pr, author, state, updated_at) VALUES (34, 9500003, ?, ?)")
-        .run(state === "pending" ? "open" : "merged", env.clock.now().toISOString());
+      if (state === "answered") await env.internal("/internal/events", { type: "pr.merged", pr: 34 });
       expect(slotCounts(env.ctx, followUp)).toEqual({ active: 0, fulfilled: 0 });
       const task = { id: followUp, kind: "lead-research" };
       expect(hasPendingAnswer(env.ctx, task)).toBe(state === "pending");

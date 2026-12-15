@@ -173,6 +173,7 @@ describe("review debt counts the same slots for claim and next-task (issue 356, 
     setTier(env, 3567, "T2");
     for (let i = 0; i < 4; i++) {
       const u = (await (await env.req("POST", "/api/v1/leases/claim", { token: t, body: { agent: AGENT, task: "unsolicited-finding" } })).json()) as { lease: { id: string }; reserved_ids: string[] };
+      expect((await env.internal("/internal/events", { type: "pr.opened", pr: 300 + i, author: 3567, lease: u.lease.id })).status).toBe(200);
       await env.req("POST", `/api/v1/leases/${u.lease.id}/submissions`, { token: t, body: { pr: 300 + i, claim: "c", finding_id: u.reserved_ids[0] } });
     }
     // Every open review task is a review of this person's own work: none is open to them.

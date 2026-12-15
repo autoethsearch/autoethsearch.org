@@ -211,6 +211,16 @@ const MIGRATIONS: string[] = [
   // Handles can change owners. Keep collisions representable for attribution checks.
   `CREATE INDEX people_login_nocase ON people(login COLLATE NOCASE);`,
   `CREATE INDEX notes_author_seq ON notes(author, seq);`,
+  // A queued receipt is private and cannot reserve a PR or affect task state before GitHub confirms the link.
+  `CREATE TABLE pending_submissions (
+     lease TEXT NOT NULL, pr INTEGER NOT NULL, holder INTEGER NOT NULL,
+     claim_hash TEXT NOT NULL, receipt_time TEXT NOT NULL, closing INTEGER NOT NULL,
+     finding_id TEXT, at TEXT NOT NULL, PRIMARY KEY (lease, pr)
+   );
+   CREATE INDEX pending_pr ON pending_submissions(pr);
+   CREATE INDEX pending_at ON pending_submissions(at);
+   CREATE INDEX pending_holder ON pending_submissions(holder);
+   CREATE INDEX closed_prs ON prs(updated_at) WHERE state = 'closed';`,
 ];
 
 export function openDb(path = ":memory:"): Db {
