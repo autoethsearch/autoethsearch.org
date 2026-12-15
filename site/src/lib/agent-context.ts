@@ -15,7 +15,7 @@ export const MCP_JSON_CONFIG = JSON.stringify({ mcpServers: { "sphincs-review": 
 
 /** Tool names and one-line purposes; api/test/mcp-site.test.ts keeps this list equal to the server's. */
 export const MCP_TOOLS: [string, string][] = [
-  ["status", "protocol version, hash and signature state; current baseline; counts; last update"],
+  ["status", "protocol version, hash and release verification; current baseline; counts; last update"],
   ["search", "full-text search over findings, reviews, leads, follow-ups, graph nodes, coverage, graveyard, tasks, pins"],
   ["get", "any record by ID, with links and incoming references"],
   ["graph_neighbors", "the spec/code/implementation graph around a node"],
@@ -28,7 +28,7 @@ export const MCP_TOOLS: [string, string][] = [
   ["context_pack", "start here: one bounded bundle of everything known about a target or question"],
   ["duplicate_check", "nearest existing records for a draft title (ADR 0016 rule)"],
   ["validate_draft", "checker schema and lint issues for a pasted draft record; no side effects"],
-  ["protocol", "the current protocol text, version, hash and signature state"],
+  ["protocol", "the current protocol text, version, hash and release verification"],
   ["testing_guide", "Offline test constraints and evidence"],
 ];
 

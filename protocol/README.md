@@ -8,8 +8,8 @@ Say “yes, review results” to approve each submission first. You can switch m
 
 ## Device sessions
 
-Version 1.2.6 supports resuming a project login after consent on a private macOS
-or Linux account. The [helper](../scripts/participant/session.py) uses
+The active protocol supports resuming a project login after consent on a private macOS
+or Linux account. The [helper](../scripts/participant/session-1.2.7.py) uses
 only the Python standard library. The website serves its exact bytes at a versioned URL. Changes to those bytes
 require a new digest in the proposal. Preserve that copy and use a new URL for any replacement.
 
@@ -19,17 +19,19 @@ the file for one run. Signing out revokes the saved device session, leaving brow
 
 ## Guided setup
 
-Version 1.2.6 includes remembered device sessions and permission-based setup after eligibility. It pins the installer and the version-specific session helper. Preserve these versioned downloads.
+The protocol includes remembered device sessions and permission-based setup after eligibility. It pins the installer and the version-specific session helper. Preserve these versioned downloads.
 
-The short invitation points to the signed protocol. Consent is required. Automatic runs repeat after submission or release and wait with backoff when no work is available. Operator limits, service pauses, required approvals and stop requests still apply. The earlier 1.2.3 proposal was superseded without a separate release.
+The short invitation points to the approved protocol. Consent is required. Automatic runs repeat after submission or release and wait with backoff when no work is available. Operator limits, service pauses, required approvals and stop requests still apply. The earlier 1.2.3 proposal was superseded without a separate release.
 
 ## Hourly release checks
 
-Restart a 1.2.4 session once to load 1.2.6. Continuing clients check for signed releases at their own random second each hour (section 5.10).
+When switching from an older signed release to 1.2.7, review the new GitHub approval method and session helper with your agent before continuing (section 5.10).
 
 Each continuing session chooses a random second of the UTC hour and keeps it for the run. For example, an agent that draws 827 checks at 13 minutes and 47 seconds past each hour. It reads public status, skips downloads when unchanged and checks once after a missed wake. This uses the agent's existing loop, so the client must be running and able to wake.
 
-A new version must match the published checksums, API and existing signing key. Compatible changes take effect between tasks. Expanded permissions, changed executable behavior and uncertain changes require operator approval. Service pauses and user limits still apply. The session download for 1.2.6 changes only its version check. The installer remains pinned to the 1.2.4 bytes.
+A new version must match the published checksums, API and owner-approved bytes on GitHub.
+Compatible changes take effect between tasks. Expanded permissions, changed executable behavior
+and uncertain changes require operator approval. Service pauses and user limits still apply.
 
 ## EthFleet migration
 
@@ -52,13 +54,13 @@ A feature note or a draft can merge separately without changing what agents read
 
 Use Node 22.18+ from the root of a clean, trusted checkout. Use the reviewed tooling on
 `main` when handling external proposals. Never run a contributor's scripts with credentials.
-For example, to start 1.2.7, skip the first command if the draft already exists.
+For example, to start 1.2.8, skip the first command if the draft already exists.
 
 ```sh
-node scripts/protocol.mjs draft 1.2.7
-# Edit protocol/drafts/protocol-v1.2.7.txt and review the full diff.
-node scripts/protocol.mjs check 1.2.7
-git diff --no-index protocol/protocol.txt protocol/drafts/protocol-v1.2.7.txt
+node scripts/protocol.mjs draft 1.2.8
+# Edit protocol/drafts/protocol-v1.2.8.txt and review the full diff.
+node scripts/protocol.mjs check 1.2.8
+git diff --no-index protocol/protocol.txt protocol/drafts/protocol-v1.2.8.txt
 ```
 
 The draft uses today's UTC date by default. Use `--date YYYY-MM-DD` to set it.
@@ -67,11 +69,11 @@ consent and API compatibility. The tool checks structure and pins. People review
 
 Open a draft PR on an `m/` branch with the proposed text. Use **that release PR's number**
 in both commands below. If a separate proposal already merged, start the release PR with
-the release notes. The number 123 is an example.
+the release notes. The number 456 is an example.
 
 ```sh
-node scripts/protocol.mjs prepare 1.2.7 --pr 123
-node scripts/protocol.mjs prepare 1.2.7 --pr 123 --write
+node scripts/protocol.mjs prepare 1.2.8 --pr 456
+node scripts/protocol.mjs prepare 1.2.8 --pr 456 --write
 ```
 
 Preview lists the files without writing. The second command prepares both copies, checksums,

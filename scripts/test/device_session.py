@@ -33,6 +33,11 @@ NEW = dict(TOKENS, access_token="shr_at_changed", refresh_token="shr_rt_changed"
 UNAUTH = (401, {"error": "unauthenticated"})
 STATUS = {"mode": "normal", "protocol": {"version": m.VERSION, "sha256": DIGEST, "minisign_signed": True}}
 
+if m.VERSION == "1.2.7":
+    STATUS["protocol"].update(minisign_signed=False, github_release={
+        "approver_id": 84518844, "pr": 42, "version": m.VERSION, "sha256": DIGEST,
+    })
+
 
 class Device(unittest.TestCase):
     def setUp(self):
@@ -122,7 +127,7 @@ class Device(unittest.TestCase):
         self.sign_in()
         old = self.path.read_bytes()
         for status in [dict(STATUS, mode="paused"), dict(STATUS, protocol=dict(STATUS["protocol"], sha256="wrong")),
-                       dict(STATUS, protocol=dict(STATUS["protocol"], minisign_signed=False))]:
+                       dict(STATUS, protocol=dict(STATUS["protocol"], minisign_signed=False, github_release=None))]:
             self.cli(LOGIN, [(200, status)], "service status")
         self.cli(LOGIN, [(200, STATUS), (503, {})], "HTTP 503")
         self.cli(LOGIN, [(200, STATUS), (200, dict(ME, id=90))], "Account mismatch")
@@ -154,6 +159,16 @@ class Device(unittest.TestCase):
         self.assertEqual(json.loads(self.output.getvalue())["http"], 401)
         self.cli(["call", "42", "GET", "/me/attention"], [(200, ME), (200, {"items": []})])
         self.assertEqual(self.calls[-1].args[1], "/me/attention")
+
+    def test_stale_or_invalid_approval_stops_before_login(self):
+        if m.VERSION != "1.2.7":
+            status = dict(STATUS, protocol=dict(STATUS["protocol"], minisign_signed=False, github_release={"pr": 42}))
+            self.cli(LOGIN, [(200, status)], "service status")
+            return
+        for change in [dict(approver_id=1), dict(pr=0), dict(pr=True), dict(version="1.2.6"), dict(sha256="wrong")]:
+            release = dict(STATUS["protocol"]["github_release"], **change)
+            status = dict(STATUS, protocol=dict(STATUS["protocol"], github_release=release, minisign_signed=True))
+            self.cli(LOGIN, [(200, status)], "service status")
 
     def test_bad_json_never_sent_and_corrected_bytes_preserved(self):
         self.sign_in()

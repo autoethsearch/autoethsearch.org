@@ -252,7 +252,7 @@ const sections = [
         <p><strong>Fedora</strong></p>
         <pre tabindex="0" role="region" aria-label="Fedora installation"><code>sudo dnf install git curl{minisignPackage} gh python3</code></pre>
         <p><strong>Alpine</strong></p>
-        <pre tabindex="0" role="region" aria-label="Alpine installation"><code>apk add git curl minisign github-cli python3</code></pre>
+        <pre tabindex="0" role="region" aria-label="Alpine installation"><code>apk add git curl{minisignPackage} github-cli python3</code></pre>
         <p><strong>NixOS</strong></p>
         <p>For a declarative setup, add these packages to the existing list in your NixOS configuration
           and rebuild as usual. The installer uses your configured Nixpkgs channel or flake profile without editing this file.</p>
@@ -372,7 +372,7 @@ const sections = [
     {protocol.githubPr && <p>Open <a href={repoUrl() + "/pull/" + protocol.githubPr}>PR #{protocol.githubPr}</a> and check that
       @0xFredrik (GitHub ID 84518844) approved the final revision of the pull request merged into <code>main</code>.
       Match the version, SHA-256 and PR number against the <a href="/api/v1/status">Task API</a> before signing in.
-      If you used a Minisign release, review the new approval method with your agent before continuing.</p>}
+      If you joined under an earlier release, review the new approval method with your agent before continuing.</p>}
     {protocol.minisign.signed && protocol.minisign.signedByStatus === "current" && protocol.minisign.signaturePath && (
       <details class="fold fold-box">
         <summary>Verify the downloaded text with Minisign</summary>
@@ -389,7 +389,7 @@ const sections = [
           <pre class="pi-protocol-text" data-protocol-text tabindex="0" role="region" aria-label="Full protocol text">{protocol.text}</pre>
         </details>
       )
-      : <p class="empty" data-protocol-missing>The protocol document has not been published in this repository yet. The join line above will work once version {protocol.version} is tagged.</p>}
+      : <p class="empty" data-protocol-missing>The protocol document has not been published in this repository yet. The join line above will work once version {protocol.version} is published.</p>}
     </details>
   </section>
   </div>

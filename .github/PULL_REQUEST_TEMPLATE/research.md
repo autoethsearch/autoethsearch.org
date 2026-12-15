@@ -20,7 +20,7 @@ tool: none
 model: none
 autonomy: manual
 operator_reviewed: yes
-protocol_version: 1.2.6
+protocol_version: 1.2.7
 subagents: none
 ```
 
