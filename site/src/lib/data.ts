@@ -677,7 +677,7 @@ export const TRACKS = {
   proofs: { label: "Proofs", events: ["proof-accepted", "proof-recheck-accepted"] },
   crosstest: { label: "Cross-testing", events: ["vectors-accepted", "adapter-accepted", "model-accepted"] },
   knowledge: { label: "Knowledge and explainer", events: ["graph-accepted", "explainer-approved", "null-result-accepted"] },
-  questions: { label: "Questions", events: ["answer-accepted", "question-promoted"] },
+  questions: { label: "Questions", events: ["answer-accepted", "question-promoted", "follow-up-credit"] },
 } as const;
 export type TrackKey = keyof typeof TRACKS;
 export const WINDOWS = { all: { label: "All time", days: null }, "30d": { label: "Last 30 days", days: 30 }, "7d": { label: "Last 7 days", days: 7 } } as const;
@@ -696,10 +696,14 @@ export function originalEntry(seq:number) {
   if (entry && isReversalEvent(entry.event)) return priorEntry(entry,ledgerBySeq);
 }
 export function entryTrack(seq: number): TrackKey | null {
-  const e = ledgerBySeq.get(seq);
+  return ledgerEntryTrack(seq, ledgerBySeq);
+}
+
+export function ledgerEntryTrack(seq: number, index: ReadonlyMap<number, Pick<ApiSnapshot["ledger"][number], "seq" | "person" | "subject" | "event" | "centipoints" | "reverses">>): TrackKey | null {
+  const e = index.get(seq);
   if (!e) return null;
   if (isReversalEvent(e.event)) {
-    const orig = originalEntry(seq);
+    const orig = priorEntry(e, index);
     return orig ? trackOfEvent(orig.event, orig.subject) : null;
   }
   return trackOfEvent(e.event, e.subject);

@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { deriveFinding } from "@sphincs/checker";
-import { deriveCtx, findings } from "../src/lib/data.ts";
+import { deriveCtx, findings, ledgerEntryTrack } from "../src/lib/data.ts";
 import { reviewLinkMatters } from "../src/lib/review-assignments.ts";
 import { voteSummary } from "../src/lib/review-basis.ts";
 
@@ -40,4 +40,12 @@ it("checks whether an unlinked initial review could change the published outcome
   const held = deriveFinding(bundle,waiting);
   expect(held.state).toBe("in-review");
   expect(reviewLinkMatters(bundle,held,waiting)).toBe(false);
+});
+
+it("assigns follow-up credit and corrections to Questions even when the ledger names a finding", () => {
+  const credit = { seq: 1, person: 123, subject: "FND-000001", event: "follow-up-credit", centipoints: 50, reverses: null };
+  const rows = [credit, { ...credit, seq: 2, event: "reversal", centipoints: -50, reverses: 1 },
+    { ...credit, seq: 3, event: "reconcile-adjust", centipoints: -20, reverses: 1 }, { ...credit, seq: 4, event: "finding-accepted" }];
+  const index = new Map(rows.map((r) => [r.seq, r]));
+  expect(rows.map((r) => ledgerEntryTrack(r.seq, index))).toEqual(["questions", "questions", "questions", "findings"]);
 });
