@@ -67,7 +67,7 @@ The draft uses today's UTC date by default. Use `--date YYYY-MM-DD` to set it.
 A diff exits with status 1 when files differ. Check the policy, permissions, URLs, helper bytes,
 consent and API compatibility. The tool checks structure and pins. People review the meaning.
 
-Open a draft PR on an `m/` branch with the proposed text. Use **that release PR's number**
+Open a regular PR on an `m/` branch with the proposed text. Use **that release PR's number**
 in both commands below. If a separate proposal already merged, start the release PR with
 the release notes. The number 456 is an example.
 
@@ -80,7 +80,7 @@ Preview lists the files without writing. The second command prepares both copies
 GitHub release record, versioned downloads, API default, project config, templates and README.
 It removes the previous signature beside the current text and preserves every archived signature.
 Review the diff and new files, run `bun run check`, then update the same PR with
-[one signed-off commit](../CONTRIBUTING.md#one-commit-three-trailers) and mark it ready.
+[one signed-off commit](../CONTRIBUTING.md#one-commit-three-trailers) and request review of the updated commit.
 The tool never pushes or approves anything.
 
 ### Approve in GitHub
