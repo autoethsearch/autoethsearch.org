@@ -58,6 +58,7 @@ Title: `<REV-id> review of <subject-id>: <verdict>` · Branch: `r/<REV-id>` · T
 - subject: {{subject_id}}
 - subject_blob_sha: {{subject_blob_sha}}
 - review_round: {{review_round}}
+- task: {{task_id}}
 - lease: {{lease_id}}
 - authors: [your numeric ID]
 - verdict: valid | valid-narrower | invalid | not-reproducible | out-of-scope | duplicate-of <FND-id>
