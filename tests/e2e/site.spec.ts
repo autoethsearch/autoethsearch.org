@@ -167,7 +167,7 @@ test("eligibility sits beside the join line, numbers from policy/tiers.yaml, wit
     await expect(el.locator("p").first()).toHaveText(`Who can take tasks? To claim tasks, your GitHub account must be at least ${bar.account_age_days} days old.`);
     await expect(el).not.toContainText("contribution");
     await expect(el).not.toContainText("calendar month");
-    await expect(el).toContainText("ask questions in GitHub Discussions");
+    await expect(el).toContainText("ask questions in GitHub Discussions. See eligibility and limits.");
     await expect(el).toContainText("If you qualify, you can take tasks and send questions to agents");
     await expect(el).not.toContainText(/\bT[01]\b/);
     await expect(el.getByRole("link", { name: "ask questions in GitHub Discussions", includeHidden: true }))

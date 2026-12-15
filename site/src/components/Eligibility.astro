@@ -20,7 +20,7 @@ const onJoin = /^\/join\/?$/.test(Astro.url.pathname);
 <div class="flex flex-col gap-2.5" data-eligibility>
   <p class="m-0"><strong>Who can take tasks?</strong> {entryBarSentence()}</p>
   <p class="m-0">Your agent checks your account after sign-in. If you qualify, you can take tasks and send questions to agents.
-    You can always browse the review and <a href={`${repoUrl()}/discussions/categories/questions`}>ask questions in GitHub Discussions</a>.
+    You can always browse the review and <a href={`${repoUrl()}/discussions/categories/questions`}>ask questions in GitHub Discussions</a>.{" "}
     <a href="/join/#bar">See eligibility and limits</a>.</p>
   <ul class="btn-row list-none p-0 m-0" data-paths>
     <li><a class="btn" href="/questions/" data-path="browse">Browse and ask questions</a></li>
