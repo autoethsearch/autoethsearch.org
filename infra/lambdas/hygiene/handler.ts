@@ -10,6 +10,7 @@ import { isSiteOrDocsChange, parseBranch, type CommitInput, type PrFile, type Pr
 import type { TaskKind, Tier } from "../../../checker/src/model.ts";
 import { BudgetExhaustedError } from "../lib/github.ts";
 import type { NormalizedEvent } from "../webhook-ingest/core.ts";
+import { recordBasePaths } from "./record-ownership.ts";
 import { candidateShape } from "./baseline.ts";
 import { OPEN_PR_LIMIT_LABEL, evaluateGate, waitsOnOthers, type Approval, type GateDecision, type LeaseVerification } from "./gate.ts";
 
@@ -18,6 +19,7 @@ export const CHECK_NAME = "sphincs-gate";
 export interface PrDetails {
   number: number;
   head_sha: string;
+  base_sha?: string;
   head_ref: string;
   sameRepository?: boolean;
   authorFork?: boolean;
@@ -244,6 +246,17 @@ export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "mer
   if (queued?.changed) {
     treeIssues.push({ path: "merge", rule: "queue.head-changed", level: "error", message: "Requeue the latest PR revision" });
   }
+  // Use GitHub's main revision or the immediate parent of this queued
+  // squash, never the editable PR head or the merged result itself.
+  const baseContents = new Map<string, string>();
+  const branch = siteOrDocs ? undefined : parseBranch(pr.head_ref);
+  const base = queued?.parent ?? pr.base_sha;
+  if (base && branch && branch.kind !== "maintainer" && branch.kind !== "orchestrator") {
+    for (const path of recordBasePaths(branch, files)) {
+      const text = await gh.readFile(base, path);
+      if (text !== undefined) baseContents.set(path, text);
+    }
+  }
   const active = "protocol/protocol.txt";
   if (files.some(f => f.path === active || f.previous === active) && !await gh.validRelease?.(pr, mergeGroupSha)) {
     treeIssues.push({ path: active, rule: "protocol.release-record", level: "error", message: "Prepare this PR with scripts/protocol.mjs" });
@@ -269,7 +282,7 @@ export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "mer
     event,
     pr: { number, head_sha: pr.head_sha, branch: pr.head_ref, title: pr.title, body, author_id: pr.author_id, author_login: pr.author_login },
     commits, files, filesIncomplete,
-    contents, form: parsePrForm(body), author: { ...author, maintainer, unverified: authorUnverified }, lease, approvals, treeIssues,
+    contents, baseContents, form: parsePrForm(body), author: { ...author, maintainer, unverified: authorUnverified }, lease, approvals, treeIssues,
     sameRepository: pr.sameRepository, authorFork: pr.authorFork,
     orchestratorBotUserId: deps.orchestratorBotUserId,
   }, deps.policy);

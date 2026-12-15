@@ -90,7 +90,8 @@ describe("sphincs-gate", () => {
       pr: { ...base().pr, branch: "t/TASK-000001/7", title: "TASK-000001 graph-curation: link two concepts" },
       commits: [{ sha: "c".repeat(40), message: gcMsg(task) }],
       files: [{ path: "graph/concepts/CON-example.md", status: "modified", bytes: 800 }],
-      contents: { "graph/concepts/CON-example.md": "A plain node." },
+      contents: { "graph/concepts/CON-example.md": "---\nid: CON-example\n---\nA changed node." },
+      baseContents: new Map([["graph/concepts/CON-example.md", "---\nid: CON-example\n---\nA plain node."]]),
       author: { tier, open_prs: 1, maintainer: false },
       lease,
     });
@@ -376,6 +377,7 @@ describe("sphincs-gate: new record IDs must be reserved to the PR's lease or aut
     commits: [{ sha: "c".repeat(40), message: grvMsg }],
     files: [{ path: `graveyard/${id}.md`, status, bytes: 500 }],
     contents: { [`graveyard/${id}.md`]: grv(id) },
+    baseContents: new Map([[`graveyard/${id}.md`, grv(id)]]),
     lease: { status: "active", lease: "LSE-000933", task_kind: "lead-research", reserved_ids: reserved },
     ...over,
   });
@@ -410,5 +412,26 @@ describe("sphincs-gate: new record IDs must be reserved to the PR's lease or aut
     expect(d.reasons).toContain("id-not-reserved");
     expect(d.intake).toBeNull();
     expect(evaluateGate(base({ lease: { ...finding.lease, reserved_ids: ["FND-000010"] }, contents: finding.contents }), policy).conclusion).toBe("success");
+  });
+});
+
+describe("graph curation ownership", () => {
+  function graph(path: string, before: string, after = before) {
+    return evaluateGate(base({
+      pr: { ...base().pr, branch: "t/TASK-000001/7", title: "TASK-000001 graph-curation: clarify links" },
+      files: [{ path, status: "modified" }], contents: { [path]: after }, baseContents: new Map([[path, before]]),
+      lease: { status: "active", lease: "LSE-000007", task_kind: "graph-curation" },
+    }), policy);
+  }
+  it("allows contributors to update only their own profile", () => {
+    const own = "---\nid: u42\nlogin: alice\n---";
+    expect(graph("people/u42.md", own).conclusion).toBe("success");
+    expect(graph("people/u43.md", own.replace("u42", "u43")).reasons).toContain("paths");
+  });
+  it("allows curation without changing authorship", () => {
+    const path = "graph/concepts/CON-example.md";
+    const node = "---\nid: CON-example\nauthors: [7]\ncreated: 2026-12-01\n---\n";
+    expect(graph(path, node, node + "New links").conclusion).toBe("success");
+    expect(graph(path, node, node.replace("[7]", "[42]")).issues).toContainEqual({ path, rule: "gate.immutable-metadata" });
   });
 });

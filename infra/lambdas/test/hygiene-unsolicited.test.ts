@@ -87,9 +87,12 @@ describe("unsolicited-finding PRs (issue 767)", () => {
       owner: { type: "User", id: source === "foreign" ? AUTHOR + 1 : AUTHOR },
     };
     const gh = { repo, getPr: async () => ({ ...details, user: owner,
+      base: { ref: "main", sha: "c".repeat(40) },
       head: { ref: details.head_ref, sha: details.head_sha, repo: headRepo } }) } as unknown as GitHubClient;
     const port = makeGithubPort(gh, {} as Parameters<typeof makeGithubPort>[1],
-      { governance: env.ctx.governance } as TrustedConfig, event);
+      { governance: env.ctx.governance, sha: "d".repeat(40) } as TrustedConfig, event);
+    // GitHub can retain a previous PR base after main advances.
+    expect((await port.getPr(77)).base_sha).toBe("d".repeat(40));
     d.github.getPr = port.getPr;
     d.github.isMaintainer = port.isMaintainer;
     const result = await handleHygiene(event, d);
