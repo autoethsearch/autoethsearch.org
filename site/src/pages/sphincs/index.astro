@@ -30,9 +30,9 @@ const total = signatureBytes(spec);
       </div>
       <HashExample />
     </header>
-    <p class="note status" data-primer-status>This orientation introduces the <a href={upstreamSource("formal/Scheme/Spec.lean")}>20-byte R2 revision {spec.commit.slice(0,8)}</a>.
-      {pin && pin.commit !== spec.commit && <>This guide is separate from <a href="/baseline/">the active {repo.baselineCurrent} review at {pin.commit.slice(0,8)}</a>.</>}
-      It is under audit. The authors warn against production use.
+    <p class="note status" data-primer-status>This orientation introduces the <a href={upstreamSource("formal/Scheme/Spec.lean")}>20-byte R2 revision {spec.commit.slice(0,8)}</a>.{" "}
+      {pin && pin.commit !== spec.commit && <>This guide is separate from <a href="/baseline/">the active {repo.baselineCurrent} review at {pin.commit.slice(0,8)}</a>.{" "}</>}
+      It is under audit. The authors warn against production use.{" "}
       <a href="/sphincs/changes/">Compare with the R1 review</a> or see the <a href="/learn/">reviewed explainer plan</a>.</p>
 
     <section class="lesson">

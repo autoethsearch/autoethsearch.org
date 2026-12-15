@@ -29,7 +29,7 @@ const {breakdown,windows,checks,waiting,zero} = Astro.props;
   {windows !== null && windows > 0 && <p class="note">Open model review windows include automatic acceptances, refutations and duplicates with complete review data. Earliest UTC cutoff first, as of publication.</p>}
   <p class="note">Check acceptance highlights accepted findings with refuting or duplicate votes, a proposed narrower scope, or missing or insufficient support under the standard rule.</p>
   <p role="status" aria-atomic="true"></p>
-  <p data-queue-lookup hidden>Check data covers up to 100 recent open requests.
+  <p data-queue-lookup hidden>Check data covers up to 100 recent open requests.{" "}
     <a data-lookup-findings>Search all finding records</a> · <a href="/settings/#profile">Your open requests</a>
   </p>
   <ul data-queue-results></ul>
