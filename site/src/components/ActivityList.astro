@@ -6,6 +6,7 @@
 // changes the display of the table's parts there, and it must stay a table for screen readers.
 import "../styles/pages-board.css";
 import "../styles/activity-list.css";
+import { archiveLabels } from "../lib/activity-archive.ts";
 import Ref from "./Ref.astro";
 import Time from "./Time.astro";
 import { hrefFor, personHref, type ActivityItem } from "../lib/data.ts";
@@ -32,7 +33,7 @@ const shown = limit === undefined ? items : items.slice(0, limit);
             <td role="cell" class="ac-time"><Time iso={i.at} /></td>
             <td role="cell" class="ac-actor bd-actor">{i.actorId !== null ? <a href={personHref(i.actorId)}>{i.actor}</a> : i.actor}</td>
             <td role="cell" class="ac-action">{i.action}</td>
-            <td role="cell" class="ac-object"><Ref id={i.object} /></td>
+            <td role="cell" class="ac-object"><Ref id={i.object} />{archiveLabels.has(i.object) && <> <span class="ac-archive">{archiveLabels.get(i.object)}</span></>}</td>
             <td role="cell" class="ac-detail">{i.anchor ? <a href={hrefFor(i.subject ?? i.object) + "#" + i.anchor}>{i.detail}</a> : i.detail ?? ""}
               {!!i.coauthors?.length && <div class="ac-coauthors">Coauthors {i.coauthors.map(a =>
                 <><a href={personHref(a.id)}>{a.name}</a>{" "}</>)}</div>}
