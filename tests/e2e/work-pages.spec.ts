@@ -132,6 +132,7 @@ test("filters can be combined on the page with JavaScript, on a phone too", asyn
 
 test("a finding with a reading note shows it first, labelled, and the list shows its plain title", async ({ page }) => {
   await page.goto("/findings/FND-000002/");
+  await page.getByText("In plain words · Maintainers’ note").click();
   const note = page.locator("[data-reading-note]");
   await expect(note.locator("h2")).toHaveText("In plain words");
   await expect(note.locator("[data-plain-title]")).toHaveText("The text and the code check a signature's length in two different ways");
@@ -147,7 +148,7 @@ test("a finding with a reading note shows it first, labelled, and the list shows
   // A finding without a note keeps the plain layout.
   await page.goto("/findings/FND-000004/");
   await expect(page.locator("[data-reading-note]")).toHaveCount(0);
-  await expect(page.locator("#claim-h")).toHaveText("In short");
+  await expect(page.locator("#claim-h")).toHaveText("What the contributor reports");
 });
 
 test("the About filter lists the findings on one subject, and every merged row says what it is about", async ({ page }) => {
@@ -174,7 +175,7 @@ test("a finding page has one h1 and its header fields, then the body, then evide
   await expect(page.locator("[data-finding-id]")).toHaveText("FND-000001");
   await expect(page.locator("[data-finding-kicker]")).toHaveText("Accepted finding");
   await expect(page.locator('[data-review-basis="reviews"]')).toContainText("Counted reviews");
-  const fields = page.locator("dl[data-finding-labels]");
+  const fields = page.locator("dl[data-finding-labels], dl[data-finding-meta]");
   await expect(fields.locator("dt")).toHaveText(["State", "Severity", "Type", "About", "Target", "Found by", "Original submission", "Reported"]);
   // What the finding is about: a header field that links to the filtered list, one sentence, and the folded key to the terms.
   await expect(fields.locator("[data-field='about'] dd a")).toHaveAttribute("href", "/findings/about/spec/");
@@ -184,7 +185,7 @@ test("a finding page has one h1 and its header fields, then the body, then evide
   await expect(page.locator("details[data-terms] > summary")).toHaveText("Terms this page uses");
   await expect(page.locator("details[data-terms] dl")).toBeHidden();
   // The summary leads and the exact claim follows it.
-  await expect(page.locator("#claim-h")).toHaveText("In short");
+  await expect(page.locator("#claim-h")).toHaveText("What the contributor reports");
   expect(await page.evaluate(() => !!(document.querySelector("[data-finding-summary]")!.compareDocumentPosition(document.querySelector("[data-finding-claim]")!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
   await expect(fields.locator("[data-field='state'] dd")).toHaveText(/accepted/);
   await expect(fields.locator("[data-field='severity'] dd")).toContainText("claimed: medium");
@@ -193,8 +194,13 @@ test("a finding page has one h1 and its header fields, then the body, then evide
   await expect(fields.locator("[data-field='targets'] dd a")).toHaveAttribute("href", "/node/SPC-profiles/");
   await expect(fields.locator("[data-field='finder'] dd a[data-person]")).toHaveCount(2);
   await expect(fields.locator("[data-field='date'] dd time")).toHaveAttribute("datetime", "2026-12-01");
-  // The header is above the fold and the claim starts right under it.
-  expect((await fields.boundingBox())!.y + (await fields.boundingBox())!.height).toBeLessThan(420);
+  // Put the decision alongside the summary, with the longer metadata below it.
+  const status = (await page.locator("dl[data-finding-labels]").boundingBox())!;
+  const summary = (await page.locator("[data-finding-summary]").boundingBox())!;
+  expect(status.x + status.width).toBeLessThan(summary.x);
+  expect(status.y).toBeLessThan(420);
+  expect(summary.y).toBeLessThan(420);
+  expect((await page.locator("dl[data-finding-meta]").boundingBox())!.y).toBeGreaterThan(summary.y);
   // Order: claim and write-up, then evidence, then review outcome, then history.
   const order = await page.locator("main h2[id]").evaluateAll((hs) => hs.map((h) => h.id));
   const at = (id: string) => { const i = order.indexOf(id); expect(i, id).toBeGreaterThanOrEqual(0); return i; };
@@ -211,11 +217,24 @@ test("a finding page has one h1 and its header fields, then the body, then evide
   await expect(page.locator("main [data-back-link]")).toHaveCount(1);
 });
 
+test("a pending record shows the count and threshold before metadata and links to the source sections", async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/findings/FND-000004/");
+  await expect(page.locator("[data-vote-count]")).toHaveText("1 counted vote");
+  await expect(page.getByText("Standard quorum · 3", {exact:true})).toBeInViewport();
+  await expect(page.locator("[data-finding-summary]")).toBeInViewport();
+  for (const id of ["evidence-h", "reviews-h", "quorum-h"]) {
+    await page.locator(`.finding-review a[href="#${id}"]`).click();
+    await expect(page.locator("#"+id)).toBeInViewport();
+  }
+});
+
 test("an unreviewed claim says so in its header and shows when it was received", async ({ page }) => {
   await page.goto("/findings/FND-000090/");
   await expect(page.locator("h1")).toHaveText("Intake fixture: unscreened critical claim");
   await expect(page.locator("[data-finding-kicker]")).toHaveText("Unreviewed claim");
-  const fields = page.locator("dl[data-finding-labels]");
+  await expect(page.locator("[data-vote-count]")).toHaveCount(0);
+  const fields = page.locator("dl[data-finding-labels], dl[data-finding-meta]");
   await expect(fields.locator("[data-field='severity'] dd")).toContainText("claimed: critical");
   await expect(fields.locator("[data-field='severity'] dd")).toContainText("verified: not yet");
   await expect(fields.locator("[data-field='date'] dt")).toHaveText("Received");
@@ -255,7 +274,7 @@ for (const route of RECORDS) {
     expect(await page.evaluate(() => {
       const q = (s: string) => document.querySelector(s)!;
       const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-      return before(q(".record-kicker"), q("h1")) && before(q("h1"), q("dl.record-fields")) && before(q("dl.record-fields"), q("main h2"));
+      return before(q(".record-kicker"), q("h1")) && before(q("h1"), q("dl[data-finding-labels], dl.record-fields")) && before(q("dl[data-finding-labels], dl.record-fields"), q("main h2"));
     })).toBe(true);
     await expect(page.locator("main .crumb, main .kicker")).toHaveCount(0);
     await expect(page.locator("main [data-back-link]")).toHaveCount(1);

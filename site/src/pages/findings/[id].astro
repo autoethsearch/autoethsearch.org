@@ -1,7 +1,6 @@
 ---
 // One finding (01 §12 "Finding page"). Repo findings and intake items from open PRs share the same stable URL (REQ-1211).
-// Order: header (identifier, title, state, severity, type, targets, credit, date), the claim and the finder's
-// write-up in the reading column, then the evidence, the review outcome and the history.
+// Lead with the current review status alongside the contributor’s summary. The full record follows.
 import type { GetStaticPaths } from "astro";
 import "../../styles/pages-b.css";
 import RevisionNote from "../../components/RevisionNote.astro";
@@ -28,11 +27,11 @@ import ReviewTasks from "../../components/ReviewTasks.astro";
 import ReviewVotes from "../../components/ReviewVotes.astro";
 import ReadingNote from "../../components/ReadingNote.astro";
 import { reviewFeeds } from "../../lib/review-feeds.ts";
-import { automaticWindow, reviewGap, reviewBasis, reviewerCount, severitySupport } from "../../lib/review-basis.ts";
+import { automaticWindow, reviewGap, reviewBasis, reviewerCount, severitySupport, standardSupport } from "../../lib/review-basis.ts";
 import { readingNotes } from "../../lib/reading-notes.ts";
 import { focusesFor, mapUrl } from "../../lib/map-records.ts";
 import ReviewDeadlines from "../../components/ReviewDeadlines.astro";
-import { reviewAssignments, buildNow, NOINDEX_STATES, designationFor, findings, graveyard, implementerEntriesFor, nodeIndex, personInfo, policy, reviewMatch, subjectsOfFinding, type FindingRow } from "../../lib/data.ts";
+import { repo, reviewAssignments, buildNow, NOINDEX_STATES, designationFor, findings, graveyard, implementerEntriesFor, nodeIndex, personInfo, policy, reviewMatch, subjectsOfFinding, type FindingRow } from "../../lib/data.ts";
 import { SUBJECTS, aboutSentence, isCore } from "../../lib/subject.ts";
 import { mergedByFinding, pullByClaim } from "../../lib/public-queue.ts";
 import { repoUrl, blobUrl, discussionSearchUrl, historyUrl } from "../../lib/config.ts";
@@ -57,9 +56,11 @@ const pull = pullByClaim.get(f.id);
 const noindex = NOINDEX_STATES.includes(f.state);
 const b = f.bundle;
 const fm = b?.finding.data;
+const historical = fm?.baseline && fm.baseline !== repo.baselineCurrent;
 const o = f.outcome;
 const basis = reviewBasis(f);
-const reviewers = reviewerCount(f);
+const reviewers = o && !reviewGap(f) ? reviewerCount(f) : null;
+const threshold = f.state === "in-review" ? standardSupport(f) : null;
 const support = severitySupport(f);
 const appeal = automaticWindow(f,policy.quorum.appeal_window_days ?? 14,buildNow);
 const counted = new Map((o?.reviews ?? []).map((r) => [r.id, r]));
@@ -90,12 +91,12 @@ const focuses = focusesFor(f.id);
 const note = readingNotes.get(f.id);
 ---
 <Base title={`${f.verified ? "" : "[UNVERIFIED CLAIM] "}${f.id}: ${f.title}`} noindex={noindex} feed={feed}>
-  <div class="record" data-record={f.id}>
+  <div class="record finding-record" data-record={f.id}>
     <header class="page-head record-head">
-      <p class="record-kicker"><span class="mono" data-finding-id>{f.id}</span> · <span data-finding-kicker>{KICKER[f.state] ?? "Finding record"}</span></p>
+      <p class="record-kicker"><span class="mono" data-finding-id>{f.id}</span> · <span data-finding-kicker>{KICKER[f.state] ?? "Finding record"}</span>{fm?.baseline && <> · {fm.baseline}</>}</p>
       <h1><span class="verbatim">{f.title}</span></h1>
     </header>
-    {fm?.baseline && <RevisionNote baseline={fm.baseline} />}
+    {historical && <RevisionNote baseline={fm.baseline} />}
 
     {f.uncertainReviewLink && <p class="scope-note" data-uncertain-review>
       <strong>Incomplete review links.</strong> The result below uses the available snapshot.
@@ -103,41 +104,64 @@ const note = readingNotes.get(f.id);
       <a href="/board/queue/#evidence">Check review coverage →</a>
     </p>}
 
-    <dl class="record-fields" data-finding-labels>
-      <div data-field="state"><dt>State</dt><dd><StateLabel state={f.state} /></dd></div>
-      <div data-field="severity" class="field-wide"><dt>Severity</dt><dd><Severity claimed={f.claimed} verified={f.verified} /></dd></div>
-      <div data-field="type"><dt>Type</dt><dd><a href={`/findings/type/${encodeURIComponent(f.finding_type)}/`}>{f.finding_type}</a></dd></div>
-      {subjects.length > 0 && <div data-field="about"><dt>About</dt><dd>{subjects.map((k, i) => <>{i > 0 && ", "}<a href={`/findings/about/${k}/`}>{SUBJECTS[k].label}</a></>)}</dd></div>}
-      {targets.length > 0 && <div data-field="targets" class:list={[targets.length > 1 && "field-wide"]}><dt>{targets.length === 1 ? "Target" : "Targets"}</dt><dd>{targets.map((t, i) => <>{i > 0 && ", "}<Ref id={t} /></>)}</dd></div>}
-      {focuses.length > 0 && <div class="field-wide"><dt>Research map</dt>
-        <dd>{focuses.map((key,i) => <>{i > 0 && " · "}<a href={mapUrl(key,f.id)}>{key}</a></>)}</dd>
-      </div>}
-      <div data-field="finder"><dt>Found by</dt><dd>{f.authors.length === 0 ? <span class="muted">not recorded</span> : f.authors.map((a, i) => <>{i > 0 && (i === f.authors.length - 1 ? " and " : ", ")}<Person id={a} /></>)}</dd></div>
-      {mergedPull && <div data-field="submission"><dt>Original submission</dt>
-        <dd><a href={`${repoUrl()}/pull/${mergedPull}`} data-merged-pull>Merged PR #{mergedPull}</a></dd>
-      </div>}
-      <div data-field="date"><dt>{f.source === "intake" ? "Received" : "Reported"}</dt><dd>{f.created ? <Time iso={f.created} /> : <span class="muted">not recorded</span>}</dd></div>
-    </dl>
-
-    {basis && (
-      <p class="scope-note" data-review-basis={basis.source}>
-        Decision source · <a href={"#" + basis.anchor}>{basis.label}</a> · <a href="#quorum-h">{reviewers} counted {reviewers === 1 ? "reviewer" : "reviewers"}</a>.
-        {support && <span data-severity-support> {support.label}.</span>}
-        {basis.source === "automatic" && " The model adds no votes."}
-      </p>
-    )}
-
-    <ReviewTimeline finding={f} model={designation} />
-
-    {subjects.length > 0 && (
-      <p class="scope-note" data-scope-note data-core={isCore(subjects) ? "yes" : "no"}>
-        {!isCore(subjects) && <strong>Not about the SPHINCS signature scheme itself. </strong>}
-        This finding is about {aboutSentence(subjects)}.
-      </p>
-    )}
-    <FindingTerms />
-
-    {note && <ReadingNote note={note} />}
+    <div class="finding-overview">
+      <div class="finding-review">
+        <dl data-finding-labels>
+          <div data-field="state">
+            <dt class="sr-only">State</dt>
+            <dd>
+              {f.state === "in-review" ? (
+                <span class="tag tag-state" data-state={f.state}>Under review</span>
+              ) : <StateLabel state={f.state} />}
+              {reviewers !== null ? (
+                <a href="#quorum-h" data-vote-count>{reviewers} counted {reviewers === 1 ? "vote" : "votes"}</a>
+              ) : reviewGap(f)}
+            </dd>
+          </div>
+          <div data-field="severity">
+            <dt class="sr-only">Severity</dt>
+            <dd><Severity claimed={f.claimed} verified={f.verified} /></dd>
+          </div>
+        </dl>
+        {basis && (
+          <p data-review-basis={basis.source}>
+            Decision source · <a href={"#" + basis.anchor}>{basis.label}</a>.
+            {support && <span data-severity-support> {support.label}.</span>}
+            {basis.source === "automatic" && " The model adds no votes."}
+          </p>
+        )}
+        {threshold && <p class="threshold">
+          <strong>Standard quorum · {threshold.required}</strong>
+          <span>{threshold.count} supporting at {threshold.severity} or above</span>
+          {threshold.expert && <span>{threshold.expert}</span>}
+        </p>}
+        {b && <div class="btn-row">
+          <a class="btn btn-primary" href="#evidence-h">Evidence ↓</a>
+          <a class="btn" href="#reviews-h">Reviews ↓</a>
+        </div>}
+      </div>
+      <div class="finding-summary">
+        {note && <details class="fold">
+          <summary>In plain words · Maintainers’ note</summary>
+          <ReadingNote note={note} />
+        </details>}
+        <section aria-labelledby="claim-h">
+          {fm?.summary ? (
+            <>
+              <h2 id="claim-h">{note ? "The finder's summary" : "What the contributor reports"}</h2>
+              <div data-finding-summary><Md text={fm.summary} /></div>
+            </>
+          ) : (
+            <>
+              <h2 id="claim-h">Claim</h2>
+              <div data-finding-claim><Md text={fm?.claim ?? f.intake?.claim} /></div>
+            </>
+          )}
+        </section>
+        {f.state === "in-review" && <p class="review-notice">This claim is still under review. Automated assessments add no votes.</p>}
+        <ReviewTimeline finding={f} model={designation} />
+      </div>
+    </div>
 
     {f.source === "intake" && f.intake && (
       <section class="callout" aria-labelledby="intake-note" data-intake>
@@ -152,22 +176,33 @@ const note = readingNotes.get(f.id);
       </section>
     )}
 
-    <section aria-labelledby="claim-h">
-      {/* The summary leads: it is the finder's short account. The claim is the exact sentence the reviewers test. */}
-      {fm?.summary ? (
-        <>
-          <h2 id="claim-h">{note ? "The finder's summary" : "In short"}</h2>
-          <div data-finding-summary><Md text={fm.summary} /></div>
-          <h3>The exact claim under review</h3>
-          <div data-finding-claim><Md text={fm.claim} /></div>
-        </>
-      ) : (
-        <>
-          <h2 id="claim-h">Claim</h2>
-          <div data-finding-claim><Md text={fm?.claim ?? f.intake?.claim} /></div>
-        </>
-      )}
-    </section>
+    {fm?.baseline && !historical && <RevisionNote baseline={fm.baseline} />}
+    <dl class="record-fields" data-finding-meta>
+      <div data-field="type"><dt>Type</dt><dd><a href={`/findings/type/${encodeURIComponent(f.finding_type)}/`}>{f.finding_type}</a></dd></div>
+      {subjects.length > 0 && <div data-field="about"><dt>About</dt><dd>{subjects.map((k, i) => <>{i > 0 && ", "}<a href={`/findings/about/${k}/`}>{SUBJECTS[k].label}</a></>)}</dd></div>}
+      {targets.length > 0 && <div data-field="targets" class:list={[targets.length > 1 && "field-wide"]}><dt>{targets.length === 1 ? "Target" : "Targets"}</dt><dd>{targets.map((t, i) => <>{i > 0 && ", "}<Ref id={t} /></>)}</dd></div>}
+      {focuses.length > 0 && <div class="field-wide"><dt>Research map</dt>
+        <dd>{focuses.map((key,i) => <>{i > 0 && " · "}<a href={mapUrl(key,f.id)}>{key}</a></>)}</dd>
+      </div>}
+      <div data-field="finder"><dt>Found by</dt><dd>{f.authors.length === 0 ? <span class="muted">not recorded</span> : f.authors.map((a, i) => <>{i > 0 && (i === f.authors.length - 1 ? " and " : ", ")}<Person id={a} /></>)}</dd></div>
+      {mergedPull && <div data-field="submission"><dt>Original submission</dt>
+        <dd><a href={`${repoUrl()}/pull/${mergedPull}`} data-merged-pull>Merged PR #{mergedPull}</a></dd>
+      </div>}
+      <div data-field="date"><dt>{f.source === "intake" ? "Received" : "Reported"}</dt><dd>{f.created ? <Time iso={f.created} /> : <span class="muted">not recorded</span>}</dd></div>
+    </dl>
+
+    {subjects.length > 0 && (
+      <p class="scope-note" data-scope-note data-core={isCore(subjects) ? "yes" : "no"}>
+        {!isCore(subjects) && <strong>Not about the SPHINCS signature scheme itself. </strong>}
+        This finding is about {aboutSentence(subjects)}.
+      </p>
+    )}
+    <FindingTerms />
+
+    {fm?.summary && <section aria-labelledby="exact-claim-h">
+      <h2 id="exact-claim-h">The exact claim under review</h2>
+      <div data-finding-claim><Md text={fm.claim} /></div>
+    </section>}
 
     {fm && (
       <section aria-labelledby="detail-h">
@@ -176,7 +211,7 @@ const note = readingNotes.get(f.id);
         {fm.severity_argument ? <Md text={fm.severity_argument} /> : <p class="muted">Not given.</p>}
         <h3>Assumptions</h3>
         {assumptionList(fm.assumptions).length === 0 ? <p class="muted">None stated.</p> : <ul class="list-disc pl-6">{assumptionList(fm.assumptions).map((a) => <li><Md text={a} /></li>)}</ul>}
-        <h3>Evidence</h3><Md text={fm.evidence} />
+        <h3 id="evidence-h">Evidence</h3><Md text={fm.evidence} />
         <h3>Prior art</h3><Md text={fm.prior_art} />
         {fm.upstream_status && <p><strong>Upstream status (observed, never solicited):</strong> {fm.upstream_status}</p>}
       </section>
@@ -350,8 +385,38 @@ const note = readingNotes.get(f.id);
 <style>
   /* Keep the revision visible alongside the finding metadata on wide screens. */
   @media (min-width: 900px) {
-    .record > .record-head { margin-block: 6px 16px; }
     .record > :global([data-revision-note]) { padding-block: 8px; margin-block: 14px; }
     .record-fields { column-gap: clamp(20px, 2vw, 32px); }
   }
+  .finding-record { max-width: 1120px; margin-inline: auto; }
+  .finding-record .record-head { margin: 12px 0 26px; }
+  .finding-record h1 { font-size: clamp(29px, 3.2vw, 46px); line-height: 1.15; }
+  .finding-overview {
+    display: grid; align-items: start; gap: clamp(20px, 2.25vw, 32px);
+    grid-template-columns: minmax(0, 1fr); margin: 20px 0 28px;
+  }
+  @media (min-width: 850px) {
+    .finding-overview { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+  }
+  .finding-review {
+    border: 1px solid var(--color-line); border-radius: 18px; background: var(--color-panel);
+    padding: clamp(16px, 2vw, 24px); color: var(--color-muted); font-size: 15px;
+  }
+  .finding-review dd { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+  @media (max-width: 720px) {
+    .finding-review [data-vote-count] { display: inline-flex; min-height: 44px; align-items: center; }
+  }
+  .finding-review [data-field="state"] { padding-bottom: 14px; border-bottom: 1px solid var(--color-line); margin-bottom: 15px; }
+  .finding-review :global(.tag-state) { background: color-mix(in srgb, var(--color-accent) 11%, var(--color-panel)); border-color: transparent; border-radius: 16px; }
+  .finding-review :global(.tag) { font-size: 14px; padding: 3px 8px; }
+  .finding-review p { margin: 14px 0 0; }
+  .threshold { display: grid; }
+  .threshold strong { color: var(--color-ink); }
+  .finding-review .btn-row { margin: 18px 0 0; gap: 10px; }
+  .finding-review .btn { padding-inline: 14px; }
+  .finding-summary [data-finding-summary] { color: var(--color-muted); }
+  .finding-summary h2 { margin: 0 0 10px; font-size: 24px; }
+  .finding-summary .fold { margin: 0 0 16px; }
+  .finding-summary .fold summary { min-height: 44px; align-content: center; }
+  .review-notice { margin: 18px 0; border-radius: 12px; background: color-mix(in srgb, var(--color-accent) 11%, var(--color-panel)); padding: 14px 16px; font-size: 15px; }
 </style>
