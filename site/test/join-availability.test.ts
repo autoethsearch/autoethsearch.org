@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { readBoard } from "../src/lib/capacity.ts";
+import { siteRelease } from "../src/lib/protocol-match.ts";
 import { joinAvailability } from "../src/lib/join-availability.ts";
 
 const now = Date.parse("2026-12-10T12:00Z");
@@ -83,4 +84,30 @@ it("explains why new tasks are on hold without echoing unknown service messages"
     expect(check(reason)).toContain("verify the latest leanSPHINCS code");
   }
   expect(check("untrusted")).toContain("Service restrictions");
+});
+
+it("requires the same owner approval, PR, digest and version on the site and API", () => {
+  const sha256 = "d".repeat(64);
+  const proof = { pr: 123, approver_id: 84518844, version: "1.2.7", sha256 };
+  const site = siteRelease({version: proof.version, digest: sha256, signed: "false", githubPr: String(proof.pr)});
+  const api = {version: site.version, sha256, minisign_signed: false, github_release: proof};
+  const check = (status: unknown, build = site) => joinAvailability({...healthy, protocol: status},board(open),build,now);
+  expect(check(api)).toContain("1 free slot");
+  expect(check(api,siteRelease({version:proof.version,digest:sha256,signed:"false"}))).toContain("Protocol match unconfirmed");
+  for (const change of [
+    {pr: 124}, {pr: "123"}, {approver_id: 1}, {approver_id: "84518844"}, {version: "1.2.8"},
+    {sha256: "f".repeat(64)}, {extra: "field"},
+  ]) {
+    expect(check({...api, github_release: {...proof,...change}})).toContain("Protocol match unconfirmed");
+  }
+  for (const change of [
+    {version: "1.2.8"}, {sha256: "f".repeat(64)}, {github_release: null}, {github_release: undefined},
+    {minisign_signed: undefined}, {minisign_signed: true}, {minisign_signed: true, github_release: null},
+  ]) {
+    expect(check({...api,...change})).toContain("Protocol match unconfirmed");
+  }
+  expect(check(api,{...site, signed:true})).toContain("Protocol match unconfirmed");
+  expect(check({...api,github_release:{...proof,pr:0}},{...site,githubPr:0})).toContain("Protocol match unconfirmed");
+  expect(joinAvailability({...healthy,protocol:api}, board(open), {...release, version:site.version, digest:sha256}, now))
+    .toContain("Protocol match unconfirmed");
 });

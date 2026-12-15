@@ -40,7 +40,7 @@ const lineParts = joinLine.split(/(?<=:\/\/)|(?<=[^:/]\/)/);
       {hero && <div class="effort-prompt" id="effort-prompt">
         <span class="effort-caption" data-effort-caption>Give this line to your AI agent</span>
         <p class="jl-line" id="join-line" data-join-line>{lineParts.map((part, i) => <>{i > 0 && <wbr />}{part}</>)}</p>
-        <p>Paste into Codex, Claude Code, Gemini CLI or another coding agent. It checks the signed protocol and asks before starting work.</p>
+        <p>Paste into Codex, Claude Code, Gemini CLI or another coding agent. It checks the protocol and asks before starting work.</p>
       </div>}
       <button type="button" class:list={["btn copy-btn", (hero || !compact) && "btn-primary"]} aria-controls={hero ? "effort-prompt" : undefined} aria-expanded={hero ? "false" : undefined} data-copy-target="join-line" data-copy-status="join-copy-status" hidden>
         <span class="copy-icon" aria-hidden="true">
@@ -71,7 +71,7 @@ const lineParts = joinLine.split(/(?<=:\/\/)|(?<=[^:/]\/)/);
       {/* No version, hash or key here (owner amendment 1). This line says where they are and where the three
           checks are described, so they stay one link away from the join line. */}
       <p class="jl-integrity" data-join-integrity>
-        The protocol's version, hash, signing key and signature are on the <a href="/status/">Status page</a>.
+        The protocol's version, hash and verification details are on the <a href="/status/">Status page</a>.
         For verification see <a href={compact ? "/join/#proto" : "#proto"}>the protocol document</a>.
         {compact && <>{" "}
           The original is <a href={protocol.taggedUrl}>the repository copy on GitHub</a>; this site mirrors it.

@@ -8,6 +8,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { tmpdir } from "node:os";
 import { join, normalize, sep } from "node:path";
 import { randomUUID } from "node:crypto";
+import { githubRelease } from "../../../checker/src/github-release.ts";
+import { ownerApproved } from "../../../checker/src/protocol-review.ts";
 import { loadGovernance, loadRepo } from "../../../checker/src/loader.ts";
 import { loadPolicy, type Policy } from "../../../checker/src/policy.ts";
 import { validateContent } from "../../../checker/src/validate.ts";
@@ -277,6 +279,21 @@ export function makeGithubPort(gh: GitHubClient, trees: HeadTrees, trusted: Trus
       const local = await trees.file(sha, path);
       if (!local || isBinary(local.abs)) return undefined;
       return readFileSync(local.abs, "utf8");
+    },
+    async validRelease(pr, group) {
+      const current = "protocol/protocol.txt";
+      const file = await trees.file(pr.head_sha, current);
+      if (!file) return false;
+      const bytes = readFileSync(file.abs);
+      const version = /^Version: (\d+\.\d+\.\d+)$/m.exec(bytes.toString("utf8"))?.[1];
+      if (!version) return false;
+      for (const sha of new Set([pr.head_sha, group ?? pr.head_sha])) {
+        if (githubRelease(await trees.root(sha), version, bytes, true)?.pr !== pr.number) return false;
+      }
+      return true;
+    },
+    async protocolApproved(pr) {
+      return ownerApproved(await gh.listReviews(pr.number), pr.author_id, pr.head_sha);
     },
     async listApprovals(n) {
       const p = await pull(n);

@@ -188,6 +188,7 @@ export interface GhCommit {
 }
 
 export interface GhReview {
+  body?: string | null;
   id: number;
   user: { id: number; login: string } | null;
   state: string; // APPROVED | CHANGES_REQUESTED | COMMENTED | DISMISSED | PENDING

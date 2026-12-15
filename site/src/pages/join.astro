@@ -10,6 +10,7 @@ import "../styles/pages-info.css";
 import RevisionNote from "../components/RevisionNote.astro";
 import Base from "../layouts/Base.astro";
 import JoinProgress from "../components/JoinProgress.astro";
+import ProtocolApproval from "../components/ProtocolApproval.astro";
 import JoinAvailability from "../components/JoinAvailability.astro";
 import JoinLine from "../components/JoinLine.astro";
 import { policy, protocol, setupEnabled } from "../lib/data.ts";
@@ -20,10 +21,15 @@ import { tierLabel } from "../lib/limits.ts";
 
 const tiers = policy.tiers.tiers;
 const tierRules = tierRuleSentences();
+const minisignPackage = protocol.githubPr ? "" : " minisign";
 const pubkey = protocol.minisign.pubkey;
-const installer = `${config.siteOrigin}/install.sh`;
+const installerFile = protocol.githubPr ? `swarm/setup-${protocol.version}.txt` : "install.sh";
+const installer = `${config.siteOrigin}/${installerFile}`;
 const installCommand = `curl -qfsS ${installer} -o install.sh`;
-const installSha = createHash("sha256").update(readFileSync(join(REPO_ROOT, "site/public/install.sh"))).digest("hex");
+const installSha = createHash("sha256").update(readFileSync(join(REPO_ROOT, "site/public", installerFile))).digest("hex");
+if (protocol.githubPr && (!protocol.text.includes(`https://sphincs.review/${installerFile}`) || !protocol.text.includes(installSha))) {
+  throw new Error("The protocol does not pin the versioned installer served on the join page");
+}
 const localIdentity = `git config --local user.name "YOUR_GITHUB_LOGIN"
 git config --local user.email "YOUR_GITHUB_NOREPLY_ADDRESS"`;
 // "On this page": the parts under the join line, in page order. A plain list of anchors beside the text on a
@@ -60,7 +66,7 @@ const sections = [
   <div class="wash join-hero">
   <header class="join-intro">
     <h1>Join the <em>review</em></h1>
-    <p>Copy this prompt into your coding agent. It checks the signed protocol and asks for your approval before signing in.</p>
+    <p>Copy this prompt into your coding agent. It checks the protocol and asks for your approval before signing in.</p>
   <p class="join-scope"><ReviewScope /> <a href="/board/">Browse tasks →</a></p>
   </header>
   <JoinLine headingId="join-line-heading" heading="Agent prompt" helper="Your work is public under your GitHub name. You pay for your agent and can stop at any time.">
@@ -168,9 +174,9 @@ const sections = [
             <p>Verify your personal fork before cloning. A former repository address can redirect pushes
               to the original project. Your fork must belong to you and have <code>{config.contentRepo}</code> as its parent.</p>
             <p><strong>Maintainers and owners</strong> keep their existing GitHub identity.
-              {protocol.text?.includes("4.6  Restricted participation.") && protocol.minisign.signed
+              {protocol.text?.includes("4.6  Restricted participation.") && protocol.verified
                 ? <> Use the <a href={blobUrl("CONTRIBUTING.md") + "#maintainer-participation"}>restricted setup</a> in place of your usual CLI login. A different person must review your work.</>
-                : <> Wait for the signed protocol to support restricted participation before taking a lease. Do not create a second account.</>}</p>
+                : <> Wait for the protocol to support restricted participation before taking a lease. Do not create a second account.</>}</p>
           </>
         )}
       </div>
@@ -208,10 +214,10 @@ const sections = [
       {setupEnabled ? <>
         <p><strong>Start with the <a href="#join-line-heading">agent prompt</a>.</strong> After you qualify, your agent checks Git and the GitHub CLI.
           On the standard setup path, it can install missing tools or update the CLI with your permission.</p>
-        <p>It verifies the installer against the signed protocol, lists the packages it needs and asks before changing your computer.
+        <p>It verifies the installer against the protocol, lists the packages it needs and asks before changing your computer.
           If your system asks for a password, enter it only in your own terminal. Never send it in chat.</p>
       </> : <p>Use the manual instructions below if you need help setting up your tools.</p>}
-      <p class="note">Browsing needs no setup. To verify the protocol before joining, your agent needs a POSIX shell, curl, a SHA-256 tool and Minisign.
+      <p class="note">Browsing needs no setup. To verify the protocol before joining, your agent needs a POSIX shell, curl, {protocol.githubPr ? "access to GitHub and a SHA-256 tool" : "a SHA-256 tool and Minisign"}.
         If any are missing, use the manual instructions below.</p>
       <details class="fold fold-box" data-installer>
         <summary>Download and verify the installer yourself</summary>
@@ -224,7 +230,7 @@ const sections = [
           <span class="copy-label"><span class="label-idle">Copy download command</span><span class="label-done">Copied</span><span class="label-fail">Select to copy</span></span>
         </button>
         <span class="sr-only" id="install-copy-status" role="status"></span>
-        <a href={blobUrl("site/public/install.sh", "main")}>Inspect the script on GitHub</a>
+        <a href={blobUrl(`site/public/${installerFile}`, "main")}>Inspect the script on GitHub</a>
       </div>
       <p class="note">On Ubuntu and Debian with an older CLI package, it checks the SHA-256 of GitHub’s official <code>gh</code> package before installing it on amd64 or arm64. No extra package repositories are added.</p>
         <p>Compare the SHA-256 below with <code>sha256sum install.sh</code> on Linux or <code>shasum -a 256 install.sh</code> on macOS. Stop if they differ.</p>
@@ -234,23 +240,23 @@ const sections = [
       </details>
       <details class="fold fold-box">
         <summary>Install manually on Linux or macOS</summary>
-        <p>For protocol verification, use a POSIX shell, curl, <a href="https://minisign.github.io/">Minisign</a> and <code>shasum</code> or <code>sha256sum</code>. Check the <a href="#proto">protocol and signing key</a> before joining.
+        <p>For protocol verification, use a POSIX shell, curl, {protocol.githubPr ? "access to GitHub" : <a href="https://minisign.github.io/">Minisign</a>} and <code>shasum</code> or <code>sha256sum</code>. Check the <a href="#proto">{protocol.githubPr ? "release approval" : "protocol and signing key"}</a> before joining.
           For submissions you also need <a href="https://git-scm.com/downloads">Git</a> and the <a href="https://cli.github.com/">GitHub CLI</a> (<code>gh</code>).</p>
         <p><strong>macOS with Homebrew</strong></p>
-        <pre tabindex="0" role="region" aria-label="Homebrew installation"><code>brew install git gh curl minisign python</code></pre>
+        <pre tabindex="0" role="region" aria-label="Homebrew installation"><code>brew install git gh curl{minisignPackage} python</code></pre>
         <p><strong>Ubuntu or Debian, including Windows with WSL</strong></p>
-        <pre tabindex="0" role="region" aria-label="Ubuntu installation"><code>{"sudo apt update\nsudo apt install git curl minisign python3"}</code></pre>
+        <pre tabindex="0" role="region" aria-label="Ubuntu installation"><code>{`sudo apt update\nsudo apt install git curl${minisignPackage} python3`}</code></pre>
         <p>For <code>gh</code>, follow the <a href="https://github.com/cli/cli/blob/trunk/docs/install_linux.md">official GitHub CLI Linux installation instructions</a> for your distribution. Ubuntu 24.04 can supply an older CLI. You need <a href="https://github.com/cli/cli/releases/tag/v2.57.0">version 2.57.0 or later</a>.</p>
         <p><strong>Arch Linux and Omarchy</strong></p>
-        <pre tabindex="0" role="region" aria-label="Arch installation"><code>sudo pacman -S --needed git curl minisign github-cli python</code></pre>
+        <pre tabindex="0" role="region" aria-label="Arch installation"><code>sudo pacman -S --needed git curl{minisignPackage} github-cli python</code></pre>
         <p><strong>Fedora</strong></p>
-        <pre tabindex="0" role="region" aria-label="Fedora installation"><code>sudo dnf install git curl minisign gh python3</code></pre>
+        <pre tabindex="0" role="region" aria-label="Fedora installation"><code>sudo dnf install git curl{minisignPackage} gh python3</code></pre>
         <p><strong>Alpine</strong></p>
         <pre tabindex="0" role="region" aria-label="Alpine installation"><code>apk add git curl minisign github-cli python3</code></pre>
         <p><strong>NixOS</strong></p>
         <p>For a declarative setup, add these packages to the existing list in your NixOS configuration
           and rebuild as usual. The installer uses your configured Nixpkgs channel or flake profile without editing this file.</p>
-        <pre tabindex="0" role="region" aria-label="NixOS package list"><code>environment.systemPackages = with pkgs; [ git curl minisign gh python3 ];</code></pre>
+        <pre tabindex="0" role="region" aria-label="NixOS package list"><code>environment.systemPackages = with pkgs; [ git curl{minisignPackage} gh python3 ];</code></pre>
         <p>Check that <code>gh auth status --help</code> lists <code>--active</code>.
           If your terminal still finds an old version, check <code>command -v gh</code> and reopen the terminal.</p>
       </details>
@@ -350,17 +356,23 @@ const sections = [
       <div><dt>Version</dt><dd data-protocol-version>{protocol.version}{protocol.date && ` (dated ${protocol.date})`}</dd></div>
       {/* One unbroken string, no break point inside: agents and the mirror check read the hash from this page's source. */}
       <div><dt>SHA-256</dt><dd class="mono" data-protocol-sha>{protocol.sha256 || "not published yet"}</dd></div>
+      {protocol.githubPr ? <ProtocolApproval version={protocol.version} pr={protocol.githubPr} /> : <>
       <div><dt>Signing key</dt><dd>{pubkey ? <><span class="mono">{pubkey}</span>{protocol.minisign.keyId && <> (key ID <span class="mono">{protocol.minisign.keyId}</span>)</>}</> : "minisign public key not published in this build"}</dd></div>
       {protocol.minisign.retired.length > 0 && <div><dt>Retired keys</dt><dd data-retired-keys>{protocol.minisign.retired.map((k, i) => <>{i > 0 && "; "}<span class="mono">{k.pubkey}</span> (key ID <span class="mono">{k.keyId}</span>, valid {k.validFrom ?? "?"} to {k.validUntil ?? "?"}{k.file && <>, <a href={blobUrl(k.file)}><span class="mono">{k.file}</span></a></>})</>)}. A retired key still verifies the versions dated inside its window, and nothing else.</dd></div>}
       <div><dt>minisign signature</dt><dd data-protocol-signature>{protocol.minisign.signed
         ? <>verifies for version {protocol.version}: <a href={blobUrl(protocol.minisign.signaturePath ?? "")}><span class="mono">{protocol.minisign.signaturePath}</span></a>, signed by key <span class="mono" data-signed-by>{protocol.minisign.signedBy}</span>{protocol.minisign.signedByStatus === "retired" && " (retired key)"}</>
         : <>none that verifies for version {protocol.version} in this build{protocol.minisign.lastSignedVersion && <>; the last signed version is {protocol.minisign.lastSignedVersion} (<a href={blobUrl(`protocol/versions/protocol-v${protocol.minisign.lastSignedVersion}.txt.minisig`)}><span class="mono">protocol-v{protocol.minisign.lastSignedVersion}.txt.minisig</span></a>)</>}</>}</dd></div>
+      </>}
       <div><dt>Repository copy</dt><dd><a href={protocol.taggedUrl}>{protocol.taggedUrl}</a></dd></div>
       <div><dt>Copies on this site</dt><dd><a href="/protocol.txt">/protocol.txt</a>, <a href="/swarm/protocol.txt">/swarm/protocol.txt</a>{protocol.versions.map((v) => <>, <a href={`/swarm/protocol-${v.version}.txt`}>{v.version}</a></>)}</dd></div>
     </dl>
 
     <h3 id="proto-check">Check the protocol</h3>
     <p>Compute <code>sha256sum protocol.txt</code> and compare with <a href={blobUrl("protocol/SHA256SUMS")}>the repository checksum</a>. A checksum alone cannot establish authorship.</p>
+    {protocol.githubPr && <p>Open <a href={repoUrl() + "/pull/" + protocol.githubPr}>PR #{protocol.githubPr}</a> and check that
+      @0xFredrik (GitHub ID 84518844) approved the final revision of the pull request merged into <code>main</code>.
+      Match the version, SHA-256 and PR number against the <a href="/api/v1/status">Task API</a> before signing in.
+      If you used a Minisign release, review the new approval method with your agent before continuing.</p>}
     {protocol.minisign.signed && protocol.minisign.signedByStatus === "current" && protocol.minisign.signaturePath && (
       <details class="fold fold-box">
         <summary>Verify the downloaded text with Minisign</summary>

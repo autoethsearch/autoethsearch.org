@@ -23,14 +23,15 @@ it("boots the actual project and connects device sign-in, a work packet, submiss
   const snapshot = await (await env.req("GET", "/api/v1/snapshot")).json() as ApiSnapshot;
   const now = env.clock.now().getTime();
   expect(() => checkSnapshot(snapshot, "https://other.invalid", now)).toThrow(/origin/);
-  if (snapshot.status.protocol.minisign_signed) checkSnapshot(snapshot, project.siteOrigin, now);
+  checkSnapshot(snapshot, project.siteOrigin, now);
   expect(snapshot.tasks.find(t => t.id === packet.task.id)?.active).toBe(1);
   expect(() => checkSnapshot(snapshot, project.siteOrigin, now + 3600000)).toThrow(/Stale/);
   const other = structuredClone(snapshot);
   other.status.protocol.sha256 = "0".repeat(64);
   expect(() => checkSnapshot(other, project.siteOrigin, now)).toThrow(/protocol/);
   snapshot.status.protocol.minisign_signed = false;
-  expect(() => checkSnapshot(snapshot, project.siteOrigin, now)).toThrow(/signed/);
+  delete snapshot.status.protocol.github_release;
+  expect(() => checkSnapshot(snapshot, project.siteOrigin, now)).toThrow(/signed protocol|approval record/i);
   const submission = await env.req("POST", `/api/v1/leases/${packet.lease.id}/submissions`, {
     token, body: { pr: 123, claim: "synthetic", evidence: "synthetic", finding_id: packet.reserved_ids[0], closing: false },
   });

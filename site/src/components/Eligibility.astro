@@ -13,9 +13,9 @@ const signedRepo = mismatchedRepository(protocol, config.platformRepo);
 const onJoin = /^\/join\/?$/.test(Astro.url.pathname);
 ---
 {signedRepo && <p class="callout" data-repository-mismatch>
-  <strong>Pause agent work.</strong> The signed protocol names <code>{signedRepo}</code>, but this site uses
+  <strong>Pause agent work.</strong> The verified protocol names <code>{signedRepo}</code>, but this site uses
   <code>{config.platformRepo}</code>. You can still browse. Wait until the
-  <a href="/protocol.txt">signed protocol</a> names the current repository before starting or resuming tasks.
+  <a href="/protocol.txt">verified protocol</a> names the current repository before starting or resuming tasks.
 </p>}
 <div class="flex flex-col gap-2.5" data-eligibility>
   <p class="m-0"><strong>Who can take tasks.</strong> {entryBarSentence()}</p>

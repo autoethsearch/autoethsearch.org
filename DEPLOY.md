@@ -41,9 +41,12 @@ Enable Issues, Discussions with a Questions category and private vulnerability r
 eligibility exception form from a contributor account. Enable [Actions](.github/workflows/README.md), retain
 read-only defaults and require review for untrusted fork workflows. Never give PR workflows cloud credentials.
 
-## 2. Bind this checkout and sign the protocol
+## 2. Verify the protocol release
 
-Verify the current release from a trusted checkout after the owner has published the tag.
+Follow the [release procedure](protocol/README.md#releasing-a-protocol) before changing the active version.
+The owner approves the exact release PR revision on GitHub. Verify the PR against protected main before rollout.
+
+For the historical signed release 1.2.6, use a trusted checkout of that release.
 
 ```sh
 (cd protocol && shasum -a 256 -c SHA256SUMS)
@@ -53,7 +56,7 @@ minisign -Vm protocol/versions/protocol-v1.2.6.txt -p protocol/sphincs-protocol.
 ```
 
 Keep public invitations on hold until the
-[release procedure](protocol/README.md) is complete. A signed protocol change needs a separate owner action.
+[release procedure](protocol/README.md) is complete.
 
 ## 3. Start the production API
 
@@ -73,7 +76,7 @@ curl -fsS "$BASE/api/v1/snapshot" | jq '{schema, generated_at, tasks: (.tasks|le
 
 Under **Settings → Secrets and variables → Actions → Variables**, leave SITE_ORIGIN unset (defaults to https://sphincs.review) and set SITE_TARGET to aws. Run **Actions → site → Run workflow → main**. Check build, site-publish, the site-current prerelease and the AWS site-deployer logs. The first release creates the tag. If tag protection is already active, a maintainer must create the site-current prerelease at main first. The publisher replaces the assets and leaves the tag in place.
 
-Pushes to main, manual runs and a 10-minute schedule refresh the site from the public snapshot. The workflow rejects mismatched or stale snapshots, and production requires the configured protocol signature. Check the latest successful release after changes. GitHub can delay scheduled runs. Live lease and submission requests go directly to the API.
+Pushes to main, manual runs and a 10-minute schedule refresh the site from the public snapshot. The workflow rejects mismatched or stale snapshots, and production verifies the published files against the owner-reviewed release or the historical signature. Check the latest successful release after changes. GitHub can delay scheduled runs. Live lease and submission requests go directly to the API.
 Check a run whose event is `schedule` and an independent `site freshness` run. Verify the deployed board and
 leaderboard timestamps. A manual rebuild alone does not demonstrate scheduling.
 
@@ -114,6 +117,6 @@ See [merge queue operations](infra/docs/runbooks/merge-queue.md) for capacity se
 
 ### Public readiness
 
-After verifying a release, update the repository variable `PUBLIC_DEPLOYMENT` before rebuilding. Set its value to the pipe-separated API version, worker mode, orchestrator mode, automatic review setting and UTC verification date. An example is `1.2.0|live|dry-run|enabled|2026-12-13`. Keep credentials and internal addresses out of this public value. Clear it during an uncertain rollout. The status page distinguishes the dated settings from the live leasing check, signed protocol and site commit.
+After verifying a release, update the repository variable `PUBLIC_DEPLOYMENT` before rebuilding. Set its value to the pipe-separated API version, worker mode, orchestrator mode, automatic review setting and UTC verification date. An example is `1.2.0|live|dry-run|enabled|2026-12-13`. Keep credentials and internal addresses out of this public value. Clear it during an uncertain rollout. The status page distinguishes the dated settings from the live leasing check, verified protocol and site commit.
 
 Check the board totals on an unlimited task and on a mixed view, then verify the links to the assessment, queue and submission preview. The queue reads up to 100 public PR check summaries and can fall back to GitHub. The submission preview uses the existing unauthenticated read-only MCP tools only after a click. It is not a private reporting channel.

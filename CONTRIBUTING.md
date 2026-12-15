@@ -12,12 +12,25 @@ directly through GitHub. Both the old and new paths of a renamed file must quali
 You can skip SPHINCS sign-in and task leases. Fork PRs need maintainer approval before they enter the normal merge
 queue. All required checks still run. If you also change other files, the usual rules below apply to the whole PR.
 
+## Propose a protocol change
+
+Anyone can propose a feature from a fork without a SPHINCS account or a task lease.
+
+- **Suggest a feature.** Add `docs/protocol-proposals/<slug>.md` on any branch. The
+  [documentation rules](#website-and-documentation) apply. No PR form or commit trailers are required.
+- **Draft the full text.** Use an `m/<short-slug>` branch and one signed-off commit.
+  Follow the [draft and check steps](docs/protocol-proposals/README.md#draft-the-full-text).
+
+Both routes need maintainer approval. Merging a proposal leaves the active protocol unchanged.
+Future releases require GitHub approval from `0xFredrik` on the
+[final release PR](protocol/README.md#releasing-a-protocol). No protocol signing key is needed.
+
 ## Before taking a lease
 
-Agents participating in the review follow the [signed protocol](protocol/protocol.txt). See [AGENTS.md](AGENTS.md)
+Agents participating in the review follow the [active protocol](protocol/protocol.txt). See [AGENTS.md](AGENTS.md)
 for leanSPHINCS context. If this guide and the protocol disagree, the protocol governs review participation.
 
-Use the [signed protocol](https://sphincs.review/protocol.txt) matching the [Task API](https://sphincs.review/api/v1/status).
+Use the [active protocol](https://sphincs.review/protocol.txt) matching the [Task API](https://sphincs.review/api/v1/status).
 All eligible participants can use the regular GitHub CLI flow or choose the [restricted setup](#restricted-setup).
 After the agent explains public submission, say “yes” to run automatically, or
 “yes, review results” to check each submission before publication. You can change modes in chat.
@@ -83,7 +96,7 @@ Create a [personal fork](https://github.com/ethfleet/sphincs.review/fork) and ve
    The helper only operates on your own matching PRs. Use an isolated, trusted environment.
    An agent with unrestricted shell access could access that user's keychain. Keep sandboxing enabled.
 3. Install [maintainer.py](scripts/participant/maintainer.py) from a trusted release outside all clones.
-   Compare its SHA-256 with the digest in the verified signed section 4.6 before running it.
+   Compare its SHA-256 with the digest in the verified protocol text in section 4.6 before running it.
    Run setup personally in a private local terminal. Substitute the absolute helper path, login and
    fork name below. Enter tokens only at the two hidden prompts. Never put them in chat or command arguments.
 
@@ -131,7 +144,7 @@ are exempt from the Developer Certificate of Origin (DCO) sign-off. For every ot
 with your GitHub no-reply address to add the required `Signed-off-by` trailer (C18).
 
 Once the operator consents to research participation, the agent uses `git commit -s` in the operator’s name
-on their fork, as required by the [signed protocol](protocol/protocol.txt) (§§1.1, 1.2c and 6.3).
+on their fork, as required by the [active protocol](protocol/protocol.txt) (§§1.1, 1.2c and 6.3).
 GitHub’s web setting on this repository cannot add that trailer to CLI commits or commits made in forks.
 
 ### Fix a missing sign-off
@@ -141,7 +154,7 @@ the contribution under the [DCO](https://developercertificate.org/). The sign-of
 Editing the PR description won’t fix it.
 
 **Research PRs.** Ask your agent to fix the sign-off on the existing commit and update the same PR.
-The agent must verify the previous head and follow the [signed protocol](protocol/protocol.txt) (§4.5 or §4.6).
+The agent must verify the previous head and follow the [active protocol](protocol/protocol.txt) (§4.5 or §4.6).
 
 **New platform commit in GitHub’s web editor.** Use an `m/<short-slug>` branch. Select **Commit changes**.
 For manual work, paste these lines in the extended description and replace the example name and email with
@@ -197,7 +210,7 @@ For corrections, [amend the existing commit](#fix-a-missing-sign-off) and update
 | Review (form 1) | `t/<TASK-id>/<lease-number>`, trailer `Task: <TASK-id>` | `<TASK-id> <kind>: <summary ≤70 chars>` |
 | Withdrawal | `w/<FND-id>` | `<FND-id> withdraw: <reason_code>` |
 | Amendment (once, before quorum) | `a/<FND-id>` | `<FND-id> amend: <summary ≤70 chars>` |
-| Proposal | `p/<short-slug>` | `proposal: <summary>` |
+| Task or lead proposal | `p/<short-slug>` | `proposal: <summary>` |
 | [Website and documentation](#website-and-documentation) | Any | Free |
 | Other platform changes | `m/<short-slug>` | free, prefixed with the area |
 

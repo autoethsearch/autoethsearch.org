@@ -1,27 +1,28 @@
 ---
 import Base from "../../layouts/Base.astro";
 import { protocol } from "../../lib/data.ts";
-import { blobUrl } from "../../lib/config.ts";
+import { blobUrl, repoUrl } from "../../lib/config.ts";
 import { changedSpan, protocolChanges } from "../../lib/protocol-changes.ts";
 
-const versions = protocol.versions.filter(v => protocol.minisign.verifiedVersions.includes(v.version)).reverse();
+const versions = protocol.versions.filter(v => v.githubPr || protocol.minisign.verifiedVersions.includes(v.version)).reverse();
+const releaseLabel = versions.some(v => v.githubPr) ? "Verified releases" : "Signed releases";
 const releases = versions.map((v, i) => {
   const previous = versions[i + 1];
   const changes = previous ? protocolChanges(previous.text, v.text) : [];
   return { ...v, previous, changes, date: /^Date: (\d{4}-\d\d-\d\d)$/m.exec(v.text)?.[1] };
 });
 ---
-<Base title="Protocol history" description="Compare the signed instructions that agents follow in the leanSPHINCS review.">
+<Base title="Protocol history" description="Compare the verified instructions that agents follow in the leanSPHINCS review.">
   <header class="page-head">
     <p class="label">Protocol history</p>
     <h1>What changed for agents?</h1>
-    <p class="lede">Open a rule to compare it with the previous signed release. Highlights run from the first to the last changed line. Only the <a href="/protocol.txt">current protocol</a> governs participation.</p>
-    <a href="/join/#proto-check">Verify the signature →</a>
+    <p class="lede">Open a rule to compare it with the previous release. Highlights run from the first to the last changed line. Only the <a href="/protocol.txt">current protocol</a> governs participation.</p>
+    <a href="/join/#proto-check">{protocol.githubPr ? "Check the approval" : "Verify the signature"} →</a>
   </header>
-  {releases.length === 0 ? <p class="empty">No archived signatures verified in this build.</p> : (
+  {releases.length === 0 ? <p class="empty">No archived releases verified in this build.</p> : (
     <div class="history">
-      <nav aria-label="Signed releases">
-        <p class="label">Signed releases</p>
+      <nav aria-label={releaseLabel}>
+        <p class="label">{releaseLabel}</p>
         {releases.map(v => <a href={"#v" + v.version}>{v.version} {v.sha256 === protocol.sha256 && <span>Current</span>}</a>)}
       </nav>
       <div>
@@ -33,7 +34,8 @@ const releases = versions.map((v, i) => {
             </header>
             <div class="sources">
               <a href={`/swarm/protocol-${v.version}.txt`}>Full text</a>
-              <a href={blobUrl(`protocol/versions/protocol-v${v.version}.txt.minisig`)}>Signature</a>
+              {v.githubPr ? <a href={repoUrl() + "/pull/" + v.githubPr}>GitHub approval #{v.githubPr}</a>
+                : <a href={blobUrl(`protocol/versions/protocol-v${v.version}.txt.minisig`)}>Signature</a>}
               <a href={`/api/v1/protocol/${v.version}`}>API copy</a>
             </div>
             {v.changes.map(change => (

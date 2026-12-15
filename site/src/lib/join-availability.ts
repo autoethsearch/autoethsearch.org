@@ -1,14 +1,14 @@
 import { assignmentSummary, readBoard } from "./capacity.ts";
+import { matchesProtocol, type ReportedProtocol, type SiteRelease } from "./protocol-match.ts";
 
-type Release = {version:string; digest:string; signed:boolean};
 type Component = {name?:unknown; state?:unknown; reason?:unknown};
 
 // Service availability is separate from task occupancy and personal eligibility.
-export function joinAvailability(status:unknown, board:ReturnType<typeof readBoard>, release:Release, now:number, previousStatus = 0) {
+export function joinAvailability(status:unknown, board:ReturnType<typeof readBoard>, release:SiteRelease, now:number, previousStatus = 0) {
   const unknown = "Service status unavailable. Check agent readiness before continuing.";
   const data = status as {generated_at?:unknown; components?:Component[]; pauses?:unknown[]; mode?:unknown;
     repo?:{open_prs?:unknown; open_pr_pause_threshold?:unknown};
-    protocol?:{version?:unknown; sha256?:unknown; minisign_signed?:unknown}} | null;
+    protocol?:ReportedProtocol} | null;
   const at = typeof data?.generated_at === "string" ? Date.parse(data.generated_at) : NaN;
   if (!Number.isFinite(at) || at < previousStatus || at <= now-120000 || at > now+60000 ||
       !Array.isArray(data?.components) || !Array.isArray(data.pauses)) return unknown;
@@ -37,9 +37,8 @@ export function joinAvailability(status:unknown, board:ReturnType<typeof readBoa
     }
     return "Service restrictions reported. Check agent readiness and notices for affected tasks.";
   }
-  if (!release.signed || !release.digest || !release.version || data.protocol?.minisign_signed !== true ||
-      data.protocol.version !== release.version || data.protocol.sha256 !== release.digest) {
-    return "Protocol match unconfirmed. Wait for the signed site release and Task API to agree before signing in.";
+  if (!matchesProtocol(release, data.protocol)) {
+    return "Protocol match unconfirmed. Wait for the site release and Task API to agree before signing in.";
   }
   const threshold = data.repo?.open_pr_pause_threshold;
   const count = data.repo?.open_prs;
