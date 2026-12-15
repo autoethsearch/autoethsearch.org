@@ -56,17 +56,18 @@ test("an anchored record lands once under the header, not twice", async ({ page 
 
 test("blocks narrower than the container share one width on the record and graveyard pages; the scoring table stays inside it", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const BLOCKS: [route: string, selector: string][] = [
-    ["/graveyard/", ".table-scroll.table-narrow"],
-    ["/findings/FND-000001/", ".record .kv"],
-    ["/findings/FND-000001/", ".record .review-list"],
-    ["/node/TASK-000001/", ".record .kv"],
+  // The finding page centers its 1120px overview. Both 920px sections align with its left edge.
+  const BLOCKS: [route: string, selector: string, left: number][] = [
+    ["/graveyard/", ".table-scroll.table-narrow", 40],
+    ["/findings/FND-000001/", ".record .kv", 160],
+    ["/findings/FND-000001/", ".record .review-list", 160],
+    ["/node/TASK-000001/", ".record .kv", 40],
   ];
-  for (const [route, sel] of BLOCKS) {
+  for (const [route, sel, left] of BLOCKS) {
     await page.goto(route);
     const box = (await page.locator(sel).first().boundingBox())!;
     expect(Math.round(box.width), `${route} ${sel}`).toBe(920);
-    expect(Math.round(box.x), `${route} ${sel}`).toBe(40);
+    expect(Math.round(box.x), `${route} ${sel}`).toBe(left);
   }
   // The scoring table has no cap of its own: half of the two-column block on a wide screen, and never wider than
   // the shared width once the note drops under it.
