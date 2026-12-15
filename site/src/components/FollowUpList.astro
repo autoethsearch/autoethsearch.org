@@ -1,7 +1,8 @@
 ---
 // Proposed leads derived from follow-up questions on merged deliverables (ADR 0016). Their text is contributor
-// data: it is shown only inside the untrusted envelope. The table scrolls inside its own box on narrow screens.
+// data and is shown only inside the untrusted envelope.
 import "../styles/pages-b.css";
+import "../styles/research.css";
 import type { DerivedLead } from "@sphincs/checker";
 import { assignmentHref, followUpTasks } from "../lib/data.ts";
 import Person from "./Person.astro";
@@ -14,21 +15,21 @@ const { items, empty = "No open follow-up questions.", showState = false, label 
 ---
 {items.length === 0 ? <p class="empty">{empty}</p> : (
   <div class="table-scroll" tabindex="0" role="region" aria-label={label}>
-    <table data-follow-ups>
-      <thead><tr><th scope="col" class="col-id-long">Follow-up</th><th scope="col">Question</th><th scope="col">Raised in</th><th scope="col">Original targets</th>{showState && <th scope="col">State</th>}<th scope="col">Suggested by</th></tr></thead>
-      <tbody>
+    <table role="table" data-follow-ups>
+      <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col" class="col-id-long">Follow-up</th><th role="columnheader" scope="col">Question</th><th role="columnheader" scope="col">Raised in</th><th role="columnheader" scope="col">Original targets</th>{showState && <th role="columnheader" scope="col">State</th>}<th role="columnheader" scope="col">Suggested by</th></tr></thead>
+      <tbody role="rowgroup">
         {items.map((f) => {
           const task = followUpTasks.bySubject.get(f.id)?.current;
           return (
-            <tr data-follow-up={f.id}>
-              <td><WrapId id={f.id} href={`/leads/${f.id}/`} /></td>
-              <td class="col-title"><UntrustedText inline text={f.title} objectId={f.id} authorId={f.credited[0] ?? null} />{f.severity_guess && <span class="cell-note">Severity guess: {f.severity_guess}</span>}
+            <tr role="row" data-follow-up={f.id}>
+              <td role="cell"><WrapId id={f.id} href={`/leads/${f.id}/`} /></td>
+              <td role="cell" class="col-title"><UntrustedText inline text={f.title} objectId={f.id} authorId={f.credited[0] ?? null} />{f.severity_guess && <span class="cell-note">Severity guess: {f.severity_guess}</span>}
                 {task && <span class="cell-note">{task.baseline} · <WrapId id={task.id} href={assignmentHref(task.id)} /> <StateLabel state={task.state} /></span>}
               </td>
-              <td><Ref id={f.source} /></td>
-              <td>{f.targets.map((t, i) => <>{i > 0 && ", "}<Ref id={t} /></>)}</td>
-              {showState && <td><StateLabel state={f.state} />{f.promoted_to && <> as <Ref id={f.promoted_to} /></>}</td>}
-              <td>{f.credited.map((p, i) => <>{i > 0 && ", "}<Person id={p} /></>)}</td>
+              <td role="cell"><span class="research-field" aria-hidden="true">Raised in</span><Ref id={f.source} /></td>
+              <td role="cell"><span class="research-field" aria-hidden="true">Original targets</span>{f.targets.map((t, i) => <>{i > 0 && ", "}<Ref id={t} /></>)}</td>
+              {showState && <td role="cell"><span class="research-field" aria-hidden="true">State</span><StateLabel state={f.state} />{f.promoted_to && <> as <Ref id={f.promoted_to} /></>}</td>}
+              <td role="cell"><span class="research-field" aria-hidden="true">Suggested by</span>{f.credited.map((p, i) => <>{i > 0 && ", "}<Person id={p} /></>)}</td>
             </tr>
           );
         })}

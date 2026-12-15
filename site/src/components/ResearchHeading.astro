@@ -1,0 +1,14 @@
+---
+import "../styles/research.css";
+interface Props {
+  title: string;
+  href: string;
+  action: string;
+}
+const { title, href, action } = Astro.props;
+---
+<header class="page-head research-head">
+  <h1>{title}</h1>
+  <p class="lede"><slot /></p>
+  <a class:list={["btn", href === "#ask" && "btn-primary"]} href={href}>{action} <span aria-hidden="true">{href.startsWith("#") ? "↓" : "→"}</span></a>
+</header>
