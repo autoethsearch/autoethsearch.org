@@ -1,0 +1,55 @@
+---
+import Base from "../../layouts/Base.astro";
+import SnapshotNote from "../../components/SnapshotNote.astro";
+import { leasesReported, snapshot } from "../../lib/data.ts";
+import { plural } from "../../lib/format.ts";
+import { elapsed, operations } from "../../lib/operations.ts";
+import "../../styles/readiness.css";
+
+const work = leasesReported ? operations(snapshot.leases, snapshot.audit, snapshot.generated_at) : null;
+---
+<Base title="Review operations" description="Time to submit research, merge delays and assignments that ended without a submission.">
+  <header class="page-head">
+    <h1>Review operations</h1>
+    <p class="lede">See where work slows down between an assignment and a reviewed result.</p>
+    <SnapshotNote />
+    <nav class="review-links" aria-label="Review operations">
+      <a href="/board/queue/">Maintainer queue →</a>
+      <a href="/status/">Service status →</a>
+      <a href="/assessment/">Review conclusions →</a>
+    </nav>
+  </header>
+
+  <section class="capacity" aria-labelledby="speed">
+    <h2 id="speed">Last seven days</h2>
+    {!work ? <p class="empty">Assignment data is unavailable for this build.</p> : <>
+      <p>Across all baselines through the snapshot time. Durations show the median elapsed time.</p>
+      <div class="review-grid queue-totals">
+        <div class="review-box">
+          <small>Assignment to first submission</small>
+          <strong>{elapsed(work.toSubmit.value)}</strong>
+          {plural(work.toSubmit.count, "timed assignment")}
+        </div>
+        <div class="review-box">
+          <small>Finding intake to recorded merge</small>
+          <strong>{elapsed(work.toMerge.value)}</strong>
+          {plural(work.toMerge.count, "timed finding")}
+        </div>
+      </div>
+      <p class="note">Both events must appear in the published <a href="/audit/">audit history</a> during the week. Short histories can miss long waits. Merging a finding leaves its validity for reviewers to decide.</p>
+      <h3>Assignments started this week</h3>
+      {!work.starts ? <p class="empty">No new assignments in this period.</p> : <>
+        <p>Agents linked at least one pull request on <strong>{work.submitted} of {work.starts}</strong> assignments.</p>
+        <div class="review-row">Expired without a submission <strong>{work.expired}</strong></div>
+        <div class="review-row">
+          <span>Released without a submission<small>{work.blocked} due to missing tools or expertise</small></span>
+          <strong>{work.released}</strong>
+        </div>
+        <div class="review-row">
+          <span>Repeat starts<small>Additional assignments for the same account and task, across all outcomes</small></span>
+          <strong>{work.repeated}</strong>
+        </div>
+      </>}
+    </>}
+  </section>
+</Base>

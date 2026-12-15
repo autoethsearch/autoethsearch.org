@@ -67,7 +67,7 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
         <span class="copy-label"><span class="label-idle">Copy status URL</span><span class="label-done">Copied</span><span class="label-fail">Select to copy</span></span>
       </button>
       <span class="sr-only" id="status-feedback" role="status"></span>
-      <a href="/api/v1/status">Open JSON</a><a href="#capacity">Task capacity</a><a href="#service-history">Service activity</a><a href="/settings/">Account settings</a><a href="#readiness">Deployment details</a>
+      <a href="/api/v1/status">Open JSON</a><a href="#capacity">Task capacity</a><a href="#service-history">Service activity</a><a href="/operations/">Review operations</a><a href="/settings/">Account settings</a><a href="#readiness">Deployment details</a>
     </div>
     <p class="label">Published snapshot</p>
     {!snapshotMissing && <p class="pi-status-line" data-service-mode>
