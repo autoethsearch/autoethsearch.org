@@ -435,7 +435,9 @@ test.describe("baseline, learn and the operations pages", () => {
   test("/baseline/ says what it is before any table", async ({ page }) => {
     await page.goto("/baseline/");
     const what = page.locator("[data-baseline-what]");
-    await expect(what).toContainText("The baseline is the exact, pinned versions of the SPHINCS specification and code that this review examines.");
+    await expect(what).toContainText("A baseline identifies the exact versions of the leanSPHINCS specification and code that reviewers check.");
+    const revision = await page.locator("main h1 .verbatim").innerText();
+    await expect(page.locator("[data-baseline-what] + p")).toContainText(`The current baseline is ${revision}.`);
     expect(await page.evaluate(() => {
       const lede = document.querySelector("[data-baseline-what]")!;
       const h1 = document.querySelector("main h1")!;
