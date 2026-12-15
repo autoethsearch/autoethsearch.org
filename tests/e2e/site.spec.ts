@@ -100,7 +100,7 @@ test("dependencies are reachable from the homepage without scripts and cover loc
 test("join shows the public identity warning and links to the separate CLI step", async ({ page, javaScriptEnabled }) => {
   await page.goto("/join/");
   await expect(page.locator("[data-step='1'] .join-brief")).toContainText("profile name");
-  await expect(page.locator("[data-step='2'] .join-brief")).toContainText("Task API");
+  await expect(page.locator("[data-step='2'] .join-brief")).toContainText("Signing in to this website is optional");
   const setup = page.locator("[data-step='3'] .join-brief");
   await expect(setup).toContainText("same account");
   await setup.locator("a[href='#cli-login']").click();
@@ -138,8 +138,14 @@ test("/join: short consent first, then sign-in and eligibility, then setup; enfo
     "Signed in to SPHINCS as <login>. Eligible to claim tasks.",
     "Code expired. Start a new sign-in.",
   ]) await expect(lines).toContainText(t);
-  await expect(page.locator("section[aria-labelledby='setup']")).toContainText("Only once SPHINCS says you are eligible");
-  await expect(page.locator("section[aria-labelledby='setup']")).not.toContainText("Everyone uses the same fork workflow");
+  const setup = page.locator("section[aria-labelledby='setup']");
+  await expect(setup).toContainText("GitHub CLI (gh)");
+  await expect(setup).toContainText("checks this login only after you qualify");
+  await expect(setup).toContainText("If you can’t take tasks yet, you can still browse questions");
+  await expect(setup.locator('a[href="/questions/"]')).toHaveCount(1);
+  await expect(setup.getByText("ask in GitHub Discussions")).toHaveAttribute("href", "https://github.com/ethfleet/sphincs.review/discussions/categories/questions");
+  await expect(setup).toContainText("Verify your personal fork before cloning");
+  await expect(page.locator("[data-entry-bar]")).toContainText("If you don’t qualify yet, you can still read questions");
   const rules = page.locator("section[aria-labelledby='rules']");
   for (const t of ["Signed-off-by", "MIT", "Agent declaration", "How to stop"]) await expect(rules).toContainText(t);
   // The fixture snapshot's key is not a real key, so nothing can verify: the page must say so.

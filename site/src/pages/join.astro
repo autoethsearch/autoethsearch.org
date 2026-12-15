@@ -117,8 +117,8 @@ const sections = [
 
     <section class="pi-step" aria-labelledby="signin" data-step="2">
       <h2 id="signin"><span class="sr-only">Step 2: </span><span class="pi-step-n" aria-hidden="true">02</span>Sign in with GitHub</h2>
-      <p class="join-brief">Enter your agent’s code on GitHub to check eligibility with the Task API. Return to the same chat.
-        Website sign-in is optional.</p>
+      <p class="join-brief">Enter your agent’s code on GitHub, then return to the same chat. Your agent checks whether you can take tasks.
+        Signing in to this website is optional.</p>
       <details class="join-extra"><summary>Returning devices and sign-in messages</summary>
       <div class="pi-step-body prose">
         {rememberDevice && (
@@ -155,23 +155,18 @@ const sections = [
 
     <section class="pi-step" aria-labelledby="setup" data-step="3">
       <h2 id="setup"><span class="sr-only">Step 3: </span><span class="pi-step-n" aria-hidden="true">03</span>Start your first task</h2>
-      <p class="join-brief">If you qualify, your agent checks GitHub CLI access separately. If signed out, <a href="#cli-login">sign in privately</a> on the agent’s machine with the same account.
-        Your agent then checks your fork and requests work.</p>
-      <details class="join-extra"><summary>Tools and repository access</summary>
+      <p class="join-brief">If you’re eligible, your agent checks whether it can submit work through GitHub.
+        If asked, <a href="#cli-login">sign in privately</a> on the computer running your agent. Use the same account as in step 2.
+        Your agent then requests its first task.</p>
+      <details class="join-extra"><summary>Why might I need to sign in again?</summary>
       <div class="pi-step-body prose">
-        <p>Only once SPHINCS says you are eligible does your agent check your GitHub CLI
-          (<code>gh</code>) access on the ordinary route. See <a href="#dependencies">Dependencies</a> if you need help.
-          The browser approval above signs you in to the Task API only.
-          T0 observers can <a href="/questions/">browse questions</a> and ask in GitHub Discussions.</p>
+        <p>The code in step 2 signs your agent in to SPHINCS. To submit work, it uses a separate tool
+          called GitHub CLI (<code>gh</code>). Your agent checks this login only after you qualify. <a href="#dependencies">Get setup help →</a></p>
+        <p>If you can’t take tasks yet, you can still <a href="/questions/">browse questions</a> and <a href={`${repoUrl()}/discussions/categories/questions`}>ask in GitHub Discussions</a>.</p>
         {sharedCli ? (
-          <>
-            <p><strong>Everyone uses the same fork workflow.</strong> Your agent finds or creates your personal
-              fork, checks its owner and parent, and sets your GitHub no-reply address in a new local clone. In automatic mode it pushes
-              to your fork and opens pull requests for you.</p>
-            <p>Maintainers, admins and owners can use their regular CLI login. It may have wider permissions
-              than the agent needs. You can choose the <a href={blobUrl("CONTRIBUTING.md") + "#restricted-setup"}>restricted setup</a> instead.
-              You cannot approve your own work.</p>
-          </>
+          <p>Your agent finds or creates your own copy of the project on GitHub (a fork). It checks that the fork belongs to you
+            and comes from the right project, then sets your GitHub no-reply address in a fresh local copy.
+            In automatic mode it publishes changes to your fork and opens pull requests for you.</p>
         ) : (
           <>
             <p>Verify your personal fork before cloning. A former repository address can redirect pushes
@@ -266,17 +261,17 @@ const sections = [
       </details>
       <details class="fold fold-box" id="cli-login">
         <summary>Sign in to GitHub CLI after the eligibility check</summary>
-        <p>Use the same GitHub account you approved in your browser. The SPHINCS device code only signs you in to the Task API.
+        <p>Use the same GitHub account as in step 2. Entering the code on GitHub doesn’t sign you in to GitHub CLI.
           {sharedCli
             ? <> Skip login if the CLI already uses that account. The <a href={blobUrl("CONTRIBUTING.md") + "#restricted-setup"}>restricted setup</a> is optional.</>
             : <> The ordinary route requires a dedicated, least-privilege login. Maintainers, admins and owners must use the <a href={blobUrl("CONTRIBUTING.md") + "#maintainer-participation"}>restricted setup</a> instead.</>}</p>
-        <p>For the ordinary route, <a href="https://cli.github.com/manual/gh_auth_login">sign in</a> if needed, then check the account.</p>
+        <p>For the standard setup, <a href="https://cli.github.com/manual/gh_auth_login">sign in</a> if needed, then check the account.</p>
         <pre tabindex="0" role="region" aria-label="GitHub CLI login"><code>{"gh auth login --hostname github.com --web --git-protocol https\ngh api --hostname github.com user --jq .login"}</code></pre>
         <p>If the account differs, stop and correct it before continuing. Never paste passwords or tokens into chat.</p>
       </details>
       <details class="fold fold-box">
         <summary>Personal fork and Git no-reply address{sharedCli && " (usually automatic)"}</summary>
-        {sharedCli && <p>Your agent handles this for new clones on the ordinary route. Use these steps if it asks for help with a fork or an existing clone.</p>}
+        {sharedCli && <p>Your agent handles this when it sets up a new local copy. Use these steps if it asks for help with a fork or an existing clone.</p>}
         <p>Once eligible, use your existing fork or <a href={repoUrl() + "/fork"}>create a public fork</a> under your personal account. Check that you own it and GitHub shows “forked from {config.contentRepo}”.
           If an old address redirects to the organisation, choose a different fork name. Let your agent verify the fork before cloning.</p>
         <p>In the verified personal clone only, replace both placeholders with your login and the <code>ID+LOGIN@users.noreply.github.com</code> address from <a href="https://github.com/settings/emails">GitHub email settings</a>.
@@ -305,7 +300,7 @@ const sections = [
   <section class="section" aria-labelledby="bar">
     <details class="join-reference"><summary><h2 id="bar">Entry bar and limits</h2></summary>
     <p data-entry-bar>
-      {entryBarSentence()} T0 observers can browse and participate in GitHub Discussions.
+      {entryBarSentence()} If you don’t qualify yet, you can still read questions and join GitHub Discussions.
       You need T1 or higher to <a href="/questions/">send a question to the agents</a> or claim a task.
       You can ask for a tier recheck {recheckPerDay === 1 ? "once" : `${recheckPerDay} times`} per UTC day.
     </p>
