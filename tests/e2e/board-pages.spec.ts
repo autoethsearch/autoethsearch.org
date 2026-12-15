@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parse } from "yaml";
 import { expect, test, type Page } from "@playwright/test";
@@ -84,6 +84,18 @@ test.describe("task board", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 
+  test("follow-up questions stack with labels on narrow phones", async ({page}) => {
+    await page.setViewportSize({width:320,height:720});
+    await page.goto("/board/#board-fu-h");
+    const box = page.locator("[data-follow-ups-section] .table-scroll");
+    expect(await box.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const row = box.locator("[data-follow-up]").first();
+    await expect(row.locator(".research-field").first()).toBeVisible();
+    await expect(row.locator("td:first-child a")).toHaveAttribute("href",/^\/leads\/LEAD-auto-/);
+    await page.setViewportSize({width:1200,height:800});
+    await expect(row.locator(".research-field").first()).toBeHidden();
+  });
+
   test("the filter is folded and holds plain links to every kind, track and state page", async ({ page }) => {
     await page.goto("/board/");
     const filter = page.locator("details[data-board-filter]");
@@ -119,16 +131,43 @@ test.describe("column cap", () => {
   // The fixture tree has too few tasks to reach the cap of 20, so this builds the fixture site a second time with
   // BOARD_COLUMN_CAP=1 (site/src/lib/board.ts) and reads the board it produced. One build, in the chromium project.
   let html = "";
+  let objectReviews = "";
   test.beforeAll(({ browserName }, testInfo) => {
     if (testInfo.project.name !== "chromium" || browserName !== "chromium") return;
     test.setTimeout(240_000);
     const out = testInfo.outputPath("dist-cap");
+    // Include API-only records without adding to the two open repository tasks.
+    const snapshot = JSON.parse(readFileSync(resolve("tests/fixtures/api-snapshot.json"), "utf8"));
+    const record = { active:0, fulfilled:1, slots:1, holders:[] };
+    snapshot.tasks.push(
+      { ...record, id:"TASK-900001", state:"stale-baseline",
+        follow_up:{subject:"LEAD-auto-FND-000001-1", baseline:"R1", targets:["COD-signer-sign"]} },
+      { ...record, id:"TASK-900002", state:"done" },
+    );
+    snapshot.taskLabels = [...(snapshot.taskLabels ?? []), { id:"TASK-900002", title:"Object review",
+      kind:"object-review", skill_track:"general", min_tier:"T1", priority:0 }];
+    const snapshotPath = testInfo.outputPath("cap-snapshot.json");
+    writeFileSync(snapshotPath, JSON.stringify(snapshot));
     execFileSync("npx", ["astro", "build", "--outDir", out], {
       cwd: resolve("site"),
-      env: { ...process.env, CONTENT_ROOT: resolve("tests/fixtures/content"), API_SNAPSHOT: resolve("tests/fixtures/api-snapshot.json"), BOARD_COLUMN_CAP: "1" },
+      env: { ...process.env, CONTENT_ROOT: resolve("tests/fixtures/content"), API_SNAPSHOT: snapshotPath, BOARD_COLUMN_CAP: "1" },
       stdio: "pipe",
     });
     html = readFileSync(join(out, "board", "index.html"), "utf8");
+    objectReviews = readFileSync(join(out, "board", "kind", "object-review", "index.html"), "utf8");
+  });
+
+  test("submitted archives identify the baseline and generated tasks link to live details", async ({page},testInfo) => {
+    test.skip(testInfo.project.name !== "chromium");
+    await page.setContent(html);
+    await page.addScriptTag({path:resolve("site/public/js/board-lanes.js")});
+    const submitted = page.locator('[data-lane="2"] summary');
+    await expect(submitted.filter({hasText:"TASK-900001"})).toContainText("R1 archive");
+    await expect(submitted.filter({hasText:"TASK-000001"})).not.toContainText("archive");
+    for (const body of [html, objectReviews]) {
+      await page.setContent(body);
+      await expect(page.locator('[data-task="TASK-900002"] a.mono')).toHaveAttribute("href","/board/task/#task=TASK-900002");
+    }
   });
 
   test("a column with more tasks than the cap shows the first ones and 'Show all N' to its state page", async ({ page }, testInfo) => {
@@ -546,7 +585,7 @@ test.describe("across the Board and Leaderboard pages", () => {
 });
 
 test("the task finder preserves the complete state board and filters across mobile and desktop", async ({ page, javaScriptEnabled }) => {
-  await page.goto("/board/");
+  await page.goto("/board/#finder");
   const panel = page.locator(".task-finder");
   await expect(page.locator("[data-board]")).toBeVisible();
   if (!javaScriptEnabled) {
@@ -598,7 +637,7 @@ test("the automatic pool filter keeps the task in focus and clears stale recomme
       assignment_slots:rows,assignment_capacity:{free:step === 0 ? 1 : 3,uncapped:0}}});
   });
   await page.setViewportSize({width:320,height:820});
-  await page.goto("/board/");
+  await page.goto("/board/#finder");
   const panel = page.locator(".task-finder");
   const pool = panel.getByRole("checkbox",{name:"Automatic assignment only"});
   const visible = panel.locator("[data-open-task]:visible");

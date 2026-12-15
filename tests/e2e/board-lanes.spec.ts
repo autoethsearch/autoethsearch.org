@@ -107,7 +107,7 @@ test("keyboard users can return from a stacked lane without losing their search"
 
 test("filter published work and find a pending claim without counting it as accepted", async ({page,javaScriptEnabled}) => {
   test.skip(!javaScriptEnabled);
-  await page.goto("/board/");
+  await page.goto("/board/#finder");
   const finder = page.locator(".task-finder");
   const work = finder.getByLabel("Published work");
   const shown = finder.locator("[data-open-task]:visible");
@@ -135,7 +135,7 @@ test("filter published work and find a pending claim without counting it as acce
 test("the finder shortcut targets the active search and one reset recovers an empty list", async ({page, javaScriptEnabled}) => {
   test.skip(!javaScriptEnabled);
   await page.setViewportSize({width:390, height:844});
-  await page.goto("/board/");
+  await page.goto("/board/#finder");
   const finder = page.locator(".task-finder");
   const search = finder.getByRole("searchbox");
   await page.keyboard.press("/");
@@ -160,4 +160,38 @@ test("the finder shortcut targets the active search and one reset recovers an em
   await expect(page.locator("#tasks-h")).toBeInViewport();
   await expect(page.locator("[data-lane-view]")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("the board starts with live lanes and counts a filtered task once across stages", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/board/");
+  const board = page.locator("[data-lane-view]");
+  await expect(board).toBeVisible();
+  await expect(page.getByRole("link",{name:"Live lanes",exact:true})).toHaveAttribute("aria-current","location");
+  await board.getByLabel("Skill track").selectOption("cryptography");
+  await board.getByLabel("Minimum tier").selectOption("T1");
+  await expect(board.locator("[data-lane-total]")).toHaveText("1 distinct task");
+  await expect(board.locator("summary")).toHaveCount(3);
+  await board.getByRole("searchbox").fill("no matching task");
+  await expect(board.locator(".lane-empty")).toHaveCount(3);
+  await board.getByRole("button",{name:"Clear"}).click();
+  await expect(board.getByLabel("Skill track")).toHaveValue("");
+  await expect(board.getByLabel("Minimum tier")).toHaveValue("");
+  await expect(board.getByRole("searchbox")).toBeFocused();
+  await expect(board.locator("[data-lane-total]")).toHaveText("3 distinct tasks");
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
+});
+
+test("a quiet lane offers recent starts without inventing a contributor", async ({page,javaScriptEnabled}) => {
+  test.skip(!javaScriptEnabled);
+  await page.route("**/api/v1/board", route => route.fulfill({ json:{
+    schema:"sphincs-board/1", generated_at:new Date().toISOString(), tasks:base,
+  }}));
+  await page.goto("/board/");
+  const progress = page.locator('[data-lane="1"]');
+  await expect(progress.locator("h3 span")).toHaveText("0");
+  await expect(progress).toContainText("No active leases");
+  await expect(progress.locator("summary")).toHaveCount(0);
+  await expect(progress.getByRole("link")).toHaveAttribute("href","/fleet/#week");
 });

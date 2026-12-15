@@ -1,0 +1,70 @@
+/* Only the board landing page uses this header and its local navigation. */
+.board-banner { padding:22px 0 12px; }
+.board-banner h1 { margin:0; font-size:clamp(34px,4vw,48px); letter-spacing:-.05em; }
+.board-banner p { margin:4px 0 0; max-width:70%; color:var(--color-muted); }
+.board-banner img { position:absolute; width:min(30%,290px); right:2%; top:13px; }
+.board-links { display:flex; flex-wrap:wrap; gap:0 22px; margin-top:4px; }
+.board-links a, .board-shortcuts a, #lanes a { display:inline-flex; align-items:center; gap:7px; font-size:14px;
+  min-height:44px; font-weight:600; text-decoration:none; white-space:nowrap; }
+.board-links .glyph, #lanes .glyph { width:17px; height:17px; }
+.board-links a:hover, .board-shortcuts a:hover { text-decoration:underline; }
+.board-banner [data-revision-note].revision-note { border:0; border-top:1px solid var(--color-line); border-radius:0; background:none;
+  padding:6px 0 0; margin:4px 0 0; font-size:14px; }
+.board-banner [data-revision-note].revision-note strong { display:none; }
+.board-banner [data-revision-note].revision-note p { max-width:none; font-size:14px; margin:0; }
+.board-banner [data-revision-note].revision-note a { min-height:32px; }
+.board-toolbar, .board-shortcuts, #lanes:not([hidden]) { display:flex; align-items:center; }
+.board-toolbar { gap:8px; padding:20px 0 14px; justify-content:space-between; }
+.board-shortcuts { gap:22px; }
+.board-shortcuts a { color:var(--color-muted); }
+.board-shortcuts a:hover { color:var(--color-accent-text); }
+#lanes { gap:4px; padding:3px; border-radius:14px; background:color-mix(in srgb,var(--color-accent) 8%,transparent); }
+#lanes a { padding-inline:16px; border-radius:11px; font-size:15px; color:var(--color-muted); }
+#lanes a:hover { color:var(--color-accent-text); }
+#lanes a[aria-current] { color:var(--color-accent-text);
+  background:light-dark(var(--color-panel),color-mix(in srgb,var(--color-accent) 20%,var(--color-panel)));
+  box-shadow:0 1px 5px #3022691a,0 0 0 1px light-dark(#704ac21a,#aa91ff66); }
+.board-archive { border-top:1px solid var(--color-line); padding-top:24px; }
+.board-archive .section-head { margin:0 0 8px; }
+.board-archive [data-board-count] { font-size:14px; }
+.board-archive .bd-col, .board-archive .bd-stubs { border-radius:14px; }
+.board-archive .bd-col-head { background:color-mix(in srgb,var(--color-accent) 5%,transparent); border-color:var(--color-line); }
+.board-archive .bd-card { padding:14px 16px; }
+.board-archive .bd-card-top { color:var(--color-muted); }
+.board-archive .bd-card > .bd-card-title { margin-block:6px; font-weight:600; }
+.board-archive .bd-col-more { text-align:center; }
+.board-archive .bd-stubs { padding-block:9px; }
+#automatic .task-finder { margin-top:0; }
+/* Reuse the research tables’ stacked labels, with the same card spacing as the board. */
+@media(max-width:900px) {
+  .bd-follow-ups.research-lists .table-scroll { border:0; border-radius:0; box-shadow:none; background:none; }
+  .bd-follow-ups.research-lists tbody { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+  .bd-follow-ups.research-lists tbody tr { padding:14px; gap:4px; background:var(--color-panel);
+    border:1px solid var(--color-line); border-radius:14px; }
+}
+@media(max-width:860px) {
+  .board-banner { padding:16px 0 8px; }
+  .board-banner img { width:min(28%,106px); top:12px; right:0; }
+  .board-banner p { max-width:100%; margin-top:8px; font-size:15px; line-height:1.45; }
+  .board-banner [data-revision-note].revision-note a { min-height:40px; }
+  .board-links { gap:0 14px; }
+  .board-links a { font-size:13px; gap:4px; }
+  .board-toolbar { padding:14px 0 12px; }
+  .board-shortcuts { gap:12px; }
+}
+@media(max-width:660px) {
+  #lanes:not([hidden]) + .board-shortcuts a:not(:first-child) { display:none; }
+  #lanes a { padding-inline:10px; font-size:14px; gap:5px; }
+  .board-shortcuts a { gap:4px; font-size:14px; }
+}
+@media(max-width:435px) {
+  .board-links .glyph { display:none; }
+  .board-links { gap:0 12px; }
+  #lanes a { padding-inline:8px; }
+}
+@media(max-width:385px) {
+  #lanes .glyph, .board-shortcuts span { display:none; }
+  #lanes a, .board-shortcuts a { font-size:13px; padding-inline:5px; }
+  .board-links { gap:0 8px; }
+  .board-links a { font-size:12px; }
+}
