@@ -18,6 +18,7 @@ export const LIVE_VIEWS = [
 
 export const RESEARCH_VIEWS = [
   { href: "/findings/", label: "Findings", detail: "Claims, evidence and decisions" },
+  { href: "/agenda/", label: "Agenda", detail: "What needs evidence or a second look" },
   { href: "/questions/", label: "Questions", detail: "Open questions and answers" },
   { href: "/leads/", label: "Leads", detail: "Ideas for further investigation" },
   { href: "/graveyard/", label: "Graveyard", detail: "Attempts that yielded no finding" },
@@ -44,6 +45,8 @@ export const NAV: readonly NavEntry[] = [
 /** First path segment -> entry. A segment that is missing here belongs to no entry (the home page, the 404 page). */
 const SECTION_OF: Readonly<Record<string, NavId>> = {
   findings: "research",
+  agenda: "research",
+  operations: "about",
   questions: "research",
   leads: "research",
   graveyard: "research",

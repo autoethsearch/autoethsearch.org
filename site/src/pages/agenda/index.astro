@@ -1,0 +1,82 @@
+---
+import { action, leads } from "@sphincs/checker/agenda";
+import Base from "../../layouts/Base.astro";
+import ResearchHeading from "../../components/ResearchHeading.astro";
+import SnapshotNote from "../../components/SnapshotNote.astro";
+import { agenda } from "../../lib/research-agenda.ts";
+import { answers } from "../../lib/assessment.ts";
+import { hrefFor } from "../../lib/data.ts";
+import { blobUrl, repoUrl } from "../../lib/config.ts";
+import { plural } from "../../lib/format.ts";
+
+const groups = Object.entries(leads).map(([key,name]) => ({
+  key, name, rows: agenda.topics.filter(t => t.lead === name),
+})).filter(g => g.rows.length);
+const ready = agenda.topics.filter(t => t.stage === "synthesize");
+---
+<Base title="Research agenda" description="What the current evidence covers, where reviewers disagree and what needs an independent check.">
+  <ResearchHeading title="Research agenda" href="/assessment/" action="Review conclusions">
+    Follow each question from its first evidence to a reviewed answer. See which evidence still needs review for <a href="/baseline/">{agenda.baseline}</a>.
+  </ResearchHeading>
+  <nav class="research-jumps" aria-label="Research areas">
+    {groups.map(g => <a href={"#" + g.key}>{g.name} · {g.rows.length}</a>)}
+  </nav>
+  {!groups.length && <p class="empty">The current baseline has no published audit topics yet. <a href="/board/">Browse tasks →</a></p>}
+  <aside class="wash summary">
+    <strong>{ready.length ? plural(ready.length, "assessment") + " ready to draft" : "No assessments ready to draft"}</strong>
+    <p>Research leads identify gaps. Independent reviewers check the evidence. Maintainers publish conclusions after a separate review.</p>
+    {ready.map(t => <a href={"#" + t.id}>{t.label} · {t.title} →</a>)}
+  </aside>
+  {groups.map(({key,name,rows}) => (
+    <section id={key} aria-labelledby={key+"-title"}>
+      <h2 id={key+"-title"}>{name}</h2>
+      {rows.map(t => {
+        const answer = answers.get(t.id);
+        return <article id={t.id}>
+          <div class="line"><span class="label">{t.label}{t.area !== name && " · " + t.area}</span>
+            <strong class="stage">{action[t.stage]}</strong></div>
+          <h3><a href={"/assessment/#"+t.id}>{t.title}</a></h3>
+          {answer && <div>
+            <p>{answer.conclusion}</p><p><strong>Assumptions</strong> {answer.assumptions}</p>
+            <p><strong>Still open</strong> {answer.remaining}</p>
+            <a href={repoUrl()+"/pull/"+answer.review}>Reviewed synthesis →</a>
+          </div>}
+          <p>{t.question}</p>
+          <details>
+            <summary>{plural(t.evidence.length,"evidence record")} · Next steps</summary>
+            {t.question !== t.focus && <p>{t.focus}</p>}
+            {t.evidence.map(e => <div class="line evidence">
+              <a href={hrefFor(e.id) ?? blobUrl(e.path)}>{e.id}</a>
+              <span>{e.state.replaceAll("-"," ")}{e.state !== "unavailable" && " · "+plural(e.reviewers,"independent reviewer")}{e.split && " · Reviewers disagree"}</span>
+            </div>)}
+            <div class="research-jumps">
+              <a href={"/node/"+t.id+"/"}>Read the task →</a>
+              {t.stage === "synthesize" && <a href={blobUrl("ops/synthesis.md")}>Prepare a draft →</a>}
+              <a href={"/assessment/#"+t.id}>View assessment →</a>
+            </div>
+          </details>
+        </article>;
+      })}
+    </section>
+  ))}
+  <p class="note">Records here are findings and negative results linked directly to a question on this revision. A negative result describes the limits of one investigation. It cannot establish security.</p>
+  <SnapshotNote />
+  <div class="research-links"><a href="/agenda/index.json">Agenda JSON</a><a href="/questions/">Follow-up questions</a><a href="/graveyard/">Graveyard</a></div>
+</Base>
+<style>
+  .summary { border-radius: 16px; margin: 1.25rem 0; padding: 1.5rem; }
+  .summary strong { font-size: 1.25rem; }
+  .summary a { display: block; padding-block: .6rem; }
+  section, article { scroll-margin-top: 6rem; }
+  section { margin-block: 2.5rem; }
+  h2 { margin-bottom: 1rem; }
+  article { padding: 1.25rem 0; border-top: 1px solid var(--color-line-strong); }
+  p { margin: .45rem 0; max-width: 74ch; }
+  h3 { font-size: 1.2rem; margin-block: .65rem; }
+  .line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+  .stage { color: var(--color-accent); font-size: .94rem; }
+  summary { padding-block: .72rem; color: var(--color-muted); cursor: pointer; }
+  .evidence { padding-block: .65rem; border-bottom: 1px solid var(--color-line); }
+  .evidence span { overflow-wrap: anywhere; }
+  article:target { padding-inline: 1rem; background: var(--color-panel); }
+</style>
