@@ -80,6 +80,8 @@ it("matches each baseline's seed subjects and never promotes historical R1 evide
   const active = {type:"coverage",data:{baseline:"R2",task:"TASK-000301"}};
   expect(newsKind(prior,"R2")).toBeNull();
   expect(newsKind(active,"R2")).toBe("coverage");
+  expect(topicFor({type:"graveyard",data:{baseline:"R2",subject:"COD-gas-r2"}})).toBe("Gas costs for Solidity verification");
+  expect(topicFor({type:"graveyard",data:{baseline:"R1",subject:"COD-gas-r2"}})).toBe("leanSPHINCS review");
   expect(topicFor(active)).toBe("Can leanSPHINCS sign Ethereum transactions?");
   expect(topicFor({type:"graveyard",data:{baseline:"R2",subject:"TASK-000217"}})).toContain("Which gas costs");
   expect(topicFor({type:"coverage",data:{baseline:"R2",task:"TASK-000101"}})).toBe("Review of TASK-000101");

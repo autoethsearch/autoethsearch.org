@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isValidId, lintContent } from "@sphincs/checker";
@@ -55,6 +56,7 @@ function topicsFor(baseline: string) {
 
 export function topicFor(node: Pick<NodeEntry,"type" | "data">): string {
   const task = node.type === "graveyard" ? node.data.subject : node.data.task;
+  if (task === "COD-gas-r2" && node.data.baseline === "R2") return "Gas costs for Solidity verification";
   if (typeof task === "string" && isValidId(task,"task")) {
     const baseline = node.data.baseline;
     const title = typeof baseline === "string" && /^R[1-9]\d*$/.test(baseline) ? topicsFor(baseline).get(task) : undefined;
@@ -68,6 +70,15 @@ const descriptions = {
   graveyard: "A contributor reported no finding from this investigation. Other approaches may give different results.",
   finding: "See the decision for scope, evidence and objections.",
 };
+
+// Only publish an editorial summary alongside the exact report it describes.
+// A correction falls back to the neutral result description until edited again.
+const highlights = new Map([
+  ["GRV-000011", {
+    digest: "f7c51f7560c97f7518a706af69c5ca288622433c44ca06f8902495ec81133a60",
+    summary: "The reviewer reproduced the Solidity verifier source from the generator. The project records a hash of the source, but the reviewer found no bytecode hash to compare with the compiled result.",
+  }],
+]);
 
 // Source and votes come from the current derived outcome, never the submitted prose.
 const byId = new Map(findings.filter(f => f.source === "repo").map(f => [f.id, f]));
@@ -121,7 +132,11 @@ export const recordMilestones = milestones.filter(m => m.baseline === repo.basel
 
 // Recheck the record in this build. A PR label can be stale or about another file.
 const publications = milestones.flatMap(({baseline,node,kind,url,date,label,decision}) => {
-  if (!canPromote(node.id,readFileSync(join(CONTENT_ROOT,node.path),"utf8"))) return [];
+  const raw = readFileSync(join(CONTENT_ROOT,node.path),"utf8");
+  if (!canPromote(node.id,raw)) return [];
+  const highlight = highlights.get(node.id);
+  const summary = highlight && highlight.digest === createHash("sha256").update(raw).digest("hex")
+    ? highlight.summary : descriptions[kind];
   // Keep the original publication order while Atom reflects later decisions and votes.
   let latest = Date.parse(date);
   for (const value of [node.data.updated, ...(decision?.dates ?? [])]) {
@@ -132,7 +147,7 @@ const publications = milestones.flatMap(({baseline,node,kind,url,date,label,deci
   return [{baseline,id:node.id, authors:node.authors, kind, url, date, at, label,
     evidence:decision ? {href:url + "#" + decision.anchor, count:decision.count,
       votes:decision.votes, support:decision.support, cutoff:decision.cutoff, timing:decision.timing} : null,
-    title:topicFor(node), summary:descriptions[kind]}];
+    title:topicFor(node), summary}];
 });
 
 export const stories = publications.filter(s => s.baseline === repo.baselineCurrent);
