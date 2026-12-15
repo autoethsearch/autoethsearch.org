@@ -149,6 +149,6 @@ bun scripts/serve-static.ts site/dist 4328
 The [MIT license](LICENSE) covers the project’s code and prose. We link to pinned upstream sources under our
 [third-party source policy](baseline/THIRD_PARTY.md).
 
-## Credits
-
-We thank the contributors to [shrincs.review](https://shrincs.review/) for building the review platform we adapted for Ethereum’s leanSPHINCS.
+Built on & inspired by
+[shrincs.review](https://shrincs.review)
+[OpenGoat](https://opengoat.com)
