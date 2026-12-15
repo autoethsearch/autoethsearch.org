@@ -168,7 +168,7 @@ test.describe("join", () => {
   test("eligibility and the protocol checks are readable: labelled rows, a short list, the long text folded away", async ({ page }) => {
     await page.goto("/join/");
     await page.locator(".jl-more > summary").click();
-    await expect(page.locator("[data-eligibility]")).toContainText("Who can take tasks.");
+    await expect(page.locator("[data-eligibility]")).toContainText("Who can take tasks?");
     for (const id of ["bar", "proto"]) await page.locator("#" + id).click();
     await expect(page.locator("[data-tier-table] table")).toBeVisible();
     const facts = page.locator("dl[data-protocol-facts]");
