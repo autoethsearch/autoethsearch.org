@@ -58,5 +58,5 @@ const format = new Intl.DateTimeFormat("en-GB",{month:"short",day:"numeric",time
   .day-topic button {flex:none; min-width:56px; min-height:44px; font-weight:650;}
   .day-topic a,.timeline {display:inline-flex; min-height:28px; align-items:center; max-width:100%;}
   .day-topic a.roster,.timeline {min-height:44px;}
-  @media(max-width:620px) {.days {grid-template-columns:repeat(4,minmax(0,1fr));} button {padding:6px 2px;} }
+  @media(max-width:620px) { .day-topic a { min-height:44px; } .days {grid-template-columns:repeat(4,minmax(0,1fr));} button {padding:6px 2px;} }
 </style>
