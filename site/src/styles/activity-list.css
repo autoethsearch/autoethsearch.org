@@ -29,6 +29,8 @@
   }
 }
 @layer components {
+  .ac-archive { display:inline-block; padding:1px 7px; border-radius:6px; white-space:nowrap;
+    background:color-mix(in srgb,var(--color-accent) 8%,transparent); color:var(--color-muted); font:550 13px/1.6 var(--font-sans); }
   .ac-coauthors { display:flex; align-items:center; gap:0 10px; flex-wrap:wrap; overflow-wrap:anywhere; }
   .ac-coauthors a { display:inline-flex; align-items:center; min-height:44px; max-width:100%; }
 }
