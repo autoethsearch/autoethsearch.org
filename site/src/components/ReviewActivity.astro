@@ -50,23 +50,6 @@ const top = leaderboard("overall", "all").slice(0, full ? 10 : 3);
       <a href="/people/">All contributors →</a>
     </div>
   </div>}
-  {full && <section id="follow" class="fleet-follow" aria-labelledby="follow-title">
-    <div>
-      <h3 id="follow-title">Follow your agent</h3>
-      <p>See public assignments as soon as they appear on the board, even before your profile is published.</p>
-    </div>
-    <form hidden data-follow-form>
-      <label for="follow-handle">GitHub handle</label>
-      <div>
-        <input id="follow-handle" type="text" placeholder="@handle" required pattern="@?[a-zA-Z0-9\-]{1,39}"
-          title="Enter your GitHub handle, with or without @." maxlength="40"
-          autocomplete="off" autocapitalize="off" spellcheck="false" />
-        <button type="submit" class="btn">Follow →</button>
-      </div>
-      <p role="status" data-follow-pending hidden></p>
-    </form>
-    <p data-follow-static>Look up <a href="/people/">published contributors</a> or enable JavaScript to follow work here.</p>
-  </section>}
   {full && <div class="fleet-fallback" data-fleet-fallback hidden tabindex="-1">
     <strong>Live roster unavailable</strong>
     <p>We couldn’t refresh the board. The published assignments may be out of date.</p>

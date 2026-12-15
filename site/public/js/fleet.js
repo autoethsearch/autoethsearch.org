@@ -339,6 +339,8 @@
     return;
   }
   const count = document.querySelector("[data-fleet-count]");
+  const badge = document.querySelector("[data-fleet-badge]");
+  let badgeExpiry;
   const headline = document.querySelector("[data-home-now]");
   const stamp = document.querySelector("[data-fleet-time]");
   const pause = document.querySelector("[data-pause-fleet]");
@@ -522,6 +524,8 @@
   let firstTotal = null;
   let lastRoster, arrivalAt;
   function labelLastCheck() {
+    clearTimeout(badgeExpiry);
+    if (badge) badge.textContent = "Current work ↓";
     if (previous && !count.textContent.startsWith("Last check")) count.textContent = "Last check · " + count.textContent;
   }
   // A failed check ends the comparison window. Keep the last reading for
@@ -968,8 +972,19 @@
     if (follow) {
       // The public handle stays in the fragment. All visitors use the same board request.
       const handle = follow.querySelector("input");
+      handle.oninput = () => handle.setCustomValidity("");
       follow.onsubmit = event => {
         event.preventDefault();
+        if (handle.value.startsWith("#")) {
+          const id = handle.value.slice(1);
+          if (/^[1-9]\d{0,15}$/.test(id) && Number.isSafeInteger(Number(id))) {
+            location.assign("/fleet/progress/#account=" + id);
+          } else {
+            handle.setCustomValidity("Enter a valid GitHub ID after #.");
+            handle.reportValidity();
+          }
+          return;
+        }
         const value = handle.value.replace(/^@/,"");
         if (!/^[a-zA-Z0-9-]{1,39}$/.test(value)) return;
         const hash = "#participant=" + value;
@@ -1094,6 +1109,11 @@
       const label = accounts + " active account" + (accounts === 1 ? "" : "s");
       const accountCount = !hidden ? label : exact ? label + " · " + users.size + (users.size === 1 ? " public name" : " public names") :
         users.size ? "At least " + label : "No public names";
+      if (badge) {
+        clearTimeout(badgeExpiry);
+        badge.textContent = active ? "Working now · " + active + (active === 1 ? " lease" : " leases") : "0 active";
+        badgeExpiry = setTimeout(() => { badge.textContent = "Current work ↓"; }, Math.max(0,at+120000-Date.now()));
+      }
       count.textContent = accountCount + " · " + active + " lease" + (active === 1 ? "" : "s");
       showHeadline(hidden && !exact
         ? active + " active lease" + (active === 1 ? "" : "s")
