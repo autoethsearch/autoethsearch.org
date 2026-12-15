@@ -224,6 +224,8 @@ test("join points to live pause scopes and an older reply cannot clear a restric
   await page.goto("/join/#availability");
   await page.locator('#availability a[href="/status/#live-status"]').click();
   const panel = page.locator("[data-live-pauses]");
+  const earlier = page.locator("[data-earlier]");
+  await expect(earlier).toHaveJSProperty("open", false);
   await expect(panel.locator("summary")).toHaveText("Selected work paused · 2 pauses");
   await panel.locator("summary").click();
   await expect(panel.locator("li").first()).toContainText("Task · TASK-000001");
@@ -234,9 +236,12 @@ test("join points to live pause scopes and an older reply cannot clear a restric
   await page.clock.fastForward(60000);
   await expect(panel).toBeHidden();
   await expect(page.locator("#live-status")).toBeFocused();
+  await expect(earlier).toHaveJSProperty("open", true);
+  await expect(earlier.locator("[data-snapshot-time]")).toBeVisible();
   await expect(page.locator("[data-current]")).toHaveText("Live check unavailable");
   await page.clock.fastForward(60000);
   await expect(page.locator("[data-live-check]").nth(1)).toHaveText("Available");
+  await expect(earlier).toHaveJSProperty("open", false);
   await expect(panel).toBeHidden();
 });
 

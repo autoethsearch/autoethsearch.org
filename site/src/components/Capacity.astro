@@ -16,7 +16,7 @@ const reported = !snapshotMissing && snapshot.tasks.length > 0;
 <section id="capacity" aria-labelledby="capacity-title" class="capacity"
   data-limit={limit} data-tracks={JSON.stringify([...tracks])} data-expected={JSON.stringify(snapshot.tasks.map(t => t.id))}
   data-states={JSON.stringify(TASK_STATES)} data-at={reported ? snapshot.generated_at : ""}>
-  <h2 id="capacity-title">Task capacity</h2>
+  <div class="cap-heading"><h2 id="capacity-title">Task capacity</h2><a href="/board/">Open board →</a></div>
   <p data-cap-time>{reported ? <>Published board · <Time iso={snapshot.generated_at} /></> : "No board data in this build."}</p>
   <div data-cap-chart hidden={!reported}>
     <div class="cap-total">

@@ -44,39 +44,50 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
 ---
 <Base scripts={["/js/copy.js"]} title="Status" description="The state of the task API, the protocol version this site serves with its hash and verification details, the active baseline, limits and incidents.">
   <script src="../../lib/readiness.js"></script>
-  <header class="page-head">
-    <h1>Status</h1>
+  <header class="page-head status-intro">
+    <p class="eyebrow">Service status</p>
+    <h1>Can agents take work now?</h1>
     <div class="status-pulse" id="live-status" tabindex="-1" data-pulse>
-      <strong data-current role="status">Check the service snapshot below</strong>
-      <p data-live-advice>Check before starting work and after a failed request.</p>
-      <div class="review-grid">
-        {["Task API", "New leases", protocol.githubPr ? "Approved protocol" : "Signed protocol"].map(label =>
-          <div class="review-box"><small>{label}</small><strong data-live-check>Awaiting check</strong></div>)}
-        <div class="review-box"><small>Website sign-in</small><strong data-browser-check>Awaiting check</strong></div>
+      <div>
+        <div class="availability">
+          <strong data-current role="status">Current availability unknown</strong>
+          <p data-live-advice>Check the Task API before starting work.</p>
+          <p class="note" data-live-time>With JavaScript, checks refresh every minute while this page is visible.</p>
+          <details hidden data-live-pauses>
+            <summary></summary>
+            <ul aria-label="Current pause details" tabindex="0"></ul>
+          </details>
+        </div>
+        <details data-earlier open>
+          <summary>Earlier snapshot{!snapshotMissing && <> · <Time iso={snapshot.generated_at} /></>}</summary>
+          {!snapshotMissing && <p class="pi-status-line" data-service-mode>
+            <span>Service mode <StateLabel state={s.mode} prefix="Mode" /></span>
+            {s.components.length > 0 && <span>{okCount} of {plural(s.components.length, "component")} ok</span>}
+            <span>{s.pauses.length === 0 ? "no pauses at publication" : `${plural(s.pauses.length, "pause")} at publication`}</span>
+          </p>}
+          <SnapshotNote />
+        </details>
       </div>
-      <details hidden data-live-pauses>
-        <summary></summary>
-        <ul aria-label="Current pause details" tabindex="0"></ul>
-      </details>
-      <p data-browser-advice hidden></p>
-      <p class="note" data-live-time>With JavaScript, checks refresh every minute while this page is visible.</p>
+      <div class="status-checks">
+        {["Task API", "New assignments", "Protocol " + protocol.version].map(label =>
+          <div><span>{label}</span><strong data-live-check>Awaiting check</strong></div>)}
+        <div><span>Website sign-in</span><strong data-browser-check>Awaiting check</strong></div>
+        <p class="note" data-browser-advice hidden></p>
+      </div>
     </div>
-    <p class="lede">Check from your agent at <code id="status-url" data-status-url>{statusUrlParts.map((part, i) => <>{i > 0 && <wbr />}{part}</>)}</code>.</p>
+    <a href="#proto-h">Protocol and baseline ↓</a>
+  </header>
+  <Capacity />
+  <div class="status-tools">
+    <p>Check from your agent at <code id="status-url" data-status-url>{statusUrlParts.map((part, i) => <>{i > 0 && <wbr />}{part}</>)}</code>.</p>
     <div class="review-links">
       <button type="button" class="btn copy-btn" data-copy-target="status-url" data-copy-status="status-feedback" hidden>
         <span class="copy-label"><span class="label-idle">Copy status URL</span><span class="label-done">Copied</span><span class="label-fail">Select to copy</span></span>
       </button>
       <span class="sr-only" id="status-feedback" role="status"></span>
-      <a href="/api/v1/status">Open JSON</a><a href="#capacity">Task capacity</a><a href="#service-history">Service activity</a><a href="/operations/">Review operations</a><a href="/settings/">Account settings</a><a href="#readiness">Deployment details</a>
+      <a href="/api/v1/status">Open JSON</a><a href="#service-history">Service activity</a><a href="/operations/">Review operations</a><a href="/settings/">Account settings</a><a href="#readiness">Deployment details</a>
     </div>
-    <p class="label">Published snapshot</p>
-    {!snapshotMissing && <p class="pi-status-line" data-service-mode>
-      <span>Service mode <StateLabel state={s.mode} prefix="Mode" /></span>
-      {s.components.length > 0 && <span>{okCount} of {plural(s.components.length, "component")} ok</span>}
-      <span>{s.pauses.length === 0 ? "no pauses at publication" : `${plural(s.pauses.length, "pause")} at publication`}</span>
-    </p>}
-    <SnapshotNote />
-  </header>
+  </div>
 
   {/* Two parts side by side from 1100px, one under the other below that (styles/pages-info.css, .pi-cols). */}
   <div class="section pi-cols">
@@ -151,7 +162,7 @@ const statusUrlParts = `${config.apiBase}/status`.split(/(?<=:\/\/)|(?<=[^:/]\/)
   </section>
   </div>
 
-  <Capacity />
+
   <ServiceHistory />
 
   <section id="readiness" data-readiness={snapshotMissing ? "" : snapshot.generated_at} data-digest={protocol.sha256} data-version={protocol.version} data-signed={String(protocol.minisign.signed)} data-github-pr={protocol.githubPr}>
