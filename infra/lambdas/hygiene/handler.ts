@@ -38,6 +38,7 @@ export interface GithubPort {
   listFiles(number: number): Promise<PrFile[]>;
   /** File text at a commit; undefined when missing or not text. */
   readFile(sha: string, path: string): Promise<string | undefined>;
+  queuedRevision?(number: number, group: string, files: PrFile[]): Promise<{ parent: string; changed: boolean }>;
   validRelease?(pr: PrDetails, group?: string): Promise<boolean>;
   protocolApproved?(pr: PrDetails): Promise<boolean>;
   listApprovals(number: number): Promise<{ user_id: number }[]>;
@@ -239,6 +240,10 @@ export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "mer
   const siteOrDocs = !filesIncomplete && isSiteOrDocsChange(files);
   const lease: LeaseVerification = siteOrDocs ? { status: "none" } : await verify(deps, pr, contents);
   const treeIssues = await deps.validateTree(pr, changed.map((f) => f.path), mergeGroupSha);
+  const queued = mergeGroupSha && gh.queuedRevision ? await gh.queuedRevision(number, mergeGroupSha, files) : undefined;
+  if (queued?.changed) {
+    treeIssues.push({ path: "merge", rule: "queue.head-changed", level: "error", message: "Requeue the latest PR revision" });
+  }
   const active = "protocol/protocol.txt";
   if (files.some(f => f.path === active || f.previous === active) && !await gh.validRelease?.(pr, mergeGroupSha)) {
     treeIssues.push({ path: active, rule: "protocol.release-record", level: "error", message: "Prepare this PR with scripts/protocol.mjs" });
