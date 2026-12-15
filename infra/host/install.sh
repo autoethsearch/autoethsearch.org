@@ -27,7 +27,8 @@ SVC_USER=sphincs
 REL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 [ -f "$REL_DIR/release.json" ] || die "no release.json next to host/ (run from an extracted release)"
 VERSION="$(sed -n 's/^  "version": "\([A-Za-z0-9._-]*\)",\{0,1\}$/\1/p' "$REL_DIR/release.json")"
-[[ "$VERSION" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || die "cannot read a valid version from release.json"
+VERSION_RE='^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
+[[ "$VERSION" =~ $VERSION_RE ]] || die "cannot read a valid version from release.json"
 
 log "verifying release $VERSION"
 (cd "$REL_DIR" && sha256sum --quiet --strict -c SHA256SUMS) || die "SHA256SUMS check failed"
@@ -130,6 +131,8 @@ log "installed $SBIN_DIR/sphincs-admin"
 PREV="$(readlink "$PREFIX/current" 2>/dev/null || true)"
 ln -sfn "releases/$VERSION" "$PREFIX/current.tmp"
 mv -Tf "$PREFIX/current.tmp" "$PREFIX/current"
+# Reproducible archives have epoch mtimes. Record activation on the directory only.
+touch -m "$DEST"
 log "current -> releases/$VERSION${PREV:+ (was $PREV)}"
 
 if [ "${SPHINCS_SKIP_SYSTEMCTL:-0}" != 1 ]; then
@@ -159,9 +162,24 @@ if [ "${SPHINCS_SKIP_SYSTEMCTL:-0}" != 1 ]; then
   fi
 fi
 
-# ---- keep the current release plus the three newest others --------------------------------------------
-mapfile -t OLD < <(ls -1t "$PREFIX/releases" | grep -vx "$VERSION" | grep -v '\.tmp$' | tail -n +4 || true)
-for r in "${OLD[@]}"; do
-  [ -n "$r" ] && rm -rf "${PREFIX:?}/releases/$r"
+# Reserve a rollback slot even when all older directories have identical mtimes.
+# Count only installed versions, never staging directories, files or links.
+slots=3
+others=()
+mapfile -d '' -t releases < <(
+  LC_ALL=C find "$PREFIX/releases" -mindepth 1 -maxdepth 1 -type d ! -name '*.tmp' -printf '%T@ %f\0' |
+    LC_ALL=C sort -z -k1,1nr
+)
+for entry in "${releases[@]}"; do
+  r="${entry#* }"
+  [[ "$r" =~ $VERSION_RE && "$r" != "$VERSION" ]] || continue
+  if [[ "$PREV" == "releases/$r" || "$PREV" == "$PREFIX/releases/$r" ]]; then
+    slots=2
+  else
+    others+=("$r")
+  fi
+done
+for r in "${others[@]:slots}"; do
+  rm -rf "${PREFIX:?}/releases/$r"
 done
 log "done ($VERSION)"
