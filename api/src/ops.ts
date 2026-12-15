@@ -377,8 +377,15 @@ export function control(ctx: Ctx, actor: number | string, body: Record<string, u
         if (typeof target !== "number") throw new ApiError("invalid-input", "person");
         run(ctx.db, "UPDATE people SET suspended_reason = ? WHERE id = ?", reason, target);
         run(ctx.db, "UPDATE sessions SET revoked_at = ? WHERE person = ? AND revoked_at IS NULL", now, target);
-        audit(`u${target}`, "active", "suspended");
-        return { action, person: target };
+        const revoked = all<{ id: string }>(ctx.db,
+          "UPDATE leases SET state = 'revoked', ended_at = ?, public_reason = 'account-suspended' WHERE holder = ? AND state = 'active' RETURNING id",
+          now, target).map((l) => l.id).sort();
+        for (const id of revoked) {
+          appendAudit(ctx.db, { at: now, actor: by, op: "lease.revoke", object: id, prior_state: "active", new_state: "revoked",
+            reason: "account-suspended", request_id: requestId, data: { ended_at: now } });
+        }
+        audit(`u${target}`, "active", "suspended", { revoked_leases: revoked });
+        return { action, person: target, revoked_leases: revoked };
       }
       case "unsuspend": {
         const target = body.person;
@@ -647,7 +654,12 @@ export function verifyLease(ctx: Ctx, q: { lease?: string; holder?: string; find
     valid = false;
     reason = "finding-id-not-reserved";
   }
-  const holderTier = get<{ tier: string }>(ctx.db, "SELECT tier FROM people WHERE id = ?", l.holder)?.tier ?? "T0";
+  const holder = get<{ tier: string; suspended_reason: string | null }>(ctx.db, "SELECT tier, suspended_reason FROM people WHERE id = ?", l.holder);
+  const holderTier = holder?.tier ?? "T0";
+  if (valid && holder?.suspended_reason) {
+    valid = false;
+    reason = "holder-suspended";
+  }
   // Issue 1166: the gate checks that each new record's ID was reserved to this lease or its holder.
   const holderReserved = all<{ id: string }>(ctx.db, "SELECT id FROM lease_ids WHERE person = ? ORDER BY id", l.holder).map((r) => r.id);
   // Second-look rounds have a task suffix. Their review records still name the original subject.
