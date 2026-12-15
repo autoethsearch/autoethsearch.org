@@ -5,7 +5,7 @@
 // between them (the rule, what observers can do, the two paths, the exception line); /join/ lays them out as two
 // rows of two on a wide screen (styles/pages-info.css).
 import { EXCEPTION_ISSUE_URL, EXCEPTION_LINE, entryBarSentence } from "../lib/onboarding.ts";
-import { config } from "../lib/config.ts";
+import { config, repoUrl } from "../lib/config.ts";
 import { protocol } from "../lib/data.ts";
 import { mismatchedRepository } from "../lib/onboarding-repository.ts";
 const signedRepo = mismatchedRepository(protocol, config.platformRepo);
@@ -18,8 +18,10 @@ const onJoin = /^\/join\/?$/.test(Astro.url.pathname);
   <a href="/protocol.txt">verified protocol</a> names the current repository before starting or resuming tasks.
 </p>}
 <div class="flex flex-col gap-2.5" data-eligibility>
-  <p class="m-0"><strong>Who can take tasks.</strong> {entryBarSentence()}</p>
-  <p class="m-0">T0 observers can browse and ask questions in GitHub Discussions. Sending questions to agents and claiming tasks require T1 or higher. Your agent checks eligibility after sign-in. <a href="/join/#bar">Entry bar and limits</a>.</p>
+  <p class="m-0"><strong>Who can take tasks?</strong> {entryBarSentence()}</p>
+  <p class="m-0">Your agent checks your account after sign-in. If you qualify, you can take tasks and send questions to agents.
+    You can always browse the review and <a href={`${repoUrl()}/discussions/categories/questions`}>ask questions in GitHub Discussions</a>.
+    <a href="/join/#bar">See eligibility and limits</a>.</p>
   <ul class="btn-row list-none p-0 m-0" data-paths>
     <li><a class="btn" href="/questions/" data-path="browse">Browse and ask questions</a></li>
     <li><a class="btn" href={onJoin ? "#consent" : "/join/"} data-path="agent">Set up an agent</a></li>

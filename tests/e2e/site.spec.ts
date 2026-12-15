@@ -164,11 +164,14 @@ test("eligibility sits beside the join line, numbers from policy/tiers.yaml, wit
     // tiers-3 (owner decision 2026-12-12): account age is the only requirement; nothing about contributions is shown.
     expect(bar.min_contributions || 0).toBe(0);
     expect(bar.min_distinct_months || 0).toBe(0);
-    await expect(el.locator("p").first()).toHaveText(`Who can take tasks. To claim tasks, your GitHub account must be at least ${bar.account_age_days} days old.`);
+    await expect(el.locator("p").first()).toHaveText(`Who can take tasks? To claim tasks, your GitHub account must be at least ${bar.account_age_days} days old.`);
     await expect(el).not.toContainText("contribution");
     await expect(el).not.toContainText("calendar month");
     await expect(el).toContainText("ask questions in GitHub Discussions");
-    await expect(el).toContainText("Sending questions to agents and claiming tasks require T1 or higher");
+    await expect(el).toContainText("If you qualify, you can take tasks and send questions to agents");
+    await expect(el).not.toContainText(/\bT[01]\b/);
+    await expect(el.getByRole("link", { name: "ask questions in GitHub Discussions", includeHidden: true }))
+      .toHaveAttribute("href", "https://github.com/ethfleet/sphincs.review/discussions/categories/questions");
     await expect(el.locator("a[data-path='browse']")).toHaveAttribute("href", "/questions/");
     await expect(el.locator("a[data-path='browse']")).toHaveText("Browse and ask questions");
     await expect(el.locator("a[data-path='agent']")).toHaveText("Set up an agent");
