@@ -10,15 +10,15 @@ import { expect, test, type Page } from "@playwright/test";
 const ROUTES = [...(readFileSync(resolve(process.cwd(), "tests/e2e/site.spec.ts"), "utf8").match(/const ROUTES = \[([\s\S]*?)\];/)?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
 
 const ENTRIES: [label: string, href: string][] = [
-  ["News", "/news/"], ["Board", "/board/"], ["Findings", "/findings/"], ["Live", "/fleet/"], ["Leaderboard", "/leaderboards/"], ["Guide", "/sphincs/"], ["About", "/about/"], ["Join", "/join/"],
+  ["News", "/news/"], ["Board", "/board/"], ["Research", "/findings/"], ["Live", "/fleet/"], ["Leaderboard", "/leaderboards/"], ["About", "/about/"], ["Join", "/join/"],
 ];
 // One drill-down per section and kind (full list, facet page, detail page, node page by id prefix, old About sub-page).
 const DRILL_DOWNS: [route: string, label: string][] = [
-  ["/findings/FND-000001/", "Findings"], ["/findings/state/intake/", "Findings"], ["/questions/", "Findings"], ["/leads/LEAD-000001/", "Findings"], ["/graveyard/", "Findings"],
-  ["/board/kind/area-review/", "Board"], ["/activity/findings/", "Live"], ["/node/TASK-000001/", "Board"], ["/node/REV-000001/", "Board"],
+  ["/findings/FND-000001/", "Findings"], ["/findings/state/intake/", "Findings"], ["/leads/LEAD-000001/", "Leads"],
+  ["/board/kind/area-review/", "Board"], ["/activity/findings/", "Feed"], ["/node/TASK-000001/", "Board"], ["/node/REV-000001/", "Board"],
   ["/leaderboards/reviews/30d/", "Leaderboard"], ["/people/", "Leaderboard"], ["/people/alice-fixture/", "Leaderboard"],
-  ["/baseline/", "Guide"], ["/learn/", "Guide"], ["/node/SPC-profiles/", "Guide"], ["/node/CON-merkle-tree/", "Guide"], ["/node/PIN-R0-spec/", "Guide"],
-  ["/status/", "About"], ["/audit/", "About"], ["/orchestrator/", "About"], ["/data/", "About"], ["/about/independence/", "About"], ["/about/governance/", "About"], ["/about/licenses/", "About"],
+  ["/learn/", "leanSPHINCS"], ["/node/SPC-profiles/", "leanSPHINCS"], ["/node/CON-merkle-tree/", "leanSPHINCS"], ["/node/PIN-R0-spec/", "leanSPHINCS"],
+  ["/audit/", "About"], ["/orchestrator/", "About"], ["/data/", "About"], ["/about/independence/", "About"], ["/about/governance/", "About"], ["/about/licenses/", "About"],
 ];
 
 const mainNav = (page: Page) => page.locator("body > header nav[aria-label='Main']");
@@ -42,7 +42,7 @@ test("header: brand, primary destinations in order, one theme button and a compa
     await expect(brand).toHaveAttribute("href", "/");
     await expect(brand).toHaveCSS("font-weight", "700");
     expect(await brand.evaluate((el) => getComputedStyle(el).fontFamily)).toContain("DM Sans");
-    await expect(header.locator("a[href]")).toHaveCount(16);
+    await expect(header.locator("a[href]")).toHaveCount(22);
     await expect(header.locator("[data-menu-progress], [data-menu-rank]")).toHaveCount(2);
     await expect(header.locator("[data-menu-progress]:visible, [data-menu-rank]:visible")).toHaveCount(0);
     await expect(header.locator("[data-sign-in]")).toHaveAttribute("href", "/settings/");
@@ -85,7 +85,7 @@ test("each of the main pages marks its own entry with aria-current=page and show
     const marked = mainNav(page).locator("[data-nav][aria-current]");
     await expect(marked, href).toHaveCount(1);
     await expect(marked, href).toHaveText(label);
-    await expect(marked, href).toHaveAttribute("aria-current", label === "Live" ? "true" : "page");
+    await expect(marked, href).toHaveAttribute("aria-current", ["Research", "About", "Live"].includes(label) ? "true" : "page");
     await expect(page.locator("[data-back-link]"), href).toHaveCount(0);
   }
 });
@@ -112,7 +112,11 @@ for (const [route, label] of DRILL_DOWNS) {
   test(`drill-down ${route} shows one back link to ${label} above its h1 and marks that entry`, async ({ page }) => {
     const res = await page.goto(route);
     expect(res?.status()).toBe(200);
-    const href = ENTRIES.find(([l]) => l === label)![1];
+    const section: Record<string, [string, string]> = {
+      Findings: ["Research", "/findings/"], Leads: ["Research", "/leads/"],
+      leanSPHINCS: ["About", "/sphincs/"], Feed: ["Live", "/activity/"],
+    };
+    const [parent, href] = section[label] ?? ENTRIES.find(([l]) => l === label)!;
     const back = page.locator("main [data-back-link]");
     await expect(back).toHaveCount(1);
     await expect(back).toHaveText(`← ${label}`);
@@ -124,7 +128,7 @@ for (const [route, label] of DRILL_DOWNS) {
     })).toBe(true);
     const marked = mainNav(page).locator("[data-nav][aria-current]");
     await expect(marked).toHaveCount(1);
-    await expect(marked).toHaveText(label);
+    await expect(marked).toHaveText(parent);
     await expect(marked).toHaveAttribute("aria-current", "true");
     // Quiet: Plex Sans 15px, muted, no box.
     await expect(back).toHaveCSS("font-size", "15px");
@@ -156,8 +160,9 @@ test("footer groups the main destinations and links to the repository, feed and 
   const footer = page.locator("body > footer");
   const nav = footer.locator("nav[aria-label='Footer'] a");
   await expect(footer.locator(".footer-nav .label")).toHaveText(["Research", "Live", "Community", "Project"]);
-  for (const [label, href] of ENTRIES) await expect(nav.and(page.locator(`[href="${href}"]`))).toHaveText(label);
-  await expect(footer.locator(".footer-nav > div").nth(1).locator("a")).toHaveText(["Live", "Desk", "Rel", "Feed"]);
+  for (const [, href] of ENTRIES) await expect(nav.and(page.locator(`[href="${href}"]`))).toHaveCount(1);
+  await expect(footer.locator(".footer-nav > div").first().locator("a")).toHaveText(["Findings", "Questions", "Leads", "Graveyard", "Research map"]);
+  await expect(footer.locator(".footer-nav > div").nth(1).locator("a")).toHaveText(["Board", "Live", "Desk", "Rel", "Feed"]);
   await expect(footer.locator(".brand")).toHaveAttribute("href", "/");
   await expect(footer.getByLabel("GitHub repository")).toHaveAttribute("href", "https://github.com/ethfleet/sphincs.review");
   await expect(footer.locator("[aria-current]")).toHaveCount(0);
@@ -248,9 +253,10 @@ test("the container is 1360px of content at a 1920px window, shared by header, m
 test("the header is plain links: it works with JavaScript off and by keyboard", async ({ page, javaScriptEnabled }) => {
   await page.goto("/");
   if (!javaScriptEnabled) await expect(page.locator("[data-theme-toggle]")).toBeHidden();
-  await mainNav(page).getByRole("link", { name: "About", exact: true }).click();
+  await mainNav(page).locator("summary[data-nav=about]").click();
+  await mainNav(page).locator('a[href="/about/"]').click();
   await expect(page).toHaveURL(/\/about\/$/);
-  await expect(mainNav(page).locator("a[aria-current='page']")).toHaveText("About");
+  await expect(mainNav(page).locator("a[aria-current='page'] strong")).toHaveText("What's this?");
   await mainNav(page).getByRole("link", { name: "Leaderboard", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/leaderboards\/$/);
@@ -270,7 +276,7 @@ test("phone header: all primary destinations in four rows, targets at least 44px
       await expect(menu).toHaveAttribute("aria-expanded", "true");
     }
     const boxes = await mainNav(page).locator("[data-nav]").evaluateAll((as) => as.map((a) => { const r = a.getBoundingClientRect(); return { top: Math.round(r.top), left: r.left, right: r.right, height: r.height, width: r.width }; }));
-    expect(boxes).toHaveLength(8);
+    expect(boxes).toHaveLength(7);
     for (const b of boxes) {
       expect(b.height).toBeGreaterThanOrEqual(44);
       expect(b.width).toBeGreaterThanOrEqual(44); // a short entry ("Join", "Board") is a full target too
@@ -360,7 +366,7 @@ test("system appearance and the theme control work when storage is blocked", asy
 
 test("Live opens with the keyboard and links to all four work views", async ({ page, javaScriptEnabled }) => {
   await page.goto("/");
-  const live = mainNav(page).locator("[data-live-menu]");
+  const live = mainNav(page).locator("[data-group=live]");
   const toggle = live.locator("summary");
   await toggle.focus();
   await page.keyboard.press("Enter");
@@ -389,14 +395,41 @@ test("Live opens with the keyboard and links to all four work views", async ({ p
 test("mobile Live menu leaves adjacent links reachable on the first tap", async ({browser, javaScriptEnabled}) => {
   const page = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true, javaScriptEnabled });
   try {
-    for (const id of ["findings","leaderboard","join"]) {
+    for (const id of ["board","leaderboard","join"]) {
       await page.goto("/");
       if (javaScriptEnabled) await page.locator(".nav-toggle").tap();
-      await page.locator("[data-live-menu] summary").tap();
+      await page.locator("[data-group=live] summary").tap();
       const link = page.locator(`[data-nav="${id}"]`);
       const href = await link.getAttribute("href");
       await link.tap();
       await expect(page).toHaveURL(new URL(href!,page.url()).href);
     }
   } finally { await page.context().close(); }
+});
+
+test("Research and About open one at a time and link directly to each destination", async ({ page }) => {
+  for (const width of [1440, 1000, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    const toggle = page.locator(".nav-toggle");
+    if (await toggle.isVisible()) await toggle.click();
+    for (const [name, labels] of Object.entries({
+      research: ["Findings", "Questions", "Leads", "Graveyard"],
+      about: ["What's this?", "What's leanSPHINCS?", "How it works", "Source versions", "Status"],
+    })) {
+      const group = mainNav(page).locator(`[data-group="${name}"]`);
+      await group.locator("summary").click();
+      await expect(mainNav(page).locator("details[open]")).toHaveCount(1);
+      await expect(group.locator("a strong")).toHaveText(labels);
+      for (const link of await group.locator("a").all()) {
+        const box = (await link.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(width);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      }
+    }
+    await mainNav(page).locator('a[href="/sphincs/"]').click();
+    await expect(page).toHaveURL(/\/sphincs\/$/);
+    await expect(page.locator("[data-back-link]")).toHaveCount(0);
+  }
 });
