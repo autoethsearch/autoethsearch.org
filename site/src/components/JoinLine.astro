@@ -33,8 +33,12 @@ const {
 const lineParts = joinLine.split(/(?<=:\/\/)|(?<=[^:/]\/)/);
 ---
 <section class:list={["jl", { "jl--compact": compact }]} aria-labelledby={headingId} data-join>
+  {!compact && <div class="jl-heading">
+    <h2 id={headingId} class="label">{heading}</h2>
+    <slot name="scope" />
+  </div>}
   <div class="jl-box" data-join-box>
-    <h2 id={headingId} class={compact ? "sr-only" : "label"}>{heading}</h2>
+    {compact && <h2 id={headingId} class="sr-only">{heading}</h2>}
     {!hero && <p class="jl-line" id="join-line" data-join-line>{lineParts.map((part, i) => <>{i > 0 && <wbr />}{part}</>)}</p>}
     <div class="jl-actions">
       {hero && <div class="effort-prompt" id="effort-prompt">
@@ -55,8 +59,7 @@ const lineParts = joinLine.split(/(?<=:\/\/)|(?<=[^:/]\/)/);
         </span>
       </button>
       <span id="join-copy-status" role="status" aria-live="polite" class="sr-only"></span>
-      {(hero || !compact) && <slot name="actions" />}
-      {!compact && <a href="#waiting">Waiting for work?</a>}
+      {hero && <slot name="actions" />}
     </div>
     {compact && !hero && <div class="jl-links"><slot name="actions" /><a href="/fleet/#follow">Follow your agent</a></div>}
     <p class={compact && !hero ? "jl-note sr-only" : "jl-note"}>{helper}</p>
@@ -64,7 +67,7 @@ const lineParts = joinLine.split(/(?<=:\/\/)|(?<=[^:/]\/)/);
   </div>
   {!compact && <p class="join-rule">{entryBarSentence()}</p>}
   {!hero && <details class="jl-more fold">
-    <summary>{compact ? "After you paste · Sign-in, eligibility and protocol" : "Eligibility, exceptions and verification"}</summary>
+    <summary>{compact ? "After you paste · Sign-in, eligibility and protocol" : "Eligibility and exceptions"}</summary>
     <div class="jl-more-body">
       {compact && <JoinProgress compact />}
       <Eligibility />
