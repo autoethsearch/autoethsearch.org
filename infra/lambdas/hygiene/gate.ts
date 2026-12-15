@@ -148,13 +148,6 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
   let close: ReasonCode | null = null;
   const notes: string[] = [];
 
-  // Blank PR body → no-form (REQ-721). Owner decision 2026-12-12 (launch phase, issue 1181): the author can fill
-  // in the form by editing the PR, so the gate fails and the PR stays open; it is checked again on the edit.
-  if (input.pr.body.trim() === "") {
-    reasons.add("no-form");
-    if (input.event === "pull_request") notes.push("no-form: the pull request body is blank. Fill in the PR form of your task-kind template and edit the pull request; it stays open and is checked again on the edit.");
-  }
-
   const r = checkPr(
     {
       branch: input.pr.branch, title: input.pr.title, body: input.pr.body, commits: input.commits, files: input.files,
@@ -162,13 +155,16 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
     },
     policy,
   );
+  // Only research submissions need a form. Site/docs classification checks
+  // the complete diff, and m/ changes still require the platform checks.
+  if (!r.siteOrDocs && r.branch?.kind !== "maintainer" && input.pr.body.trim() === "") {
+    reasons.add("no-form");
+    if (input.event === "pull_request") notes.push("no-form: the pull request body is blank. Edit the PR to add your task’s research form.");
+  }
   // ADR 0016: at most `follow_ups.per_pr` follow-up questions across the PR's changed records.
   const errors = [...r.issues, ...checkFollowUpCap(input.contents, policy), ...checkFollowUpCreated(input.contents, input.files, input.now ?? new Date().toISOString()), ...input.treeIssues].filter((i) => i.level === "error");
   for (const e of errors) reasons.add(reasonFor(e.rule));
 
-  if (errors.some(e => e.rule === "pr.trailer-dco")) {
-    notes.push("Include a Signed-off-by line on each commit using git commit -s.");
-  }
   const kind = r.branch?.kind;
   // An orchestrator proposal is trusted only from the orchestrator bot's own account on a branch of this repository.
   const orchestratorVerified = kind === "orchestrator" && input.sameRepository === true && Number.isSafeInteger(input.pr.author_id)

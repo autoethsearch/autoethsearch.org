@@ -168,27 +168,30 @@ describe("sphincs-gate", () => {
     // T0 stays closed whatever the limit
     expect(evaluateGate(base({ author: { tier: "T0", open_prs: 0, maintainer: false, open_prs_limit: 20 } }), policy).close).toBe("tier-t0");
   });
-  it("fails blank bodies with no-form but keeps the PR open for the author to fill in the form (REQ-721, issue 1181)", () => {
-    const d = evaluateGate(base({ pr: { ...base().pr, body: "  " } }), policy);
-    expect(d.conclusion).toBe("failure");
-    expect(d.reasons).toContain("no-form");
-    expect(d.close).toBeNull();
-    expect(d.notes.join("\n")).toContain("no-form: the pull request body is blank");
+  it("keeps a research PR open but blocks a blank form at review and in the queue (REQ-721)", () => {
+    for (const event of ["pull_request", "merge_group"] as const) {
+      const d = evaluateGate(base({ event, pr: { ...base().pr, body: "  " } }), policy);
+      expect(d.conclusion).toBe("failure");
+      expect(d.reasons).toContain("no-form");
+      expect(d.issues.map(i => i.rule)).toContain("pr.org-only-tick");
+      expect(d.close).toBeNull();
+      if (event === "pull_request") expect(d.notes.join("\n")).toContain("no-form: the pull request body is blank");
+    }
   });
-  it("fails an approved platform PR with a blank body in the merge queue without closing it", () => {
-    const group = base({
-      event: "merge_group",
-      pr: { ...base().pr, branch: "m/gate", title: "infra: update gate", body: "Update gate checks." },
+  it("allows blank bodies for approved m/ platform PRs and still checks trailers and approval", () => {
+    const update = base({
+      pr: { ...base().pr, branch: "m/gate", title: "infra: update gate", body: " \n\t" },
       commits: [{ sha: "c".repeat(40), message: "infra: update gate\n\nAgent: x/y\nTask: none\nSigned-off-by: A <a@b>\n" }],
       files: [{ path: "infra/lambdas/hygiene/gate.ts", status: "modified", bytes: 1000 }],
       contents: {}, lease: { status: "none" },
       approvals: [{ user_id: 1, tier: "T3", maintainer: true, involved: false }],
     });
-    expect(evaluateGate(group, policy).conclusion).toBe("success");
-    const d = evaluateGate({ ...group, pr: { ...group.pr, body: " \n\t" } }, policy);
-    expect(d.conclusion).toBe("failure");
-    expect(d.reasons).toEqual(["no-form"]);
-    expect(d.close).toBeNull();
+    for (const event of ["pull_request", "merge_group"] as const) {
+      expect(evaluateGate({ ...update, event }, policy).conclusion).toBe("success");
+      expect(evaluateGate({ ...update, event, approvals: [] }, policy).reasons).toEqual(["platform-approval-required"]);
+      const commits = [{ sha: "c".repeat(40), message: "infra: update gate" }];
+      expect(evaluateGate({ ...update, event, commits }, policy).reasons).toEqual(["trailers"]);
+    }
   });
   it("fails missing trailers", () => {
     const d = evaluateGate(base({ commits: [{ sha: "c".repeat(40), message: "x\n\nAgent: a/b\n" }] }), policy);

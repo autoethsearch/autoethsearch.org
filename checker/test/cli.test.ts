@@ -83,8 +83,8 @@ describe("lint-pr-body (REQ-1218, before the PR is opened)", () => {
     expect(r.stdout).toMatch(/^ok: /);
     expect(spawnSync("bun", [cli, "lint-pr-body", f], { encoding: "utf8", cwd: ROOT }).status).toBe(0);
   });
-  it("passes the repository's own PR template", () => {
-    expect(run(join(ROOT, ".github/pull_request_template.md"), ROOT).status).toBe(0);
+  it("passes the opt-in research PR template", () => {
+    expect(run(join(ROOT, ".github/PULL_REQUEST_TEMPLATE/research.md"), ROOT).status).toBe(0);
   });
   it("exits 2 without a file or with an unreadable one", () => {
     expect(run().status).toBe(2);

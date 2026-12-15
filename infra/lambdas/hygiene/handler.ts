@@ -43,7 +43,7 @@ export interface GithubPort {
   signedMaintainerHead?(pr: PrDetails, commits: string[]): Promise<boolean>;
   expectedBaseline?(pr: PrDetails, contents: Record<string, string>): Promise<Map<string, string> | undefined>;
   isMaintainer(userId: number): Promise<boolean>;
-  postCheckRun(run: { name: string; head_sha: string; external_id: string; conclusion: "success" | "failure"; output: { title: string; summary: string } }): Promise<void>;
+  postCheckRun(run: { name: string; head_sha: string; external_id: string; details_url?: string; conclusion: "success" | "failure"; output: { title: string; summary: string } }): Promise<void>;
   setLabels(number: number, change: { add: string[]; remove: string[] }): Promise<void>;
   close(number: number, reason: string): Promise<void>;
   /**
@@ -103,7 +103,7 @@ export interface HygieneDeps {
 }
 
 /**
- * Parse the PR form: the fenced `key: value` blocks of the PR template (.github/pull_request_template.md), and the
+ * Parse the PR form: the fenced `key: value` blocks of the PR template (.github/PULL_REQUEST_TEMPLATE/research.md), and the
  * `- key: value` list items of the task-kind templates (protocol/templates/<kind>.md, protocol 6.5), which is how
  * an agent following its template writes the form (issue 754). A list item counts only when its value is one token.
  * Last, a bare `key: value` line outside the fenced blocks, starting at the line's first column (a form written as
@@ -263,6 +263,22 @@ export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "mer
   return { pr, decision };
 }
 
+const SIGNOFF_GUIDE = "https://github.com/ethfleet/sphincs.review/blob/main/CONTRIBUTING.md#fix-a-missing-sign-off";
+
+// Keep the structured report intact for automated readers. Use only fixed text
+// and a trusted URL for the guidance GitHub displays above it (REQ-577).
+export function withSignoffHelp(output: { title: string; summary: string }, decisions: GateDecision[]) {
+  const missingBlock = decisions.some(d => d.issues.some(i => i.rule === "pr.trailers"));
+  if (!missingBlock && !decisions.some(d => d.issues.some(i => i.rule === "pr.trailer-dco"))) return { output };
+  const title = missingBlock ? "Fix the commit message" : "Fix the DCO sign-off";
+  const fix = missingBlock
+    ? "End the commit message with `Agent`, `Task` and `Signed-off-by` on consecutive lines after a blank line."
+    : "Add or correct `Signed-off-by: Your Name <email>` in the final block of the commit message.";
+  const help = fix + " Editing the PR description won’t fix this.\n\n"
+    + `[How to fix the sign-off](${SIGNOFF_GUIDE}) · For research, ask your agent to amend the existing commit.\n\n`;
+  return { details_url: SIGNOFF_GUIDE, output: { title: `${CHECK_NAME}: ${title}`, summary: help + output.summary } };
+}
+
 /** Check-run text is built only from structured fields (REQ-577): reason codes, rule IDs and paths. */
 export function checkOutput(d: GateDecision): { title: string; summary: string } {
   const lines = [`status: ${d.summary.status}`, `reasons: ${d.summary.reasons.join(", ")}`, `errors: ${d.summary.error_count}`, `flags: ${d.summary.flag_count}`];
@@ -387,7 +403,10 @@ export async function handleHygiene(event: NormalizedEvent, deps: HygieneDeps): 
     await deps.github.postCheckRun({
       name: CHECK_NAME, head_sha: event.merge_group.head_sha, external_id: "merge-group",
       conclusion: nums.length > 0 && failing.length === 0 ? "success" : "failure",
-      output: { title: `${CHECK_NAME}: merge group`, summary: "```\n" + summary.join("\n") + "\n```" },
+      ...withSignoffHelp(
+        { title: `${CHECK_NAME}: merge group`, summary: "```\n" + summary.join("\n") + "\n```" },
+        failing.map(x => x.decision),
+      ),
     });
     return res;
   }
@@ -417,7 +436,10 @@ async function handlePrGate(deps: HygieneDeps, number: number, kind: string): Pr
     guardFailure = { error };
   }
   if (!guardFailure && !res.skipped && (!invalidationFailure || decision.conclusion === "failure")) {
-    await deps.github.postCheckRun({ name: CHECK_NAME, head_sha: pr.head_sha, external_id: `pr:${pr.number}`, conclusion: decision.conclusion, output: checkOutput(decision) });
+    await deps.github.postCheckRun({
+      name: CHECK_NAME, head_sha: pr.head_sha, external_id: `pr:${pr.number}`, conclusion: decision.conclusion,
+      ...withSignoffHelp(checkOutput(decision), [decision]),
+    });
   }
   if (decision.labels.add.length || decision.labels.remove.length) await deps.github.setLabels(pr.number, decision.labels);
   if (decision.close && !REVIEW_REEVALUATE.test(kind) && kind !== RECHECK_KIND) {
