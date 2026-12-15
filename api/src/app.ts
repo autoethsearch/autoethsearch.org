@@ -175,8 +175,9 @@ export function createApp(deps: Deps): App {
   }
 
   /** Public reads are served from a 15 s snapshot cache (REQ-604): bounded LRU, stale entries dropped on access. */
-  function cached(c: Context<Env>, produce: () => { status: number; body: unknown }): Response {
+  async function cached(c: Context<Env>, produce: () => { status: number; body: unknown }): Promise<Response> {
     publicRead(c);
+    if (c.req.path === "/api/v1/status") await ctx.upstreamHead?.prepareStatus(ctx);
     // A cached status must not outlive the upstream check. The pending
     // response is reusable locally only until the shared lookup completes.
     const upstream = c.req.path === "/api/v1/status" || c.req.path === "/api/v1/snapshot" ? ctx.upstreamHead?.status(ctx) : undefined;
