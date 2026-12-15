@@ -11,6 +11,7 @@ const parent = "a".repeat(40);
 const group = "b".repeat(40);
 const head = "c".repeat(40);
 const merge = "d".repeat(40);
+const ancestor = "e".repeat(40);
 const dirs: string[] = [];
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -21,12 +22,22 @@ function compare(files: PrFile[], built: Record<string, string>, options: {
   extraPage?: string;
   merged?: string;
   mergeParents?: string[];
+  original?: string;
+  prior?: string;
+  current?: string;
+  comparedHead?: string;
 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "queue-head-"));
   dirs.push(dir);
   const pr = { head: { sha: head }, merge_commit_sha: options.merged ? merge : null } as GhPull;
   const gh = {
-    request: async (_method: string, _path: string, request: { query: { page: number } }) => {
+    repo: "ethfleet/sphincs.review",
+    request: async (_method: string, path: string, request: { query: { page: number } }) => {
+      if (path.includes("/compare/")) {
+        expect(path).toBe(`/repos/ethfleet/sphincs.review/compare/${parent}...${head}`);
+        return { data: { base_commit: { sha: parent }, merge_base_commit: { sha: ancestor },
+          commits: [{ sha: options.comparedHead ?? head }] } };
+      }
       const first = request.query.page === 1;
       const paths: PrFile[] = first ? options.paths ?? files : [{ path: options.extraPage!, status: "added" }];
       return {
@@ -38,7 +49,8 @@ function compare(files: PrFile[], built: Record<string, string>, options: {
   } as unknown as GitHubClient;
   const trees = {
     file: async (sha: string, path: string) => {
-      const value = sha === group ? built[path] : sha === head ? "current" : options.merged;
+      const value = sha === group ? built[path] : sha === head ? options.current ?? "current"
+        : sha === ancestor ? options.original : sha === parent ? options.prior : options.merged;
       if (value === undefined) return undefined;
       const abs = join(dir, sha);
       writeFileSync(abs, value);
@@ -72,5 +84,34 @@ describe("each queue entry is checked against its own squash parent", () => {
     expect((await compare(files, { a: "combined" }, { merged: "combined" })).changed).toBe(false);
     expect((await compare(files, { a: "combined" }, { merged: "other" })).changed).toBe(true);
     expect((await compare(files, { a: "combined" }, { merged: "combined", mergeParents: [parent, group] })).changed).toBe(true);
+  });
+
+  it("accepts #122's cold status change when #140 also changed the file after the test merge", async () => {
+    const files: PrFile[] = [{ path: "a", status: "modified" }];
+    const original = "cached\nread\nleases\nold headers\n";
+    const current = "async cached\nawait lookup\nread\nleases\nold headers\n";
+    const prior = "cached\nread\nleases\nnew headers\n";
+    const combined = "async cached\nawait lookup\nread\nleases\nnew headers\n";
+    const opts = { merged: current, mergeParents: [ancestor, head], original, prior, current };
+    expect((await compare(files, { a: combined }, opts)).changed).toBe(false);
+    expect((await compare(files, { a: combined }, { ...opts, current: prior, prior: current })).changed).toBe(false);
+    for (const a of [prior, combined.trimEnd(), combined.replace("await lookup", "old lookup"), combined + "extra"]) {
+      expect((await compare(files, { a }, opts)).changed).toBe(true);
+    }
+    for (const override of [{ current: current + "new push" }, { prior: undefined }, { original: undefined },
+      { mergeParents: [ancestor, group] }, { paths: [] }]) {
+      expect((await compare(files, { a: combined }, { ...opts, ...override })).changed).toBe(true);
+    }
+    await expect(compare(files, { a: combined }, { ...opts, comparedHead: group })).rejects.toThrow("incomplete queue merge base");
+  });
+
+  it.each([
+    ["a\nb\nc", "A\nb\nc", "X\nb\nc", "A\nX\nb\nc"],
+    ["a\nb\nc", "A\nb\nc", "a\nB\nc", "A\nB\nc"],
+    ["a\nb\nc", "a\na\nb\nc", "a\nb\nC", "a\na\nb\nC"],
+    ["a\nb\0\nc", "A\nb\0\nc", "a\nb\0\nC", "A\nb\0\nC"],
+  ])("rejects ambiguous or binary edits with a stale test merge (%#)", async (original, current, prior, combined) => {
+    const opts = { merged: current, mergeParents: [ancestor, head], original, prior, current };
+    expect((await compare([{ path: "a", status: "modified" }], { a: combined }, opts)).changed).toBe(true);
   });
 });
