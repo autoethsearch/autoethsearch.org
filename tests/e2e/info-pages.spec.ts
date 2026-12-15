@@ -34,8 +34,12 @@ test.describe("about: overview and detail pages", () => {
     await expect(links).toHaveText(["shrincs.review", "OpenGoat.com"]);
     await expect(links.first()).toHaveAttribute("href", "https://shrincs.review/");
     await expect(links.last()).toHaveAttribute("href", "https://opengoat.com/about");
+    await page.evaluate(() => document.fonts.ready);
     const first = (await links.first().boundingBox())!;
-    expect((await links.last().boundingBox())!.y).toBeGreaterThanOrEqual(first.y + first.height);
+    const last = (await links.last().boundingBox())!;
+    expect(last.y).toBe(first.y);
+    expect(last.x).toBeGreaterThan(first.x + first.width);
+    await expect(links.last()).toHaveCSS("font-size", await links.first().evaluate(a => getComputedStyle(a).fontSize));
 
     const ops = page.locator("[data-operations] > li");
     await expect(ops).toHaveCount(OPERATIONS.length);
