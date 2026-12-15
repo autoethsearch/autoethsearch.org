@@ -22,6 +22,7 @@ import { TaskApiError, type TaskApiClient } from "../lib/task-api.ts";
 import { realSleep, type FetchLike, type Sleep } from "../lib/ports.ts";
 import { extractTarGz, type TarLimits } from "../lib/tar.ts";
 import type { NormalizedEvent } from "../webhook-ingest/core.ts";
+import { queuedRevision } from "./queue-head.ts";
 import { expectedBaseline } from "./baseline.ts";
 import { signedMaintainerHead } from "./development.ts";
 import type { GithubPort, PrDetails, TaskApiPort } from "./handler.ts";
@@ -238,6 +239,7 @@ export const POST_NETWORK_RETRIES = 3;
 
 export function makeGithubPort(gh: GitHubClient, trees: HeadTrees, trusted: TrustedConfig, event: NormalizedEvent, read: FetchLike = fetch): GithubPort {
   const pulls = new Map<number, Promise<GhPull>>();
+  const squashes = new Map<number, string>();
   const pull = (n: number) => {
     let p = pulls.get(n);
     if (!p) pulls.set(n, (p = gh.getPr(n)));
@@ -280,6 +282,12 @@ export function makeGithubPort(gh: GitHubClient, trees: HeadTrees, trusted: Trus
       if (!local || isBinary(local.abs)) return undefined;
       return readFileSync(local.abs, "utf8");
     },
+    async queuedRevision(n, group, files) {
+      const pr = await pull(n);
+      const result = await queuedRevision(gh, trees, squashes.get(n) ?? group, pr, files);
+      if ((await gh.getPr(n)).head.sha !== pr.head.sha) throw new Error("hygiene: PR head changed during queue check");
+      return result;
+    },
     async validRelease(pr, group) {
       const current = "protocol/protocol.txt";
       const file = await trees.file(pr.head_sha, current);
@@ -314,7 +322,11 @@ export function makeGithubPort(gh: GitHubClient, trees: HeadTrees, trusted: Trus
         const cmp = await gh.compareCommits(mg.base_sha, headSha);
         for (const c of cmp.commits) {
           const t = /\(#(\d+)\)\s*$/.exec(c.commit.message.split("\n")[0] ?? "");
-          if (t) nums.add(Number(t[1]));
+          if (t) {
+            const n = Number(t[1]);
+            nums.add(n);
+            squashes.set(n, c.sha);
+          }
         }
       }
       return [...nums].sort((a, b) => a - b);

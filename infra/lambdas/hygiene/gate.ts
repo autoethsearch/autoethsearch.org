@@ -14,7 +14,7 @@ import type { TaskKind, Tier } from "../../../checker/src/model.ts";
 
 export type ReasonCode =
   | "ok" | "no-form" | "tier-t0" | "no-lease" | "limit-open-prs" | "lease-unverified" | "schema" | "naming" | "trailers"
-  | "paths" | "file-size" | "notification-lint" | "approval-required" | "platform-approval-required" | "superseded"
+  | "queue-head-changed" | "paths" | "file-size" | "notification-lint" | "approval-required" | "platform-approval-required" | "superseded"
   | "protocol-owner-approval-required" | "id-not-reserved" | "orchestrator-identity" | "participant-fork";
 
 export interface LeaseVerification {
@@ -134,6 +134,7 @@ export function unreservedRecordIds(files: PrFile[], contents: Record<string, st
 }
 
 function reasonFor(rule: string): ReasonCode {
+  if (rule === "queue.head-changed") return "queue-head-changed";
   if (rule === ID_NOT_RESERVED) return "id-not-reserved";
   if (rule.startsWith("pr.trailer") || rule === "pr.commit-count") return "trailers";
   if (rule.startsWith("pr.")) return "naming";

@@ -148,6 +148,7 @@ function github(opts: HeadOpts = {}) {
     if (p === `/git/commits/${MERGE}`) return jsonResponse({ sha: MERGE, parents: (opts.mergeParents ?? [MAIN, HEAD]).map((sha) => ({ sha })) });
     if (p === "/pulls/5/commits") return jsonResponse([{ sha: "c".repeat(40), commit: { message: MSG } }]);
     if (p === "/pulls/5/files") return jsonResponse(files);
+    if (/^\/commits\/[a-f0-9]{40}$/.test(p)) return jsonResponse({ sha: p.split("/").pop(), parents: [{ sha: MAIN }], files });
     if (p === "/pulls/5/reviews") return jsonResponse([]);
     if (p === `/tarball/${HEAD}`) return new Response(null, { status: 302, headers: { location: "https://codeload.github.test/t.tar.gz" } });
     // The merge result: the PR's test merge commit, or a merge group's own commit.
@@ -240,11 +241,14 @@ describe("hygiene with verified merge group CI", () => {
       status: "in_progress", conclusion: null as string | null, attempt: 1, head: HEAD, tip: sha, live: true, member: true,
       beforeQueueRead: async () => {}, afterCheckSnapshot: async () => {}, leaseUnavailable: false, hideNewest: false, actionsUnavailable: false,
       leaseExpired: false, beforeRunRead: () => {}, native: true, paged: false, missingRun: false,
-      reviewState: "APPROVED", beforePatch: async () => {},
+      staleSquash: false, reviewState: "APPROVED", beforePatch: async () => {},
       rejectNextGroupFailure: false, loseSuccessPatchResponse: false, rejectCorrection: false, hideOriginal: false,
     };
     const fetch = fakeFetch(({ url, method, body }) => {
       const path = url.pathname.replace(`/repos/${REPO}`, "");
+      if (state.staleSquash && path === `/commits/${sha}`) return jsonResponse({
+        sha, parents: [{ sha: MAIN }], files: [{ filename: "old.md", status: "added" }],
+      });
       if (platform && path === "/pulls/5" && method === "GET") return jsonResponse({
         number: 5, node_id: "PR_5", state: "open", title, body: "Clarify queue checks.", changed_files: 1,
         user: { id: 42, login: "alice" }, head: { sha: HEAD, ref: "m/queue-checks", repo: { full_name: REPO } },
@@ -340,6 +344,16 @@ describe("hygiene with verified merge group CI", () => {
     expect(checks[1]).toMatchObject({ status: "completed", conclusion: "success" });
     expect(fetch.requests.filter(r => r.url.pathname === "/search/issues")).toHaveLength(1); // PR only
     expect(fetch.requests.filter(r => r.method === "PATCH").map(r => r.url.pathname)).toEqual([`/repos/${REPO}/check-runs/2`]);
+  });
+
+  it("fails a stale queued squash despite a passing PR and successful CI", async () => {
+    const { h, state, checks } = queue();
+    state.staleSquash = true;
+    state.status = "completed";
+    state.conclusion = "success";
+    const result = await h(request);
+    expect(result).toMatchObject({ merge_group: "failure", reason: "queue-head-changed" });
+    expect(checks.at(-1)).toMatchObject({ conclusion: "failure", head_sha: sha });
   });
 
   it("recovers from a missing initial run on a completion without redelivering the queue request", async () => {
