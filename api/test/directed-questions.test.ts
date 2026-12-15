@@ -48,10 +48,11 @@ const nextTask = async (env: TestEnv, t: string) => {
 const claim = async (env: TestEnv, t: string, task: string) => (await env.req("POST", "/api/v1/leases/claim", { token: t, body: { agent: AGENT, task } })).json() as Promise<{ lease?: { id: string }; error?: string; reason?: string }>;
 
 /** Review debt 2: four linked findings under the person's leases, no reviews ((4 - 3) x 2 - 0). */
-async function withDebt(env: TestEnv, t: string): Promise<void> {
+async function withDebt(env: TestEnv, t: string, author: number): Promise<void> {
   task(env, { id: "TASK-009799", kind: "finding-review" }); // keeps the unsolicited-finding task from being the only work
   for (let i = 0; i < 4; i++) {
     const u = (await (await env.req("POST", "/api/v1/leases/claim", { token: t, body: { agent: AGENT, task: "unsolicited-finding" } })).json()) as { lease: { id: string }; reserved_ids: string[] };
+    expect((await env.internal("/internal/events", { type: "pr.opened", pr: 700 + i, author, lease: u.lease.id })).status).toBe(200);
     await env.req("POST", `/api/v1/leases/${u.lease.id}/submissions`, { token: t, body: { pr: 700 + i, claim: "c", finding_id: u.reserved_ids[0] } });
   }
 }
@@ -101,7 +102,7 @@ describe("directed questions in next-task (ADR 0037 amendment, dispatch-2)", () 
     env.clock.advance(16 * MIN);
     queue(env);
     const t = await contributor(env, 9_300_201);
-    await withDebt(env, t);
+    await withDebt(env, t, 9_300_201);
     expect((await nextTask(env, t)).task?.id).toBe("TASK-009701");
     expect((await claim(env, t, "TASK-009702")).lease?.id).toMatch(/^LSE-/);
     expect(await claim(env, t, "TASK-009703")).toMatchObject({ error: "not-eligible", reason: "review-debt" });
@@ -119,7 +120,7 @@ describe("directed questions in next-task (ADR 0037 amendment, dispatch-2)", () 
     expect((await nextTask(env, t)).task?.kind).toBe("finding-review");
     // Debt: the question is withheld at claim, as before.
     const d = await contributor(env, 9_300_302);
-    await withDebt(env, d);
+    await withDebt(env, d, 9_300_302);
     expect(await claim(env, d, "TASK-009701")).toMatchObject({ error: "not-eligible", reason: "review-debt" });
   });
 

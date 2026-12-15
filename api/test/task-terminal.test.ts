@@ -103,7 +103,7 @@ describe("(a) a task is done once every slot's pull request is merged", () => {
     expect(state(env.ctx, "TASK-000001")).toBe("done");
   });
 
-  it("a slot whose only pull request was closed unmerged keeps the task awaiting-outcome (no policy reopens it)", async () => {
+  it("a slot whose only pull request was closed unmerged awaits a replacement during the grace period", async () => {
     const env = makeEnv({ policy: fixtureCapacity });
     const a = await contributor(env, 331, "a");
     const lease = await claim(env, a, "TASK-000002");
@@ -124,8 +124,10 @@ describe("(a) a task is done once every slot's pull request is merged", () => {
     const lease = await claim(env, a, "TASK-000002");
     const r = await env.req("POST", `/api/v1/leases/${lease}/submissions`, { token: a, body: { pr: 51, claim: "c", evidence: "e" } });
     expect(r.status).toBe(200);
-    await merged(env, 51); // no pr.opened was recorded, so there is no row to mark
-    expect(state(env.ctx, "TASK-000002")).toBe("awaiting-outcome");
+    expect(await r.json()).toMatchObject({ pending: true, state: "active" });
+    await merged(env, 51); // The merge event alone cannot establish this PR's author or lease.
+    expect(state(env.ctx, "TASK-000002")).toBe("full");
+    expect(mergedSlots(env.ctx, "TASK-000002")).toBe(0);
   });
 });
 

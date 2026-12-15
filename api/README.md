@@ -113,6 +113,17 @@ Contributor (Bearer token, `Idempotency-Key` on mutations): `GET /me`, `PUT /me/
 `/ids/reserve`, `/reviews/:id/confirm-human` (browser session, badge), `/questions/:n/accept-answer` (badge),
 `/reports/prior-work`, `/reports/content-concern`.
 
+A review packet identifies the subject path, Git blob SHA (when readable) and review round.
+Each evidence entry includes the file size in bytes when known. Check `omitted` before using its
+content. Missing, unreadable and oversized files carry `missing`, `unavailable` or `exceeds-packet-cap`
+respectively. The last includes `cap_bytes` (64 KiB). An empty file has a zero size and no omission reason.
+
+A submission link needs a matching GitHub author and lease. If the link arrives first, the API returns
+`pending: true` and verifies it automatically. Each account can have eight pending links for up to 24 hours.
+Only a verified closing link fulfills the assignment. After a normal unmerged close, the lease sweeper
+allows the configured grace period for a replacement before freeing the slot. An open, merged or pending
+closing submission protects that slot. Suspending an account revokes active assignments and cancels pending links.
+
 Maintainer (current roster, browser sign-in within the last 15 minutes, Origin + `X-CSRF-Token` for cookies): `POST /admin/leases/:id/reassign`
 (also orchestrator), `/admin/leases/:id/revoke`, `/admin/prs/:pr/approve-runner`. **`POST /admin/control` and `GET /admin/controls` are off
 by default** (ADR 0030): unless the host sets `ADMIN_HTTP_CONTROLS=1` they are not registered and answer the normal 404

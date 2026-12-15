@@ -108,6 +108,7 @@ describe("launch policy (ADR 0032)", () => {
     const t = await contributor(env, 405, "quick");
     const pkt = (await (await env.req("POST", "/api/v1/leases/claim", { token: t, body: { agent: AGENT, task: "TASK-000002" } })).json()) as { lease: { id: string } };
     const l = env.ctx.db.prepare("SELECT * FROM leases WHERE id = ?").get(pkt.lease.id) as never;
+    expect((await env.internal("/internal/events", { type: "pr.opened", pr: 77, author: 405, lease: pkt.lease.id })).status).toBe(200);
     const out = linkSubmission(env.ctx, "u405", l, { pr: 77 }, "q1");
     expect(out.flags).toEqual(["quick-submission"]);
     expect(env.ctx.db.prepare("SELECT object FROM advisory WHERE kind = 'quick-submission'").all()).toHaveLength(1);

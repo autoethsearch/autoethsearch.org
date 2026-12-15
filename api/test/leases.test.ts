@@ -241,6 +241,7 @@ describe("leasing", () => {
     const a = await contributor(env, 270, "sw");
     const l = ((await (await env.req("POST", "/api/v1/leases/claim", { token: a, body: { agent: AGENT, task: "unsolicited-finding" } })).json()) as any);
     const fnd = l.reserved_ids[0];
+    expect((await env.internal("/internal/events", { type: "pr.opened", pr: 7, author: 270, lease: l.lease.id })).status).toBe(200);
     const s1 = (await (await env.req("POST", `/api/v1/leases/${l.lease.id}/submissions`, { token: a, body: { pr: 7, claim: "c1", evidence: "e", finding_id: fnd, closing: false } })).json()) as any;
     env.clock.advance(MIN);
     const s2 = (await (await env.req("POST", `/api/v1/leases/${l.lease.id}/submissions`, { token: a, body: { pr: 7, claim: "c1", evidence: "e", finding_id: fnd, closing: false } })).json()) as any;
@@ -277,6 +278,7 @@ describe("leasing", () => {
     const repo = env.ctx.config.contentRepo;
     expect(await (await env.req("POST", `/api/v1/leases/${l.id}/submissions`, { token: a, body: { pr_url: "https://github.com/someone/else/pull/9" } })).json()).toMatchObject({ error: "invalid-input", reason: "pr_url" });
     expect(await (await env.req("POST", `/api/v1/leases/${l.id}/submissions`, { token: a, body: { pr: 10, pr_url: `https://github.com/${repo}/pull/9` } })).json()).toMatchObject({ error: "invalid-input", reason: "pr_url" });
+    expect((await env.internal("/internal/events", { type: "pr.opened", pr: 9, author: 280, lease: l.id })).status).toBe(200);
     const s = await env.req("POST", `/api/v1/leases/${l.id}/submissions`, { token: a, body: { pr_url: `https://github.com/${repo}/pull/9`, closing: false } });
     expect(s.status).toBe(200);
     const row = env.ctx.db.prepare("SELECT pr, pr_url FROM submissions WHERE lease = ?").get(l.id) as { pr: number; pr_url: string };
@@ -361,6 +363,7 @@ describe("review debt (REQ-546)", () => {
     setTier(env, 500, "T2");
     for (let i = 0; i < 4; i++) {
       const u = (await (await env.req("POST", "/api/v1/leases/claim", { token: t, body: { agent: AGENT, task: "unsolicited-finding" } })).json()) as any;
+      expect((await env.internal("/internal/events", { type: "pr.opened", pr: 100 + i, author: 500, lease: u.lease.id })).status).toBe(200);
       await env.req("POST", `/api/v1/leases/${u.lease.id}/submissions`, { token: t, body: { pr: 100 + i, claim: "c", finding_id: u.reserved_ids[0] } });
     }
     const blocked = await env.req("POST", "/api/v1/leases/claim", { token: t, body: { agent: AGENT, task: "TASK-000001" } });

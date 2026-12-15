@@ -120,23 +120,31 @@ export function reassignableLeases(ctx: Ctx, q: { after?: string; limit?: string
 
 // ---- pr.closed lease release (sweeper, §7.5) ----------------------------------------------------------
 
-/** Release the lease linked to a closed PR with the sweeper's reason code. Idempotent; no-op when not active. */
+/** Sweeper closes can release an active assignment or its last unmerged closing submission. */
 export function releaseOnClose(ctx: Ctx, pr: number, ev: Record<string, unknown>, requestId: string): Record<string, unknown> | null {
   const code = ev.lease_release;
   if (code === undefined) return null;
   if (typeof code !== "string" || !ctx.policy.leases.release_reasons.includes(code)) throw new ApiError("invalid-input", `lease_release must be one of ${ctx.policy.leases.release_reasons.join(",")}`);
   const closeReason = typeof ev.reason === "string" ? ev.reason.slice(0, 200) : null;
-  let id = typeof ev.lease === "string" ? ev.lease : null;
-  id ??= get<{ lease: string | null }>(ctx.db, "SELECT lease FROM prs WHERE pr = ?", pr)?.lease ?? null;
-  id ??= get<{ lease: string }>(ctx.db, "SELECT lease FROM submissions WHERE pr = ? ORDER BY at DESC LIMIT 1", pr)?.lease ?? null;
+  const known = get<{ author: number; lease: string | null; state: string }>(ctx.db, "SELECT author, lease, state FROM prs WHERE pr = ?", pr);
+  const link = get<{ lease: string; closing: number }>(ctx.db, "SELECT lease, closing FROM submissions WHERE pr = ? ORDER BY at DESC LIMIT 1", pr);
+  const id = link?.lease ?? known?.lease;
   if (!id) return { lease: null, released: false, reason: "no-linked-lease" };
   const l = leaseRow(ctx, id);
   if (!l) return { lease: id, released: false, reason: "not-found" };
-  if (l.state !== "active") return { lease: id, released: false, reason: `lease-${l.state}` };
+  if (known?.state !== "closed" || known.author !== l.holder || (known.lease && known.lease !== id) || (ev.lease && ev.lease !== id)) {
+    return { lease: id, released: false, reason: "unverified-link" };
+  }
+  if (l.state !== "active" && !(l.state === "fulfilled" && link?.closing)) return { lease: id, released: false, reason: `lease-${l.state}` };
+  if (get(ctx.db, `SELECT 1 FROM submissions s LEFT JOIN prs p ON p.pr = s.pr
+      WHERE s.lease = ? AND s.pr != ? AND s.closing = 1 AND p.state IS NOT 'closed'
+      UNION ALL SELECT 1 FROM pending_submissions WHERE lease = ? AND closing = 1 LIMIT 1`, id, pr, id)) {
+    return { lease: id, released: false, reason: "other-open-or-merged-submission" };
+  }
   const now = iso(ctx.now());
   run(ctx.db, "UPDATE leases SET state = 'released', release_reason = ?, ended_at = ? WHERE id = ?", code, now, id);
   appendAudit(ctx.db, {
-    at: now, actor: "internal:webhook", op: "lease.release", object: id, prior_state: "active", new_state: "released", reason: code, request_id: requestId,
+    at: now, actor: "internal:webhook", op: "lease.release", object: id, prior_state: l.state, new_state: "released", reason: code, request_id: requestId,
     data: { ended_at: now, release_reason: code, pr, close_reason: closeReason },
   });
   return { lease: id, released: true, release_reason: code, close_reason: closeReason };

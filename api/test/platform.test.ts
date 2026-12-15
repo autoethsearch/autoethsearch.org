@@ -286,6 +286,7 @@ describe("audit log (REQ-611/612/614)", () => {
     await env.req("POST", `/api/v1/leases/${l.lease.id}/heartbeat`, { token: t, body: {} });
     await env.req("POST", `/api/v1/leases/${l.lease.id}/extend`, { token: t, body: { seq: 1 } });
     const l2 = (await (await env.req("POST", "/api/v1/leases/claim", { token: t, body: { agent: AGENT, task: "TASK-000002" } })).json()) as any;
+    expect((await env.internal("/internal/events", { type: "pr.opened", pr: 12, author: 430, lease: l2.lease.id })).status).toBe(200);
     await env.req("POST", `/api/v1/leases/${l2.lease.id}/submissions`, { token: t, body: { pr: 12, claim: "c", evidence: "e" } });
     await env.internal("/internal/events", { type: "ledger.post", person: 430, centipoints: 300, event: "graph-accepted", subject: "CON-x" });
     const ledgerSeq = (env.ctx.db.prepare("SELECT seq FROM ledger").get() as { seq: number }).seq;
