@@ -59,3 +59,5 @@ optional [discussion link](CONTRIBUTING.md#versions-and-discussion-links).
 Keep `revision` pinned to the upstream commit under review.
 
 See [architecture and deployment](ARCHITECTURE.md) for catalog publication.
+
+See [Project decisions](DECISIONS.md) for steward confirmation and revision-scoped rulings.

@@ -23,6 +23,7 @@ function resources(projects,cardDir) {
   add('/','text/html; charset=utf-8','index.html');
   if(cardDir) for(const card of ['lean-sphincs','lean-xmss','lean-vm','all'])
     add('/share/'+card+'.jpg','image/jpeg',cardDir+'/'+card+'.jpg');
+  add('/decisions-ui.mjs','text/javascript');
   add('/theme.js','text/javascript');
   for(const name of ['styles','home','work','explore','people','guide']) add('/'+name+'.css','text/css');
   for(const name of ['app','evidence','ui','schema','proposal','home','work','explore','people','guide']) add('/'+name+'.mjs','text/javascript');
