@@ -6,6 +6,7 @@ import { gzipSync } from 'node:zlib';
 import { loadCatalog } from './validate.mjs';
 import { check } from './auth.mjs';
 import { api } from './api.mjs';
+import { activityFeed } from './atom.mjs';
 
 function resources(projects) {
   const assets=new Map();
@@ -84,6 +85,10 @@ export function application(db,options) {
         return json(200,output);
       }
       check(req.method!=='POST',405,'Use a read request.');
+      if(path==='/activity.xml') {
+        res.setHeader('Content-Type','application/atom+xml; charset=utf-8');
+        return res.end(req.method==='HEAD' ? undefined : activityFeed(db,origin));
+      }
       const page=/^\/(?:[a-zA-Z0-9_-]+\/){0,2}[a-zA-Z0-9_-]*\/?$/.test(path) && path.length<=160;
       const asset=assets.get(path) || (page && assets.get('/'));
       check(asset,404,'Page not found.');
