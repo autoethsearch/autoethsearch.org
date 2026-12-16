@@ -73,7 +73,7 @@
   .com-score progress{display:none}
 }
 @media(max-width:550px){
-  .com-score .com-avatar{display:none}
+  .com-score .com-avatar{width:26px;font-size:11px}
   .com-score .com-person{flex-wrap:wrap;gap:4px}
   .com-score strong:last-child{font-size:16px}
   .com-stats{gap:16px}
