@@ -1,7 +1,7 @@
 import { render as commons } from './commons-ui.mjs';
 import { render as decisions } from './decisions-ui.mjs';
 import { h,link,user } from './ui.mjs';
-import { render as home } from './home.mjs';
+import { render as home, overview } from './home.mjs';
 import { render as explore } from './explore.mjs';
 import { render as people } from './people.mjs';
 import { render as guide } from './guide.mjs';
@@ -152,7 +152,7 @@ function render(ctx) {
 let last, offline=false;
 function busy() {
   return dialog.open || !!bar.querySelector('.visible,details[open],[data-theme-toggle][aria-expanded=true]') ||
-    (main.contains(document.activeElement) && !document.activeElement.matches('[data-sky-control]')) || !!window.getSelection()?.toString() || !!main.querySelector('details[open]');
+    (main.contains(document.activeElement) && !document.activeElement.closest('[data-sky-control],.universe')) || !!window.getSelection()?.toString() || !!main.querySelector('details[open]');
 }
 let stateTag;
 async function load(initial=false) {
@@ -171,9 +171,17 @@ async function load(initial=false) {
       if(ctx.page==='account') document.dispatchEvent(new CustomEvent('autoethsearch:state',{detail:data}));
       return;
     }
+    // Keep the map connected so a state refresh never exits fullscreen or resets the camera.
+    const map=main.querySelector('.universe');
+    if(!initial&&map&&['home','map'].includes(ctx.page)) {
+      if(ctx.page==='home') map.previousElementSibling.replaceWith(overview(ctx));
+      if(response.status!==304) map.refresh(ctx);
+      last=data;
+      return;
+    }
     const focusedControl=document.activeElement?.dataset.skyControl;
     const content=render(ctx);
-    main.replaceChildren(ctx.page==='home'?content:h('div',{class:'wrap'},content));
+    main.replaceChildren(['home','map'].includes(ctx.page)?content:h('div',{class:'wrap'},content));
     if(focusedControl)main.querySelector('[data-sky-control="'+focusedControl+'"]')?.focus({preventScroll:true});
     const title=main.querySelector('h1')?.innerText;
     document.title=[ctx.page!=='home'&&title,ctx.project?.name,'Autoethsearch'].filter(Boolean).join(' · ');

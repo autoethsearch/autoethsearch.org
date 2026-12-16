@@ -1,3 +1,4 @@
+import {researchMap} from './universe.mjs';
 // Research views read a single public snapshot. The API owns assignments and decisions.
 import { prerequisites } from './evidence.mjs';
 import { h, link, ago, user, scopeRows, communityLink } from './ui.mjs';
@@ -345,7 +346,7 @@ function questions(x,leads) {
 function agenda(x) {
   const options = {'':'All questions',evidence:'Need evidence',review:'Need review',follow:'Follow-ups',done:'Answered'};
   return sheet(x,'Research agenda','Explore the questions behind the work and where more evidence is needed.',
-    line(link('Proposals →',x.url('questions')),link('Evidence map →',x.url('map'),'outline')),
+    line(link('Proposals →',x.url('questions')),link('Research map →',x.url('map'),'outline')),
     x.tasks.length ? filterList(x,x.tasks,{
       noun:'question',hint:'Search research questions',fields:[],
       tabs:{options,test:(t,v)=> v==='follow'?isLead(t):v==='evidence'?['open','leased'].includes(t.status):t.status===v},
@@ -609,114 +610,6 @@ function news(x) {
         link('View coverage →',x.url('assessment',undefined,p.id)),line(baselineLink(x,{project:p.id,revision:currentCommit(x,p)}),link('View agenda →',x.url('agenda',undefined,p.id))))))));
 }
 
-function svg(tag,attrs,...children) {
-  const element=document.createElementNS('http://www.w3.org/2000/svg',tag);
-  for (const [k,v] of Object.entries(attrs)) element.setAttribute(k,String(v));
-  element.append(...children);
-  return element;
-}
-
-function evidenceMap(x) {
-  const params=new URLSearchParams(location.search);
-  const projects=x.project ? [x.project] : x.data.projects;
-  let p=projects.find(item=>item.id===params.get('project')) || projects[0];
-  const query=h('input',{type:'search','aria-label':'Search questions and files',placeholder:'Search questions and files',maxlength:150});
-  query.value=params.get('q')||'';
-  query.addEventListener('input',()=>draw(0));
-  const matches=()=>x.tasks.filter(t=>t.project===p?.id&&taskSearch(x,t).toLowerCase().includes(query.value.toLowerCase().trim()));
-  const key=box('key',['open','leased','review','done','paused'].map(status=>pill(status)));
-  const figure=svg('svg',{viewBox:'0 0 540 440',role:'group','aria-label':'Select a numbered question'});
-  const info=box('focus');
-  info.setAttribute('aria-live','polite');
-  const index=box('index');
-  const counter=label('');
-  const pageSize=8;
-  const previous=action('← Previous',()=>draw(start-pageSize));
-  const next=action('Next →',()=>draw(start+pageSize));
-  const pager=row(previous,counter,next);
-  const top=box('map-top');
-  const chooser=x.project ? link('All projects →',x.url('map',undefined,'all')+'?project='+encodeURIComponent(p.id),'outline')
-    : select('Map project',Object.fromEntries(projects.map(item=>[item.id,item.name])),p?.id,
-      value=>{p=x.catalog.get(value);draw(0)});
-  let start=0;
-  function draw(position,initial=false) {
-    const tasks=matches();
-    if(!initial){
-      const url=new URL(location.href);
-      if(!x.project) url.searchParams.set('project',p.id);
-      if(query.value) url.searchParams.set('q',query.value);
-      else url.searchParams.delete('q');
-      url.searchParams.delete('question');
-      history.replaceState(history.state,'',url);
-    }
-    start=Math.max(0,Math.floor(position/pageSize)*pageSize);
-    const visible=tasks.slice(start,start+pageSize);
-    if (!tasks.length) {
-      figure.replaceChildren();
-      top.replaceChildren(query.value?'No matching questions or files':'No questions yet');
-      info.replaceChildren();
-      index.replaceChildren();
-      pager.hidden=true;
-      return;
-    }
-    pager.hidden=tasks.length<=pageSize;
-    previous.disabled=start===0;
-    next.disabled=start+pageSize>=tasks.length;
-    counter.textContent=(start+1)+'–'+(start+visible.length)+' of '+tasks.length;
-    top.replaceChildren(h('strong',{},p.name),baselineLink(x,{project:p.id,revision:currentCommit(x,p)}));
-    const ring=(r,cls)=>svg('circle',{cx:270,cy:216,r,class:cls});
-    const heart=svg('g',{transform:'translate(270 216)'},
-      svg('path',{d:'M0 -43 L25 0 L0 15 L-25 0 Z M0 20 L25 5 L0 41 L-25 5 Z',fill:'#e5d7ff'}),
-      svg('path',{d:'M0 -43 L25 0 L0 15 Z M0 20 L25 5 L0 41 Z',fill:'#9871fc'}),
-      svg('path',{d:'M0 -10 L25 0 L0 15 L-25 0 Z',fill:'#6742da'}));
-    figure.replaceChildren(ring(188,'xr-boundary'),ring(146,'xr-orbit'),ring(68,'xr-boundary'),heart);
-    index.replaceChildren();
-    function choose(i,sync=true) {
-      const t=visible[i];
-      for(const [j,{node,button}] of controls.entries()) {
-        node.setAttribute('aria-pressed',String(i===j));
-        button.setAttribute('aria-pressed',String(i===j));
-      }
-      const reports=x.reports.get(taskRef(t)) || [];
-      info.replaceChildren(row(label('Question '+(start+i+1)),pill(t.status)),h('h2',{},t.title),h('p',{},t.question),
-        line(taskLink(x,t,'Open task →'),point(t)),...(t.status==='open'?[line(joinTask(x,t))]:[]),box('evidence',h('strong',{},plural(reports.length,'report')),
-          reports.map(r=>box('entry',row(resultLink(x,r),pill(r.status)),
-            !r.withheld&&r.evidence?.paths&&h('p',{class:'xr-text'},r.evidence.paths)))),
-          ...related(x,t).filter(Boolean),link('Source details →',x.url('baseline',undefined,p.id)));
-      if (sync) {
-        const url=new URL(location.href);
-        if (!x.project) url.searchParams.set('project',p.id);
-        url.searchParams.set('question',t.id);
-        history.replaceState(history.state,'',url);
-      }
-    }
-    const controls=visible.map((t,i)=>{
-      const n=start+i+1;
-      const angle=Math.PI*2*i/visible.length-Math.PI/2;
-      const cx=270+Math.cos(angle)*146,cy=216+Math.sin(angle)*146;
-      const reports=x.reports.get(taskRef(t)) || [];
-      const marker=svg('g',{transform:'translate('+cx+' '+cy+')',class:'xr-node','data-state':t.status,
-        role:'button',tabindex:'0','aria-label':'Question '+n+'. '+t.title+'. '+statuses[t.status]+'. '+plural(reports.length,'report')});
-      marker.append(svg('circle',{r:39,class:'xr-halo'}),svg('circle',{r:28,class:'xr-dot'}),
-        svg('text',{y:8,'text-anchor':'middle'},String(n)));
-
-      marker.addEventListener('click',()=>choose(i));
-      marker.addEventListener('keydown',e=>{if(e.key===' ' || e.key==='Enter'){e.preventDefault();choose(i)}});
-      const x1=270+Math.cos(angle)*68,y1=216+Math.sin(angle)*68;
-      figure.append(svg('line',{x1,y1,x2:cx,y2:cy,class:'xr-spoke'}),marker);
-      if(reports.length) figure.append(svg('g',{transform:'translate('+(cx+25)+' '+(cy-25)+')','pointer-events':'none','aria-hidden':'true'},
-        svg('circle',{r:15,fill:'#fff'}),svg('text',{y:5,'text-anchor':'middle',class:'xr-badge'},String(reports.length))));
-      const button=action([h('span',{},n),t.title],()=>choose(i),'xr-pick');
-      index.append(button);
-      return {node:marker,button};
-    });
-    choose(Math.max(0,position-start),!initial);
-  }
-  draw(matches().findIndex(t=>t.id===params.get('question')),true);
-  return sheet(x,'Evidence map','Select a numbered question to see its evidence. White badges count submitted reports.',chooser,
-    query,box('atlas',box('sky',top,figure,key),info),pager,index);
-}
-
 export function render(ctx) {
   const {data,page}=ctx;
   const tasks=scopeRows(ctx,data.tasks);
@@ -749,7 +642,7 @@ export function render(ctx) {
     case 'tasks': return taskDetail(x);
     case 'findings': return x.id ? reportDetail(x) : findings(x,false);
     case 'graveyard': return findings(x,true);
-    case 'map': return evidenceMap(x);
+    case 'map': return researchMap(ctx);
     case 'baseline': return baseline(x);
     case 'news': return news(x);
     default: throw new Error('Unknown research page');
