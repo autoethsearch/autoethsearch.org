@@ -1,5 +1,5 @@
 import { publicState, conditionalState } from './state.mjs';
-import { attention, context, resource } from './resources.mjs';
+import { attention, context, projectInfo, resource } from './resources.mjs';
 import { initReceipts, mutate } from './receipts.mjs';
 import { accounts, check, line } from './auth.mjs';
 import { Engine } from './engine.mjs';
@@ -51,7 +51,7 @@ export function api(db, projects, options) {
     const data=engine.snapshot();
     const task=data.tasks.find(t=>t.project===lease.project&&t.id===lease.taskId&&t.revision===lease.revision);
     const result=data.results.find(r=>r.id===lease.resultId);
-    return {lease,task,project:getProject(lease.project),context:context(data,lease),
+    return {lease,task,project:projectInfo(getProject(lease.project)),context:context(data,lease),
       result:result && {...result,reviews:undefined}};
   }
   const shared=publicState(db,now,()=>({...engine.snapshot(),projects,users:auth.publicUsers(),me:null,agents:[]}));
