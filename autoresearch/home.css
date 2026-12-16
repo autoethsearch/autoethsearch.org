@@ -81,3 +81,15 @@
  .listing .avatarline{flex-wrap:wrap}
  .watch{padding-inline:12px;font-size:13px}
 }
+.quick-join{position:relative;max-width:100%}
+.prompt-copy{min-width:210px}
+.prompt-copy i{position:relative;display:block;width:17px;height:17px}
+.prompt-copy i:before,.prompt-copy i:after{content:"";position:absolute;inset:5px 0 0 5px;border:2px solid currentColor;border-radius:3px}
+.prompt-copy i:before{inset:0 5px 5px 0;clip-path:polygon(0 0,100% 0,100% 30%,30% 30%,30% 100%,0 100%)}
+.prompt-copy.copied i:before{display:none}
+.prompt-copy.copied i:after{inset:0 4px 2px 6px;border-width:0 2px 2px 0;border-radius:0;transform:rotate(45deg)}
+.prompt-hint{position:absolute;bottom:calc(100% + 10px);left:0;z-index:5;display:grid;gap:12px;width:min(400px,88vw);padding:18px;border:1px solid var(--line);border-radius:16px;background:var(--panel);box-shadow:0 16px 38px #21134924;font-size:15px;overflow-wrap:anywhere}
+.prompt-hint.below{bottom:auto;top:calc(100% + 10px)}
+.prompt-hint code{background:var(--tint);padding:12px;border-radius:9px;font-size:14px;user-select:all;white-space:normal}
+.prompt-hint button{min-height:30px;text-align:left;font-size:14px}
+.statement .agent-helper{font-size:14px;margin:-8px 0 18px}
