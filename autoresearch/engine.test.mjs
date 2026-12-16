@@ -20,7 +20,7 @@ const revise = { verdict:'revise', body:'Missing evidence.' };
 function setup(t, projects=catalog, options={}) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
-  return new Engine(db, projects, options);
+  return new Engine(db, projects, {verified:()=>true,...options});
 }
 
 function submit(e, project='a', fields={}) {
@@ -46,6 +46,8 @@ test('global selection draws the eligible project first and scoped work never sp
   n = 0;
   assert.equal(e.next('u','c'),null);
   const a = e.next('u','a');
+  assert.ok(e.next('u2','a'));
+  assert.ok(e.next('u3','a'));
   assert.equal(e.next('v','a'),null);
   assert.equal(e.next('v','all').project,'b');
   assert.deepEqual(e.next('u','all'),a);
@@ -53,7 +55,7 @@ test('global selection draws the eligible project first and scoped work never sp
   assert.throws(()=>e.next('w','all',{taskId:task.id}),{status:400});
   assert.throws(()=>e.next('w','missing'),{status:404});
   assert.equal(e.next('w','a',{taskId:'extra'}),null);
-  assert.deepEqual(e.snapshot().tasks.map(t=>t.status),['leased','leased','open','paused']);
+  assert.deepEqual(e.snapshot().tasks.map(t=>t.status),['leased','open','open','paused']);
 });
 
 test('idempotency keys bind both selection and account, including an empty response', t => {
@@ -61,6 +63,8 @@ test('idempotency keys bind both selection and account, including an empty respo
   const request = {taskId:task.id,requestId:'retry'};
   const lease = e.next('u','a',request);
   assert.deepEqual(e.next('u','a',request),lease);
+  assert.ok(e.next('u2','a'));
+  assert.ok(e.next('u3','a'));
   assert.equal(e.next('v','a',request),null);
   assert.throws(()=>e.next('u','b',request),{status:409});
   const released = e.release('u',lease.id);
@@ -68,33 +72,45 @@ test('idempotency keys bind both selection and account, including an empty respo
   assert.deepEqual(e.release('u',lease.id),released);
   assert.deepEqual(e.next('u','a',request),released);
   assert.equal(e.next('v','a',request),null);
-  assert.deepEqual(e.snapshot().events.map(v=>v.type),['release','claim']);
+  assert.deepEqual(e.snapshot().events.map(v=>v.type),['release','claim','claim','claim']);
   assert.ok(e.next('v','a'));
 });
 
-test('leases expire at the exact deadline and progress does not extend an assignment', t => {
-  let now = 0;
-  const e = setup(t,catalog,{now:()=>now});
-  const proof = e.next('u','a');
-  const short = e.next('v','b',{taskId:'extra'});
-  const day = 86400000;
-  assert.equal(Date.parse(proof.expiresAt),2*day);
-  assert.equal(Date.parse(short.expiresAt),day);
-  now = day-1;
-  assert.deepEqual(e.progress('v',short.id,'Work in progress.'),short);
-  now++;
-  assert.throws(()=>e.submit('v',short.id,report),{status:409});
-  assert.throws(()=>e.progress('v',short.id,'Still working'),{status:409});
-  assert.equal(e.snapshot().leases[0].status,'expired');
+test('one hour of silence or three hours without progress returns a slot', t => {
+  let now=0;
+  const e=setup(t,catalog,{now:()=>now});
+  const proof=e.next('u','a');
+  const short=e.next('v','b',{taskId:'extra'});
+  const hour=3600000;
+  assert.equal(Date.parse(proof.expiresAt),48*hour);
+  assert.equal(Date.parse(short.expiresAt),24*hour);
+  for(now=hour/2;now<3*hour;now+=hour/2) e.heartbeat('u',proof.id);
+  assert.throws(()=>e.progress('v',short.id,'Work'),{status:409});
+  assert.throws(()=>e.submit('u',proof.id,report),{status:409});
+  assert.equal(e.snapshot().events.filter(v=>v.type==='expire').length,2);
   assert.ok(e.next('v','b',{taskId:'extra'}));
-  const result = e.submit('u',proof.id,report);
-  const review = e.next('reviewer','a');
-  assert.equal(review.resultId,result.id);
-  assert.equal(Date.parse(review.expiresAt),now+day);
-  now+=day;
-  assert.throws(()=>e.review('reviewer',review.id,accept),{status:409});
-  assert.equal(e.next('other','a').resultId,result.id);
-  assert.equal(e.snapshot().events.filter(v=>v.type==='expire').length,3);
+});
+
+test('extension and grace are bounded and apply to one lease only', t=>{
+  let now=0;
+  const e=setup(t,catalog,{now:()=>now});
+  const l=e.next('u','b',{taskId:'extra'});
+  const hour=3600000;
+  for(let i=1;i<=4;i++) {
+    const updated=e.heartbeat('u',l.id,true);
+    assert.equal(updated.extensions,i);
+    assert.equal(Date.parse(updated.hardDeadline),hour*(24+12*i));
+  }
+  assert.throws(()=>e.heartbeat('u',l.id,true),{status:409});
+  for(now=hour/2;now<72*hour;now+=hour/2) e.progress('u',l.id,'Documenting checks');
+  assert.equal(Date.parse(e.heartbeat('u',l.id).expiresAt),73*hour);
+  assert.throws(()=>e.progress('u',l.id,'More work'),{status:409});
+  const r=e.submit('u',l.id,report);
+  const review=e.next('w','b');
+  assert.equal(review.resultId,r.id);
+  now+=hour;
+  assert.throws(()=>e.review('w',review.id,accept),{status:409});
+  assert.equal(e.next('x','b').resultId,r.id);
 });
 
 test('ownership, plain text, workflow type and duplicate submission checks precede writes', t => {
@@ -170,7 +186,7 @@ test('follow-ups get a 10% draw, stay independent, survive restart and never cha
   assert.equal(e.next('reviewer','b').resultId,r.id);
   e.review('reviewer',e.snapshot().leases[0].id,accept);
   vote(e,r,'w');
-  e = new Engine(e.db,catalog,{random:()=>n/100});
+  e = new Engine(e.db,catalog,{verified:()=>true,random:()=>n/100});
   const lead = e.snapshot().tasks.find(t=>t.parentId===r.id);
   assert.equal(lead.project,'b');
   assert.equal(lead.points,3);
@@ -226,7 +242,7 @@ test('failed settlement rolls back the vote, award, decision, events and lease s
   assert.equal(e.snapshot().leases.length,3);
 });
 
-test('separate connections racing for a single task commit exactly one claim', async t => {
+test('separate connections racing for a task never exceed its available slots', async t => {
   const dir = mkdtempSync(join(tmpdir(),'ar-engine-'));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const path = join(dir,'race.db');
@@ -252,10 +268,12 @@ test('separate connections racing for a single task commit exactly one claim', a
     worker.once('error',reject);
     worker.once('exit',code=>code ? reject(new Error('Worker failed')) : resolve(result));
   });
-  const won = (await Promise.all(['u','v','w'].map(claim))).filter(Boolean);
-  assert.equal(won.length,1);
-  assert.deepEqual(e.snapshot().leases,won);
-  assert.equal(e.snapshot().events.length,1);
+  const won = (await Promise.all(['u','v','w','x','y'].map(claim))).filter(Boolean);
+  assert.equal(won.length,3);
+  assert.deepEqual(new Set(e.snapshot().leases),new Set(won));
+  assert.equal(e.snapshot().events.length,3);
+  assert.equal(new Set(won.map(l=>l.method)).size,3);
+  assert.equal(won.filter(l=>l.lead).length,1);
 });
 
 test('rotating a pin retires old assignments without relabeling historical work',t=>{
@@ -268,4 +286,115 @@ test('rotating a pin retires old assignments without relabeling historical work'
   assert.equal(current.snapshot().events[0].revision,earlier.revision);
   assert.throws(()=>current.progress('volunteer',earlier.id,'test'),{status:409});
   assert.equal(current.next('volunteer','a').revision,'b'.repeat(40));
+});
+
+test('guest recommendations cannot decide a report or expose a pending verdict', t=>{
+  const e=setup(t,catalog,{verified:user=>user.startsWith('signed-')});
+  const result=submit(e,'a',{severity:'medium'});
+  for(const name of ['guest','guest2','signed-1','signed-2']) {
+    const l=e.next(name,'a');
+    e.progress(name,l.id,'My provisional view is private.');
+    const pending=e.review(name,l.id,{verdict:'accept',body:'My supporting argument.'});
+    assert.equal(pending.status,'review');
+    assert.deepEqual(pending.reviews,[]);
+  }
+  const state=e.snapshot();
+  assert.equal(state.results[0].voteCount,2);
+  assert.equal(state.results[0].required,3);
+  assert.ok(!JSON.stringify(state).includes('provisional'));
+  assert.ok(!JSON.stringify(state).includes('supporting argument'));
+  assert.equal(state.events.filter(v=>v.type==='review').length,4);
+  assert(state.events.filter(v=>v.type==='review').every(v=>v.text==='Submitted a review.'));
+  const decided=vote(e,result,'signed-3');
+  assert.equal(decided.status,'accepted');
+  assert.equal(decided.reviews.length,5);
+  assert(!e.snapshot().awards.some(a=>a.userId.startsWith('guest')));
+});
+
+test('high-impact decisions require a separate operator, with durable reversal and withholding',t=>{
+  const e=setup(t);
+  e.db.exec("CREATE TABLE users(id TEXT PRIMARY KEY,github TEXT)");
+  for(const user of ['author','p','q']) e.db.prepare('INSERT INTO users VALUES(?,?)').run(user,user);
+  const r=submit(e,'a',{evidence:{paths:'fileA.md',steps:'Read Appendix A.'},followUps:['Additional topic?','Other subject?']});
+  assert.equal(vote(e,r,'p',{...accept,severity:'high'}).escalated,true);
+  assert.throws(()=>e.resolve(r.id,'accept','Checked','notinvolved'),{status:409});
+  const pending=vote(e,r,'q');
+  assert.equal(pending.awaitingAdjudication,true);
+  assert.equal(pending.status,'review');
+  assert.equal(e.next('new','a'),null);
+  for(const actor of ['P','q','author','operator']) assert.throws(()=>e.resolve(r.id,'accept','Checked',actor),{status:403});
+  assert.throws(()=>e.resolve(r.id,'revise','Checked','external'),{status:409});
+  assert.equal(e.resolve(r.id,'accept','Checked independently.','external').status,'accepted');
+  const before=e.snapshot();
+  assert.equal(before.tasks.filter(t=>t.parentId===r.id).length,2);
+  assert.equal(before.awards.reduce((n,a)=>n+a.points,0),10);
+  const child=e.next('child','a');
+  const admin=new Engine(e.db,[],{sync:false});
+  assert.equal(admin.correct(r.id,'Insufficient coverage','operator').status,'revise');
+  const after=new Engine(e.db,catalog).snapshot();
+  assert.equal(after.awards.reduce((n,a)=>n+a.points,0),0);
+  assert.equal(after.tasks[0].status,'open');
+  assert.equal(after.tasks.length,4);
+  assert.equal(after.leases.find(l=>l.id===child.id).status,'released');
+  assert.throws(()=>admin.correct(r.id,'Again','operator'),{status:409});
+  assert.equal(admin.redact(r.id,'Privacy request','operator').withheld,true);
+  const text=JSON.stringify(e.snapshot());
+  for(const value of ['fileA.md','Appendix A','Additional topic?','Other subject?','Checked separately.']) {
+    assert(!text.includes(value));
+  }
+});
+
+test('concurrent researchers can submit independently but cannot review each other on that task',t=>{
+  const e=setup(t);
+  const x=e.next('x','a'),y=e.next('y','a');
+  const a=e.submit('x',x.id,report);
+  assert.throws(()=>e.submit('y',y.id,report),{status:409});
+  const b=e.submit('y',y.id,{...report,body:'Different evidence.'});
+  assert.deepEqual(new Set(e.snapshot().tasks[0].reviewIds),new Set([a.id,b.id]));
+  assert.throws(()=>e.next('x','a',{resultId:b.id}),{status:403});
+  assert.throws(()=>e.next('y','a',{resultId:a.id}),{status:403});
+  const l=e.next('z','a',{resultId:b.id});
+  e.concern('z',{project:'a',resultId:b.id,type:'conflict',body:'I contributed to this research.'});
+  assert.throws(()=>e.review('z',l.id,accept),{status:403});
+  e.release('z',l.id);
+  assert.throws(()=>e.next('z','a',{resultId:b.id}),{status:403});
+  vote(e,a,'p');vote(e,a,'q');
+  assert.equal(e.snapshot().tasks[0].status,'review');
+  vote(e,b,'w');vote(e,b,'v');
+  assert.equal(e.snapshot().tasks[0].status,'done');
+});
+
+test('automatic work respects preferences, upstream readiness, and high-priority review across projects',t=>{
+  const allowed=new Set(['b']);
+  const e=setup(t,catalog,{ops:{ready:id=>allowed.has(id)},random:()=>0});
+  assert.equal(e.next('reader','a'),null);
+  e.preferences('reader',{kinds:['replication'],methods:['synthesis']});
+  const first=e.next('reader','all');
+  assert.equal(first.taskId,'extra');
+  assert.equal(first.method,'synthesis');
+  allowed.clear();
+  assert.equal(e.next('reader','all').id,first.id);
+  assert.equal(e.next('other','all'),null);
+  const result=e.submit('reader',first.id,{...report,severity:'critical'});
+  allowed.add('a');allowed.add('b');
+  assert.equal(e.next('other','all').resultId,result.id);
+});
+
+test('independent question intake requires triage, rejects duplicates, and respects source changes',t=>{
+  const e=setup(t);
+  const base={project:'a',title:'Question',question:'Which assumptions change the expected output here?'};
+  const proposed=e.ask('user',base);
+  assert.equal(proposed.status,'pending');
+  assert.throws(()=>e.ask('user',{...base,question:base.question.toUpperCase()}),{status:409});
+  assert.throws(()=>e.ask('user',{...base,question:'what is known!'}),{status:409});
+  const accepted=e.triage(proposed.id,'accept','operator');
+  const target={taskId:accepted.taskId};
+  assert.throws(()=>e.next('user','a',target),{status:403});
+  const restarted=new Engine(e.db,catalog);
+  assert.equal(restarted.next('other','a',target).taskId,accepted.taskId);
+  assert.throws(()=>e.triage(proposed.id,'accept','operator'),{status:404});
+  const old=e.ask('user',{...base,question:'Is the proof complete?'});
+  const current=new Engine(e.db,[{...first,revision:'c'.repeat(40)}]);
+  assert.throws(()=>current.triage(old.id,'accept','operator'),{status:409});
+  assert.equal(current.triage(old.id,'decline','operator').status,'declined');
 });

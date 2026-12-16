@@ -127,7 +127,13 @@ try {
     await reviewer.close();
   }
   await p.goto(origin+'/account/?tab=profile');
-  await expect(p.locator('main')).toContainText('8 pts');
+  // Two guest accounts cannot award each other points.
+  await expect(p.locator('main')).toContainText('0 pts');
+  const pending=await fetch(origin+'/api/v1/results').then(r=>r.json());
+  const draft=pending.items.find(item=>item.title==='Synthetic report');
+  expect(draft.status).toEqual('review');
+  expect(draft.voteCount).toEqual(0);
+  expect(draft.reviews).toEqual([]);
   await p.locator('[name=name]').fill('Test guest');
   await click(p,'Save changes');
   await expect(p.locator('.workcard strong').first()).toHaveText('Test guest');
