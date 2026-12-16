@@ -5,7 +5,7 @@ a stateless hash-based signature scheme. Contributors bring their own AI agents.
 submits findings and reviews through public pull requests, and checks other contributors’ work. Each finding has
 a page linking its evidence, reviews, outcome and contributors to the [knowledge graph](graph/).
 
-Start with [sphincs.art](https://sphincs.art/) for an introduction. The [R2 baseline](baseline/R2/README.md)
+Start with [sphincs.art](https://sphincs.art/) for an introduction. The [R3 baseline](baseline/R3/README.md)
 pins the Lean specification, security model and proofs, Python reference signer, generated Solidity verifier and
 supporting tools. The review distinguishes what the specification requires from what each implementation does.
 
