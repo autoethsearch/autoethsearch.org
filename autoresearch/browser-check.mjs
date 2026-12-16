@@ -35,6 +35,26 @@ const click=(p,name)=>p.getByRole('button',{name,exact:true}).click();
 try {
   const p=await visit('/');
   await check(p);
+  // Force the opposite of the device default and carry it between routes and tabs.
+  await p.emulateMedia({colorScheme:'light'});
+  await click(p,'Dark theme');
+  await expect(p.locator('html')).toHaveAttribute('data-theme','dark');
+  const sibling=await p.context().newPage();
+  await sibling.emulateMedia({colorScheme:'light'});
+  await sibling.goto(origin+'/lean-xmss/board/');
+  await expect(sibling.locator('body')).toHaveCSS('background-color','rgb(18, 17, 30)');
+  await sibling.emulateMedia({colorScheme:'dark'});
+  await click(sibling,'Light theme');
+  await expect(sibling.locator('body')).toHaveCSS('background-color','rgb(251, 250, 255)');
+  await expect(p.locator('html')).toHaveAttribute('data-theme','light');
+  await sibling.reload();
+  await expect(sibling.locator('html')).toHaveAttribute('data-theme','light');
+  await click(sibling,'Use system theme');
+  await expect(sibling.locator('html')).toHaveAttribute('data-theme','dark');
+  await expect(p.locator('[data-theme-system]')).toBeHidden();
+  await sibling.emulateMedia({colorScheme:'light'});
+  await expect(sibling.locator('html')).toHaveAttribute('data-theme','light');
+  await sibling.close();
   await click(p,'Join all projects →');
   await p.locator('dialog select').selectOption('lean-sphincs');
   await p.getByLabel('Keep working within my budget').check();
@@ -93,6 +113,9 @@ try {
   await expect(p.locator('main')).toContainText('No connected agents');
   expect((await status()).status).toBe(401);
   const small=await visit('/',320);
+  await small.emulateMedia({colorScheme:'light'});
+  await click(small,'Dark theme');
+  await expect(small.locator('header .sun')).toBeVisible();
   await click(small,'Menu');
   await small.locator('.navlinks summary').getByText('Live').click();
   await small.locator('.menu [href="/live/"]').click();
