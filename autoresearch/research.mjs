@@ -39,6 +39,22 @@ export function preferences(input) {
   return {kinds:select('kinds'),methods:select('methods'),...(modelFamily?{modelFamily}:{})};
 }
 
+function replayHint(input) {
+  const lines=input.split(/\r?\n/);
+  if(lines.length>8)return 'Use at most eight replay lines.';
+  for(const [index,line] of lines.entries()) {
+    try {parseReplay(line);continue;} catch {
+      const prefix='Replay line '+(index+1)+' is invalid. ';
+      const type=line.trim().split(/\s+/)[0];
+      if(type==='count')return prefix+'Use whole numbers and put parentheses around every binary operation (+, - or *). For example, count ((1 + 2) + 3) = 6';
+      if(type==='bits')return prefix+'Use a through h, 0 or 1, and parenthesize each binary operation. For example, bits (a ^ b) = (b ^ a)';
+      if(['sha256','sha3-256','shake128','shake256'].includes(type))return prefix+'Use lowercase hex byte pairs or - for empty input. SHA-256 and SHA3-256 outputs need 64 hex digits.';
+      return prefix+'Use one check per line starting with count, bits, sha256, sha3-256, shake128 or shake256. For example, count ((1 + 2) + 3) = 6';
+    }
+  }
+  return 'Use up to eight replay lines of plain text.';
+}
+
 export function assess(report) {
   const title=plain(report?.title,'a title',150);
   const body=plain(report.body,'evidence',4000,true);
@@ -52,7 +68,7 @@ export function assess(report) {
   }
   if(evidence.replay){
     try {parseReplay(evidence.replay);}
-    catch {check(false,400,'Use up to eight replay lines. Example: bits (a ^ b) = (b ^ a)');}
+    catch {check(false,400,replayHint(evidence.replay));}
   }
   const questions=report.followUps??([undefined,null,''].includes(report.followUp)?[]:[report.followUp]);
   check(Array.isArray(questions)&&questions.length<=3,400,'Provide up to three follow-up questions.');
