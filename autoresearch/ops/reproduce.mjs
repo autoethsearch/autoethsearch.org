@@ -216,11 +216,35 @@ function compare(directory,result,record,cached) {
   const outcome=incomplete(previous)||incomplete(record)?'inconclusive':same?'unchanged':'changed';
   record.comparison={previousBuild:previous.checker?.build??'legacy',outcome};
 }
+// The public metrics endpoint reads this one small file. Use only the first
+// page, so rotating older pages or shifting offsets cannot double count a run.
+function summarize(directory,sample,projects,observedAt){
+  const seen=new Set(),rows=new Map();
+  for(const result of sample){
+    if(!valid(result)||seen.has(result.id)||!(result.evidence?.paths||result.evidence?.replay))continue;
+    const project=projects.find(p=>p.id===result.project&&p.revision===result.revision);
+    if(!project)continue;
+    seen.add(result.id);
+    const row=rows.get(project.id)??{project:project.id,revision:project.revision,
+      sampled:0,receipts:0,unchanged:0,changed:0,inconclusive:0};
+    row.sampled++;
+    const receipt=receiptFor(directory,result);
+    if(receipt?.checker?.build===build){
+      row.receipts++;
+      if(receipt.comparison)row[receipt.comparison.outcome]++;
+    }
+    rows.set(project.id,row);
+  }
+  atomic(join(directory,'.comparisons.json'),JSON.stringify({observedAt,rows:[...rows.values()]})+'\n');
+}
+
 export async function collect({directory,mirrors,projects,origin,leanHome,read=endpoint(origin)}) {
   if(!directory||!mirrors)throw Error('Set EVIDENCE_DIR and SOURCE_MIRRORS');
   mkdirSync(directory,{recursive:true,mode:0o700});
   const totals={matched:0,mismatch:0,unavailable:0,uncited:0};
   const pending=[],retry=[];
+  const observedAt=Date.now();
+  let sample=[];
   const checkerFor=checkerForPass(leanHome);
   const seen=new Set();
   // Always scan the newest page first. Rotate through older pages so a
@@ -231,6 +255,7 @@ export async function collect({directory,mirrors,projects,origin,leanHome,read=e
   for(let page=0;page<10&&pending.length<25;page++){
     const offset=page?next:0;
     const {items,total}=await read('/api/v1/results?limit=100&offset='+offset);
+    if(!page)sample=items.slice(0,100);
     for(const result of items) {
       if(!valid(result)||!projects.some(p=>p.id===result.project&&p.revision===result.revision))continue;
       if(seen.has(result.id))continue;
@@ -256,6 +281,7 @@ export async function collect({directory,mirrors,projects,origin,leanHome,read=e
     totals[record.status]++;
   }
   if((saved!==null||next>100)&&saved!==next)atomic(cursorPath,JSON.stringify(next)+'\n');
+  summarize(directory,sample,projects,observedAt);
   return totals;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {

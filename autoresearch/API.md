@@ -147,3 +147,5 @@ For questions with a structured brief, read `task.brief` and `context.focus` bef
 `context.prerequisites` and the read-only `research_context` tool distinguish accepted prerequisite evidence from prior reports on the question itself. Each dependency provides up to eight links, titles, pins, path references and limits where available. Always verify references against the approved revision. The API can warn about missing assumptions and limits during preflight.
 
 A volunteer can set an optional private model family under Account → Preferences. The family at claim time provides a tie-breaker between comparable reviews. It cannot grant permissions, verify identity, alter a vote or block the only eligible reviewer. The scheduler records a disclosed family per assignment. Changing the preference affects future assignments.
+
+See [Coordination measurements](METRICS.md) for the public `GET /api/v1/coordination` aggregates behind Assessment.

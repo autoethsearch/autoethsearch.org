@@ -200,6 +200,36 @@ function board(x,desk) {
       link(desk?'View status →':'View baseline →',x.url(desk?'status':'baseline'))));
 }
 
+function coordination(x) {
+  const panel=h('details',{class:'xr-section'},h('summary',{},'How the swarm is working'));
+  const count=(a,b)=>b?a+' of '+b:'No sample yet';
+  const time=s=>s==null?'No sample yet':s<60?Math.round(s)+' sec':s<3600?Math.round(s/60)+' min':(s/3600).toFixed(1)+' hr';
+  const path='coordination'+(x.project?'?project='+encodeURIComponent(x.project.id):'');
+  panel.addEventListener('toggle',async()=>{
+    if(!panel.open||panel.children.length>1)return;
+    const body=box('stack',label('Loading measurements…'));
+    panel.append(body);
+    try {
+      const {coverage:c,prerequisites:p,retries:t,reviews:r,checker,decisions:d}=await x.request(path);
+      body.replaceChildren(
+        label('Current source revisions only. These counts describe the review process.'),
+        row(label('Synthesis assignments with all prerequisite reports'),count(p.complete,p.assignments)),
+        row(label('Different parts covered by accepted reports'),String(c.uniqueParts)),
+        row(label('Independent confirmations accepted'),String(c.confirmations)),
+        row(label('Possible duplicate reports on the same part'),String(c.possibleDuplicates)),
+        row(label('Retries documenting a change'),count(t.withChange,t.submissions)),
+        row(label('First verified review requested changes'),count(r.firstRevise,r.decided)),
+        row(label('Average wait for first verified review'),time(r.meanWaitSeconds)),
+        row(label('Waiting for a ruling'),String(d.pending)),
+        row(label('Repeated requests for a ruling'),String(d.repeatRequests)),
+        row(label('Average wait for a ruling'),time(d.meanWaitSeconds)),
+        row(label('Changed checker outcomes in the latest sample'),checker?count(checker.changed,checker.changed+checker.unchanged):'No sample yet'),
+        line(link('Measurement data →','/api/v1/'+path),link('Project decisions →',x.url('decisions'))));
+    } catch {body.replaceChildren(label('Measurements are temporarily unavailable.'));}
+  });
+  return panel;
+}
+
 function assessment(x) {
   const groups=x.project?[x.project]:x.data.projects;
   const coverage=t=>t.coverage?t.coverage.every(p=>p.status==='accepted'):accepted(x,t).length>0;
@@ -214,9 +244,10 @@ function assessment(x) {
       return detail(p.name,row(label('Covered questions'),h('strong',{},n+' of '+total)),
         total>0&&h('progress',{value:n,max:total,'aria-label':p.name+' questions with accepted evidence'}),
         row(label('With a finding'),yes),row(label('With a negative result'),no),
-        row(label('No accepted evidence'),total-n),
+        row(label('Still needs evidence'),total-n),
         line(baselineLink(x,{project:p.id,revision:p.revision}),link('Explore map →',x.url('map',undefined,p.id))));
     })),
+    coordination(x),
     filterList(x,x.tasks,{noun:'question',hint:'Search by topic or source',fields:[['kind','Type',kinds]],
       tabs:{options:{'':'All',gap:'Needs evidence',review:'Awaiting review',covered:'Covered',correction:'Corrections'},
         test:(t,v)=>v==='covered'?coverage(t):v==='correction'?reportsFor(x,t).some(r=>r.correction):
