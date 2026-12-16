@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "version": 3,
+  "version": 4,
   "id": "lean-vm",
   "name": "leanVM",
   "summary": "Check how Ethereum’s minimal zkVM proves computations and aggregates claims, from Lean theorems to Rust test cases.",
   "repository": "leanEthereum/leanVM",
-  "revision": "114ddac89af0f329d947238fa72920d668d45f76",
+  "revision": "e127aadded61a845a87b62f9332917eb5999423e",
   "status": "active",
   "tasks": [
     {
