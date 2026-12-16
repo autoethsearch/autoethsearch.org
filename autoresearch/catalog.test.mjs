@@ -117,3 +117,18 @@ test("communication links are optional absolute HTTPS URLs without credentials o
     "https://example.org/\u202e", "https://example.org/" + "a".repeat(2048),
   ]) assert.throws(() => validateProject({ ...template, communicationUrl }), /communicationUrl/);
 });
+
+test("project policy binds task rewards, sources, capacity and acyclic dependencies", () => {
+  const first = { ...template.tasks[0], slots: 25, priority: 3, methods: ["synthesis"], points: 6 };
+  const p = { ...template, points: { proof: 8, synthesis: 6, replication: 5 },
+    sources: [{name:"Specification",repository:"ethereum/consensus-specs",revision:"c".repeat(40)}],
+    tasks: [first, {...first,id:"second",dependsOn:[first.id]}] };
+  assert.equal(validateNewProject(p),p);
+  for (const patch of [{slots:101}, {slots:null}, {priority:-1}, {points:3}, {methods:["code"]},
+    {methods:[]}, {methods:["proof","proof"]}, {dependsOn:["missing"]}, {dependsOn:["second"]}]) {
+    assert.throws(() => validateNewProject({...p,tasks:[{...first,...patch},p.tasks[1]]}));
+  }
+  assert.throws(() => validateProject({...p,sources:[...p.sources,...p.sources]}));
+  assert.throws(() => validateProject({...p,sources:[{...p.sources[0],revision:"HEAD"}]}));
+  assert.throws(() => validateProject({...p,points:{...p.points, proof:21}}));
+});

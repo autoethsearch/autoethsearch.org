@@ -34,7 +34,10 @@ function catalogAt(cwd, rev) {
 // The exact pin must be the common ancestor of itself and upstream HEAD.
 export async function verifyPin(project, request = fetch) {
   validateProject(project);
-  const { repository, revision } = project;
+  for (const source of [project,...(project.sources ?? [])]) await verifySource(source,request);
+}
+
+async function verifySource({ repository, revision }, request) {
   const url = `https://api.github.com/repos/${repository}/compare/${revision}...HEAD?per_page=1`;
   const response = await request(url, {
     headers: { Accept: "application/vnd.github+json", "User-Agent": "Ethereum-Autoresearch-catalog" },
@@ -77,6 +80,9 @@ export async function checkProjects(base, candidate, { cwd = process.cwd(), requ
     if (!prior || prior.revision !== p.revision) {
       await verifyPin(p, request);
     } else {
+      if (!isDeepStrictEqual(prior.sources ?? [], p.sources ?? [])) {
+        throw new Error(p.id + " requires a new primary revision for a different source set.");
+      }
       for (const task of p.tasks) {
         const old = prior.tasks.find(t => t.id === task.id);
         if (old && ["title", "question", "kind", "points"].some(k => old[k] !== task[k])) {
