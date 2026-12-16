@@ -1,3 +1,4 @@
+import { commonsSchema, handoff, retry, removeMessage } from './commons.mjs';
 import { prerequisites } from './evidence.mjs';
 import { randomUUID } from 'node:crypto';
 import { POINTS, validateProject } from './validate.mjs';
@@ -150,6 +151,7 @@ export class Engine {
     this.ops=ops;
     db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
     db.exec(schema);
+    db.exec(commonsSchema);
     initAudit(db);
     const accounts=!!this._get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'");
     this.verified=verified??(userId=>accounts && !!this._get(
@@ -267,8 +269,12 @@ export class Engine {
       ${filter('v.resultId')} ORDER BY v.rowid`,...args);
     const grouped=group(votes,v=>v.resultId);
     return this._all(`SELECT r.id,r.project,r.revision,r.taskId,r.userId,r.title,r.body,r.outcome,
-      (SELECT 1 FROM ar_rechecks WHERE leaseId=r.leaseId) AS needsRecheck,r.status,r.createdAt,r.followUp,m.severity,m.evidence,m.followUps,m.adjudication,m.correction,m.withheld
+      (SELECT 1 FROM ar_rechecks WHERE leaseId=r.leaseId) AS needsRecheck,r.status,r.createdAt,r.followUp,
+      CASE WHEN origin.removedAt IS NULL THEN rep.handoffId END AS retryOf,
+      CASE WHEN origin.removedAt IS NULL THEN rep.change END AS retryChange,m.severity,m.evidence,m.followUps,m.adjudication,m.correction,m.withheld
       FROM ar_results r LEFT JOIN ar_metadata m ON m.resultId=r.id
+      LEFT JOIN ar_retries rep ON rep.leaseId=r.leaseId
+      LEFT JOIN ar_messages origin ON origin.id=rep.handoffId
       ${filter('r.id')} ORDER BY r.rowid DESC`,...args).map(row=>{
       const result=omitNull(row);
       const reviews=(grouped.get(row.id)??[]).map(({userId,body,verdict,createdAt,verified,severity})=>
@@ -490,10 +496,11 @@ export class Engine {
     });
   }
 
-  release(userId,leaseId) {
+  release(userId,leaseId,note) {
     return this._atomic(now=>{
       const lease=this._lease(userId,leaseId);
       if(lease.status==='released') return lease;
+      if(note!==undefined) handoff(this.db,lease,now,note);
       this._active(lease);
       this._run("UPDATE ar_leases SET status='released' WHERE id=?",lease.id);
       this._event(lease,now,'release','Returned the assignment to the queue.');
@@ -510,6 +517,7 @@ export class Engine {
     this._active(lease);
     if(lease.resultId) fail(409,'Use this assignment to review the existing report.');
     if(lease.needsRecheck) fail(409,'Prerequisite evidence changed. Release this assignment and request fresh evidence.');
+    retry(this.db,lease,report);
     const data=assess(report);
     const warnings=[];
     if(!data.evidence.paths) warnings.push('Include pinned file paths.');
@@ -528,6 +536,8 @@ export class Engine {
       const prior=this._get(`SELECT r.*,m.evidence,m.severity,m.followUps FROM ar_results r
         LEFT JOIN ar_metadata m ON m.resultId=r.id WHERE leaseId=?`,lease.id);
       if(prior) {
+        const original=this._get('SELECT handoffId,change FROM ar_retries WHERE leaseId=?',leaseId);
+        if(original?.handoffId!==report.retryOf||original?.change!==(typeof report.change==='string'?report.change.trim():report.change)) fail(409,'A different retry was already submitted.');
         if(prior.title!==title||prior.body!==body||prior.outcome!==outcome||
             (prior.severity??'low')!==level||JSON.stringify(evidence)!==(prior.evidence??'{}')||
             JSON.stringify(followUps)!==(prior.followUps??JSON.stringify(prior.followUp?[prior.followUp]:[]))) {
@@ -536,6 +546,8 @@ export class Engine {
         return this._result(prior.id);
       }
       this._preflight(userId,leaseId,report);
+      const attempt=retry(this.db,lease,report);
+      if(attempt)this._run('INSERT INTO ar_retries VALUES(?,?,?)',lease.id,attempt.id,attempt.change);
       const resultId=id();
       this._run("UPDATE ar_leases SET status='submitted' WHERE id=?",lease.id);
       this._run("INSERT INTO ar_results VALUES(?,?,?,?,?,?,?,?,?,?,?,'review')",
@@ -759,6 +771,11 @@ export class Engine {
             AND instr(ar_receipts.output,e.id)>0)`,report.project,report.revision,report.taskId,report.userId);
       }
       if(withhold) {
+        for(const row of this._all(`SELECT id FROM ar_messages WHERE project=? AND revision=? AND taskId=? AND userId=?
+          AND removedAt IS NULL ORDER BY thread IS NULL`,report.project,report.revision,report.taskId,report.userId)) {
+          removeMessage(this.db,row.id,actor,now);
+        }
+        this._run('DELETE FROM ar_retries WHERE leaseId IN (SELECT leaseId FROM ar_results WHERE id=?)',resultId);
         this._run(`UPDATE ar_results SET title='Report withheld',body='Withdrawn from public review.',followUp=NULL WHERE id=?`,resultId);
         this._run("UPDATE ar_metadata SET evidence='{}',followUps='[]',adjudication=NULL WHERE resultId=?",resultId);
         this._run("UPDATE ar_reviews SET body='Withheld' WHERE resultId=?",resultId);

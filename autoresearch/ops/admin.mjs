@@ -4,6 +4,7 @@ import {statSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {operations} from './control.mjs';
 import {decisions} from '../decisions.mjs';
+import {removeMessage} from '../commons.mjs';
 import {Engine} from '../engine.mjs';
 import {appendAudit,verifyAudit} from '../audit.mjs';
 
@@ -21,6 +22,12 @@ export function administer(db,args,actor) {
   if(action==='inspect') {
     need(2);
     return db.prepare('SELECT * FROM ar_issues WHERE id=?').get(id)??null;
+  }
+  if(action==='remove-message') {
+    need(2);
+    const engine=new Engine(db,[],{sync:false});
+    engine._atomic(at=>removeMessage(db,id,who,at));
+    return {ok:true};
   }
   if(action==='decisions') {
     need(id?2:1);
@@ -63,7 +70,7 @@ export function administer(db,args,actor) {
     }
   }
   if(!['issue','triage','revoke','redact','correct','resolve'].includes(action))
-    throw Error('Available commands: status, pause, notice, close, verify, issues, inspect, queue, decisions, steward, unsteward, rule, issue, triage, revoke, redact, correct, resolve');
+    throw Error('Available commands: status, pause, notice, close, verify, issues, inspect, queue, remove-message, decisions, steward, unsteward, rule, issue, triage, revoke, redact, correct, resolve');
   need(action==='resolve'?4:3);
   if(action==='resolve'&&(!actor||!db.prepare('SELECT 1 FROM users WHERE github=? COLLATE NOCASE AND providerId IS NOT NULL AND demo=0').get(actor)))
     throw Error('Set OPS_ACTOR to your verified GitHub login for an independent decision');

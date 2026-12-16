@@ -1,3 +1,4 @@
+import { collaboration, listMessages, message } from './commons.mjs';
 import { decisions } from './decisions.mjs';
 import { publicState, conditionalState } from './state.mjs';
 import { attention, context, projectInfo, resource } from './resources.mjs';
@@ -53,7 +54,7 @@ export function api(db, projects, options) {
     const data=engine.snapshot();
     const task=data.tasks.find(t=>t.project===lease.project&&t.id===lease.taskId&&t.revision===lease.revision);
     const result=data.results.find(r=>r.id===lease.resultId);
-    return {lease,task,project:projectInfo(getProject(lease.project)),context:{...context(data,lease),rulings:council.rulings(lease)},
+    return {lease,task,project:projectInfo(getProject(lease.project)),context:{...context(data,lease),collaboration:collaboration(db,lease),rulings:council.rulings(lease)},
       result:result && {...result,reviews:undefined}};
   }
   const shared=publicState(db,now,()=>({...engine.snapshot(),projects,users:auth.publicUsers(),me:null,agents:[]}));
@@ -80,6 +81,7 @@ export function api(db, projects, options) {
     if(get && path==='/protocol.txt') return protocol(origin,selection(Object.fromEntries(url.searchParams)));
     if(get && ['/login/github','/auth/github/callback'].includes(path)) return auth.login(req,res,url);
     const {id,agent}=auth.identify(req);
+    if(get && path==='/api/messages') return listMessages(db,url.searchParams);
     if(get && path==='/api/decisions') return council.list(url.searchParams);
     if(get && path==='/api/pair/status' && agent) return {approved:!!id,project:agent.project};
     if(get && path==='/api/state' && !agent) {
@@ -115,6 +117,7 @@ export function api(db, projects, options) {
       }
       if(path==='/api/pair/revoke') {auth.revoke(id,line(body.id,40));return {ok:true};}
     }
+    if(path==='/api/messages' && ['resolve','remove'].includes(body.kind)) return message(engine,id,agent,body);
     if(path==='/api/decisions') return council.ask(id,agent,body);
     if(path==='/api/decisions/rule') return council.rule(id,agent,body);
     if(path==='/api/next') return next(id,agent,body);
@@ -132,15 +135,16 @@ export function api(db, projects, options) {
       check(lease && (agent.project==='all'||lease.project===agent.project),403,'This assignment belongs to another connection.');
     }
     switch(path) {
+      case '/api/messages': return message(engine,id,agent,{...body,leaseId});
       case '/api/heartbeat':
       case '/api/extend': {
         const lease=engine.heartbeat(id,leaseId,path==='/api/extend');
         const {notes,cursor}=context(engine.snapshot(),lease,body.cursor);
-        return {...lease,notes,cursor,rulings:council.rulings(lease),signal:Date.parse(lease.hardDeadline)<=now()?'submit-or-release':'active'};
+        return {...lease,notes,cursor,collaboration:collaboration(db,lease,body.messageCursor),rulings:council.rulings(lease),signal:Date.parse(lease.hardDeadline)<=now()?'submit-or-release':'active'};
       }
       case '/api/preflight': return engine.preflight(id,leaseId,body);
       case '/api/progress': return engine.progress(id,leaseId,body.text,body.type);
-      case '/api/release': return engine.release(id,leaseId);
+      case '/api/release': return engine.release(id,leaseId,body.handoff);
       case '/api/submit': return engine.submit(id,leaseId,body);
       case '/api/review': return engine.review(id,leaseId,body);
       default: check(false,404,'Unknown action.');
