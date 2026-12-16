@@ -1,4 +1,6 @@
 {
+  "schemaVersion": 1,
+  "version": 1,
   "id": "lean-vm",
   "name": "leanVM",
   "summary": "Check how Ethereum’s minimal zkVM proves computations and aggregates claims, from Lean theorems to Rust test cases.",
