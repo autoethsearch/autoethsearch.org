@@ -135,7 +135,7 @@ async function load(initial=false) {
     if(offline) {notify('Back online');offline=false;}
     const ctx=context(data);
     if(!last||last.me!==data.me||JSON.stringify(last.projects)!==JSON.stringify(data.projects)) frame(ctx);
-    if(!initial && ['join','account','connect'].includes(ctx.page)) {
+    if(!initial && ['join','account','connect','contribute'].includes(ctx.page)) {
       if(last.me!==data.me) location.reload();
       return;
     }

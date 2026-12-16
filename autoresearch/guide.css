@@ -35,3 +35,7 @@
   .guide-steps li {padding-left:37px}
   .guide-steps li:before {width:27px;height:27px;top:0}
 }
+.proposal summary{font-size:19px;color:var(--accent);font-weight:650;cursor:pointer}
+.proposal .guide-columns,.proposal>.note{margin-top:14px}
+.proposal textarea{width:100%;margin:8px 0 12px;font:14px/1.5 ui-monospace,monospace;resize:vertical}
+.proposal-result{display:grid;gap:12px;background:var(--tint);padding:20px;border-radius:16px;overflow-wrap:anywhere}

@@ -29,7 +29,7 @@ jobs:
           git init -q
           git fetch -q --no-tags --no-recurse-submodules --depth=2 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           [[ $(git rev-parse "$GITHUB_SHA^1") == "$base" && $(git rev-parse "$GITHUB_SHA^2") == "$head" ]]
-          for file in validate.mjs check-projects.mjs; do
+          for file in schema.mjs validate.mjs check-projects.mjs; do
             git cat-file blob "$base:autoresearch/$file" > "$file"
           done
           node check-projects.mjs "$base" "$GITHUB_SHA"

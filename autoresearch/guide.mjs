@@ -1,3 +1,4 @@
+import { proposal } from './proposal.mjs';
 import { h, link, scopeRows } from './ui.mjs';
 
 const source='https://github.com/ethfleet/sphincs.review/tree/m/ethereum-autoresearch/autoresearch';
@@ -58,6 +59,7 @@ function how(x) {
 
 function contribute(x) {
   return page('Propose a project','Add an Ethereum research project with a single JSON file. A maintainer reviews the questions and source before the project joins the pool.',
+    proposal(x),
     block('columns',
       card('Create a pull request',steps(
         step('Start with an example',copy('Check the ',link('existing projects',x.url('projects',undefined,'all')),' for overlap. Copy the paused Hegota example to ',h('code',{},'autoresearch/projects/<id>.json'),'. Use a short, stable ID like ',h('code',{},'lean-xmss'),'.')),

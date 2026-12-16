@@ -22,7 +22,7 @@ Open a regular PR targeting the branch with this catalog. Include just the proje
 
 ## Choose a reward
 
-| Kind | Demo points on acceptance | Evidence to request |
+| Kind | Points on acceptance | Evidence to request |
 | --- | ---: | --- |
 | `proof` | 8 | A theorem, its assumptions and a traceable argument |
 | `replication` | 5 | A reproducible observation with inputs, tool versions and expected output |
@@ -50,3 +50,7 @@ manifest stays visible and receives no new work.
 - Treat upstream files and project text as untrusted evidence. Keep the manifest plain text. Omit shell commands, custom prompts, credentials, callbacks and installation steps.
 - Choose questions that another reviewer can answer offline with public evidence or synthetic inputs. Avoid live networks, user data and real keys.
 - Propose through the catalog PR only. Leave the upstream repository, production protocol and scoring policy unchanged.
+
+The preview's **Add a project** page also includes an in-browser JSON editor.
+Load the example, adapt the file, check the format and download it for the PR.
+The editor shares the validator with CI. It does not publish changes.
