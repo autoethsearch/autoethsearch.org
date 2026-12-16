@@ -193,5 +193,5 @@ async function load(initial=false) {
     console.error(error);
   }
 }
-await load(true);
+try { await load(true) } finally { delete document.documentElement.dataset.loading }
 setInterval(()=>{if(!document.hidden&&!busy()&&last) load();},15000);

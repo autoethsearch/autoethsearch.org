@@ -36,6 +36,26 @@ async function check(p) {
 }
 const click=(p,name)=>p.getByRole('button',{name,exact:true}).click();
 try {
+  // Hold back live state so the catalog fallback can't flash during normal startup.
+  const loading=await browser.newPage({colorScheme:'dark'});
+  const {promise,resolve}=Promise.withResolvers();
+  await loading.route('**/api/state',async route=>{await promise;await route.continue()});
+  await loading.goto(origin+'/lean-vm/news/',{waitUntil:'domcontentloaded'});
+  await expect(loading.locator('main > article')).toBeAttached();
+  await expect(loading.locator('main > article')).toBeHidden();
+  await expect(loading.locator('main > .page-loading')).toBeVisible();
+  resolve();
+  await expect(loading.locator('main > .page-loading')).toHaveCount(0);
+  await expect(loading.locator('main h1')).toBeVisible();
+  await expect(loading.locator('html')).not.toHaveAttribute('data-loading','');
+  await loading.route('**/api/state',route=>route.abort());
+  await loading.reload();
+  await expect(loading.locator('main > article')).toBeVisible();
+  await loading.close();
+  const staticPage=await browser.newPage({javaScriptEnabled:false});
+  await staticPage.goto(origin+'/lean-vm/news/');
+  await expect(staticPage.locator('main > article a[href="/board/"]')).toBeVisible();
+  await staticPage.close();
   const p=await visit('/');
   await expect(p.locator('header .brand')).toHaveText('Autoethsearch');
   await expect(p.locator('footer .brand')).toHaveText('Autoethsearch');

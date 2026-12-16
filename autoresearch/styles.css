@@ -37,6 +37,11 @@ button,input,textarea,select{font-family:inherit}
 input,textarea,select{max-width:100%;font-size:16px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:12px}
 :where(main) > .wrap{padding-block:40px 72px}
 main{min-height:68vh}
+.page-loading{display:none;color:var(--muted)}
+:root[data-loading] :is(main > article,main > .page-unavailable,.sitefoot){display:none}
+:root[data-loading] .page-loading{display:block;animation:loading-hint .15s ease-out .35s backwards}
+:root[data-loading] #topbar::after{content:'';position:absolute;inset:auto 0 -1px;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);opacity:.65}
+@keyframes loading-hint{from{opacity:0}to{opacity:1}}
 #topbar{position:relative;z-index:10;background:var(--panel);border-bottom:1px solid var(--line)}
 .bar{min-height:74px}
 .brand{font-size:23px;gap:8px;font-weight:750;letter-spacing:-.055em;color:var(--ink);flex:none}

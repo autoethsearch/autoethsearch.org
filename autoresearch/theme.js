@@ -26,6 +26,16 @@
     apply();
   }
   apply();
+
+  // The app clears this when its first render settles. Keep the static page
+  // usable if the module graph fails to load or the initial request stalls.
+  root.dataset.loading = '';
+  const fallback = () => { delete root.dataset.loading; };
+  window.addEventListener('error', event => {
+    if (event.target instanceof HTMLScriptElement || event.target === window) fallback();
+  }, true);
+  setTimeout(fallback, 10000);
+
   document.addEventListener('DOMContentLoaded', () => {
     const toggle = document.querySelector('[data-theme-toggle]');
     const menu = document.getElementById('theme-options');
