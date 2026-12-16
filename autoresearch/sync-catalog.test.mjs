@@ -38,6 +38,8 @@ test('sync only publishes validated catalog snapshots and holds the last good re
   };
   const initial=add();
   project.status='paused';
+  project.schemaVersion=1;
+  project.version=(project.version ?? 1)+1;
   const next=add();
   await assert.rejects(sync(dir,dir,initial,{get:fake(next,[])}));
   assert.equal(await sync(dir,dir,initial,{get:fake(next)}),true);

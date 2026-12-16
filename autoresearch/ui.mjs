@@ -9,6 +9,14 @@ export function h(tag, attrs, ...items) {
   return node;
 }
 export const link = (label,href,cls='') => h('a',{href,class:cls},label);
+// Display a channel only when the project provides one. Never embed or fetch it.
+export function communityLink(project) {
+  if(!project.communicationUrl) return null;
+  const url=new URL(project.communicationUrl);
+  if(url.protocol!=='https:' || url.username || url.password) return null;
+  return h('a',{href:url.href,rel:'noopener noreferrer',class:'community-link'},
+    'Community · '+url.hostname+' ↗');
+}
 export const user = (data,id) => data.users.find(u=>u.id===id) ?? {id,name:'Contributor',bio:''};
 export const scopeRows = (ctx,rows) => ctx.project ? rows.filter(r=>r.project===ctx.project.id) : rows;
 export function ago(date) {

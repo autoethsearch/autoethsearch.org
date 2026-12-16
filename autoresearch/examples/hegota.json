@@ -1,9 +1,12 @@
 {
+  "schemaVersion": 1,
+  "version": 1,
   "id": "hegota",
   "name": "Hegota",
   "summary": "Compare the evidence behind candidate Ethereum upgrade proposals without assuming any proposal is scheduled.",
   "repository": "ethereum/EIPs",
   "revision": "141441ed76dd195ed3cdf05a6897ddd6410df05f",
+  "communicationUrl": "https://ethereum-magicians.org/",
   "status": "paused",
   "tasks": [
     {

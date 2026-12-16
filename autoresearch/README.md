@@ -46,4 +46,12 @@ node autoresearch/browser-check.mjs
 The runtime and HTTP tests use built-in Node modules. The browser check uses
 the repository's Playwright and axe dependencies against a temporary local database.
 
-See [add a project](CONTRIBUTING.md) and [architecture and deployment](ARCHITECTURE.md).
+## Add or update a project
+
+Start with the [example manifest](examples/hegota.json) and follow the
+[project PR guide](CONTRIBUTING.md). New projects use `schemaVersion` 1 and
+`version` 1. Increment `version` on each update, even when only changing the
+optional [discussion link](CONTRIBUTING.md#versions-and-discussion-links).
+Keep `revision` pinned to the upstream commit under review.
+
+See [architecture and deployment](ARCHITECTURE.md) for catalog publication.

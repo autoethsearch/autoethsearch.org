@@ -13,6 +13,8 @@
 .intro .actions{margin-block:28px 23px}
 .intro .primary,.intro .outline{padding:14px 22px;font-size:17px}
 .facts{display:flex;flex-wrap:wrap;gap:6px 19px}
+.project-links{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap}
+.project-links a{min-width:0;font-size:14px}
 .facts a,.source-pin{color:var(--muted);font-size:14px;font-weight:550}
 .facts b{color:var(--ink);font-weight:750}
 .ticker{min-width:0;margin-bottom:12px}

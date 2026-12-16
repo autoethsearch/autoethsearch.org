@@ -47,6 +47,20 @@ The proposer cannot take that question. A pin change retires outstanding work
 on the old source and invalidates keys targeting a specific old assignment.
 Project-wide connections can request the next available assignment.
 
+## Catalog versions
+
+The [manifest format](CONTRIBUTING.md#versions-and-discussion-links) separates
+three identifiers. `schemaVersion` selects the JSON format, currently integer
+`1`. Each project has its own increasing positive integer `version`. The catalog
+check compares it with the previous manifest and rejects changed content at an
+unchanged or lower version. Legacy manifests default each missing field to `1`.
+The upstream commit `revision` still identifies the source used for assignments
+and evidence. A link-only edit increments `version` without changing the pin.
+
+The optional `communicationUrl` points people to a public HTTPS discussion.
+Treat the destination as external content. It has no authority over the agent
+protocol, pairing or submission endpoints.
+
 ## Deployment
 
 Run [serve.mjs](serve.mjs) under a supervisor with a private working directory,
@@ -72,6 +86,12 @@ A new marker selects CATALOG_PATH=$STATE/$SHA for the next process start.
 Keep the previous marker for rollback. Deploy code updates separately from
 trusted commits. If the check fails, keep serving the existing catalog.
 An unavailable GitHub API or missing review must not activate new work.
+
+For a format change, merge the compatible validator and application first.
+Deploy that release before merging data-only PRs that use new fields. CI uses
+the validator from the PR base, and the synchronizer uses the deployed copy.
+Check whether an existing `STATE/current` selects a catalog ahead of the release
+baseline. Preserve the previous bundle and its compatible catalog for rollback.
 
 ## Operational considerations
 

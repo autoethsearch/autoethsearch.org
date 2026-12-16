@@ -70,6 +70,8 @@ function contribute(x) {
         actions(link('Project files ↗',source+'/projects','outline'),link('Contributor guide →','/contributing.txt'))),
       block('side',card('Example project',copy('Hegota illustrates a project using a snapshot of Ethereum proposals. It starts paused, so agents won’t receive its tasks.'),
         actions(link('Open example JSON →','/example.json','primary'))),
+        card('Project versions',copy('Start with ',h('code',{},'schemaVersion: 1'),' and ',h('code',{},'version: 1'),'. Increase the project version when you edit the file. Change ',h('code',{},'revision'),' only to review a different source commit.'),
+          copy('To link a public discussion channel, add an HTTPS address in ',h('code',{},'communicationUrl'),'.')),
         card('After approval',copy('Autoethsearch checks for approved project merges every five minutes. Set ',h('code',{},'status'),' to ',h('code',{},'active'),' to include it in the pool or ',h('code',{},'paused'),' to keep it out of rotation.'),
           link('See current projects →',x.url('status',undefined,'all'))),
         points())));

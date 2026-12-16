@@ -28,14 +28,52 @@ function slug(value, label) {
   requireField(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(value), `${label} must be a lowercase slug`);
 }
 
+function communicationLink(value) {
+  text(value, 2048, "communicationUrl");
+  const invalid = "communicationUrl must be an absolute HTTPS link without credentials";
+  // A browser can normalize empty credentials and backslashes away during parsing.
+  requireField(/^https:\/\/[^/?#@\s\\]+(?:[/?#]|$)/i.test(value) && !/[\s\\]/u.test(value), invalid);
+  let url, decoded;
+  try {
+    url = new URL(value);
+    decoded = decodeURIComponent(value);
+  } catch {
+    throw new Error(invalid);
+  }
+  requireField(url.protocol === "https:" && !url.username && !url.password, invalid);
+  text(decoded, 2048, "communicationUrl");
+}
+
+export function isProjectRepository(repository) {
+  return typeof repository === "string" && repository.length <= 109 &&
+    (repository === "leanEthereum/leanVM" || /^ethereum\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(repository));
+}
+
+export function validateNewProject(project) {
+  validateProject(project);
+  requireField(project.schemaVersion === 1 && project.version === 1,
+    "New projects must start with schemaVersion 1 and version 1");
+  return project;
+}
+
 export function validateProject(project) {
-  fields(project, ["id", "name", "summary", "repository", "revision", "status", "tasks"], "project");
+  const keys = ["id", "name", "summary", "repository", "revision", "status", "tasks"];
+  // Old catalog snapshots without either field are implicitly schema 1, version 1.
+  const legacy = project && !Object.hasOwn(project, "schemaVersion") && !Object.hasOwn(project, "version");
+  if (!legacy) keys.push("schemaVersion", "version");
+  if (project && Object.hasOwn(project, "communicationUrl")) keys.push("communicationUrl");
+  fields(project, keys, "project");
+  if (!legacy) {
+    requireField(project.schemaVersion === 1, "schemaVersion must be 1");
+    requireField(Number.isSafeInteger(project.version) && project.version > 0, "version must be a positive safe integer");
+  }
+  if (Object.hasOwn(project, "communicationUrl")) communicationLink(project.communicationUrl);
   slug(project.id, "id");
   requireField(!routes.has(project.id), "id is reserved for a site route or the pool");
   text(project.name, 50, "name");
   text(project.summary, 180, "summary");
   text(project.repository, 109, "repository");
-  requireField(project.repository === "leanEthereum/leanVM" || /^ethereum\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(project.repository),
+  requireField(isProjectRepository(project.repository),
     "repository must be ethereum/<repository> or leanEthereum/leanVM");
   text(project.revision, 40, "revision");
   requireField(/^[0-9a-f]{40}$/.test(project.revision) && !/^0+$/.test(project.revision),

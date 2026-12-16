@@ -1,8 +1,10 @@
 // Run this from trusted code at the base revision. Only read data from the
 // candidate tree, without checking it out, installing packages or following links.
 import { execFileSync } from "node:child_process";
+import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
-import { parseProjectFile, validateProject } from "./validate.mjs";
+import { parseProjectFile } from "./validate.mjs";
+import { validateNewProject, validateProject } from "./schema.mjs";
 
 const directory = "autoresearch/projects";
 const sha = /^[a-f0-9]{40}$/;
@@ -62,7 +64,16 @@ export async function checkProjects(base, candidate, { cwd = process.cwd(), requ
   const changed = [];
   for (const p of proposed) {
     const prior = previous.get(p.id);
+    if (!paths.includes(directory + "/" + p.id + ".json")) continue;
+    if (!prior) validateNewProject(p);
     if (prior && prior.repository !== p.repository) throw new Error(p.id + " cannot change repositories.");
+    if (prior) {
+      const migrating = prior.version === undefined &&
+        isDeepStrictEqual(p, { ...prior, schemaVersion: 1, version: 1 });
+      if (!migrating && !(p.version > (prior.version ?? 1))) {
+        throw new Error(p.id + " must increase version from " + (prior.version ?? 1) + " for every edit.");
+      }
+    }
     if (!prior || prior.revision !== p.revision) {
       await verifyPin(p, request);
     } else {
@@ -73,7 +84,7 @@ export async function checkProjects(base, candidate, { cwd = process.cwd(), requ
         }
       }
     }
-    if (paths.includes(directory + "/" + p.id + ".json")) changed.push(p);
+    changed.push(p);
   }
   return changed;
 }

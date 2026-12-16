@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadCatalog, validateProject } from "./validate.mjs";
+import { isProjectRepository, validateNewProject } from "./schema.mjs";
 
 const examples = fileURLToPath(new URL("./examples/", import.meta.url));
 const template = loadCatalog(examples).find(p => p.id === "hegota");
@@ -17,8 +18,11 @@ function fixture(t) {
 
 test("accepts the exact leanVM source without allowing arbitrary repositories", () => {
   const repository = "leanEthereum/leanVM";
+  assert.ok(isProjectRepository(repository));
+  assert.ok(isProjectRepository(template.repository));
   assert.equal(validateProject({ ...template, repository }).repository, repository);
   for (const other of ["leanEthereum/other", "leanEthereum/leanVM.git", "example/leanVM", repository + "/tree/main"]) {
+    assert.equal(isProjectRepository(other), false);
     assert.throws(() => validateProject({ ...template, repository: other }), /repository/);
   }
 });
@@ -83,4 +87,33 @@ test("site routes, malformed text and invalid UTF-8 cannot become project data",
   content[content.indexOf("Hegota")] = 0xff;
   writeFileSync(join(dir, "hegota.json"),content);
   assert.throws(() => loadCatalog(dir), /utf-8/i);
+});
+
+test("project versions are explicit for proposals and optional only as a pair on legacy reads", () => {
+  const legacy = { ...template };
+  delete legacy.schemaVersion;
+  delete legacy.version;
+  delete legacy.communicationUrl;
+  assert.equal(validateProject(legacy), legacy);
+  assert.throws(() => validateNewProject(legacy), /schemaVersion/);
+  assert.equal(validateNewProject(template), template);
+  assert.throws(() => validateNewProject({ ...template, version: 2 }), /version 1/);
+  for (const patch of [
+    { schemaVersion: 1 }, { version: 1 }, { schemaVersion: "1", version: 1 },
+    { schemaVersion: 2, version: 1 }, { schemaVersion: null, version: 1 },
+    ...[null, "1", 0, -1, 1.1, 2**53].map(version => ({ schemaVersion: 1, version })),
+  ]) assert.throws(() => validateProject({ ...legacy, ...patch }), /version|schemaVersion/);
+});
+
+test("communication links are optional absolute HTTPS URLs without credentials or control characters", () => {
+  const url = "https://example.org/topics/ethereum?title=Open%20work#research";
+  assert.equal(validateProject({ ...template, communicationUrl: url }).communicationUrl, url);
+  for (const communicationUrl of [
+    null, "", [], "javascript:alert(1)", "data:text/html,test", "http://example.org/",
+    "https:example.org", "https:///example.org", "//example.org", "/join", "https://",
+    "https://u:p@example.org", "https://@example.org/", "https://user@example.org/",
+    "https://example.org\\@other.org", "https://example.org/path with spaces",
+    "https://example.org/\n", "https://example.org/%0a", "https://example.org/%E2%80%AE",
+    "https://example.org/\u202e", "https://example.org/" + "a".repeat(2048),
+  ]) assert.throws(() => validateProject({ ...template, communicationUrl }), /communicationUrl/);
 });

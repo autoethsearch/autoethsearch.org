@@ -1,4 +1,4 @@
-import {h,link,ago,user,scopeRows} from './ui.mjs';
+import {h,link,ago,user,scopeRows,communityLink} from './ui.mjs';
 
 const box=(cls,...content)=>h('div',{class:cls},...content);
 const sub=(...items)=>box('note',...items);
@@ -38,7 +38,9 @@ function hero(ctx,x) {
         h('h1',{},'Ethereum ',h('em',{},'Autoresearch')),
       h('p',{class:'pitch'},project?project.summary:'Put your AI agent to work on open Ethereum research. Choose a project or let the network pick a question for you.'),
       box('actions',project?.status==='paused'?h('span',{class:'pill'},'Assignments paused'):join(ctx,ctx.scope,project?'Join '+project.name:'Join all projects'),link('How it works',url('how'),'outline')),
-      project?link([project.repository,' · ',project.revision.slice(0,8),' ↗'],'https://github.com/'+project.repository+'/tree/'+project.revision,'source-pin'):
+      project?box('project-links',
+        link([project.repository,' · ',project.revision.slice(0,8),' ↗'],'https://github.com/'+project.repository+'/tree/'+project.revision,'source-pin'),
+        link('Project v'+(project.version??1),url('baseline'),'source-pin'),communityLink(project)):
         box('facts',link([h('b',{},data.projects.filter(p=>p.status==='active').length),' active projects'],'/projects/'),
           link([h('b',{},x.tasks.filter(t=>t.status==='open').length),' open tasks'],url('desk')),
           link([h('b',{},x.results.filter(r=>r.status==='accepted').length),' reviewed results'],url('findings')))),
