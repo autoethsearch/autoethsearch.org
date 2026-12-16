@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "version": 3,
+  "version": 4,
   "id": "lean-xmss",
   "name": "leanXMSS",
   "summary": "Review how a stateful signature scheme tracks signing history and what its Lean proofs assume.",
   "repository": "ethereum/lean-xmss",
-  "revision": "681639474482cf4128fc6699243ff5d56a82d11b",
+  "revision": "182e53baf59785a1f22c54bd7c70300c1466e891",
   "status": "active",
   "tasks": [
     {

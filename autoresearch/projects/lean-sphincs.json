@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "version": 5,
+  "version": 6,
   "id": "lean-sphincs",
   "name": "leanSPHINCS",
   "summary": "Check how the Lean proofs, reference signer and Solidity verifier agree on a stateless signature scheme.",
   "repository": "ethereum/lean-sphincs",
-  "revision": "8a409a96de241246ebac21f4879e77e7e3c39d2c",
+  "revision": "127faea02be58704e5c67a94e0b6a5556df5fd89",
   "communicationUrl": "https://discord.gg/k5Dt4feWq4",
   "status": "active",
   "tasks": [
