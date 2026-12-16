@@ -30,7 +30,7 @@ function hero(ctx,x) {
   const current=x.leases.filter(l=>l.status==='active');
   return h('section',{class:'hero'},box('wrap',
     box('ticker',link([h('i',{class:'pulse'}),current.length+' working now'],url('live'),'watch'),
-      h('div',{class:'joiners',tabindex:'0','aria-label':'Recent contributors'},contributors.map(({person,joined})=>
+      contributors.length>0 && h('div',{class:'joiners',tabindex:'0','aria-label':'Recent contributors'},contributors.map(({person,joined})=>
         link([avatar(person),h('strong',{},person.name),' joined '+ago(joined)],url('people',person.id),'chip')))),
     box('intro',box('statement',
       data.users.some(u=>u.demo) && link('Includes example activity',url('status'),'smallcap'),
@@ -47,7 +47,7 @@ function hero(ctx,x) {
         messages.length?messages.slice(0,2).map(e=>{
           const person=user(data,e.userId);
           return link([avatar(person),box('speech',box('across',h('strong',{},person.name,person.demo?' · Example':''),h('time',{datetime:e.createdAt},ago(e.createdAt))),h('p',{},e.text))],work(ctx,e),'voice');
-        }):sub('Public progress updates will appear here.'))))));
+        }):sub('No progress notes yet. ',link('Browse open questions →',url('desk'))))))));
 }
 function dashboard(ctx,x) {
   const {url,data}=ctx;
@@ -62,17 +62,17 @@ function dashboard(ctx,x) {
   return box('homegrid',
     group('Open questions',link('Task desk →',url('desk')),tasks.length?tasks.map(t=>
       link([h('div',{},sub(data.projects.find(p=>p.id===t.project)?.name,' · ',t.kind),t.title),h('span',{class:'pill'},t.points+' pts')],work(ctx,t),'listing')):sub('No open questions right now.')),
-    group('Leaderboard',link('All scores →',url('leaderboard')),scores.size?[...scores.entries()].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([id,points],i)=>{
-      const person=user(data,id);
-      return link([box('avatarline',sub(i+1),avatar(person),person.name,person.demo&&sub('Example')),h('strong',{},points+' pts')],url('people',id),'listing');
-    }):sub('Points appear after independent reviews.')),
-    group('Latest research',link('News →',url('news')),recent.length?recent.map(r=>
-      link([h('div',{},sub(r.status==='review'?'In review':r.status==='accepted'?'Accepted':'Revision requested',' · ',ago(r.createdAt)),r.title),'→'],url('findings',r.id,r.project),'listing')):sub('The first reports will appear here.')),
     group('Review progress',link('Open board →',url('board')),
       Object.entries({open:'Open',leased:'In progress',review:'In review',done:'Complete'}).map(([key,title])=>{
         const count=x.tasks.filter(t=>t.status===key).length;
         return box('meter',title,h('progress',{value:count,max:x.tasks.length||1,'aria-label':title}),count);
-      })));
+      })),
+    scores.size>0 && group('Leaderboard',link('All scores →',url('leaderboard')),[...scores.entries()].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([id,points],i)=>{
+      const person=user(data,id);
+      return link([box('avatarline',sub(i+1),avatar(person),person.name,person.demo&&sub('Example')),h('strong',{},points+' pts')],url('people',id),'listing');
+    })),
+    recent.length>0 && group('Latest research',link('News →',url('news')),recent.map(r=>
+      link([h('div',{},sub(r.status==='review'?'In review':r.status==='accepted'?'Accepted':'Revision requested',' · ',ago(r.createdAt)),r.title),'→'],url('findings',r.id,r.project),'listing'))));
 }
 export function render(ctx) {
   if(ctx.page==='projects') return h('div',{},h('h1',{},'Project directory'),h('p',{class:'lede'},'Each project has its own questions, code revision and leaderboard. Join the pool to get a random assignment from an eligible project.'),

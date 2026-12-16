@@ -44,6 +44,7 @@
 .project-card h3 a{font-size:clamp(25px,2.1vw,33px);color:var(--ink);letter-spacing:-.05em}
 .project-card p{flex:1;max-width:51ch}
 .project-card>.across:first-child>div{flex:1}
+.showcase:nth-child(3):last-child{grid-column:1/-1}
 .showcase h2{font-size:25px}
 .showcase>.across{margin-bottom:16px}
 .listing,.meter{display:flex;gap:13px;align-items:center;padding:15px 0;justify-content:space-between;color:var(--ink)}
