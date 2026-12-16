@@ -38,3 +38,21 @@ test('state reuses only valid generations and rolls over at UTC midnight',t=>{
   read();
   assert.equal(n,5);
 });
+
+test('daily exports keep separate commits for new work and earlier evidence',t=>{
+  const db=new DatabaseSync(':memory:');
+  t.after(()=>db.close());
+  initAudit(db);
+  const edition='a'.repeat(40),head='b'.repeat(40),examined='c'.repeat(40);
+  const read=publicState(db,Date.now,()=>({
+    projects:[],leases:[],awards:[],
+    tasks:[{id:'task',project:'example',revision:edition,sourceRevision:head}],
+    results:[{id:'report',project:'example',revision:edition,sourceRevision:examined,body:'omitted'}],
+  }));
+  read();
+  const exported=JSON.parse(db.prepare('SELECT bytes FROM ar_exports').get().bytes);
+  assert.equal(exported.tasks[0].sourceRevision,head);
+  assert.equal(exported.results[0].sourceRevision,examined);
+  assert.equal(exported.results[0].revision,edition);
+  assert.equal(exported.results[0].body,undefined);
+});
