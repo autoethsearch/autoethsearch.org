@@ -194,3 +194,6 @@
 .xr-card summary {cursor:pointer;color:var(--accent);font-weight:650}
 .xr-entry h3 {font-size:18px}
 .xr-section .xr-text,.xr-focus .xr-text {white-space:pre-wrap;overflow-wrap:anywhere}
+.xr-more summary {cursor:pointer;color:var(--accent);font-weight:650;text-align:center;padding:12px 6px}
+.xr-more[open] summary {margin-bottom:8px}
+.xr-more>.xr-card+.xr-card {margin-top:18px}
