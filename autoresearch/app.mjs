@@ -8,6 +8,8 @@ import { render as work, join } from './work.mjs';
 const main=document.querySelector('main');
 const bar=document.querySelector('#topbar');
 const foot=document.querySelector('.sitefoot');
+const themeToggle=bar.querySelector('[data-theme-toggle]');
+const themeSystem=foot.querySelector('[data-theme-system]');
 const dialog=document.querySelector('dialog');
 const notice=document.querySelector('#notice');
 const source='https://github.com/ethfleet/sphincs.review/tree/m/ethereum-autoresearch/autoresearch';
@@ -81,7 +83,7 @@ function frame(ctx) {
   }},'Menu');
   const account=data.me?user(data,data.me):null;
   const personal=account?link(h('span',{class:'initials',title:account.name,'aria-label':'My account'},account.name.slice(0,2).toUpperCase()),'/account/'):link('Sign in','/account/');
-  bar.replaceChildren(h('div',{class:'wrap bar'},brand(),nav,h('div',{class:'actions'},personal,
+  bar.replaceChildren(h('div',{class:'wrap bar'},brand(),nav,h('div',{class:'actions'},themeToggle,personal,
     h('button',{class:'primary',onClick:()=>ctx.join()},'Join →'),toggle)));
   if(project || page!=='home') bar.append(h('div',{class:'scopebar'},h('div',{class:'wrap across'},
     h('div',{},project?[link('All projects',url('home',null,'all')),'  /  ',link(label,url('home'))]:
@@ -94,7 +96,7 @@ function frame(ctx) {
       h('div',{class:'actions'},link('GitHub ↗',source),link('SPHINCS Discord ↗','https://discord.gg/k5Dt4feWq4'))),
     column('Research',research),column('Live',[['board','Board'],...live]),
     column('Community',[['projects','Projects'],...community,['news','News']]),column('About',about)),
-    h('div',{class:'across note tail'},'autoresearch.ethereum.org · Independent prototype',link('How to add a project →','/contribute/'))));
+    h('div',{class:'across note tail'},'autoresearch.ethereum.org · Independent prototype',themeSystem,link('How to add a project →','/contribute/'))));
 }
 function closeMenus() {
   bar.querySelectorAll('details[open]').forEach(node=>node.open=false);

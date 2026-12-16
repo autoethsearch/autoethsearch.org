@@ -36,6 +36,6 @@ body:has(dialog[open]){overflow:hidden}
  .settings nav a{padding:8px 10px;font-size:14px}
  .settings aside h1{margin-bottom:14px}
 }
-@media(prefers-color-scheme:dark){.issue{color:#ffa3b2}}
+:root[data-theme=dark] .issue{color:#ffa3b2}
 .connectPrompt label.repeat{display:flex;align-items:center;gap:10px;font-weight:550;cursor:pointer}
 .repeat input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--accent);flex:none}

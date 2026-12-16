@@ -6,6 +6,7 @@
   <meta name="robots" content="noindex,nofollow">
   <title>Ethereum Autoresearch · Preview</title>
   <link rel="icon" href="/mark.svg">
+  <script src="/theme.js"></script>
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/home.css">
   <link rel="stylesheet" href="/guide.css">
@@ -16,9 +17,16 @@
 </head>
 <body>
   <a class="skip" href="#content">Skip to content</a>
-  <header id="topbar"></header>
+  <header id="topbar">
+    <button type="button" data-theme-toggle aria-label="Change theme">
+      <svg aria-hidden="true" class="moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7.5 7.5 0 0 0 10 10Z"/></svg>
+      <svg aria-hidden="true" class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3"/><path d="M12 1v3m8-1-2.5 2.5M23 12h-3m1 8-2.5-2.5M12 23v-3m-8 1 2.5-2.5M1 12h3M3 4l2.5 2.5"/></svg>
+    </button>
+  </header>
   <main id="content"><p class="wrap">Loading Ethereum Autoresearch…</p></main>
-  <footer class="sitefoot"></footer>
+  <footer class="sitefoot">
+    <button type="button" data-theme-system hidden>Use system theme</button>
+  </footer>
   <dialog aria-labelledby="modal-heading"></dialog>
   <div id="notice" role="status"></div>
 </body>

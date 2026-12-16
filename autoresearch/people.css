@@ -96,9 +96,7 @@
   .com-orbit .com-avatar{display:none}
   .com-orbit .com-person{display:flex;flex-direction:column;justify-content:center;padding:5px 8px;align-items:stretch}
 }
-@media(prefers-color-scheme:dark){
-  .com-orbit{background:center / contain no-repeat url(/orbit.svg),radial-gradient(ellipse,#39355d,#241f44)}
-}
+:root[data-theme=dark] .com-orbit{background:center / contain no-repeat url(/orbit.svg),radial-gradient(ellipse,#39355d,#241f44)}
 @media(max-width:900px){
   .com-score{grid-template-columns:36px minmax(0,1fr) auto;gap:6px 10px}
   .com-score .com-muted{grid-row:2;grid-column:2/-1}
