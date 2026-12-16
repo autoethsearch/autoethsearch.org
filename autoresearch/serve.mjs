@@ -3,6 +3,7 @@ import { readFileSync, unlinkSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { gzipSync } from 'node:zlib';
+import { releaseFiles, sha256 } from './release.mjs';
 import { loadCatalog } from './validate.mjs';
 import { check } from './auth.mjs';
 import { api } from './api.mjs';
@@ -47,6 +48,7 @@ async function readBody(req,origin) {
 export function application(db,options) {
   const {origin,projects=loadCatalog()}=options;
   check(new URL(origin).origin===origin,500,'Configure one exact origin.');
+  const releases=releaseFiles(origin);
   const route=api(db,projects,options);
   const assets=resources(projects);
   const limits=new Map();
@@ -74,13 +76,17 @@ export function application(db,options) {
       check(['GET','HEAD','POST'].includes(req.method),405,'Unsupported method.');
       const url=new URL(req.url,origin),path=url.pathname;
       check(url.origin===origin && req.headers.host===url.host,400,'Unexpected host.');
+      if(req.method!=='POST' && releases.has(path)) {
+        res.setHeader('Content-Type',path.endsWith('.json')?'application/json':'text/plain; charset=utf-8');
+        return res.end(releases.get(path));
+      }
       const gzip=/\bgzip\b/.test(req.headers['accept-encoding']);
       if(path.startsWith('/api/')||['/login/github','/auth/github/callback','/protocol.txt'].includes(path)) {
         if(req.method==='POST'||path==='/login/github') throttle(req,['/api/guest','/api/v1/guest','/api/pair/start','/api/v1/pair/start','/login/github'].includes(path)?'session':'action');
         const body=req.method==='POST'?await readBody(req,origin):null;
         const output=await route(req,res,url,body);
         if(res.writableEnded) return;
-        if(path==='/protocol.txt') return res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8'}).end(output);
+        if(path==='/protocol.txt') return res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','X-Protocol-SHA256':sha256(output)}).end(output);
         if(gzip && path==='/api/state') return res.writeHead(200,{'Content-Type':'application/json','Content-Encoding':'gzip'}).end(gzipSync(JSON.stringify(output)));
         return json(200,output);
       }
