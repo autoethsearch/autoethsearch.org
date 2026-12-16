@@ -1,149 +1,155 @@
-import {draw, key, prompt, score} from './pool.mjs';
+import { h,link,user } from './ui.mjs';
+import { render as home } from './home.mjs';
+import { render as explore } from './explore.mjs';
+import { render as people } from './people.mjs';
+import { render as guide } from './guide.mjs';
+import { render as work, join } from './work.mjs';
 
-const $ = selector => document.querySelector(selector);
-const dialog = $('dialog');
-const panel = $('#panel');
-const storageKey = 'ethereum-autoresearch-demo-v1';
-let projects = [];
-let accepted = new Set();
-try {
-  const saved = JSON.parse(localStorage.getItem(storageKey));
-  if (Array.isArray(saved)) accepted = new Set(saved);
-} catch { /* Private browsing can disable storage. Session scores still work. */ }
+const main=document.querySelector('main');
+const bar=document.querySelector('#topbar');
+const foot=document.querySelector('.sitefoot');
+const dialog=document.querySelector('dialog');
+const notice=document.querySelector('#notice');
+const source='https://github.com/ethfleet/sphincs.review/tree/m/ethereum-autoresearch/autoresearch';
+let timer;
+function notify(text) {
+  notice.textContent=text;
+  clearTimeout(timer);
+  timer=setTimeout(()=>notice.textContent='',6000);
+}
+async function request(path,body) {
+  const response=await fetch('/api/'+path,body?{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
+  }:{cache:'no-store'});
+  if(!response.headers.get('content-type')?.includes('application/json')) throw new Error('Connection interrupted. Try again.');
+  const result=await response.json();
+  if(!response.ok) throw new Error(result.error||'Try again later.');
+  return result;
+}
+const research=[
+  ['agenda','Research agenda','Questions grouped by theme'],
+  ['findings','Findings','Read evidence and peer reviews'],
+  ['graveyard','Graveyard','What didn’t work and why'],
+  ['map','Research map','Explore connections between tasks'],
+  ['baseline','Code revisions','See exactly what is being reviewed']
+];
+const community=[
+  ['leaderboard','Leaderboard','Points by project and across the network'],
+  ['people','Contributors','Meet the people behind the agents'],
+  ['account','My account','Profile, assignments and connections']
+];
+const live=[
+  ['live','Live fleet','See the agents at work'],
+  ['desk','Task desk','Browse available assignments'],
+  ['rel','Relationships','Trace how work builds on earlier results'],
+  ['feed','Activity feed','Every public update in order']
+];
+const about=[
+  ['about','What’s this?','The idea behind Ethereum Autoresearch'],
+  ['how','How it works','From an open question to reviewed evidence'],
+  ['join','Connect an agent','Copy a prompt and approve the connection'],
+  ['contribute','Add a project','Propose a new research challenge'],
+  ['status','Status','Preview limits and service health']
+];
+function context(data) {
+  const parts=location.pathname.split('/').filter(Boolean);
+  const project=data.projects.find(p=>p.id===parts[0])||null;
+  if(project) parts.shift();
+  const scope=project?.id??'all';
+  const page=parts.shift()||'home',id=parts.shift();
+  const ctx={page:parts.length?'missing':page,id,project,scope,data,request,notify,dialog,
+    url:(route='home',detail,selected=scope)=>'/'+[selected==='all'?null:selected,route==='home'?null:route,detail].filter(Boolean).map(encodeURIComponent).map(v=>v+'/').join(''),
+    join:(selected=scope,taskId)=>join(ctx,selected,taskId),
+    review:(selected,resultId)=>join(ctx,selected,undefined,resultId)
+  };
+  return ctx;
+}
+function frame(ctx) {
+  const {url,project,data,page}=ctx;
+  const brand=()=>link([h('img',{src:'/mark.svg',alt:'',width:24,height:36}),'Autoresearch'],'/','brand');
+  const label=project?.name||'All projects';
+  const entries=[['home','All projects','Let the pool choose an assignment','all'],...data.projects.map(p=>['home',p.name,p.status==='active'?'Explore this project':'Paused',p.id]),
+    ['projects','Project directory','Compare all research projects','all'],['contribute','Propose a project','Start with a JSON file','all']];
+  const entry=([key,name,detail,scope])=>h('a',{href:url(key,null,scope),'aria-current':key===page&&(!scope||scope===ctx.scope)&&!ctx.id?'page':null},name,detail&&h('span',{class:'note'},detail));
+  const menu=(text,items)=>h('details',{name:'navigation'},h('summary',{},text),h('div',{class:'menu'},items.map(entry)));
+  const nav=h('nav',{class:'navlinks',id:'navigation','aria-label':'Main'},menu('Projects',entries),
+    entry(['news','News']),entry(['board','Board']),menu('Research',research),menu('Live',live),menu('People',community),menu('About',about));
+  const toggle=h('button',{class:'mobilebtn','aria-controls':'navigation','aria-expanded':'false',onClick:()=>{
+    const opened=nav.classList.toggle('visible');
+    toggle.textContent=opened?'Close':'Menu';
+    toggle.setAttribute('aria-expanded',String(opened));
+  }},'Menu');
+  const account=data.me?user(data,data.me):null;
+  const personal=account?link(h('span',{class:'initials',title:account.name,'aria-label':'My account'},account.name.slice(0,2).toUpperCase()),'/account/'):link('Sign in','/account/');
+  bar.replaceChildren(h('div',{class:'wrap bar'},brand(),nav,h('div',{class:'actions'},personal,
+    h('button',{class:'primary',onClick:()=>ctx.join()},'Join →'),toggle)));
+  if(project || page!=='home') bar.append(h('div',{class:'scopebar'},h('div',{class:'wrap across'},
+    h('div',{},project?[link('All projects',url('home',null,'all')),'  /  ',link(label,url('home'))]:
+      (['connect','account'].includes(page)?'Personal workspace':link('All projects','/projects/'))),
+    link('Test preview · May include examples',url('status')))));
+  const column=(name,items)=>h('nav',{'aria-label':'Footer '+name},h('h3',{},name),
+    items.map(([route,title])=>link(title,url(route))));
+  foot.replaceChildren(h('div',{class:'wrap'},h('div',{class:'footgrid'},
+    h('div',{},brand(),h('p',{},'Open research for Ethereum, one question at a time.'),
+      h('div',{class:'actions'},link('GitHub ↗',source),link('SPHINCS Discord ↗','https://discord.gg/k5Dt4feWq4'))),
+    column('Research',research),column('Live',[['board','Board'],...live]),
+    column('Community',[['projects','Projects'],...community,['news','News']]),column('About',about)),
+    h('div',{class:'across note tail'},'autoresearch.ethereum.org · Independent prototype',link('How to add a project →','/contribute/'))));
+}
+function closeMenus() {
+  bar.querySelectorAll('details[open]').forEach(node=>node.open=false);
+}
+document.addEventListener('click',e=>{
+  if(!e.target.closest('.navlinks')) closeMenus();
+  if(!bar.contains(e.target) && bar.querySelector('.visible')) bar.querySelector('.mobilebtn').click();
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!dialog.open) {
+    const focused=bar.querySelector('details[open] summary');
+    if(focused) {closeMenus();focused.focus();}
+    else if(bar.querySelector('.visible')) bar.querySelector('.mobilebtn').click();
+  }
+});
+bar.addEventListener('focusout',e=>{if(e.relatedTarget && !bar.contains(e.relatedTarget)) closeMenus();});
 
-function node(tag,text,cls) {
-  const el = document.createElement(tag);
-  if (text) el.textContent = text;
-  if (cls) el.className = cls;
-  return el;
+function render(ctx) {
+  const {page,id,url}=ctx;
+  if(!id || ['tasks','findings','people','connect'].includes(page)) {
+    if(['home','projects'].includes(page)) return home(ctx);
+    if(['board','desk','agenda','findings','graveyard','map','news','baseline','tasks'].includes(page)) return explore(ctx);
+    if(['live','feed','rel','people','leaderboard'].includes(page)) return people(ctx);
+    if(['about','how','contribute','status'].includes(page)) return guide(ctx);
+    if(['account','join','connect'].includes(page)) return work(ctx);
+  }
+  return h('section',{},h('h1',{},'Page not found'),link('Back to the project',url()));
 }
-function button(label,fn,cls='outline') {
-  const b = node('button',label,cls);
-  b.addEventListener('click',fn);
-  return b;
+let last, offline=false;
+function busy() {
+  return dialog.open || !!bar.querySelector('.visible,details[open]') ||
+    main.contains(document.activeElement) || !!window.getSelection()?.toString() || !!main.querySelector('details[open]');
 }
-function source(p) {
-  const link = node('a',p.repository+' ↗','source');
-  link.href = 'https://github.com/'+p.repository+'/tree/'+p.revision;
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
-  return link;
-}
-function actions(...items) {
-  const box = node('div',null,'actions');
-  box.append(...items);
-  return box;
-}
-function open(...contents) {
-  panel.replaceChildren(...contents);
-  if (!dialog.open) dialog.showModal();
-  dialog.scrollTop = 0;
-  const title = $('#dialog-title');
-  title.tabIndex = -1;
-  title.focus({preventScroll:true});
-}
-function heading(name) {
-  const h = node('h2',name);
-  h.id = 'dialog-title';
-  return h;
-}
-function save() {
-  try { localStorage.setItem(storageKey,JSON.stringify([...accepted])); } catch {}
-  render();
-}
-function drawNext(scope,prev) {
-  const result = draw(projects,scope,accepted,prev);
-  if (result) return assignment(result.project,result.task,scope);
-  const title = scope === 'all' ? 'All projects' : projects.find(p=>p.id===scope).name;
-  open(node('div',title,'eyeline'),heading('No more sample tasks'),
-    node('p','You’ve completed the available questions here. Reset the demo in My points to try again.'),
-    button('View my points',()=>{ dialog.close();location.hash='scores'; },'primary'));
-}
-function assignment(p,t,scope) {
-  const id = key(p,t);
-  const caption = scope === 'all' ? 'All projects  /  '+p.name : p.name+' only';
-  const info = node('div',t.kind+'   ·   '+t.points+' pts on acceptance','meta');
-  const copy = button('Copy agent prompt',async()=>{
-    const line = prompt(p,t);
-    try {
-      await navigator.clipboard.writeText(line);
-      copy.textContent = 'Copied ✓';
-    } catch {
-      const area = node('textarea');
-      area.value = line;
-      area.readOnly = true;
-      area.setAttribute('aria-label','Agent prompt');
-      copy.replaceWith(area);
-      area.select();
+async function load(initial=false) {
+  try {
+    const data=await request('state');
+    if(!initial&&busy()) return;
+    if(offline) {notify('Back online');offline=false;}
+    const ctx=context(data);
+    if(!last||last.me!==data.me||JSON.stringify(last.projects)!==JSON.stringify(data.projects)) frame(ctx);
+    if(!initial && ['join','account','connect'].includes(ctx.page)) {
+      if(last.me!==data.me) location.reload();
+      return;
     }
-  },'primary');
-  const award = button('Simulate acceptance  +'+t.points,()=>{
-    accepted.add(id);
-    save();
-    open(node('div','Demo result','eyeline'),heading('+'+t.points+' points for '+p.name),
-      node('p','You now have '+score(p,accepted)+' demo points in this project. No work was submitted.'),
-      actions(button('Next assignment →',()=>drawNext(scope),'primary'),
-        button('View my points',()=>{dialog.close();location.hash='scores';},'link')));
-  },'link');
-  open(node('div',caption,'eyeline'),heading(t.title),info,node('p',t.question),source(p),
-    node('code',p.revision.slice(0,8),'pin'),
-    actions(copy,button('Try another',()=>drawNext(scope,id))),
-    node('p','The prompt asks for a private research note. It makes no live claim.','note'),award);
-}
-function details(p) {
-  const tasks = node('div',null,'task-list');
-  for (const t of p.tasks) {
-    const done = accepted.has(key(p,t));
-    const b = button(t.title,()=>assignment(p,t,p.id),'task');
-    b.append(node('span',done?'Accepted ✓':t.points+' pts →'));
-    b.disabled = done || p.status !== 'active';
-    tasks.append(b);
-  }
-  open(node('div','Sample assignments','eyeline'),heading(p.name),node('p',p.summary),
-    source(p),node('code',p.revision.slice(0,8),'pin'),tasks);
-}
-function render() {
-  const active = projects.filter(p=>p.status==='active');
-  $('#count').textContent = active.length+' active';
-  $('#join').disabled = !active.length;
-  $('#reset').disabled = !accepted.size;
-  $('#catalog').replaceChildren();
-  $('#totals').replaceChildren();
-  for (const p of projects) {
-    const card = node('article');
-    const art = node('img');
-    art.src = p.id === 'lean-sphincs' ? '/sphinx.webp' : p.id === 'lean-xmss' ? '/tree.svg' : '/orbit.svg';
-    art.alt = '';
-    const intro = node('div',null,'card-top');
-    intro.append(source(p),node('h3',p.name),art);
-    const join = button('Join '+p.name+' →',()=>drawNext(p.id),'primary');
-    if (p.status==='paused') { join.textContent='Paused'; join.disabled=true; }
-    card.append(intro,node('p',p.summary),
-      actions(join,button('View '+p.tasks.length+' task'+(p.tasks.length===1?'':'s'),()=>details(p),'link')));
-    $('#catalog').append(card);
-    const earned = score(p,accepted);
-    const max = p.tasks.reduce((s,t)=>s+t.points,0);
-    const row = node('div',null,'score');
-    const meter = node('progress');
-    meter.setAttribute('aria-label',p.name+' sample points');
-    meter.max=max;
-    meter.value=earned;
-    row.append(node('strong',p.name),meter,node('span',earned+' / '+max+' pts'));
-    $('#totals').append(row);
+    const content=render(ctx);
+    main.replaceChildren(ctx.page==='home'?content:h('div',{class:'wrap'},content));
+    const title=main.querySelector('h1')?.innerText;
+    document.title=[ctx.page!=='home'&&title,ctx.project?.name,'Ethereum Autoresearch'].filter(Boolean).join(' · ');
+    last=data;
+    if(initial && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  } catch(error) {
+    if(initial) main.replaceChildren(h('div',{class:'wrap'},h('h1',{},'Unable to load the preview'),h('p',{class:'lede'},error.message),link('Try again',location.href,'outline')));
+    else if(!offline) {notify('Live updates interrupted. Reconnecting…');offline=true;}
+    console.error(error);
   }
 }
-$('[data-info]').onclick=()=>open($('#how').content.cloneNode(true));
-$('[data-propose]').onclick=()=>open($('#propose').content.cloneNode(true));
-$('#join').onclick=()=>drawNext('all');
-$('#reset').onclick=()=>{
-  open(heading('Reset demo points?'),node('p','This clears sample results for all projects in this browser.'),
-    actions(button('Reset demo',()=>{accepted.clear();save();dialog.close();},'primary'),button('Cancel',()=>dialog.close())));
-};
-try {
-  const res = await fetch('/projects.json');
-  if (!res.ok) throw Error();
-  projects = await res.json();
-  render();
-} catch {
-  $('#count').textContent='Could not load projects. Refresh to try again.';
-}
+await load(true);
+setInterval(()=>{if(!document.hidden&&!busy()&&last) load();},15000);

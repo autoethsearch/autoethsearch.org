@@ -1,38 +1,113 @@
-// Self-contained branch preview. The server never reads production credentials or sends work.
 import { createServer } from 'node:http';
-import { readFileSync } from 'node:fs';
+import { readFileSync, unlinkSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+import { gzipSync } from 'node:zlib';
 import { loadCatalog } from './validate.mjs';
+import { check } from './auth.mjs';
+import { api } from './api.mjs';
 
-const catalog = loadCatalog();
-const resources = new Map([['/projects.json', ['application/json', JSON.stringify(catalog)]]]);
-function resource(path, type, file = path.slice(1)) {
-  resources.set(path, [type, readFileSync(new URL(file, import.meta.url))]);
+function resources(projects) {
+  const assets=new Map();
+  function add(path,type,file=path.slice(1)) {
+    const bytes=readFileSync(new URL(file,import.meta.url));
+    assets.set(path,{type,bytes,gzip:bytes.length>1000&&!type.includes('woff')&&!type.includes('webp')?gzipSync(bytes):null});
+  }
+  add('/','text/html; charset=utf-8','index.html');
+  for(const name of ['styles','home','work','explore','people','guide']) add('/'+name+'.css','text/css');
+  for(const name of ['app','ui','home','work','explore','people','guide']) add('/'+name+'.mjs','text/javascript');
+  for(const name of ['orbit','mark']) add('/'+name+'.svg','image/svg+xml');
+  add('/tree.svg','image/svg+xml','../site/src/assets/tree.svg');
+  for(const font of ['dm-sans','instrument-serif-italic']) add('/'+font+'.woff2','font/woff2','../site/src/assets/'+font+'.woff2');
+  add('/sphinx.webp','image/webp','../site/src/assets/sphinx.webp');
+  add('/architecture','text/plain; charset=utf-8','ARCHITECTURE.md');
+  add('/contributing.txt','text/plain; charset=utf-8','CONTRIBUTING.md');
+  add('/example.json','application/json','examples/hegota.json');
+  assets.set('/projects.json',{type:'application/json',bytes:JSON.stringify(projects)});
+  return assets;
 }
-resource('/', 'text/html; charset=utf-8', 'index.html');
-resource('/styles.css', 'text/css');
-for (const name of ['app','pool']) resource('/'+name+'.mjs','text/javascript');
-resource('/orbit.svg','image/svg+xml');
-resource('/tree.svg','image/svg+xml','../site/src/assets/tree.svg');
-for (const font of ['dm-sans','instrument-serif-italic']) {
-  resource('/'+font+'.woff2','font/woff2','../site/src/assets/'+font+'.woff2');
+async function readBody(req,origin) {
+  check(req.headers.origin===origin || (req.headers.origin===undefined && !req.headers.cookie &&
+    (req.headers.authorization || req.url==='/api/pair/start')),403,'Use the same site for this action.');
+  check(req.headers['content-type']?.split(';')[0]==='application/json',415,'Send JSON.');
+  let size=0;
+  const chunks=[];
+  for await (const chunk of req) {
+    size+=chunk.length;
+    check(size<=24576,413,'Message too large.');
+    chunks.push(chunk);
+  }
+  let body;
+  try {body=JSON.parse(Buffer.concat(chunks).toString());} catch {}
+  check(body && typeof body==='object' && !Array.isArray(body),400,'Expected a JSON object.');
+  return body;
 }
-resource('/sphinx.webp','image/webp','../site/src/assets/sphinx.webp');
-resource('/architecture','text/plain; charset=utf-8','ARCHITECTURE.md');
-resource('/contribute','text/plain; charset=utf-8','CONTRIBUTING.md');
-resource('/example.json','application/json','examples/hegota.json');
-
-const server = createServer((req,res) => {
-  const match = resources.get(req.url.split('?')[0]);
-  res.setHeader('X-Robots-Tag','noindex, nofollow');
-  res.setHeader('Referrer-Policy','no-referrer');
-  res.setHeader('X-Content-Type-Options','nosniff');
-  res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'");
-  res.setHeader('Cache-Control','no-store');
-  if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end();
-  if (!match) return res.writeHead(404).end();
-  res.writeHead(200, {'Content-Type':match[0]});
-  res.end(match[1]);
-});
-server.listen(Number(process.env.PORT || 4577),'127.0.0.1',() => {
-  console.log('Ethereum Autoresearch preview on http://127.0.0.1:'+server.address().port);
-});
+export function application(db,options) {
+  const {origin,projects=loadCatalog()}=options;
+  check(new URL(origin).origin===origin,500,'Configure one exact origin.');
+  const route=api(db,projects,options);
+  const assets=resources(projects);
+  const limits=new Map();
+  function throttle(req,path) {
+    const ip=options.tunnel?req.headers['cf-connecting-ip']:req.socket.remoteAddress;
+    const key=(ip||'unknown')+':'+path;
+    const now=Date.now();
+    if(limits.size>1024) for(const [k,v] of limits) if(v.end<now) limits.delete(k);
+    let slot=limits.get(key);
+    if(!slot || slot.end<now) {
+      check(limits.size<5000,429,'Please try again in a minute.');
+      slot={count:0,end:now+60000};
+      limits.set(key,slot);
+    }
+    check(++slot.count<=(path==='session'?12:60),429,'Please try again in a minute.');
+  }
+  return createServer({requestTimeout:15000,headersTimeout:12000},async(req,res)=>{
+    res.setHeader('X-Robots-Tag','noindex, nofollow');
+    res.setHeader('Referrer-Policy','no-referrer');
+    res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'");
+    res.setHeader('Cache-Control','no-store');
+    const json=(status,item)=>res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'}).end(JSON.stringify(item));
+    try {
+      check(['GET','HEAD','POST'].includes(req.method),405,'Unsupported method.');
+      const url=new URL(req.url,origin),path=url.pathname;
+      check(url.origin===origin && req.headers.host===url.host,400,'Unexpected host.');
+      const gzip=/\bgzip\b/.test(req.headers['accept-encoding']);
+      if(path.startsWith('/api/')||['/login/github','/auth/github/callback','/protocol.txt'].includes(path)) {
+        if(req.method==='POST'||path==='/login/github') throttle(req,['/api/guest','/api/pair/start','/login/github'].includes(path)?'session':'action');
+        const body=req.method==='POST'?await readBody(req,origin):null;
+        const output=await route(req,res,url,body);
+        if(res.writableEnded) return;
+        if(path==='/protocol.txt') return res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8'}).end(output);
+        if(gzip && path==='/api/state') return res.writeHead(200,{'Content-Type':'application/json','Content-Encoding':'gzip'}).end(gzipSync(JSON.stringify(output)));
+        return json(200,output);
+      }
+      check(req.method!=='POST',405,'Use a read request.');
+      const page=/^\/(?:[a-zA-Z0-9_-]+\/){0,2}[a-zA-Z0-9_-]*\/?$/.test(path) && path.length<=160;
+      const asset=assets.get(path) || (page && assets.get('/'));
+      check(asset,404,'Page not found.');
+      if(asset.type!=='text/html; charset=utf-8') res.setHeader('Cache-Control','private, max-age=60');
+      res.setHeader('Content-Type',asset.type);
+      res.setHeader('Vary','Accept-Encoding');
+      if(asset.gzip && gzip) {res.setHeader('Content-Encoding','gzip');res.end(asset.gzip);}
+      else res.end(asset.bytes);
+    } catch(error) {
+      if(!res.headersSent) json(error.status||500,{error:error.status?error.message:'Unable to complete this request.'});
+      if(!error.status) console.error('Request failed',error.code||error.name);
+    }
+  });
+}
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
+  process.umask(0o077);
+  const {PORT='4577',PUBLIC_ORIGIN,SOCKET_PATH,DB_PATH=':memory:',EXAMPLES,GITHUB_CLIENT_ID,GITHUB_CLIENT_SECRET,CATALOG_PATH}=process.env;
+  const origin=PUBLIC_ORIGIN||'http://127.0.0.1:'+PORT;
+  const db=new DatabaseSync(DB_PATH);
+  db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=2000;');
+  const app=application(db,{origin,tunnel:!!SOCKET_PATH,examples:EXAMPLES==='1',
+    projects:loadCatalog(CATALOG_PATH),github:{id:GITHUB_CLIENT_ID,secret:GITHUB_CLIENT_SECRET}});
+  if(SOCKET_PATH) {
+    try {unlinkSync(SOCKET_PATH);} catch(e) {if(e.code!=='ENOENT') throw e;}
+    app.listen(SOCKET_PATH);
+  } else app.listen(Number(PORT),'127.0.0.1');
+  app.on('listening',()=>console.log('Ethereum Autoresearch preview on '+origin));
+}

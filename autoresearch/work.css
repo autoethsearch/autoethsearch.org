@@ -1,0 +1,39 @@
+dialog{width:min(570px,94%);max-height:92dvh;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:24px;padding:clamp(18px,3vw,32px);box-shadow:0 40px 130px #19113a45}
+dialog::backdrop{background:#17112c75;backdrop-filter:blur(4px)}
+dialog>.across{flex-wrap:nowrap;margin-bottom:16px}
+.dismiss{color:var(--muted);font:400 28px/1 DM,sans-serif;min-width:36px}
+body:has(dialog[open]){overflow:hidden}
+.workpage{max-width:1060px;margin:auto}
+.narrow{max-width:660px}
+.narrow>.panel,.narrow>a{margin-top:20px}
+.workcard,.settingsbody,.stackform,.connectPrompt,.updates{display:grid;align-content:start;gap:18px;min-width:0;grid-template-columns:100%}
+.workcard h2{font-size:26px}
+.workcard>a,.workcard>button,.stackform>button{justify-self:start}
+.settings{display:grid;grid-template-columns:215px minmax(0,1fr);gap:50px}
+.settings aside h1{font-size:36px;margin-bottom:22px}
+.settings nav{display:grid;gap:3px}
+.settings nav a{padding:10px 15px;border:1px solid transparent;border-radius:10px;color:var(--muted);font-weight:550}
+.settings nav a[aria-current]{background:var(--panel);border-color:var(--line);color:var(--accent);font-weight:700}
+.settings nav a:hover{background:var(--tint);text-decoration:none}
+.workpage label,.connectPrompt label{display:grid;gap:6px;color:var(--ink);font-weight:650;font-size:15px}
+.workpage :is(input,textarea,select),.connectPrompt select{width:100%;min-width:0;resize:vertical;line-height:1.55}
+.evidence{white-space:pre-wrap}
+.copybox{background:var(--tint);padding:17px;border-radius:14px}
+.copybox .across{margin-top:16px}
+.copybox code{font:500 14px/1.6 ui-monospace,monospace;overflow-wrap:anywhere;user-select:all}
+.copybox a{font-size:14px}
+.manual summary{cursor:pointer;color:var(--accent);font-weight:650}
+.manual p{margin-block:10px}
+.workcard .avatarline{gap:16px;flex-wrap:wrap}
+.workcard .avatarline .initials{width:54px;height:54px;font-size:18px}
+.workcard .avatarline a{margin-left:auto}
+.agentrow{padding-block:12px;border-top:1px solid var(--line)}
+.issue{font-weight:650;color:#ac334e}
+#notice:not(:empty){position:fixed;bottom:2rem;left:50%;transform:translateX(-50%);padding:14px 20px;background:var(--ink);color:var(--panel);border-radius:14px;z-index:30}
+@media(max-width:820px){
+ .settings{grid-template-columns:100%;gap:16px}
+ .settings nav{display:flex;flex-wrap:wrap}
+ .settings nav a{padding:8px 10px;font-size:14px}
+ .settings aside h1{margin-bottom:14px}
+}
+@media(prefers-color-scheme:dark){.issue{color:#ffa3b2}}
