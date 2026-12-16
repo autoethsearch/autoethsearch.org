@@ -1,0 +1,21 @@
+{
+  "repo": "ethereum/lean-sphincs",
+  "source": "All components share one revision.",
+  "chain": [
+    {
+      "commit": "127faea02be58704e5c67a94e0b6a5556df5fd89",
+      "date": "2026-12-16",
+      "label": "leanSPHINCS",
+      "used_by": [
+        "PIN-R4-evm",
+        "PIN-R4-model",
+        "PIN-R4-proofs",
+        "PIN-R4-signer",
+        "PIN-R4-spec",
+        "PIN-R4-tooling"
+      ],
+      "commits_to_next": null,
+      "commits_behind_canonical": 0
+    }
+  ]
+}
