@@ -202,7 +202,25 @@ try {
   await click(small,'Menu');
   await small.locator('.navlinks summary').getByText('Live').click();
   await small.locator('.menu [href="/live/"]').click();
+  const sky=small.locator('.fleet-sky');
+  await expect(sky.locator('.fleet-project')).toHaveCount(3);
+  await expect(sky.locator('.fleet-node.working').first()).toBeVisible();
+  await click(sky,'Pause map animation');
+  await expect(sky).toHaveClass(/still/);
+  await click(sky,'Play map animation');
+  await expect(sky).not.toHaveClass(/still/);
   await check(small);
+  if(await small.evaluate(()=>document.fullscreenEnabled)){
+    await click(sky,'Expand');
+    await click(sky,'Exit full screen');
+    await expect(sky.getByRole('button',{name:'Expand'})).toBeVisible();
+  }
+  await small.emulateMedia({reducedMotion:'reduce'});
+  await sky.locator('.fleet-project[href="/lean-vm/live/"]').click();
+  await expect(sky).toHaveClass(/still/);
+  await expect(sky.locator('.fleet-project')).toHaveCount(1);
+  await expect(sky.locator('.fleet-hub')).toHaveAttribute('href','/live/');
+  await expect(sky.locator('.fleet-project')).toHaveAttribute('href','/lean-vm/board/');
   await p.goto(origin+'/lean-sphincs/');
   await expect(p.locator('.project-links .community-link')).toHaveAttribute('href',channel);
   await p.getByRole('link',{name:/^Project v[0-9]+$/}).click();

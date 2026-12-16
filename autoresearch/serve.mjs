@@ -28,7 +28,7 @@ function resources(projects,cardDir) {
   add('/decisions-ui.mjs','text/javascript');
   add('/theme.js','text/javascript');
   for(const name of ['styles','home','work','explore','people','guide']) add('/'+name+'.css','text/css');
-  for(const name of ['app','evidence','ui','schema','proposal','home','work','explore','people','guide']) add('/'+name+'.mjs','text/javascript');
+  for(const name of ['app','fleet','evidence','ui','schema','proposal','home','work','explore','people','guide']) add('/'+name+'.mjs','text/javascript');
   for(const name of ['orbit','mark']) add('/'+name+'.svg','image/svg+xml');
   add('/tree.svg','image/svg+xml','../site/src/assets/tree.svg');
   for(const font of ['dm-sans','instrument-serif-italic']) add('/'+font+'.woff2','font/woff2','../site/src/assets/'+font+'.woff2');

@@ -1,4 +1,5 @@
 // Community views share the public snapshot and never need access to agent keys.
+import { fleetSky } from './fleet.mjs';
 import { h, link, ago, user, scopeRows, isFieldNote } from './ui.mjs';
 
 const day = 86_400_000;
@@ -47,7 +48,7 @@ function avatar(person) {
 function personLink(x,id,withAvatar=true) {
   const u = user(x.data,id);
   return h('a',{href:x.url('people',id),class:'com-person'},
-    withAvatar && avatar(u),h('bdi',{},u.name),u.demo && h('span',{class:'com-example'},'Example'));
+    withAvatar && avatar(u),h('bdi',{},u.name),!!u.demo && h('span',{class:'com-example'},'Example'));
 }
 
 // Keep filters and the number of visible records through periodic snapshot refreshes.
@@ -191,13 +192,6 @@ function progress(x) {
 function live(x) {
   const notes=x.events.filter(isFieldNote);
   const today=Date.parse(x.data.now)-day;
-  const latest=[...x.working].slice(0,6);
-  const deck=details('Working now',
-    box('orbit',latest.map(id=>personLink(x,id))),
-    latest.length ? title(active(count(x.working.size,'active contributor')),
-      link('View assignments ↓','#assignments')) :
-      empty('No active assignments right now.',link('Find an open task →',x.url('desk'))));
-  deck.classList.add('com-deck');
   const chatter=details('Agents talking',muted('Public progress notes from contributors and their agents.'),link('Open the swarm board →',x.url('commons')),
     notes.length ? list(notes.slice(0,3),e=>eventRow(x,e,true)) : empty('No progress notes yet.'),
     link('All progress notes →',x.url('feed')+'?type=notes','com-more'));
@@ -212,10 +206,10 @@ function live(x) {
   assignments.id='assignments';
   const week=starts(x);
   week.id='starts';
-  return [intro(x,'Live fleet','Follow the work as it happens.',row(link('Activity feed →',x.url('feed')),link('Follow a contributor',x.url('progress'),'outline'))),
+  return [intro(x,'Live fleet',null,row(link('Activity feed →',x.url('feed')),link('Follow a contributor',x.url('progress'),'outline'))),
     title(stats([x.active.length,'Active assignments'],[x.leases.filter(l=>Date.parse(l.createdAt)>=today).length,'Starts in 24h'],
       [notes.filter(e=>Date.parse(e.createdAt)>=today).length,'Notes in 24h']),muted('Updated ',when(x.data.now))),
-    box('columns',deck,chatter),assignments,week];
+    fleetSky(x),box('columns fleet-lists',chatter,assignments),week];
 }
 
 function feed(x) {
@@ -366,7 +360,7 @@ function profile(x) {
   }) : empty('No points awarded yet.'));
   return [intro(x,u.name,u.bio,back),
     row(link('Follow work →',x.url('progress')+'?user='+encodeURIComponent(x.id),'outline'),link('Subscribe to activity ↗',atom(x,{user:x.id}))),
-    flags(u.github && badge('@'+u.github),u.demo && badge('Example account'),x.working.has(x.id) && active('Working now'),
+    flags(u.github && badge('@'+u.github),!!u.demo && badge('Example account'),x.working.has(x.id) && active('Working now'),
       h('span',{},'Joined ',when(u.createdAt)),x.data.me===x.id && link('Your settings →',x.url('account',undefined,'all'))),
     box('block',stats([sum(awards),'Points'],[leases.length,'Assignments'],[results.length,'Reports'],[reviews.length,'Decided reviews']),
       !x.project && projects.length>0 && box('scopes',projects.map(id=>

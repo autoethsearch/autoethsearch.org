@@ -144,7 +144,7 @@ function render(ctx) {
 let last, offline=false;
 function busy() {
   return dialog.open || !!bar.querySelector('.visible,details[open],[data-theme-toggle][aria-expanded=true]') ||
-    main.contains(document.activeElement) || !!window.getSelection()?.toString() || !!main.querySelector('details[open]');
+    (main.contains(document.activeElement) && !document.activeElement.matches('[data-sky-control]')) || !!window.getSelection()?.toString() || !!main.querySelector('details[open]');
 }
 let stateTag;
 async function load(initial=false) {
@@ -163,8 +163,10 @@ async function load(initial=false) {
       if(ctx.page==='account') document.dispatchEvent(new CustomEvent('autoethsearch:state',{detail:data}));
       return;
     }
+    const focusedControl=document.activeElement?.dataset.skyControl;
     const content=render(ctx);
     main.replaceChildren(ctx.page==='home'?content:h('div',{class:'wrap'},content));
+    if(focusedControl)main.querySelector('[data-sky-control="'+focusedControl+'"]')?.focus({preventScroll:true});
     const title=main.querySelector('h1')?.innerText;
     document.title=[ctx.page!=='home'&&title,ctx.project?.name,'Autoethsearch'].filter(Boolean).join(' · ');
     last=data;
