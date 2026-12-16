@@ -81,6 +81,16 @@ function context(data) {
   };
   return ctx;
 }
+function accountLink(data) {
+  if(!data.me) return link('Sign in','/account/');
+  const account=user(data,data.me);
+  const initials=Array.from(account.name).slice(0,2).join('').toUpperCase();
+  const picture=account.verified && data.avatarUrl
+    ? h('img',{alt:'',width:32,height:32,referrerpolicy:'no-referrer',crossorigin:'anonymous',
+        onError:event=>event.currentTarget.replaceWith(initials),src:data.avatarUrl})
+    : initials;
+  return link(h('span',{class:'initials',role:'img',title:account.name,'aria-label':'My account'},picture),'/account/');
+}
 function frame(ctx) {
   const {url,project,data,page}=ctx;
   const brand=()=>link([h('img',{src:'/mark.svg',alt:'',width:24,height:36}),'Autoethsearch'],'/','brand');
@@ -96,9 +106,7 @@ function frame(ctx) {
     toggle.textContent=opened?'Close':'Menu';
     toggle.setAttribute('aria-expanded',String(opened));
   }},'Menu');
-  const account=data.me?user(data,data.me):null;
-  const personal=account?link(h('span',{class:'initials',title:account.name,'aria-label':'My account'},account.name.slice(0,2).toUpperCase()),'/account/'):link('Sign in','/account/');
-  bar.replaceChildren(h('div',{class:'wrap bar'},brand(),nav,h('div',{class:'actions'},themePicker,personal,
+  bar.replaceChildren(h('div',{class:'wrap bar'},brand(),nav,h('div',{class:'actions'},themePicker,accountLink(data),
     h('button',{class:'primary',onClick:()=>ctx.join()},'Join →'),toggle)));
   if(project || page!=='home') bar.append(h('div',{class:'scopebar'},h('div',{class:'wrap across'},
     h('div',{},project?[link('All projects',url('home',null,'all')),'  /  ',link(label,url('home'))]:
@@ -156,7 +164,7 @@ async function load(initial=false) {
     stateTag=response.headers.get('ETag');
     if(offline) {notify('Back online');offline=false;}
     const ctx=context(data);
-    if(!last||last.me!==data.me||JSON.stringify(last.projects)!==JSON.stringify(data.projects)) frame(ctx);
+    if(!last||last.me!==data.me||last.avatarUrl!==data.avatarUrl||JSON.stringify(last.projects)!==JSON.stringify(data.projects)) frame(ctx);
     if(!initial && ['join','account','connect','contribute','questions','notices','decisions'].includes(ctx.page)) {
       if(last.me!==data.me) return location.reload();
       last=data;

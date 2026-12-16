@@ -81,7 +81,7 @@ export function application(db,options) {
     res.setHeader('X-Robots-Tag','noindex, nofollow');
     res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('X-Content-Type-Options','nosniff');
-    res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'");
+    res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' https://avatars.githubusercontent.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'");
     res.setHeader('Cache-Control','no-store');
     const json=(status,item)=>res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'}).end(JSON.stringify(item));
     try {

@@ -88,7 +88,13 @@ export function api(db, projects, options) {
     if(get && path==='/api/pair/status' && agent) return {approved:!!id,project:agent.project};
     if(get && path==='/api/state' && !agent) {
       const cached=shared(),data=snapshot(cached.data);
-      return conditionalState(req,res,data,cached.hash,id?personal(req,data,id):null);
+      const viewer=id?personal(req,data,id):null;
+      if(viewer) {
+        // Handles can be reassigned. Keep the stable avatar URL out of public snapshots.
+        const provider=db.prepare('SELECT providerId FROM users WHERE id=? AND demo=0').get(id)?.providerId;
+        if(/^[1-9]\d*$/.test(provider)) viewer.avatarUrl='https://avatars.githubusercontent.com/u/'+provider+'?s=64';
+      }
+      return conditionalState(req,res,data,cached.hash,viewer);
     }
     if(get && path==='/api/pair/request' && !agent) return auth.pending(line(url.searchParams.get('id'),40));
     if(get&&!agent&&!['/api/pair/status','/api/state'].includes(path))
