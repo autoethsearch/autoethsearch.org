@@ -38,7 +38,7 @@ Use individual commands as needed. The scope may be a project ID or `all`. Close
 
 ## Reproduce public citations
 
-Provision the operator-owned mirror directory from the approved catalog after each pin change. The manual fetch uses the GitHub HTTPS allowlist, validates the requested commit and never checks out source. Allocate disk space for the pinned trees. Run the separate citation worker periodically, with a writable receipt directory and read access to mirrors only. Set the same absolute `EVIDENCE_DIR` on the API. The service wrapper honors `catalog/current` when present.
+Provision the operator-owned mirror directory from the approved catalog. The mirror job verifies the default branch HEAD of each primary repository and fetches exact commits over HTTPS. It keeps older snapshots and leaves additional sources at their declared pins. It never checks out source. Monitor disk usage as commits accumulate. Run the separate citation worker periodically, with a writable receipt directory and read access to mirrors only. Set the same absolute `EVIDENCE_DIR` on the API. The service wrapper honors `catalog/current` when present.
 
 ```bash
 export SOURCE_MIRRORS="$PWD/data/mirrors" EVIDENCE_DIR="$PWD/data/receipts"
@@ -71,7 +71,7 @@ Set `LOCAL_BACKUP_DIR` on the application host to the private directory of local
 
 For external notifications, set `ALERT_WEBHOOK_FILE` to an operator-owned file (0600) containing only a private HTTPS webhook URL. Keep that URL out of source control, chat and command arguments. Choose a private operator channel and authorize delivery before enabling the setting. Discord and Slack webhooks receive a short status message. Other receivers get JSON with service, status, timestamp and issue codes. Failed deliveries are retried on the next check if the incident persists. The existing `ALERT_PROGRAM` may remain enabled for local logging. A host monitor cannot notify during a full host outage. Run a second monitor separately with just the public origin, state file and alert destination to cover that case.
 
-The optional systemd user unit templates run every 15 minutes. Install both templates into `~/.config/systemd/user/` and provide an owner-only `~/.config/autoethsearch/<job>.ops` file with absolute paths for each configured job. Test the job first, then reload the user manager and enable only the corresponding `autoethsearch-ops@<job>.timer`. Available jobs are `backup`, `publish`, `monitor` and `reproduce`. Keep `mirror` manual. Use separate credentials per job. Jobs hold a shared release lock. The installer uses an exclusive lock.
+The optional systemd user unit templates run every 15 minutes. Install both templates into `~/.config/systemd/user/` and provide an owner-only `~/.config/autoethsearch/<job>.ops` file with absolute paths for each configured job. Test the job first, then reload the user manager and enable only the corresponding `autoethsearch-ops@<job>.timer`. Available jobs are `backup`, `publish`, `monitor` `reproduce` and `mirror`. Use separate credentials per job. Jobs hold a shared release lock. The installer uses an exclusive lock.
 
 ## Release and rollback
 

@@ -26,7 +26,7 @@ Open a regular PR targeting the branch with this catalog. Include just the proje
 | --- | --- |
 | `schemaVersion` | Keep this integer at `1`. It identifies the JSON format. |
 | `version` | Start at `1` and increment this positive integer for every project update, including changes to the summary, status, discussion link, tasks or source pin. |
-| `revision` | Change this 40-character commit SHA only when moving the research to another upstream commit. |
+| `revision` | Use a full commit SHA for the initial task edition. New assignments automatically follow the default branch. Leave this field unchanged for ordinary upstream updates. |
 | `steward` | Optionally nominate a GitHub login without `@`. An administrator must verify the account separately. A nomination grants no permissions. |
 | `communicationUrl` | Optionally give people a public HTTPS link to the project's forum, chat or discussion thread. Omit the field if there is no channel. |
 
