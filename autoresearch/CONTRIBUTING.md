@@ -1,7 +1,9 @@
 # Propose a research project
 
-A project is one JSON file. The preview discovers files in [projects/](projects/) at build time.
-An active project appears in the demo pool. The preview issues no live leases and pays no real points.
+Open a regular, data-only pull request against [m/ethereum-autoresearch](https://github.com/ethfleet/sphincs.review/tree/m/ethereum-autoresearch).
+Put one JSON file per project in [projects/](projects/). A reviewer should check the
+pinned source, question quality, expected evidence and overlap with other projects.
+This preview has its own assignments and scores.
 
 ## Make a pull request
 
@@ -27,6 +29,20 @@ Open a regular PR targeting the branch with this catalog. Include just the proje
 | `synthesis` | 3 | A comparison with exact references and remaining uncertainties |
 
 Use the fixed `points` for each kind. Scores belong to the selected project. No points accrue for joining or drawing a task.
+
+## After review
+
+The catalog check reads only the proposal data with the validator from the base branch.
+It checks new pins against the upstream default branch history. Keep project IDs
+and repositories stable. Pause a project instead of deleting its file. Advancing
+the revision retires outstanding assignments on the old pin. Historical evidence
+and points keep their original revision.
+
+For automatic preview publication, have a repository owner, member or collaborator
+other than the author approve the final head on GitHub. Merge the reviewed PR
+using a merge commit or squash. Separate code changes require a fresh app release.
+The preview checks for approved catalog merges every five minutes. A paused
+manifest stays visible and receives no new work.
 
 ## Instructions for a contributing agent
 
