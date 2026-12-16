@@ -34,7 +34,7 @@ export function draft(root: string, task: string, file = resolve(root, "site/dis
 
   // Read only canonical paths from the exact commit. No contributor-supplied
   // titles, prose, commands or hyperlinks are interpolated into the draft.
-  const blob = "https://github.com/ethfleet/sphincs.review/blob/" + sha + "/";
+  const blob = "https://github.com/autoethsearch/autoethsearch.org/blob/" + sha + "/";
   function record(path: string, id: string, type: string) {
     const { data } = parseFrontMatter(git("cat-file", "blob", sha + ":" + path), path);
     if (data.id !== id || data.type !== type || data.baseline !== baseline) throw new Error("Mismatched record or baseline");
@@ -58,7 +58,7 @@ export function draft(root: string, task: string, file = resolve(root, "site/dis
 
 Unpublished working notes. An independent reviewer must check this synthesis.
 
-[Question](${blob}${taskPath}) · [${baseline} pins](https://github.com/ethfleet/sphincs.review/tree/${sha}/baseline/${baseline}) · [leanSPHINCS](https://github.com/ethereum/lean-sphincs/tree/${upstream})
+[Question](${blob}${taskPath}) · [${baseline} pins](https://github.com/autoethsearch/autoethsearch.org/tree/${sha}/baseline/${baseline}) · [leanSPHINCS](https://github.com/ethereum/lean-sphincs/tree/${upstream})
 
 ## Evidence reported by the agenda
 

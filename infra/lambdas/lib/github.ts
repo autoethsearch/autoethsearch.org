@@ -12,22 +12,22 @@ export const API_VERSION = "2022-11-28";
 /**
  * Protocol F4 / ADR 0018 (owner decision): nothing the platform runs may write outside the review repository.
  * The client refuses a repository other than the review repository, and refuses any non-read request whose path is not under
- * `/repos/ethfleet/sphincs.review/`, `/graphql` (mutations on node IDs this client looked up in its own repository) or `/app/`
+ * `/repos/autoethsearch/autoethsearch.org/`, `/graphql` (mutations on node IDs this client looked up in its own repository) or `/app/`
  * (App-level calls: installation tokens and webhook redelivery).
  */
-export const ALLOWED_OWNER = "ethfleet";
+export const ALLOWED_OWNER = "autoethsearch";
 const READ_METHODS = new Set(["GET", "HEAD"]);
 
 export function assertOrgRepo(repo: string): void {
-  const allowed = ALLOWED_OWNER + "/sphincs.review";
-  if (repo.toLowerCase() !== allowed) throw new Error(`github: refusing repository ${JSON.stringify(repo)} outside the ${ALLOWED_OWNER}/sphincs.review repository (protocol F4)`);
+  const allowed = ALLOWED_OWNER + "/autoethsearch.org";
+  if (repo.toLowerCase() !== allowed) throw new Error(`github: refusing repository ${JSON.stringify(repo)} outside the ${ALLOWED_OWNER}/autoethsearch.org repository (protocol F4)`);
 }
 
 export function assertOrgWrite(method: string, pathname: string): void {
   if (READ_METHODS.has(method.toUpperCase())) return;
   const p = pathname.toLowerCase();
-  if (p.startsWith(`/repos/${ALLOWED_OWNER}/sphincs.review/`) || p === "/graphql" || p.startsWith("/app/")) return;
-  throw new Error(`github: refusing ${method.toUpperCase()} ${pathname} outside the ${ALLOWED_OWNER}/sphincs.review repository (protocol F4)`);
+  if (p.startsWith(`/repos/${ALLOWED_OWNER}/autoethsearch.org/`) || p === "/graphql" || p.startsWith("/app/")) return;
+  throw new Error(`github: refusing ${method.toUpperCase()} ${pathname} outside the ${ALLOWED_OWNER}/autoethsearch.org repository (protocol F4)`);
 }
 export const USER_AGENT = "sphincs-review-bot";
 export const DEFAULT_API = "https://api.github.com";

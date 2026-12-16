@@ -30,7 +30,7 @@ async function setup(j: JobRecord = job(), obj?: Uint8Array) {
   const calls = { created: [] as CreateCheckRunParams[], updated: [] as [number, UpdateCheckRunParams][], put: [] as { Key: string; Body: string; ContentType: string }[] };
   let next = 500;
   const deps: CollectorDeps = {
-    config: { runnerRoleId: ROLE, resultsBucket: "results-b", artifactsBucket: "artifacts-b", artifactsBaseUrl: "https://artifacts.sphincs.review", repo: "ethfleet/sphincs.review", resultMaxBytes: 1024 * 1024, unpackedMaxBytes: 4 * 1024 * 1024, logMaxBytes: 64 * 1024 },
+    config: { runnerRoleId: ROLE, resultsBucket: "results-b", artifactsBucket: "artifacts-b", artifactsBaseUrl: "https://artifacts.sphincs.review", repo: "autoethsearch/autoethsearch.org", resultMaxBytes: 1024 * 1024, unpackedMaxBytes: 4 * 1024 * 1024, logMaxBytes: 64 * 1024 },
     jobs,
     s3: {
       getObject: async () => obj ?? archive([["manifest.json", manifest()], ["log.txt", Buffer.from("ok\n")]]),

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { queueItems } from "../src/lib/readiness.ts";
 import { fleet, participationHistory, matchSubmissions } from "../src/lib/fleet.ts";
-const repo = "https://github.com/ethfleet/sphincs.review";
+const repo = "https://github.com/autoethsearch/autoethsearch.org";
 const now = Date.parse("2026-12-14T01:00Z");
 const base = { state: "active", holder: 20, holder_login: "Alice", task: "TASK-000001",
   issued_at: "2026-12-14T00:00Z", expires_at: "2026-12-14T02:00Z", hard_deadline: "2026-12-14T04:00Z",

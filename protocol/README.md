@@ -33,7 +33,7 @@ A new version must match the published checksums, API and owner-approved bytes o
 Compatible changes take effect between tasks. Expanded permissions, changed executable behavior
 and uncertain changes require operator approval. Service pauses and user limits still apply.
 
-## EthFleet migration
+## Autoethsearch migration
 
 Version 1.2.6 follows the rename to `ethfleet/sphincs.review`.
 The repository ID stays 1494257570. The fork, parent and PR checks require the new name
@@ -96,7 +96,7 @@ The owner must make this decision personally. Never automate approval with the o
 ### Verify publication
 
 Deploy the supporting API and gate before activating a new version. Hold intake during the switch.
-Check that the PR merged into `ethfleet/sphincs.review` on `main` and that the owner's review still
+Check that the PR merged into `autoethsearch/autoethsearch.org` on `main` and that the owner's review still
 applies to the final head. Compare `protocol/protocol.txt` at that head and the merge commit
 with the versioned text. Run `(cd protocol && shasum -a 256 -c SHA256SUMS)` on trusted main.
 

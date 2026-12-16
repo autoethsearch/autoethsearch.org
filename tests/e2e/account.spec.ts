@@ -420,7 +420,7 @@ test("outstanding work is read on demand and separates API blocks from reminders
   await button.click();
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText("Blocks new assignments");
-  await expect(rows.first().locator("a")).toHaveAttribute("href","https://github.com/ethfleet/sphincs.review/pull/42/checks");
+  await expect(rows.first().locator("a")).toHaveAttribute("href","https://github.com/autoethsearch/autoethsearch.org/pull/42/checks");
   await expect(rows.last()).toContainText("No block yet");
   await expect(panel.locator("[data-attention-items]")).not.toContainText("Optional suggestion");
   await expect(panel).not.toContainText("Untrusted note");

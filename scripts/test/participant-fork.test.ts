@@ -7,9 +7,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { participation } from "../../site/src/lib/participation.ts";
 
 const script = resolve("scripts/participant/check-fork.sh");
-const release = "protocol-v1.2.7.txt";
+const release = "protocol-v1.2.8.txt";
 const forkFlags = ["--clone=false"];
-const base = { id: 1494257570, full_name: "ethfleet/sphincs.review", fork: false, permissions: { admin: false } };
+const base = { id: 1494257570, full_name: "autoethsearch/autoethsearch.org", fork: false, permissions: { admin: false } };
 const fork = { id: 42, full_name: "reader/contributions", fork: true, owner: { login: "reader", id: 21, type: "User" },
   parent: base, permissions: { admin: true, push: true } };
 const branch = "t/TASK-000017/000003";
@@ -44,7 +44,7 @@ function run(options: { upstream?: unknown; repo?: unknown; login?: string; sign
   git(["init", "-q", "-b", options.current ?? branch]);
   git(["remote", "add", "origin", options.origin ?? url]);
   for (const u of options.pushUrls ?? []) git(["config", "--add", "remote.origin.pushurl", u]);
-  if (options.rewrite) git(["config", "url.https://github.com/ethfleet/.pushInsteadOf", "https://github.com/reader/"]);
+  if (options.rewrite) git(["config", "url.https://github.com/autoethsearch/.pushInsteadOf", "https://github.com/reader/"]);
   const realGit = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
   writeFileSync(join(cwd, "gh"), `#!/bin/sh
 set -eu
@@ -57,10 +57,10 @@ fi
 [ "$1" = api ] && [ "$2" = --hostname ] && [ "$3" = github.com ] && [ "$5" = --jq ] || exit 2
 case "$4" in
   user) jq -n --arg login "$GH_LOGIN" '{login:$login, type:"User", id:21}' ;;
-  repos/ethfleet/sphincs.review) echo "$GH_UP" ;;
+  repos/autoethsearch/autoethsearch.org) echo "$GH_UP" ;;
   repos/reader/contributions) echo "$GH_FORK" ;;
   repos/reader/contributions/git/ref/heads/${branch}) jq -n --arg sha "$GH_REMOTE_SHA" '{ref:"refs/heads/${branch}",object:{sha:$sha}}' ;;
-  repos/ethfleet/sphincs.review/pulls/31) echo "$GH_PR" ;;
+  repos/autoethsearch/autoethsearch.org/pulls/31) echo "$GH_PR" ;;
   *) exit 2 ;;
 esac | jq -r "$6"
 [ "$FAIL_API" = 0 ]
@@ -100,8 +100,8 @@ describe("participant fork guard", () => {
     expect(protocol).toContain("First pass 4.1 and the chosen check (4.5 or 4.6)");
     expect(protocol).toContain("The normal contributor flow is open to everyone");
     const forkCommands = protocol.split("\n").map(line => line.trim()).filter(line => line.startsWith("gh repo fork "));
-    expect(forkCommands).toEqual(["gh repo fork ethfleet/sphincs.review " + forkFlags.join(" ")]);
-    expect(protocol).toContain("gh pr create --repo ethfleet/sphincs.review");
+    expect(forkCommands).toEqual(["gh repo fork autoethsearch/autoethsearch.org " + forkFlags.join(" ")]);
+    expect(protocol).toContain("gh pr create --repo autoethsearch/autoethsearch.org");
     expect(protocol).not.toContain("--fork-only");
     const digest = createHash("sha256").update(readFileSync("scripts/participant/maintainer.py")).digest("hex");
     expect(protocol).toContain("     " + digest + "\n");
@@ -140,7 +140,7 @@ describe("participant fork guard", () => {
       expect(result.stdout).toBe("");
     }
   });
-  const upstreamUrl = "https://github.com/ethfleet/sphincs.review.git";
+  const upstreamUrl = "https://github.com/autoethsearch/autoethsearch.org.git";
   it.each([base, admin])("uses the same fork, push and PR checks with permissions $permissions", (upstream) => {
     const check = run({ upstream });
     expect(check.status, check.stderr).toBe(0);
@@ -151,7 +151,7 @@ describe("participant fork guard", () => {
     expect(push.stdout).toContain("--force-with-lease=refs/heads/" + branch + ": origin " + sha + ":refs/heads/" + branch);
     const result = run({ upstream, args: verify });
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout.trim()).toBe("https://github.com/ethfleet/sphincs.review/pull/31");
+    expect(result.stdout.trim()).toBe("https://github.com/autoethsearch/autoethsearch.org/pull/31");
   });
   it("stops on an unexpected remote commit after a single push", () => {
     const r = run({ ...maintainer, remoteSha: "a".repeat(40), args: [branch] });

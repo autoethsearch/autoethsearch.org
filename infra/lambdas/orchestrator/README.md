@@ -29,7 +29,7 @@ pricing, guarded gateway), `reader.ts`, `planner.ts`, `executor.ts`, `passes.ts`
 | `ORCHESTRATOR_DAILY_ALLOWANCE_USD` | no | `33` | Production overrides the fallback with `orchestrator_daily_allowance_usd` ($500 per UTC day). Per-run and monthly limits still apply (REQ-803). |
 | `ORCHESTRATOR_RUN_CEILING_USD` | no | monthly / 2,300 | Per-run ceiling (01 §17 row 12). Must not exceed the daily allowance. |
 | `ORCHESTRATOR_PRICES` | no | policy | JSON `{"<provider>:<model>": {"input","output","cache_read","cache_write"}}` in USD per million tokens. Overrides the UNVERIFIED policy prices. A model with no price can't be called. |
-| `CONTENT_REPO`, `PLATFORM_REPO` | yes | — | `ethfleet/sphincs.review` (ADR 0001). |
+| `CONTENT_REPO`, `PLATFORM_REPO` | yes | — | `autoethsearch/autoethsearch.org` (ADR 0001). |
 | `TASK_API_BASE` | yes | — | HTTPS origin of the Task API (through CloudFront). |
 | `INTERNAL_HMAC_SECRET_ARN` | yes | — | Signs `/internal/orchestrator/credential` and `/internal/events` (`checker/src/internal-hmac.ts`). |
 | `BROKER_FUNCTION_NAME` | yes | — | `broker-orchestrator`, which issues installation tokens for the `sphincs-review-orchestrator` App. |

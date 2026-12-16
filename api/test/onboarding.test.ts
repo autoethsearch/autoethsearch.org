@@ -9,7 +9,7 @@ import { importRepo } from "../src/tasks.ts";
 import { DAY, HOUR } from "../src/util.ts";
 import { POLICY, makeEnv, type TestEnv } from "./helpers.ts";
 
-const EXCEPTION_URL = "https://github.com/ethfleet/sphincs.review/issues/new?template=eligibility-exception.yml";
+const EXCEPTION_URL = "https://github.com/autoethsearch/autoethsearch.org/issues/new?template=eligibility-exception.yml";
 
 async function poll(env: TestEnv, id: number, login: string, o: { ageDays?: number; contributions?: number } = {}): Promise<Record<string, any>> {
   env.gh.next = env.gh.addUser(id, login, o);

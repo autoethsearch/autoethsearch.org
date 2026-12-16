@@ -25,30 +25,30 @@ variable "name_prefix" {
 variable "content_repo" {
   description = "CONTENT_REPO (03 §2.3 D). The only place the repository slug is written."
   type        = string
-  default     = "ethfleet/sphincs.review"
+  default     = "autoethsearch/autoethsearch.org"
   validation {
-    condition     = var.content_repo == "ethfleet/sphincs.review"
-    error_message = "No writes outside the ethfleet/sphincs.review repository (protocol F4, ADR 0018)."
+    condition     = var.content_repo == "autoethsearch/autoethsearch.org"
+    error_message = "No writes outside the autoethsearch/autoethsearch.org repository (protocol F4, ADR 0018)."
   }
 }
 
 variable "platform_repo" {
   description = "PLATFORM_REPO (03 §2.3 D)."
   type        = string
-  default     = "ethfleet/sphincs.review"
+  default     = "autoethsearch/autoethsearch.org"
   validation {
-    condition     = var.platform_repo == "ethfleet/sphincs.review"
-    error_message = "No writes outside the ethfleet/sphincs.review repository (protocol F4, ADR 0018)."
+    condition     = var.platform_repo == "autoethsearch/autoethsearch.org"
+    error_message = "No writes outside the autoethsearch/autoethsearch.org repository (protocol F4, ADR 0018)."
   }
 }
 
 variable "github_owner" {
   description = "GitHub owner of the review fork."
   type        = string
-  default     = "ethfleet"
+  default     = "autoethsearch"
   validation {
-    condition     = var.github_owner == "ethfleet"
-    error_message = "No writes outside the ethfleet/sphincs.review repository (protocol F4, ADR 0018)."
+    condition     = var.github_owner == "autoethsearch"
+    error_message = "No writes outside the autoethsearch/autoethsearch.org repository (protocol F4, ADR 0018)."
   }
 }
 
@@ -228,31 +228,31 @@ variable "vpc_origin_service_sg_id" {
 }
 
 variable "github_login_client_id" {
-  description = "Public OAuth client ID for ethfleet/sphincs-review-login (App ID 6187236)."
+  description = "Public OAuth client ID for autoethsearch/sphincs-review-login (App ID 6187236)."
   type        = string
   default     = "Iv23li2n9TNymMftUELs"
 }
 
 variable "bot_app_id" {
-  description = "Numeric App ID for the sphincs-review-bot registration owned by ethfleet."
+  description = "Numeric App ID for the sphincs-review-bot registration owned by autoethsearch."
   type        = string
   default     = "6187302"
 }
 
 variable "bot_installation_id" {
-  description = "Installation of sphincs-review-bot on the ethfleet organization."
+  description = "Installation of sphincs-review-bot on the autoethsearch organization."
   type        = string
   default     = "192181274"
 }
 
 variable "orchestrator_app_id" {
-  description = "Numeric App ID for the sphincs-review-orchestrator registration owned by ethfleet."
+  description = "Numeric App ID for the sphincs-review-orchestrator registration owned by autoethsearch."
   type        = string
   default     = "6187367"
 }
 
 variable "orchestrator_installation_id" {
-  description = "Installation of sphincs-review-orchestrator on the ethfleet organization."
+  description = "Installation of sphincs-review-orchestrator on the autoethsearch organization."
   type        = string
   default     = "192182282"
 }

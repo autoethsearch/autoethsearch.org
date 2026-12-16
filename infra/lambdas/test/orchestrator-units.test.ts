@@ -15,8 +15,8 @@ import type { PassInputs } from "../orchestrator/types.ts";
 
 const P = ORCHESTRATOR_POLICY;
 const ENV = {
-  ORCHESTRATOR_ENABLED: "true", BUDGET_TABLE: "sphincs-review-orchestrator-budget", CONTENT_REPO: "ethfleet/sphincs.review",
-  PLATFORM_REPO: "ethfleet/sphincs.review", TASK_API_BASE: "https://sphincs.review", INTERNAL_HMAC_SECRET_ARN: "arn:aws:secretsmanager:us-east-1:1:secret:x",
+  ORCHESTRATOR_ENABLED: "true", BUDGET_TABLE: "sphincs-review-orchestrator-budget", CONTENT_REPO: "autoethsearch/autoethsearch.org",
+  PLATFORM_REPO: "autoethsearch/autoethsearch.org", TASK_API_BASE: "https://sphincs.review", INTERNAL_HMAC_SECRET_ARN: "arn:aws:secretsmanager:us-east-1:1:secret:x",
   BROKER_FUNCTION_NAME: "sphincs-review-broker-orchestrator", AWS_REGION: "us-east-1",
 };
 

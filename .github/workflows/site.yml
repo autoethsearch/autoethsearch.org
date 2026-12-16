@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || vars.SITE_TARGET == 'aws') && (github.event_name != 'repository_dispatch' || (github.repository == 'ethfleet/sphincs.review' && github.actor == 'sphincs-review-bot[bot]' && vars.SITE_TARGET == 'aws'))
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || vars.SITE_TARGET == 'aws') && (github.event_name != 'repository_dispatch' || (github.repository == 'autoethsearch/autoethsearch.org' && github.actor == 'sphincs-review-bot[bot]' && vars.SITE_TARGET == 'aws'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -96,7 +96,7 @@ jobs:
 
   site-publish:
     needs: build
-    if: github.ref == 'refs/heads/main' && github.repository == 'ethfleet/sphincs.review' && vars.SITE_TARGET == 'aws'
+    if: github.ref == 'refs/heads/main' && github.repository == 'autoethsearch/autoethsearch.org' && vars.SITE_TARGET == 'aws'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:

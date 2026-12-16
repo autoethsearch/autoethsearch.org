@@ -4,7 +4,7 @@ import type { PrDetails } from "./handler.ts";
 
 // Read from the pinned repository through the existing installation. No team or admin permission.
 export const developmentQuery = `query($n:Int!,$after:String){
-  repository(owner:"ethfleet",name:"sphincs.review"){
+  repository(owner:"autoethsearch",name:"autoethsearch.org"){
     databaseId ref(qualifiedName:"refs/heads/main"){target{oid}}
     pullRequest(number:$n){
       state isDraft baseRefName baseRefOid headRefName headRefOid changedFiles
@@ -33,7 +33,7 @@ interface Snapshot {
 
 export async function signedMaintainerHead(gh: Pick<GitHubClient, "repo" | "graphql">,
   trusted: Pick<TrustedConfig, "sha" | "governance">, pr: PrDetails, commits: string[] = [pr.head_sha]): Promise<boolean> {
-  if (gh.repo !== "ethfleet/sphincs.review" || !pr.sameRepository || pr.state !== "open"
+  if (gh.repo !== "autoethsearch/autoethsearch.org" || !pr.sameRepository || pr.state !== "open"
     || !trusted.governance.maintainers.some(m => !m.unverified && m.id === pr.author_id && m.login === pr.author_login)) return false;
   // The PR target can be a feature branch. Its contents never determine the trusted roster.
   const target = pr.developmentBase;

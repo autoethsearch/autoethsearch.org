@@ -223,8 +223,8 @@ describe("workflow files", () => {
     expect(on.repository_dispatch).toEqual({ types: ["refresh-public-site"] });
     expect(wf.on).toMatchObject({ schedule: [{ cron: "6,16,26,36,46,56 * * * *" }] });
     // Manual dispatch can target any branch, so both jobs refuse non-main refs.
-    expect(wf.jobs!.build!.if).toBe("github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || vars.SITE_TARGET == 'aws') && (github.event_name != 'repository_dispatch' || (github.repository == 'ethfleet/sphincs.review' && github.actor == 'sphincs-review-bot[bot]' && vars.SITE_TARGET == 'aws'))");
-    expect(wf.jobs!["site-publish"]!.if).toBe("github.ref == 'refs/heads/main' && github.repository == 'ethfleet/sphincs.review' && vars.SITE_TARGET == 'aws'");
+    expect(wf.jobs!.build!.if).toBe("github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || vars.SITE_TARGET == 'aws') && (github.event_name != 'repository_dispatch' || (github.repository == 'autoethsearch/autoethsearch.org' && github.actor == 'sphincs-review-bot[bot]' && vars.SITE_TARGET == 'aws'))");
+    expect(wf.jobs!["site-publish"]!.if).toBe("github.ref == 'refs/heads/main' && github.repository == 'autoethsearch/autoethsearch.org' && vars.SITE_TARGET == 'aws'");
     expect(Object.keys(wf.jobs!).sort()).toEqual(["build", "site-publish"]);
     expect(raw.get("site.yml")).toContain("bun scripts/ops/live-snapshot.ts");
     const build = wf.jobs!.build!;
@@ -277,7 +277,7 @@ describe("workflow files", () => {
     expect(monitor.on).toMatchObject({ schedule: [{ cron: "17 * * * *" }], workflow_dispatch: null, push: { branches: ["main"] } });
     expect(Object.keys(monitor.on as object).sort()).toEqual(["push", "schedule", "workflow_dispatch"]);
     const job = monitor.jobs!["check-main"]!;
-    expect(job.if).toBe("github.repository == 'ethfleet/sphincs.review' && github.ref == 'refs/heads/main'");
+    expect(job.if).toBe("github.repository == 'autoethsearch/autoethsearch.org' && github.ref == 'refs/heads/main'");
     expect(job.permissions).toEqual({ contents: "read" });
     expect(job.steps!.filter(step => step.run)).toEqual([
       { run: "bun install --frozen-lockfile --ignore-scripts" },
@@ -290,7 +290,7 @@ describe("workflow files", () => {
     expect(monitor.on).toMatchObject({ schedule: [{ cron: "4,14,24,34,44,54 * * * *" }] });
     expect(Object.keys(monitor.on as Record<string, unknown>).sort()).toEqual(["schedule", "workflow_dispatch"]);
     const buildGate = String(parsed.get("site.yml")!.jobs!.build!.if).split(" && (github.event_name != 'repository_dispatch'")[0];
-    expect(monitor.jobs!["check-pages"]!.if).toBe(`github.repository == 'ethfleet/sphincs.review' && ${buildGate}`);
+    expect(monitor.jobs!["check-pages"]!.if).toBe(`github.repository == 'autoethsearch/autoethsearch.org' && ${buildGate}`);
   });
 
   it("site-deployer expectations match what site.yml produces", async () => {

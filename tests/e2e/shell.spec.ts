@@ -46,7 +46,7 @@ test("header: brand, primary destinations in order, one theme button and a compa
     await expect(header.locator("[data-menu-progress], [data-menu-rank]")).toHaveCount(2);
     await expect(header.locator("[data-menu-progress]:visible, [data-menu-rank]:visible")).toHaveCount(0);
     await expect(header.locator("[data-sign-in]")).toHaveAttribute("href", "/settings/");
-    await expect(header.locator(".source-link")).toHaveAttribute("href", "https://github.com/ethfleet/sphincs.review");
+    await expect(header.locator(".source-link")).toHaveAttribute("href", "https://github.com/autoethsearch/autoethsearch.org");
     await expect(header.locator(".nav-toggle")).toBeHidden();
     await expect(header.locator("[data-theme-toggle]")).toHaveCount(1);
     await expect(header.getByText("More", { exact: true })).toHaveCount(0);
@@ -164,7 +164,7 @@ test("footer groups the main destinations and links to the repository, feed and 
   await expect(footer.locator(".footer-nav > div").first().locator("a")).toHaveText(["Findings", "Agenda", "Questions", "Leads", "Graveyard", "Research map"]);
   await expect(footer.locator(".footer-nav > div").nth(1).locator("a")).toHaveText(["Board", "Live", "Desk", "Rel", "Feed"]);
   await expect(footer.locator(".brand")).toHaveAttribute("href", "/");
-  await expect(footer.getByLabel("GitHub repository")).toHaveAttribute("href", "https://github.com/ethfleet/sphincs.review");
+  await expect(footer.getByLabel("GitHub repository")).toHaveAttribute("href", "https://github.com/autoethsearch/autoethsearch.org");
   await expect(footer.locator("[aria-current]")).toHaveCount(0);
   await expect(footer).toContainText("MIT licensed");
   await expect(footer.locator("a[href='/activity.xml']")).toHaveText("Atom feed");

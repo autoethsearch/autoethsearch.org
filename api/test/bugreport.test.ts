@@ -28,7 +28,7 @@ class FakeFiler implements IssueFiler {
   async searchOpenBugs() { return this.issues; }
   async create(title: string, body: string, labels: string[]) {
     const number = this.issues.length + 1;
-    const url = `https://github.com/ethfleet/sphincs.review/issues/${number}`;
+    const url = `https://github.com/autoethsearch/autoethsearch.org/issues/${number}`;
     this.issues.push({ number, url, title, labels, body });
     return { number, url };
   }
@@ -49,7 +49,7 @@ describe("bug report validation and redaction", () => {
     expect(() => validateBug({ ...BUG, extra: "x" })).toThrow(/unknown field/);
     expect(() => validateBug({ ...BUG, component: "nope" })).toThrow(/component/);
     expect(() => validateBug({ ...BUG, steps: "x".repeat(4001) })).toThrow(/steps/);
-    expect(() => validateBug({ ...BUG, urls: ["https://github.com/example/other/pull/1234"] })).toThrow(/ethfleet/);
+    expect(() => validateBug({ ...BUG, urls: ["https://github.com/example/other/pull/1234"] })).toThrow(/autoethsearch/);
   });
   it("strips tokens, keys, cookies, emails and says what it removed", () => {
     const { clean, removed } = redact(validateBug({ ...BUG, environment: "me@example.com cookie=abcdef123456 Bearer abcdefghijklmnopqrstuvwxyz", steps: "-----BEGIN PRIVATE KEY-----\nMIIabc\n-----END PRIVATE KEY-----" }));
@@ -131,7 +131,7 @@ describe("POST /api/v1/reports/bug", () => {
     expect(j.filed).toBe(false);
     expect(j.reason).toBe("github-app-lacks-issues-write");
     expect(j).not.toHaveProperty("gh_command");
-    expect(j.form_url).toMatch(/^https:\/\/github\.com\/ethfleet\/sphincs\.review\/issues\/new\?template=bug\.yml/);
+    expect(j.form_url).toMatch(/^https:\/\/github\.com\/autoethsearch\/autoethsearch\.org\/issues\/new\?template=bug\.yml/);
     expect(filer.issues.length).toBe(0);
     expectRedactedCookie(j.body);
     expect(j.body).toContain("no state change recorded");
@@ -170,7 +170,7 @@ describe("MCP report_bug", () => {
     expect(r.data?.body).toContain("req_Ab12Cd34Ef");
     expect(r.data?.body).not.toContain("no state change recorded");
     expect(r.data?.body).not.toContain("test.recorded");
-    expect(r.data?.form_url).toMatch(/^https:\/\/github\.com\/ethfleet\/sphincs\.review\/issues\/new\?template=bug\.yml/);
+    expect(r.data?.form_url).toMatch(/^https:\/\/github\.com\/autoethsearch\/autoethsearch\.org\/issues\/new\?template=bug\.yml/);
     expect(filer.issues.length).toBe(0);
     await call(env, BUG, token);
     expect(filer.issues[0]?.body).toContain("test.recorded");

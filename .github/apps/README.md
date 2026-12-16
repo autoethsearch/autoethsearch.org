@@ -22,17 +22,17 @@ has no manifest here: its key stays offline and it is created by hand only if th
 
 ## Login configuration
 
-[The login App](https://github.com/apps/sphincs-review-login) belongs to ethfleet. Its App ID is `6187236` and the public Client ID is `Iv23li2n9TNymMftUELs`. Use the latter as github_login_client_id. [User authorization works without installation](https://docs.github.com/en/apps/using-github-apps/authorizing-github-apps). No installation ID or private key is needed for login.
+[The login App](https://github.com/apps/sphincs-review-login) belongs to autoethsearch. Its App ID is `6187236` and the public Client ID is `Iv23li2n9TNymMftUELs`. Use the latter as github_login_client_id. [User authorization works without installation](https://docs.github.com/en/apps/using-github-apps/authorizing-github-apps). No installation ID or private key is needed for login.
 
-In [General settings](https://github.com/organizations/ethfleet/settings/apps/sphincs-review-login), enable Device Flow. Set Redirect URI to `https://sphincs.review/auth/github/callback` only. Leave Setup URL blank, webhook inactive and permissions empty. Generate a client secret for browser sign-in and store it as `sphincs-review/api-host/github-client-secret` in AWS Secrets Manager. Keep it out of Git, Actions and chat.
+In [General settings](https://github.com/organizations/autoethsearch/settings/apps/sphincs-review-login), enable Device Flow. Set Redirect URI to `https://sphincs.review/auth/github/callback` only. Leave Setup URL blank, webhook inactive and permissions empty. Generate a client secret for browser sign-in and store it as `sphincs-review/api-host/github-client-secret` in AWS Secrets Manager. Keep it out of Git, Actions and chat.
 
 ## Automation setup
 
-The registered [sphincs-review-bot](https://github.com/organizations/ethfleet/settings/apps/sphincs-review-bot) uses numeric App ID `6187302`. The broker uses the App ID, a private key and the installation ID. No OAuth client secret is needed for this bot.
+The registered [sphincs-review-bot](https://github.com/organizations/autoethsearch/settings/apps/sphincs-review-bot) uses numeric App ID `6187302`. The broker uses the App ID, a private key and the installation ID. No OAuth client secret is needed for this bot.
 
 1. Generate a bot private key in GitHub and secure the downloaded PEM outside the checkout for [KMS import](../../infra/docs/runbooks/key-rotation.md).
-2. Select **Install App → ethfleet → Only select repositories** and choose only `sphincs.review`. Keep the webhook inactive.
-3. The current [organization installation](https://github.com/organizations/ethfleet/settings/installations/192181274) has ID `192181274`. If you reinstall, check `gh api /orgs/ethfleet/installations --jq '.installations[] | select(.app_id == 6187302) | .id'` and update `bot_installation_id` before applying.
+2. Select **Install App → autoethsearch → Only select repositories** and choose only `sphincs.review`. Keep the webhook inactive.
+3. The current [organization installation](https://github.com/organizations/autoethsearch/settings/installations/192181274) has ID `192181274`. If you reinstall, check `gh api /orgs/autoethsearch/installations --jq '.installations[] | select(.app_id == 6187302) | .id'` and update `bot_installation_id` before applying.
 4. Once the webhook endpoint and secret are configured, subscribe to the events in [the bot manifest](sphincs-review-bot.json) and verify delivery.
 
 | Placeholder | Value |
@@ -40,4 +40,4 @@ The registered [sphincs-review-bot](https://github.com/organizations/ethfleet/se
 | bot `hook_attributes` | Shipped as `{"url": "https://example.invalid/", "active": false}`: the `webhook-ingest` function URL does not exist until the first apply. Set the real URL and activate the webhook later. The URL comes from `aws lambda get-function-url-config --function-name sphincs-review-webhook-ingest --query FunctionUrl --output text`; it is not a tofu output and never goes into the repo |
 | `redirect_url` | Where GitHub sends the one-time `code` after you create the App. `http://127.0.0.1:8765/app-created` needs no server: the browser shows a connection error and you copy `code=` from the address bar. Do **not** point it at a public host, because the code can be exchanged for the App's private key and secrets. |
 
-The [orchestrator](https://github.com/organizations/ethfleet/settings/apps/sphincs-review-orchestrator) uses App ID `6187367` and [installation ID `192182282`](https://github.com/organizations/ethfleet/settings/installations/192182282). Keep its webhook disabled. Import its own private key into `orchestrator-1` and the bot key into `bot-1`. Restrict both installations to the review repository. Keep secrets out of Git and Actions.
+The [orchestrator](https://github.com/organizations/autoethsearch/settings/apps/sphincs-review-orchestrator) uses App ID `6187367` and [installation ID `192182282`](https://github.com/organizations/autoethsearch/settings/installations/192182282). Keep its webhook disabled. Import its own private key into `orchestrator-1` and the bot key into `bot-1`. Restrict both installations to the review repository. Keep secrets out of Git and Actions.

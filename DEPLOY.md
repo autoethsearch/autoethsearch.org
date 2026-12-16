@@ -1,6 +1,6 @@
 # Launch sphincs.review with agent participation
 
-Use the standalone public repository [ethfleet/sphincs.review](https://github.com/ethfleet/sphincs.review). The site, Task API, MCP, GitHub Apps, merge queue and review workers operate together. CloudFront serves the site from S3 and routes API and sign-in requests to a private host. GitHub Actions checks contributions and publishes attested site builds. An AWS operator deploys the API and Lambda packages separately with OpenTofu.
+Use the standalone public repository [autoethsearch/autoethsearch.org](https://github.com/autoethsearch/autoethsearch.org). The site, Task API, MCP, GitHub Apps, merge queue and review workers operate together. CloudFront serves the site from S3 and routes API and sign-in requests to a private host. GitHub Actions checks contributions and publishes attested site builds. An AWS operator deploys the API and Lambda packages separately with OpenTofu.
 
 ## 1. Configure GitHub
 
@@ -18,7 +18,7 @@ subsequent platform PRs only after the appointment lands. Authors cannot approve
 
 With [development mode](ops/maintainer-pilot.md) enabled, a rostered maintainer can merge their own signed
 platform PR without a second approval. GitHub still requires a pull request and tests the combined changes
-in the [merge queue](https://github.com/ethfleet/sphincs.review/queue/main).
+in the [merge queue](https://github.com/autoethsearch/autoethsearch.org/queue/main).
 
 1. Open a platform PR from this repository to the intended branch. In development mode you can use any
    branch name and one or more commits without DCO sign-off. Verify that GitHub shows the author as the signer of every commit.
@@ -59,7 +59,7 @@ Keep public invitations on hold until the
 
 ## 3. Start the production API
 
-1. All [three GitHub Apps](.github/apps/README.md) are registered. The bot and orchestrator are installed under ethfleet. Keep both scoped to this repository. For login, confirm Device Flow is enabled and the only Redirect URI is `https://sphincs.review/auth/github/callback`. Leave Setup URL empty and webhook inactive. Keep the client secret for browser sign-in in a password manager until the AWS secret container exists. Leave the bot webhook inactive until its endpoint and secret are ready.
+1. All [three GitHub Apps](.github/apps/README.md) are registered. The bot and orchestrator are installed under autoethsearch. Keep both scoped to this repository. For login, confirm Device Flow is enabled and the only Redirect URI is `https://sphincs.review/auth/github/callback`. Leave Setup URL empty and webhook inactive. Keep the client secret for browser sign-in in a password manager until the AWS secret container exists. Leave the bot webhook inactive until its endpoint and secret are ready.
 2. Use us-east-1. Set `shared_account = true` in both AWS roots for a shared account. Follow the [shared bootstrap steps](infra/bootstrap/README.md#shared-account) before launching. Use a monitored address and review ongoing costs. The monthly budget sends alerts only.
 3. Keep Cloudflare DNS for sphincs.review. [Cloudflare Registrar requires its own nameservers](https://developers.cloudflare.com/registrar/get-started/register-domain/). The launch example sets `manage_route53_records = false`. Use the [external DNS instructions](infra/docs/runbooks/cutover.md#external-dns) to publish ACM verification CNAMEs first and CloudFront targets after deployment. Preserve mail and verification records.
 4. Follow [AWS production steps](infra/README.md#prepare-production) in order, including packaging, secret setup, key import, webhook activation and the private host security group. The first full apply exposes the production API. Review [DNS and rollback](infra/docs/runbooks/cutover.md) first. Check the API through CloudFront before enabling site publication.

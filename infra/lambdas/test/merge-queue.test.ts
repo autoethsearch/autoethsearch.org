@@ -729,8 +729,8 @@ describe("merge-queue", () => {
 
     it("groupGateEvent rebuilds the event hygiene needs to find the group's pull requests", () => {
       const g = group(1297, 0, false);
-      expect(groupGateEvent(g, "main", "ethfleet/sphincs.review")).toEqual({
-        kind: "merge_group.checks_requested", delivery: `merge-queue-gate-${g.head_sha}`, repo: "ethfleet/sphincs.review", sender: { id: null, login: null },
+      expect(groupGateEvent(g, "main", "autoethsearch/autoethsearch.org")).toEqual({
+        kind: "merge_group.checks_requested", delivery: `merge-queue-gate-${g.head_sha}`, repo: "autoethsearch/autoethsearch.org", sender: { id: null, login: null },
         merge_group: { head_sha: g.head_sha, head_ref: `refs/heads/gh-readonly-queue/main/pr-1297-${g.base_sha}`, base_sha: g.base_sha, base_ref: "refs/heads/main" },
       });
       // The pattern hygiene's adapter uses to take the tip PR from the branch name.

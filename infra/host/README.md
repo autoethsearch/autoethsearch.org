@@ -66,8 +66,8 @@ Plain `KEY=VALUE` lines, no quotes, no secret values (install.sh refuses the fou
 | `API_PORT` | yes | TCP port the API listens on, on `0.0.0.0` (1024–65535; default 8080). The CloudFront VPC origin targets it over HTTP |
 | `SITE_ORIGIN` | yes | Public origin `https://sphincs.review`. Used for OAuth callback and links |
 | `API_BASE` | no | Public API base (default `$SITE_ORIGIN/api/v1` in the export; the API falls back to `config/project.json`) — set it |
-| `CONTENT_REPO` | yes | `ethfleet/sphincs.review` (ADR 0001; configuration) |
-| `PLATFORM_REPO` | yes | `ethfleet/sphincs.review` |
+| `CONTENT_REPO` | yes | `autoethsearch/autoethsearch.org` (ADR 0001; configuration) |
+| `PLATFORM_REPO` | yes | `autoethsearch/autoethsearch.org` |
 | `AWS_REGION` | yes | e.g. `us-east-1` |
 | `HTTPS_PROXY` | yes | Egress proxy, `http://<proxy private IP>:<port>` |
 | `NO_PROXY` | yes | Must contain `169.254.169.254` and `.s3.<region>.amazonaws.com` (+ `s3.<region>.amazonaws.com`, `s3.amazonaws.com`, `.s3.amazonaws.com`, `localhost`, `127.0.0.1`) so S3 never goes through the proxy |

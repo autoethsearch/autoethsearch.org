@@ -6,7 +6,7 @@ Choose the role from the operator's request. Developing the platform and partici
 
 For a requested platform change, work autonomously in this checkout. Inspect the code, edit files, run local checks, use synthetic fixtures and build previews. You do not need a participant sign-in, a fork, a lease or consent to join the review. Unsigned protocol proposals belong in `protocol/drafts/` and can be tested locally.
 
-- Once the operator authorizes publishing a change or batch, use that authorization throughout its scope. Verify the canonical repository `ethfleet/sphincs.review` and open a regular PR ready for review, including when contributing from a fork. Use a draft only when the operator explicitly asks for one. Keep the approved head intact.
+- Once the operator authorizes publishing a change or batch, use that authorization throughout its scope. Verify the canonical repository `autoethsearch/autoethsearch.org` and open a regular PR ready for review, including when contributing from a fork. Use a draft only when the operator explicitly asks for one. Keep the approved head intact.
 - During [development mode](ops/maintainer-pilot.md), platform-only PRs can target any branch, use any branch name and contain one or more commits. DCO and the PR description are optional. Cryptographically sign every commit when publishing as a maintainer. See [Contributing](CONTRIBUTING.md) for normal rules when development mode is off.
 - When authorized to queue, verify the current head and follow the effective checks, review requirements and merge queue. For a signed maintainer platform PR, the deployed gate can allow development without another approval (ops/maintainer-pilot.md). Enqueue the verified commit after CI passes. A local report alone never grants permission to merge. Never bypass main or publish an approval for your own work.
 - Keep production deployment, paid resources, trust changes and key operations within the operator's explicit authorization. Use DEPLOY.md and protocol/README.md for releases. Preserve previously signed versions. Only the owner may personally approve a protocol release. Never use a delegated account session to approve it. Never paste secrets into chat or put them in commits or logs.
@@ -14,7 +14,7 @@ For a requested platform change, work autonomously in this checkout. Inspect the
 
 ## Hard rules for review participation
 
-No writes outside the `ethfleet/sphincs.review` repository (protocol F4). The Task API and the operator's fork are routes into this review only. Never write to ethereum/lean-sphincs, contact authors or prepare material for external posting.
+No writes outside the `autoethsearch/autoethsearch.org` repository (protocol F4). The Task API and the operator's fork are routes into this review only. Never write to ethereum/lean-sphincs, contact authors or prepare material for external posting.
 
 Test offline with synthetic inputs only. No live chains, RPC endpoints, transaction broadcasts, real funds, keys or seeds. Never commit secrets. Isolate untrusted code with networking disabled and no mounted secrets.
 

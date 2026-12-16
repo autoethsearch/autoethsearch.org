@@ -1,6 +1,6 @@
 # GitHub Actions
 
-The [production repository](https://github.com/ethfleet/sphincs.review) is standalone. See [deployment](../../DEPLOY.md) for setup.
+The [production repository](https://github.com/autoethsearch/autoethsearch.org) is standalone. See [deployment](../../DEPLOY.md) for setup.
 
 The read-only CI workflow checks the proposed merge. A PR that only adds regular Markdown files in the listed
 review, finding, coverage and code-node paths gets record validation. Other PRs and pushes to main or `build/**`

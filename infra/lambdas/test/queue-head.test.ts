@@ -31,10 +31,10 @@ function compare(files: PrFile[], built: Record<string, string>, options: {
   dirs.push(dir);
   const pr = { head: { sha: head }, merge_commit_sha: options.merged ? merge : null } as GhPull;
   const gh = {
-    repo: "ethfleet/sphincs.review",
+    repo: "autoethsearch/autoethsearch.org",
     request: async (_method: string, path: string, request: { query: { page: number } }) => {
       if (path.includes("/compare/")) {
-        expect(path).toBe(`/repos/ethfleet/sphincs.review/compare/${parent}...${head}`);
+        expect(path).toBe(`/repos/autoethsearch/autoethsearch.org/compare/${parent}...${head}`);
         return { data: { base_commit: { sha: parent }, merge_base_commit: { sha: ancestor },
           commits: [{ sha: options.comparedHead ?? head }] } };
       }

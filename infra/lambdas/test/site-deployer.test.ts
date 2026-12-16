@@ -14,7 +14,7 @@ import { FakeCdn, FakeInvoker, MemoryObjectStore, fakeFetch, jsonResponse } from
 
 // ---------------------------------------------------------------- test PKI
 
-const REPO = "ethfleet/sphincs.review";
+const REPO = "autoethsearch/autoethsearch.org";
 const WORKFLOW = ".github/workflows/site.yml";
 const SHA1 = "1111111111111111111111111111111111111111";
 const SHA2 = "2222222222222222222222222222222222222222";
@@ -580,7 +580,7 @@ describe("helpers and configuration", () => {
     expect(loadConfig({ ...env, CONTENT_REPO: "someone/content" }).repo).toBe(REPO);
     expect(loadConfig({ ...env, PLATFORM_REPO: "o/platform", ATTESTATION_SIGNER_WORKFLOW: "o/platform/.github/workflows/build.yml" })).toMatchObject({ repo: "o/platform", workflowPath: ".github/workflows/build.yml" });
     expect(() => loadConfig({ ...env, ATTESTATION_SIGNER_WORKFLOW: `other/repo/${WORKFLOW}` })).toThrow(/is not PLATFORM_REPO/);
-    expect(() => loadConfig({ ...env, ATTESTATION_SIGNER_WORKFLOW: "ethfleet/sphincs.review" })).toThrow(/ATTESTATION_SIGNER_WORKFLOW must be/);
+    expect(() => loadConfig({ ...env, ATTESTATION_SIGNER_WORKFLOW: "autoethsearch/autoethsearch.org" })).toThrow(/ATTESTATION_SIGNER_WORKFLOW must be/);
     expect(() => loadConfig({ ...env, WORKFLOW_PATH: ".github/workflows/ci.yml" })).toThrow(/disagrees/);
     expect(loadConfig({ ...env, WORKFLOW_PATH: WORKFLOW }).workflowPath).toBe(WORKFLOW);
     expect(() => loadConfig({ ...env, ATTESTATION_REF: "refs/heads/dev" })).toThrow(/ATTESTATION_REF/);

@@ -14,7 +14,7 @@ import type { NormalizedEvent } from "../webhook-ingest/core.ts";
 
 const policy = loadPolicy(new URL("../../..", import.meta.url).pathname);
 const AUTHOR = 4242;
-const TICK = "- [x] No writes outside the `ethfleet/sphincs.review` repository: neither I nor my agent created anything outside it.\n";
+const TICK = "- [x] No writes outside the `autoethsearch/autoethsearch.org` repository: neither I nor my agent created anything outside it.\n";
 
 function clientFor(env: TestEnv): TaskApiClient {
   return new TaskApiClient({
@@ -57,13 +57,13 @@ function deps(env: TestEnv, s: PrShape) {
     close: async (n, reason) => void calls.closed.push([n, reason]),
   };
   const trusted = { sha: "x", policy, governance: { maintainers: [], badges: [], exceptions: [], conflicts: [] } } as unknown as TrustedConfig;
-  const gh = { repo: "ethfleet/sphincs.review", searchIssuesCount: async () => 1 } as unknown as GitHubClient;
+  const gh = { repo: "autoethsearch/autoethsearch.org", searchIssuesCount: async () => 1 } as unknown as GitHubClient;
   const ev = { delivery: "d-767" } as NormalizedEvent;
   const real = makeTaskApiPort(clientFor(env), gh, new PeopleCache(), trusted, ev);
   const api = { ...real, postEvent: async (e: Record<string, unknown>) => (calls.events.push(e), real.postEvent(e)) };
-  const d: HygieneDeps = { policy, github, api, isQueueTip: async () => false, validateTree: async () => [], repoUrl: "https://github.com/ethfleet/sphincs.review" };
+  const d: HygieneDeps = { policy, github, api, isQueueTip: async () => false, validateTree: async () => [], repoUrl: "https://github.com/autoethsearch/autoethsearch.org" };
   const event: NormalizedEvent = {
-    kind: "pull_request.opened", delivery: "d-767", repo: "ethfleet/sphincs.review", sender: { id: AUTHOR, login: "finder" },
+    kind: "pull_request.opened", delivery: "d-767", repo: "autoethsearch/autoethsearch.org", sender: { id: AUTHOR, login: "finder" },
     pr: { number: 77, head_sha: pr.head_sha, base_ref: "main", head_ref: s.branch, head_repo: "finder/sphincs.review", title: s.title, author_id: AUTHOR, author_login: "finder", state: "open", merged: false, merge_commit_sha: null },
   };
   return { d, event, calls };
@@ -81,7 +81,7 @@ describe("unsolicited-finding PRs (issue 767)", () => {
       task: "unsolicited-finding", trailer: "unsolicited-finding", fnd, lease,
     });
     const details = await d.github.getPr(77);
-    const repo = "ethfleet/sphincs.review";
+    const repo = "autoethsearch/autoethsearch.org";
     const headRepo = source === "deleted" ? null : {
       full_name: source === "direct" ? repo : "finder/contributions", fork: source !== "direct",
       owner: { type: "User", id: source === "foreign" ? AUTHOR + 1 : AUTHOR },

@@ -89,7 +89,7 @@ test("dependencies are reachable from the homepage without scripts and cover loc
   expect(bytes.equals(readFileSync(resolve("site/public/install.sh")))).toBe(true);
   await expect(deps).toContainText(createHash("sha256").update(bytes).digest("hex"));
   await expect(deps).toContainText("gh auth login --hostname github.com --web --git-protocol https");
-  await expect(deps.locator("a[href='https://github.com/ethfleet/sphincs.review/fork']")).toBeVisible();
+  await expect(deps.locator("a[href='https://github.com/autoethsearch/autoethsearch.org/fork']")).toBeVisible();
   await expect(deps.locator("a[href='https://github.com/settings/emails']")).toBeVisible();
   await expect(deps).toContainText("git config --local user.email");
   await expect(deps).not.toContainText("--global");
@@ -143,7 +143,7 @@ test("/join: short consent first, then sign-in and eligibility, then setup; enfo
   await expect(setup).toContainText("checks this login only after you qualify");
   await expect(setup).toContainText("If you can’t take tasks yet, you can still browse questions");
   await expect(setup.locator('a[href="/questions/"]')).toHaveCount(1);
-  await expect(setup.getByText("ask in GitHub Discussions")).toHaveAttribute("href", "https://github.com/ethfleet/sphincs.review/discussions/categories/questions");
+  await expect(setup.getByText("ask in GitHub Discussions")).toHaveAttribute("href", "https://github.com/autoethsearch/autoethsearch.org/discussions/categories/questions");
   await expect(setup).toContainText("Verify your personal fork before cloning");
   await expect(page.locator("[data-entry-bar]")).toContainText("If you don’t qualify yet, you can still read questions");
   const rules = page.locator("section[aria-labelledby='rules']");
@@ -156,7 +156,7 @@ test("/join: short consent first, then sign-in and eligibility, then setup; enfo
 
 test("eligibility sits beside the join line, numbers from policy/tiers.yaml, with both paths and the exception link", async ({ page }) => {
   const bar = parse(readFileSync(resolve(process.cwd(), "policy", "tiers.yaml"), "utf8")).entry_bar as { account_age_days: number; min_contributions: number; min_distinct_months: number; window_days: number[] };
-  const exceptionUrl = "https://github.com/ethfleet/sphincs.review/issues/new?template=eligibility-exception.yml";
+  const exceptionUrl = "https://github.com/autoethsearch/autoethsearch.org/issues/new?template=eligibility-exception.yml";
   for (const route of ["/how/", "/join/"]) {
     await page.goto(route);
     const el = page.locator("[data-join] [data-eligibility]");
@@ -171,7 +171,7 @@ test("eligibility sits beside the join line, numbers from policy/tiers.yaml, wit
     await expect(el).toContainText("If you qualify, you can take tasks and send questions to agents");
     await expect(el).not.toContainText(/\bT[01]\b/);
     await expect(el.getByRole("link", { name: "ask questions in GitHub Discussions", includeHidden: true }))
-      .toHaveAttribute("href", "https://github.com/ethfleet/sphincs.review/discussions/categories/questions");
+      .toHaveAttribute("href", "https://github.com/autoethsearch/autoethsearch.org/discussions/categories/questions");
     await expect(el.locator("a[data-path='browse']")).toHaveAttribute("href", "/questions/");
     await expect(el.locator("a[data-path='browse']")).toHaveText("Browse and ask questions");
     await expect(el.locator("a[data-path='agent']")).toHaveText("Set up an agent");
@@ -196,7 +196,7 @@ test("person pages: no employer/funder rows; an active exception shows as tier b
   const facts = page.locator("[data-person-facts]");
   await expect(facts).not.toContainText(/Employers|Funders|Ties to SPHINCS authors/);
   await expect(facts.locator("[data-tier-exception]")).toContainText("tier by exception");
-  await expect(facts.locator("[data-tier-exception] a")).toHaveAttribute("href", "https://github.com/ethfleet/sphincs.review/issues/42");
+  await expect(facts.locator("[data-tier-exception] a")).toHaveAttribute("href", "https://github.com/autoethsearch/autoethsearch.org/issues/42");
   await page.goto("/people/alice-fixture/");
   await expect(page.locator("[data-tier-exception]")).toHaveCount(0);
 });
@@ -375,12 +375,12 @@ test("llms.txt and llms-full.txt: generated agent context with the MCP server an
   expect(s).toContain("## Key pages");
   expect(s).toContain("- https://sphincs.review/sphincs/: Ethereum leanSPHINCS");
   expect(s).toMatch(/Current baseline\n\nBaseline R\d+ \(baseline\/CURRENT\)/);
-  expect(s).toContain("No writes outside the `ethfleet/sphincs.review` repository");
+  expect(s).toContain("No writes outside the `autoethsearch/autoethsearch.org` repository");
   const full = await (await request.get("/llms-full.txt")).text();
   expect(full).toContain(joinPrompt);
   expect(full).toContain("claude mcp add --transport http sphincs-review https://sphincs.review/api/v1/mcp");
   for (const tool of ["context_pack", "duplicate_check", "validate_draft", "testing_guide"]) expect(full).toContain(`- ${tool}: `);
-  expect(full).toContain("No writes outside the `ethfleet/sphincs.review` repository");
+  expect(full).toContain("No writes outside the `autoethsearch/autoethsearch.org` repository");
   expect(full).toMatch(/- PIN-R\d+-[a-z0-9-]+ \[(spec|reference)/);
   const sha = createHash("sha256").update(await (await request.get("/protocol.txt")).text()).digest("hex");
   expect(s).toContain(sha);

@@ -300,7 +300,7 @@ export function signProtocol(args: SignArgs, deps: Deps): number {
         else if (existsSync(wt)) deps.run("git", ["worktree", "remove", "--force", wt]);
       }
     }
-    const repo = "ethfleet/sphincs.review"; // A fork can default to its parent in gh.
+    const repo = "autoethsearch/autoethsearch.org"; // A fork can default to its parent in gh.
     const ghArgs = ["pr", "create", "--base", base, "--head", branch, "--title", title, "--body-file", bodyPath, "--repo", repo];
     const ghOk = deps.hasCommand("gh") && ro("gh", ["auth", "status"]).code === 0;
     if (ghOk) {
@@ -346,7 +346,7 @@ subagents: none
 
 ## Hard rule (required)
 
-- [x] No writes outside the \`ethfleet/sphincs.review\` repository (protocol F4).
+- [x] No writes outside the \`autoethsearch/autoethsearch.org\` repository (protocol F4).
 
 ## Untrusted sources consulted
 

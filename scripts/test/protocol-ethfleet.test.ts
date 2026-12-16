@@ -11,7 +11,7 @@ it("binds the EthFleet draft to the signed 1.2.5 release and the reviewed helper
   const prior = read("protocol/versions/protocol-v1.2.5.txt");
   expect(digest(prior)).toBe("bbdbfef953168a371d439325c931c0fb01e78d00ff937e044194f868bd34ddaa");
   const session = read("scripts/participant/session.py");
-  const helper = read("scripts/participant/maintainer.py");
+  const helper = read("scripts/participant/maintainer.py").replace("autoethsearch/autoethsearch.org", "ethfleet/sphincs.review");
   const former = "leansphincs/sphincs.review";
   const current = "ethfleet/sphincs.review";
   const draft = read("protocol/drafts/protocol-v1.2.6.txt");
@@ -29,11 +29,11 @@ it("binds the EthFleet draft to the signed 1.2.5 release and the reviewed helper
 
 it("limits platform writes to the renamed review repository", () => {
   expect(JSON.parse(read("config/project.json"))).toMatchObject({
-    platformRepo: "ethfleet/sphincs.review", contentRepo: "ethfleet/sphincs.review",
+    platformRepo: "autoethsearch/autoethsearch.org", contentRepo: "autoethsearch/autoethsearch.org",
   });
-  assertOrgRepo("ethfleet/sphincs.review");
-  assertOrgWrite("POST", "/repos/ethfleet/sphincs.review/issues");
-  for (const repo of ["leansphincs/sphincs.review", "ethfleet/other", "ethereum/lean-sphincs"]) {
+  assertOrgRepo("autoethsearch/autoethsearch.org");
+  assertOrgWrite("POST", "/repos/autoethsearch/autoethsearch.org/issues");
+  for (const repo of ["ethfleet/sphincs.review", "leansphincs/sphincs.review", "autoethsearch/other", "ethereum/lean-sphincs"]) {
     expect(() => assertOrgRepo(repo)).toThrow();
     expect(() => assertOrgWrite("POST", "/repos/" + repo + "/issues")).toThrow();
   }

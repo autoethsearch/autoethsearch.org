@@ -290,7 +290,7 @@ export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "mer
   return { pr, decision, verifiedLease: lease.status === "active" || lease.status === "grace" ? lease.lease : undefined };
 }
 
-const SIGNOFF_GUIDE = "https://github.com/ethfleet/sphincs.review/blob/main/CONTRIBUTING.md#fix-a-missing-sign-off";
+const SIGNOFF_GUIDE = "https://github.com/autoethsearch/autoethsearch.org/blob/main/CONTRIBUTING.md#fix-a-missing-sign-off";
 
 // Keep the structured report intact for automated readers. Use only fixed text
 // and a trusted URL for the guidance GitHub displays above it (REQ-577).

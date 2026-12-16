@@ -43,7 +43,7 @@ it("checks merged main, paginated reviews, reviewed bytes and merged bytes befor
     ["contents/protocol/protocol.txt?ref=" + head, file("protocol")],
     ["contents/protocol/protocol.txt?ref=" + merge, file("protocol")],
   ]);
-  const request = (async (url: string) => Response.json(fixtures.get(url.replace("https://api.github.com/repos/ethfleet/sphincs.review/", "")))) as typeof fetch;
+  const request = (async (url: string) => Response.json(fixtures.get(url.replace("https://api.github.com/repos/autoethsearch/autoethsearch.org/", "")))) as typeof fetch;
   await verifyProtocolReview(release, request);
   for (const sha of [head, merge]) {
     const path = "contents/protocol/protocol.txt?ref=" + sha;

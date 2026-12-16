@@ -15,7 +15,7 @@ import { normalize, type NormalizedEvent } from "../webhook-ingest/core.ts";
 import type { HygieneResult } from "../hygiene/handler.ts";
 
 const ROOT = new URL("../../..", import.meta.url).pathname;
-const REPO = "ethfleet/sphincs.review";
+const REPO = "autoethsearch/autoethsearch.org";
 // Simulate the App installed at launch so a mismatched check owner fails the queue tests.
 const BOT_APP_ID = Number(readFileSync(join(ROOT, "infra/envs/prod/launch.tfvars.example"), "utf8")
   .match(/^bot_app_id\s*=\s*"(\d+)"$/m)?.[1]);
@@ -86,7 +86,7 @@ describe("tar extractor", () => {
 });
 
 // ---- hygiene end to end with fakes
-const FORM = "## Record\n\n```\ntask: TASK-000001\nlease: 7\nfinding: FND-000005\nreview: none\nsubject: none\n```\n\n- [x] No writes outside the `ethfleet/sphincs.review` repository: neither I nor my agent created anything outside it.\n";
+const FORM = "## Record\n\n```\ntask: TASK-000001\nlease: 7\nfinding: FND-000005\nreview: none\nsubject: none\n```\n\n- [x] No writes outside the `autoethsearch/autoethsearch.org` repository: neither I nor my agent created anything outside it.\n";
 const MSG = "FND-000005 docs: claim\n\nbody\n\nAgent: claude-code/claude-opus-5-5\nTask: TASK-000001\nSigned-off-by: A <a@users.noreply.github.com>\n";
 const FIXTURE = join(ROOT, "tests/fixtures/content");
 
@@ -118,7 +118,7 @@ function github(opts: HeadOpts = {}) {
   const labels: { add?: string[]; remove?: string }[] = [];
   const closed: number[] = [];
   // The PR head tree: the checker's fixture content repo (valid on its own), which already holds FND-000005.
-  const top = `ethfleet-sphincs.review-${HEAD.slice(0, 7)}`;
+  const top = `autoethsearch-autoethsearch.org-${HEAD.slice(0, 7)}`;
   const tar = tgz(...walk(FIXTURE).map((abs) => entry(`${top}/${relative(FIXTURE, abs)}`, readFileSync(abs))), ...(opts.extra ?? []).map((e) => entry(`${top}/${e.name}`, e.data, e.type)));
   const mergeTar = tgz(...walk(FIXTURE).map((abs) => entry(`${top}/${relative(FIXTURE, abs)}`, readFileSync(abs))), ...(opts.extra ?? []).map((e) => entry(`${top}/${e.name}`, e.data, e.type)), ...(opts.mergeExtra ?? []).map((e) => entry(`${top}/${e.name}`, e.data)));
   let prReads = 0;

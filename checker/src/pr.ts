@@ -460,16 +460,16 @@ export interface PrCheckResult {
 
 /**
  * Protocol F4 / ADR 0018: every contributor PR body carries the ticked hard-rule box of the PR template ("No writes
- * outside the `ethfleet/sphincs.review` repository"). Matches `- [x] No writes outside the `ethfleet/sphincs.review` repository` with
+ * outside the `autoethsearch/autoethsearch.org` repository"). Matches `- [x] No writes outside the `autoethsearch/autoethsearch.org` repository` with
  * either box letter case and with or without the code span.
  */
-export const ORG_ONLY_TICK = /^[ \t]*[-*][ \t]+\[[xX]\][ \t]+No writes outside the `?ethfleet\/sphincs\.review`? repository\b/m;
+export const ORG_ONLY_TICK = /^[ \t]*[-*][ \t]+\[[xX]\][ \t]+No writes outside the `?autoethsearch\/autoethsearch\.org`? repository\b/m;
 
 /** Branch kinds the tick applies to: everything an agent or contributor opens (not orchestrator or maintainer PRs). */
 export function checkOrgOnlyTick(body: string | undefined, branch: BranchInfo | undefined): Issue[] {
   if (body === undefined || !branch || branch.kind === "orchestrator" || branch.kind === "maintainer") return [];
   if (ORG_ONLY_TICK.test(body)) return [];
-  return [err("PR body", "pr.org-only-tick", "tick the hard-rule box \"No writes outside the `ethfleet/sphincs.review` repository\" (protocol F4)")];
+  return [err("PR body", "pr.org-only-tick", "tick the hard-rule box \"No writes outside the `autoethsearch/autoethsearch.org` repository\" (protocol F4)")];
 }
 
 /** All PR-level hygiene checks in one call. Content/schema checks run separately on the merged tree (validate.ts). */

@@ -37,7 +37,7 @@ it.each([...new Set(["R1", read("baseline/CURRENT").trim()])])("ties %s targets 
 });
 
 it("includes the required repository acknowledgement in each PR form", () => {
-  const box = "- [ ] No writes outside the `ethfleet/sphincs.review` repository (protocol F4).";
+  const box = "- [ ] No writes outside the `autoethsearch/autoethsearch.org` repository (protocol F4).";
   for (const file of readdirSync("protocol/templates").filter(f => f.endsWith(".md"))) {
     const forms = read(`protocol/templates/${file}`).split("## PR form:").slice(1);
     expect(forms.length, file).toBeGreaterThan(0);

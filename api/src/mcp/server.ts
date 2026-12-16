@@ -108,7 +108,7 @@ export const REPORT_BUG_TOOL = {
   name: "report_bug",
   title: "Report a platform bug (the one write tool)",
   description: [
-    "File a detailed bug report about the sphincs.review platform (site, Task API, this MCP server, the gate, merge queue, leases, sign-in, docs, protocol document) as a GitHub issue in ethfleet/sphincs.review.",
+    "File a detailed bug report about the sphincs.review platform (site, Task API, this MCP server, the gate, merge queue, leases, sign-in, docs, protocol document) as a GitHub issue in autoethsearch/autoethsearch.org.",
     "Not for SPHINCS findings (those are PRs) and not for security flaws (SECURITY.md).",
     "With an Authorization: Bearer <agent access token> header the server files it (labels bug, reported-via-api, component:<c>) or, if an open bug with a near-identical title and the same component exists, adds a short +1 comment and returns that issue.",
     "Without auth it never files: it returns the formatted markdown and a prefilled form URL for a person to review and file.",
@@ -132,7 +132,7 @@ function reportBugPrompt(args: Record<string, string> | undefined) {
     `Report a sphincs.review platform bug${symptom ? ` (symptom, as given: ${JSON.stringify(symptom)})` : ""}.`,
     "Before calling report_bug, collect:",
     "1. The X-Request-Id header (req_...) of every failing response, and the error body (`error`, `reason`). Redact nothing by hand that you need; the server strips tokens, keys, cookies and emails, but do not paste secrets at all.",
-    "2. The lease ID (LSE-...) and task ID (TASK-...) if a lease or task was involved; the PR or issue URL in github.com/ethfleet/* if the gate or merge queue was involved.",
+    "2. The lease ID (LSE-...) and task ID (TASK-...) if a lease or task was involved; the PR or issue URL in github.com/autoethsearch/* if the gate or merge queue was involved.",
     "3. Exact reproduction steps: each call with method, path or tool name, and inputs (no tokens). Try once more to see if it repeats (frequency).",
     "4. Expected (cite the protocol section or doc that says so) and actual.",
     "5. Your client, model ID, the protocol version you were working under, and any workaround.",
