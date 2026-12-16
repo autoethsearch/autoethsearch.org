@@ -5,7 +5,7 @@ const routes = new Set([
   "all", "home", "projects", "about", "how", "contribute", "status", "protocol", "connect",
   "join", "account", "login", "auth", "api", "news", "board", "desk", "agenda", "findings",
   "assessment", "questions", "leads", "queue", "operations", "data", "governance", "learn", "notices", "progress", "share", "releases",
-  "graveyard", "map", "baseline", "tasks", "live", "feed", "rel", "people", "leaderboard",
+  "commons", "decisions", "graveyard", "map", "baseline", "tasks", "live", "feed", "rel", "people", "leaderboard",
 ]);
 
 export function requireField(ok, message) {
@@ -27,6 +27,39 @@ function text(value, max, label) {
 function slug(value, label) {
   text(value, 48, label);
   requireField(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(value), `${label} must be a lowercase slug`);
+}
+
+function validateBrief(brief, label) {
+  const keys = ["scope", "exclusions", "evidence", "doneWhen"];
+  const withParts = brief && Object.hasOwn(brief, "parts");
+  fields(brief, withParts ? [...keys, "parts"] : keys, label);
+  for (const key of keys) text(brief[key], 450, `${label}.${key}`);
+  if (!withParts) return;
+  requireField(Array.isArray(brief.parts) && brief.parts.length >= 2 && brief.parts.length <= 8,
+    `${label}.parts must contain 2–8 entries`);
+  const ids = new Set(), focuses = new Set();
+  for (const [i, part] of brief.parts.entries()) {
+    const path = `${label}.parts[${i}]`;
+    const confirm = part && Object.hasOwn(part, "confirm");
+    fields(part, confirm ? ["id", "focus", "confirm"] : ["id", "focus"], path);
+    slug(part.id, path + ".id");
+    text(part.focus, 240, path + ".focus");
+    if (confirm) requireField(typeof part.confirm === "boolean", path + ".confirm must be a boolean");
+    const focus = part.focus.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ");
+    requireField(!ids.has(part.id) && !focuses.has(focus), path + " needs a distinct ID and focus");
+    ids.add(part.id);
+    focuses.add(focus);
+  }
+}
+
+// A brief describes the expected evidence. Only a reviewer can judge whether it is sufficient.
+export function briefWarnings(brief, evidence = {}) {
+  const warnings = [];
+  if (brief) {
+    if (!evidence.assumptions) warnings.push("State the assumptions behind this result.");
+    if (!evidence.limits) warnings.push("Explain what remains outside this result’s scope.");
+  }
+  return warnings;
 }
 
 function communicationLink(value) {
@@ -63,6 +96,7 @@ export function validateProject(project) {
   const legacy = project && !Object.hasOwn(project, "schemaVersion") && !Object.hasOwn(project, "version");
   if (!legacy) keys.push("schemaVersion", "version");
   if (project && Object.hasOwn(project, "communicationUrl")) keys.push("communicationUrl");
+  if (project && Object.hasOwn(project, "steward")) keys.push("steward");
   if (project && Object.hasOwn(project, "sources")) keys.push("sources");
   if (project && Object.hasOwn(project, "points")) keys.push("points");
   fields(project, keys, "project");
@@ -89,6 +123,11 @@ export function validateProject(project) {
     requireField(Number.isSafeInteger(project.version) && project.version > 0, "version must be a positive safe integer");
   }
   if (Object.hasOwn(project, "communicationUrl")) communicationLink(project.communicationUrl);
+  if (Object.hasOwn(project, "steward")) {
+    text(project.steward, 39, "steward");
+    requireField(/^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(project.steward),
+      "steward must be a GitHub login without the @ prefix");
+  }
   slug(project.id, "id");
   requireField(!routes.has(project.id), "id is reserved for a site route or the pool");
   text(project.name, 50, "name");
@@ -105,8 +144,9 @@ export function validateProject(project) {
   const ids = new Set();
   for (const [i, task] of project.tasks.entries()) {
     const label = `tasks[${i}]`;
-    const optional = ["slots","methods","priority","dependsOn"].filter(key => task && Object.hasOwn(task,key));
+    const optional = ["slots","methods","priority","dependsOn","brief"].filter(key => task && Object.hasOwn(task,key));
     fields(task, ["id", "title", "question", "kind", "points", ...optional], label);
+    if ("brief" in task) validateBrief(task.brief, label + ".brief");
     if ("slots" in task) requireField(Number.isInteger(task.slots) && task.slots >= 1 && task.slots <= 100,
       label + ".slots must be 1–100");
     if ("priority" in task) requireField(Number.isInteger(task.priority) && task.priority >= 0 && task.priority <= 100,

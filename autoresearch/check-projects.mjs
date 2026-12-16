@@ -51,6 +51,19 @@ async function verifySource({ repository, revision }, request) {
   }
 }
 
+// Existing questions may gain a brief at the same pin. Keep those instructions
+// stable once reports and assignments can refer to part IDs.
+export function checkTaskUpdate(prior, next) {
+  for (const task of next.tasks) {
+    const old = prior.tasks.find(t => t.id === task.id);
+    if (!old) continue;
+    if (["title", "question", "kind", "points"].some(k => old[k] !== task[k])
+        || (old.brief && !isDeepStrictEqual(task.brief, old.brief))) {
+      throw new Error(`${next.id}/${task.id} needs a new task ID for changed work at this revision.`);
+    }
+  }
+}
+
 export async function checkProjects(base, candidate, { cwd = process.cwd(), request = fetch } = {}) {
   if (!sha.test(base) || !sha.test(candidate)) throw new Error("Provide two full commit SHAs.");
   const paths = entries(cwd, "diff", "--name-only", "-z", "--no-renames", base, candidate, "--");
@@ -83,12 +96,7 @@ export async function checkProjects(base, candidate, { cwd = process.cwd(), requ
       if (!isDeepStrictEqual(prior.sources ?? [], p.sources ?? [])) {
         throw new Error(p.id + " requires a new primary revision for a different source set.");
       }
-      for (const task of p.tasks) {
-        const old = prior.tasks.find(t => t.id === task.id);
-        if (old && ["title", "question", "kind", "points"].some(k => old[k] !== task[k])) {
-          throw new Error(`${p.id}/${task.id} needs a new task ID for changed work at this revision.`);
-        }
-      }
+      checkTaskUpdate(prior, p);
     }
     changed.push(p);
   }

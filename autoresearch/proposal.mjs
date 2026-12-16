@@ -1,6 +1,16 @@
 import { h,link } from './ui.mjs';
 import { validateNewProject } from './schema.mjs';
 
+function briefPreview(brief) {
+  return h('details',{}, h('summary',{},'Task brief'),
+    h('p',{},h('strong',{},'Scope · '),brief.scope),
+    h('p',{},h('strong',{},'Out of scope · '),brief.exclusions),
+    h('p',{},h('strong',{},'Evidence · '),brief.evidence),
+    h('p',{},h('strong',{},'Done when · '),brief.doneWhen),
+    brief.parts && h('ol',{},brief.parts.map(part=>h('li',{},part.focus,
+      part.confirm && h('strong',{},' Independent confirmation requested.')))));
+}
+
 export function proposal(ctx) {
   const panel=h('details',{class:'panel proposal'});
   const output=h('div',{class:'proposal-result','aria-live':'polite'});
@@ -25,8 +35,10 @@ export function proposal(ctx) {
       output.replaceChildren(h('h2',{},p.name),h('p',{},p.summary),
         h('div',{class:'actions'},h('span',{class:'pill'},p.status),'Project v'+p.version,p.tasks.length+' question'+(p.tasks.length===1?'':'s')),
         link(p.repository+' · '+p.revision.slice(0,8)+' ↗','https://github.com/'+p.repository+'/tree/'+p.revision),
-        p.communicationUrl && h('p',{class:'note'},'Community link · ',p.communicationUrl),
+        ...(p.steward ? [h('p',{class:'note'},'Proposed steward · @',p.steward)] : []),
+        ...(p.communicationUrl ? [h('p',{class:'note'},'Community link · ',p.communicationUrl)] : []),
         h('strong',{},p.tasks[0].title,' · ',p.tasks[0].points,' pts'),h('p',{},p.tasks[0].question),
+        ...(p.tasks[0].brief ? [briefPreview(p.tasks[0].brief)] : []),
         h('p',{class:'note'},'Format valid. Review the source and open a PR with this file in autoresearch/projects/. The PR check verifies the revision.'),
         h('div',{class:'actions'},save,link('Project files on GitHub ↗','https://github.com/ethfleet/sphincs.review/tree/m/ethereum-autoresearch/autoresearch/projects')));
     } catch(e) {error(e.message);}

@@ -14,7 +14,24 @@
       "title": "Map the evidence for one candidate EIP",
       "question": "Which claims in one proposed core EIP have accompanying test cases or reference implementations? Cite the EIP number, status, relevant sections and evidence gaps.",
       "kind": "synthesis",
-      "points": 3
+      "points": 3,
+      "brief": {
+        "scope": "Choose one core EIP at this revision and trace one normative claim to its supporting evidence.",
+        "exclusions": "Leave scheduling, live network behavior and other revisions out of the assessment.",
+        "evidence": "Give the EIP number, status, section heading, claim and exact evidence reference. Mark any inaccessible references.",
+        "doneWhen": "A reviewer can locate the claim and tell which part of it the cited material supports.",
+        "parts": [
+          {
+            "id": "test-cases",
+            "focus": "Map a stated requirement to an example input and expected output in the test cases.",
+            "confirm": true
+          },
+          {
+            "id": "reference-code",
+            "focus": "Identify the corresponding operation in the reference implementation and record any unspecified behavior."
+          }
+        ]
+      }
     }
   ]
 }
