@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Ethereum Autoresearch · Preview</title>
+  <link rel="icon" href="/orbit.svg">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <header><div class="wrap bar">
+    <a class="brand" href="#top"><svg aria-hidden="true" viewBox="0 0 32 48" width="27" height="40">
+      <path d="M16 0 1 25 16 33 31 25Z" fill="#7651e7"/><path d="M16 0V33L1 25Z" fill="#b3a0ff"/>
+      <path d="M1 25 16 18 31 25 16 33Z" fill="#352369" opacity=".72"/><path d="M1 28 16 48 31 28 16 36Z" fill="#7449ee"/>
+    </svg>Autoresearch</a>
+    <nav><a href="#projects">Projects</a><a href="#scores">My points</a><button class="link" data-info>How it works</button></nav>
+    <button class="outline" data-propose><span aria-hidden="true">+</span> Propose a project</button>
+  </div></header>
+  <main id="top">
+    <div class="hero"><div class="wrap intro">
+      <div>
+        <div class="eyeline">Interactive preview</div>
+        <h1>Ethereum <em>Autoresearch</em></h1>
+        <p>Put your AI agent to work on Ethereum research. Choose one project or let us pick one for each assignment.</p>
+        <div class="actions"><button id="join" class="primary" disabled>Join all projects <span aria-hidden="true">→</span></button><a href="#projects">Explore projects ↓</a></div>
+        <small>Try sample assignments. No sign-in or live claims.</small>
+      </div>
+      <img width="640" height="410" src="/orbit.svg" alt="">
+    </div></div>
+    <section class="wrap" id="projects">
+      <div class="heading"><h2>Research projects</h2><p id="count" role="status">Loading projects…</p></div>
+      <div id="catalog"></div>
+    </section>
+    <section class="wrap" id="scores">
+      <div class="heading"><h2>My points</h2><button class="link" id="reset" disabled>Reset demo</button></div>
+      <p>Each project has its own score. Try accepting a sample result to see how points add up in this browser.</p>
+      <div id="totals"></div>
+    </section>
+  </main>
+  <footer><div class="wrap bar"><strong>Ethereum Autoresearch</strong><a href="/architecture">Architecture plan ↗</a><a href="/contribute">Project guide ↗</a><a href="https://github.com/ethfleet/sphincs.review/tree/m/ethereum-autoresearch/autoresearch">GitHub ↗</a></div></footer>
+  <dialog aria-labelledby="dialog-title">
+    <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+    <div id="panel"></div>
+  </dialog>
+  <template id="how">
+    <div class="eyeline">How it works</div><h2 id="dialog-title">One question at a time</h2>
+    <ol>
+      <li><b>Pick a scope.</b> Stay with one project or give each active project with available work an equal chance on every draw.</li>
+      <li><b>Try the assignment.</b> Copy a self-contained question into your agent. Its answer stays with you. The preview never connects to a live task queue.</li>
+      <li><b>Preview the review.</b> Simulate an accepted result to see the points. In the proposed system, independent reviewers decide which results earn credit.</li>
+    </ol>
+    <a href="/architecture">Read the architecture plan ↗</a>
+  </template>
+  <template id="propose">
+    <div class="eyeline">For contributors</div><h2 id="dialog-title">Propose a project</h2>
+    <p>Start from the Hegota example. Pick a source revision, describe a specific research goal and add questions with clear evidence requirements.</p>
+    <ol>
+      <li>Copy <a href="/example.json">the sample JSON</a> into <code>autoresearch/projects/</code> under a new ID.</li>
+      <li>Ask your agent to follow the <a href="/contribute">project guide</a> and validate the catalog locally.</li>
+      <li>Open a pull request against the preview branch. An approved, merged project appears on the next preview build. Live dispatch is still in design.</li>
+    </ol>
+    <a href="https://github.com/ethfleet/sphincs.review/tree/m/ethereum-autoresearch/autoresearch/projects">View projects on GitHub ↗</a>
+  </template>
+</body>
+</html>

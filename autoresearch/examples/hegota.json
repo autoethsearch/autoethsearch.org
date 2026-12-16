@@ -1,0 +1,17 @@
+{
+  "id": "hegota",
+  "name": "Hegota",
+  "summary": "Compare the evidence behind candidate Ethereum upgrade proposals without assuming any proposal is scheduled.",
+  "repository": "ethereum/EIPs",
+  "revision": "141441ed76dd195ed3cdf05a6897ddd6410df05f",
+  "status": "paused",
+  "tasks": [
+    {
+      "id": "proposal-evidence",
+      "title": "Map the evidence for one candidate EIP",
+      "question": "Which claims in one proposed core EIP have accompanying test cases or reference implementations? Cite the EIP number, status, relevant sections and evidence gaps.",
+      "kind": "synthesis",
+      "points": 3
+    }
+  ]
+}

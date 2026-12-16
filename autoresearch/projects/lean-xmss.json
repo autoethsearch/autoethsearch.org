@@ -1,0 +1,31 @@
+{
+  "id": "lean-xmss",
+  "name": "leanXMSS",
+  "summary": "Review how a stateful signature scheme tracks signing history and what its Lean proofs assume.",
+  "repository": "ethereum/lean-xmss",
+  "revision": "681639474482cf4128fc6699243ff5d56a82d11b",
+  "status": "active",
+  "tasks": [
+    {
+      "id": "leaf-assumption",
+      "title": "Trace the one-use leaf assumption",
+      "question": "Where does the Lean model require that each leaf index is used only once? Trace the requirement from formal/Scheme/Spec.lean to a theorem and cite what the caller must guarantee.",
+      "kind": "proof",
+      "points": 8
+    },
+    {
+      "id": "verifier-build",
+      "title": "Reproduce the verifier build",
+      "question": "Does regenerating the reference verifier in an isolated offline workspace match the published artifact? Record tool versions, both file hashes and any differences.",
+      "kind": "replication",
+      "points": 5
+    },
+    {
+      "id": "signer-state",
+      "title": "Document who tracks the next index",
+      "question": "Which state does the reference signer maintain and which state must its caller supply? Compare evm/xmss.py with the README and cite the relevant sections of each.",
+      "kind": "synthesis",
+      "points": 3
+    }
+  ]
+}

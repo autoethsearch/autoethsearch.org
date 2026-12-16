@@ -1,0 +1,31 @@
+{
+  "id": "lean-sphincs",
+  "name": "leanSPHINCS",
+  "summary": "Check how the Lean proofs, reference signer and Solidity verifier agree on a stateless signature scheme.",
+  "repository": "ethereum/lean-sphincs",
+  "revision": "27c690a43fef4df2077002ab50bbbd0fd5c79f49",
+  "status": "active",
+  "tasks": [
+    {
+      "id": "proof-assumptions",
+      "title": "Trace the assumptions of a Lean theorem",
+      "question": "Which assumptions does one theorem in formal/Proof/Adaptive/Final.lean rely on? Cite its statement, the relevant definitions and the checks in formal/AxiomsCheck.lean.",
+      "kind": "proof",
+      "points": 8
+    },
+    {
+      "id": "reference-vector",
+      "title": "Reproduce a reference test vector",
+      "question": "Can another reviewer reproduce a published test case in evm/test_sphincs.py with synthetic inputs? Record the case, tool versions, expected output and observation.",
+      "kind": "replication",
+      "points": 5
+    },
+    {
+      "id": "spec-coverage",
+      "title": "Map the verifier evidence",
+      "question": "Which parts of formal/Scheme/Spec.lean have corresponding verifier tests? Link each cited definition to a test and distinguish tested examples from proved statements.",
+      "kind": "synthesis",
+      "points": 3
+    }
+  ]
+}
