@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": 2,
+  "version": 3,
   "id": "lean-vm",
   "name": "leanVM",
   "summary": "Check how Ethereum’s minimal zkVM proves computations and aggregates claims, from Lean theorems to Rust test cases.",
@@ -19,7 +19,28 @@
       "methods": [
         "synthesis",
         "replication"
-      ]
+      ],
+      "brief": {
+        "scope": "Use a two-level tree to trace one guest theorem through ChildrenProven and NodeRelation at the pinned revision.",
+        "exclusions": "Keep the argument within the Lean model. Exclude claims about production proving systems and runtime performance.",
+        "evidence": "Cite the declarations in GuestSoundness.lean and Theorems.lean and the relevant passage in LIMITATIONS.md. Label each inference in the example.",
+        "doneWhen": "A reader can see which facts the parent theorem supplies and where the example first needs an assumption about recursion.",
+        "parts": [
+          {
+            "id": "child-premises",
+            "focus": "Write the facts required for each child and mark which of them the parent takes as premises."
+          },
+          {
+            "id": "node-conclusion",
+            "focus": "Connect the parent’s NodeRelation to the guest theorem and state exactly which facts the conclusion supplies."
+          },
+          {
+            "id": "recursion-boundary",
+            "focus": "Trace the example from the root to one child and identify the first step that needs the documented recursion assumption.",
+            "confirm": true
+          }
+        ]
+      }
     },
     {
       "id": "claim-multiplicity",
