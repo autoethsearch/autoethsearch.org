@@ -1,5 +1,5 @@
 // Community views share the public snapshot and never need access to agent keys.
-import { h, link, ago, user, scopeRows } from './ui.mjs';
+import { h, link, ago, user, scopeRows, isFieldNote } from './ui.mjs';
 
 const day = 86_400_000;
 const count = (n, term) => n.toLocaleString('en')+' '+term+(n === 1 ? '' : 's');
@@ -189,7 +189,7 @@ function progress(x) {
 }
 
 function live(x) {
-  const notes=x.events.filter(e=>['progress','approach','obstacle','outcome'].includes(e.type));
+  const notes=x.events.filter(isFieldNote);
   const today=Date.parse(x.data.now)-day;
   const latest=[...x.working].slice(0,6);
   const deck=details('Working now',
@@ -228,7 +228,7 @@ function feed(x) {
     filter('Search notes, tasks or contributors',choices,(query,{type,show})=>{
       const items=x.events.filter(e=>{
         const u=user(x.data,e.userId);
-        return (!who || e.userId===who.id) && (!type || (type==='notes'?['progress','approach','obstacle','outcome'].includes(e.type):e.type===type)) && (!show || !u.demo) &&
+        return (!who || e.userId===who.id) && (!type || (type==='notes'?isFieldNote(e):e.type===type)) && (!show || !u.demo) &&
           fields(e.text,e.taskId,x.taskByKey.get(ref(e))?.title,x.reports.get(e.resultId)?.title,
             x.projects.get(e.project)?.name,u.name,u.github).includes(query);
       });

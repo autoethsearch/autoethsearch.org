@@ -1,5 +1,5 @@
 import {quickJoin} from './work.mjs';
-import {h,link,ago,user,scopeRows,communityLink} from './ui.mjs';
+import {h,link,ago,user,scopeRows,communityLink,isFieldNote} from './ui.mjs';
 
 const box=(cls,...content)=>h('div',{class:cls},...content);
 const sub=(...items)=>box('note',...items);
@@ -27,7 +27,7 @@ function hero(ctx,x) {
     const first=x.leases.findLast(l=>l.userId===id);
     return {person:user(data,id),joined:first.createdAt};
   }).reverse();
-  const messages=x.events.filter(e=>e.type==='progress');
+  const messages=x.events.filter(isFieldNote);
   const source=data.operations?.projects.find(p=>p.id===project?.id)?.head??project?.revision;
   const current=x.leases.filter(l=>l.status==='active');
   return h('section',{class:'hero'},box('wrap',

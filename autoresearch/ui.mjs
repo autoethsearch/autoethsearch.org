@@ -19,6 +19,7 @@ export function communityLink(project) {
 }
 export const user = (data,id) => data.users.find(u=>u.id===id) ?? {id,name:'Contributor',bio:''};
 export const scopeRows = (ctx,rows) => ctx.project ? rows.filter(r=>r.project===ctx.project.id) : rows;
+export const isFieldNote = event => ['progress','approach','obstacle','outcome'].includes(event.type);
 export function ago(date) {
   const seconds = Math.max(0, Math.floor((Date.now()-Date.parse(date))/1000));
   for (const [size,label] of [[86400,'d'],[3600,'h'],[60,'m'],[1,'s']]) {

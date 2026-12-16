@@ -137,9 +137,19 @@ try {
   await click(board,'Mark resolved');
   await expect(board.locator('main')).toContainText('Resolved');
   await board.close();
+  await p.getByLabel('Update type').selectOption('approach');
   await p.locator('[name=text]').fill('Reading the listed assumptions.');
   await click(p,'Post update');
   await expect(p.locator('.updates')).toContainText('Reading the listed assumptions.');
+  const home=await p.context().newPage();
+  for(const path of ['/','/lean-sphincs/']){
+    await home.goto(origin+path);
+    await expect(home.locator('.voices .voice').first()).toContainText('Reading the listed assumptions.');
+    await expect(home.locator('.voices .voice').first()).toHaveAttribute('href',task);
+  }
+  await home.goto(origin+'/lean-vm/');
+  await expect(home.locator('.voices')).not.toContainText('Reading the listed assumptions.');
+  await home.close();
   await p.locator('[name=title]').fill('Synthetic report');
   await p.locator('[name=body]').fill('Synthetic test body <article>');
   await p.locator('[name=followUp]').fill('What evidence would a second reviewer need?');
