@@ -103,8 +103,7 @@ function previews(stage,detail){
       detail.style.left=Math.max(8,Math.min(x-detail.offsetWidth/2,stage.clientWidth-detail.offsetWidth-8))+'px';
       detail.style.top=(y>stage.clientHeight/2?y-gap-detail.offsetHeight:y+gap)+'px';
     };
-    if(stage.classList.contains('clustered'))node.setAttribute('aria-label',[person.name,subtitle,title].join(' · '));
-    else node.setAttribute('aria-description',subtitle+' · '+title);
+    node.setAttribute('aria-description',subtitle+' · '+title);
     node.onpointerenter=e=>{if(e.pointerType!=='touch')show();};
     node.onpointerleave=e=>{if(e.pointerType!=='touch')leave();};
     node.onfocus=show;
@@ -185,7 +184,9 @@ function draw(stage,x){
     const href=reportId?x.url('findings',reportId,item.project):x.url('tasks',item.taskId,item.project);
     const status=working?(item.resultId?'Reviewing':'Working'):'Submitted';
     const time=working?'':' '+ago(item.createdAt);
-    const node=link([avatar(person,'fleet-avatar'),
+    const picture=avatar(person,'fleet-avatar',null,clustered?person.name:null);
+    picture.removeAttribute('title');
+    const node=link([picture,
       !clustered&&h('bdi',{},person.name),!clustered&&h('small',{},status)],href,'fleet-node'+(working?' working':''));
     node.style.setProperty('--tone',group.tone);
     const report=x.reports.get(reportId);
