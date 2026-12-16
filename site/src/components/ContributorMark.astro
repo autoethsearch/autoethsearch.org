@@ -1,8 +1,0 @@
----
-interface Props { id: number }
-const { id } = Astro.props;
----
-{Number.isSafeInteger(id) && id > 0 && (
-  <img class="contributor-mark" src={`https://avatars.githubusercontent.com/u/${id}?s=160`}
-    width="48" height="48" loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="" />
-)}

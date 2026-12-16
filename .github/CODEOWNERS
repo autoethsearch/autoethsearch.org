@@ -1,29 +1,5 @@
-# Platform changes and upstream pins need maintainer review.
-/*                       @0xFredrik @JerichoNow
-/.github/**              @0xFredrik @JerichoNow
-/infra/**                @0xFredrik @JerichoNow
-/api/**                  @0xFredrik @JerichoNow
-/site/**                 @0xFredrik @JerichoNow
-/orchestrator/**         @0xFredrik @JerichoNow
-/checker/**              @0xFredrik @JerichoNow
-/scripts/**              @0xFredrik @JerichoNow
-/tests/**                @0xFredrik @JerichoNow
-/crosstest/harness/**            @0xFredrik @JerichoNow
-/proofs/**/lakefile*             @0xFredrik @JerichoNow
-/proofs/**/lake-manifest.json    @0xFredrik @JerichoNow
-/proofs/**/lean-toolchain        @0xFredrik @JerichoNow
-/proofs/**/flake.*               @0xFredrik @JerichoNow
-/proofs/**/_CoqProject           @0xFredrik @JerichoNow
-/proofs/**/dune*                 @0xFredrik @JerichoNow
-/proofs/**/Makefile*             @0xFredrik @JerichoNow
-/proofs/**/*.opam                @0xFredrik @JerichoNow
-/protocol/**                     @0xFredrik @JerichoNow
-/policy/**                       @0xFredrik @JerichoNow
-/governance/**                   @0xFredrik @JerichoNow
-/baseline/**                     @0xFredrik @JerichoNow
-/ops/**                          @0xFredrik @JerichoNow
-/config/**                       @0xFredrik @JerichoNow
-/notices/**                      @0xFredrik @JerichoNow
-/docs/**                         @0xFredrik @JerichoNow
-/decisions/**                    @0xFredrik @JerichoNow
-/findings/*/decisions/**         @0xFredrik @JerichoNow
+/* @0xFredrik @JerichoNow
+/autoresearch/protocol.mjs @0xFredrik
+/autoresearch/releases/ @0xFredrik
+/autoresearch/release.mjs @0xFredrik
+/autoresearch/approve-protocol.mjs @0xFredrik

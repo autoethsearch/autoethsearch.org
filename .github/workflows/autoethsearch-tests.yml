@@ -1,13 +1,7 @@
 name: Autoethsearch checks
 on:
   pull_request:
-    branches: [m/ethereum-autoresearch]
-    paths:
-      - 'autoresearch/**'
-      - '.github/workflows/autoethsearch-tests.yml'
-      - 'site/src/assets/**'
-      - 'bun.lock'
-      - 'package.json'
+    branches: [main]
 permissions:
   contents: read
 concurrency:

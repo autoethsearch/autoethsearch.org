@@ -1,9 +1,0 @@
----
-import type { SubjectCredit } from "../lib/profile-credit.ts";
-import { formatPoints, ledgerReported } from "../lib/data.ts";
-interface Props { subject:string; credits:ReadonlyMap<string,SubjectCredit> }
-const { subject, credits } = Astro.props;
-const row = credits.get(subject);
----
-{row ? <a href={`#entry-${row.latest}`} class="nowrap inline-block"
-  aria-label={`Net points for ${subject}, ${formatPoints(row.net)} across ${row.count} ${row.count === 1 ? "entry" : "entries"}. View latest ledger entry`}>{formatPoints(row.net)}</a> : <span class="muted nowrap">{!ledgerReported ? "Unavailable" : "No entry"}</span>}
