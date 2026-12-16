@@ -4,7 +4,7 @@ import {isProjectRepository} from '../schema.mjs';
 const minute=60_000;
 const interval=15*minute;
 const maxAge=20*minute;
-const sha=/^[a-f0-9]{40}$/;
+const sha=/^(?!0{40}$)[a-f0-9]{40}$/;
 
 // GitHub resolves HEAD to the repository's default branch. The SHA media type
 // avoids downloading commit messages, diff content and arbitrary project text.
@@ -50,8 +50,6 @@ export function operations(db,projects,{monitor=false,request=fetch,now=Date.now
     catch {log('Autoethsearch could not verify '+repository);}
     if(closed)return;
     put.run(repository,value,now());
-    if(value&&row?.sha!==value&&projects.some(p=>p.status==='active'&&p.repository===repository&&p.revision!==value))
-      log('Autoethsearch paused assignments for upstream drift in '+repository);
   }
   async function update() {
     // Limit parallelism and deduplicate repositories shared between projects.
@@ -66,7 +64,7 @@ export function operations(db,projects,{monitor=false,request=fetch,now=Date.now
     const age=now()-row?.checked;
     const verified=age>=0&&age<maxAge&&sha.test(row?.sha);
     const state=status!=='active'||stopped.get(id)?'paused':
-      !verified?'unverified':row.sha!==revision?'drift':'current';
+      !verified?'unverified':'current';
     return {id,repository,revision,state,ready:state==='current',
       checkedAt:row?new Date(row.checked).toISOString():null,head:verified?row.sha:null};
   }
@@ -99,5 +97,6 @@ export function operations(db,projects,{monitor=false,request=fetch,now=Date.now
     timer.unref();
   }
   return {snapshot,refresh,ready:id=>byId.has(id)&&inspect(byId.get(id)).ready,
+    head:id=>byId.has(id)?inspect(byId.get(id)).head:null,
     open,closeIncident,close(){closed=true;clearInterval(timer);}};
 }

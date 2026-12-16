@@ -6,6 +6,7 @@ import {mkdtempSync,readFileSync,rmSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {operations} from './ops/control.mjs';
+import {Engine} from './engine.mjs';
 import {snapshot,restore} from './ops/backup.mjs';
 import {loadCatalog} from './validate.mjs';
 import {api} from './api.mjs';
@@ -17,7 +18,7 @@ const projects=[{id:'one',repository:'ethereum/one',revision:'a'.repeat(40),stat
   {id:'two',repository:'ethereum/two',revision:'b'.repeat(40),status:'active'}];
 const ok=value=>({status:200,text:async()=>value+'\n'});
 
-test('Freshness guards one project at a time, cache verified heads, and reject malformed, failed, stale and future checks',async t=>{
+test('Freshness checks follow verified heads and reject malformed, failed, stale and future observations',async t=>{
   const db=new DatabaseSync(':memory:');
   t.after(()=>db.close());
   let now=Date.now(),calls=0;
@@ -35,25 +36,30 @@ test('Freshness guards one project at a time, cache verified heads, and reject m
   assert.equal(calls,2);
   assert(ops.ready('one'));
   assert(ops.ready('alias'));
-  assert(!ops.ready('two'));
-  assert.equal(ops.snapshot().projects[1].state,'drift');
-  assert.equal(ops.snapshot().mode,'partial');
+  assert(ops.ready('two'));
+  assert.equal(ops.head('two'),'a'.repeat(40));
+  assert.equal(ops.snapshot().projects[1].state,'current');
+  assert.equal(ops.snapshot().mode,'normal');
   const restart=operations(db,projects,options);
   await restart.refresh();
   assert(restart.ready('one'));
+  assert.equal(restart.head('two'),'a'.repeat(40));
   assert.equal(calls,2);
   now+=15*60_000;
   second=ok('b'.repeat(40));
   await ops.refresh();
   assert(ops.ready('two'));
+  assert.equal(ops.head('two'),'b'.repeat(40));
   now-=1;
   assert(!ops.ready('two'));
   now+=21*60_000;
   assert(!ops.ready('two'));
-  for(const bad of [{status:403},ok('abc'),{status:200,text(){throw Error('offline');}}]){
+  assert.equal(ops.head('two'),null);
+  for(const bad of [{status:403},ok('abc'),ok('0'.repeat(40)),{status:200,text(){throw Error('offline');}}]){
     second=bad;
     await ops.refresh();
     assert.equal(ops.snapshot().projects[1].state,'unverified');
+    assert.equal(ops.head('two'),null);
     now+=5*60_000;
   }
   assert(!ops.ready('unknown'));
@@ -76,7 +82,7 @@ test('A host pause outlasts restarts, stays independent of drift and closes expl
   assert(!ops.ready('one'));
   ops.closeIncident(local);
   assert(ops.ready('one'));
-  assert(!ops.ready('two'));
+  assert(ops.ready('two'));
   ops.closeIncident(notice);
   assert(ops.snapshot().incidents.every(row=>row.status==='resolved'));
   assert.throws(()=>ops.closeIncident(notice));
@@ -193,4 +199,38 @@ test('Monitor reports outages once, reminds after an hour and delivers a recover
   assert.equal(notices.length,3);
   assert.equal(notices[2].ok,true);
   assert.deepEqual((await inspect({read:async()=>{throw Error('offline');}})).issues,['database','homepage','status']);
+});
+
+test('freshness monitor pins new assignments and reports changes without interrupting ongoing work',async t=>{
+  const db=new DatabaseSync(':memory:');
+  t.after(()=>db.close());
+  const project={...projects[0],name:'One',summary:'Example',tasks:[
+    {id:'sample',title:'Sample',question:'Which dataset?',kind:'proof',points:8}
+  ]};
+  let time=Date.now(),head='b'.repeat(40);
+  const now=()=>time;
+  const ops=operations(db,[project],{now,log:()=>{},request:async()=>head?ok(head):{status:503}});
+  const engine=new Engine(db,[project],{ops,now});
+  assert.equal(engine.next('author',project.id),null);
+  await ops.refresh();
+  const first=engine.next('author',project.id);
+  assert.equal(first.sourceRevision,head);
+  head='c'.repeat(40);
+  time+=15*60_000;
+  await ops.refresh();
+  const beat=engine.heartbeat('author',first.id);
+  assert.equal(beat.sourceRevision,first.sourceRevision);
+  assert.equal(beat.latestRevision,head);
+  assert.equal(engine.next('second',project.id).sourceRevision,head);
+  const incident=ops.open(project.id,'Maintenance',true);
+  assert.equal(engine.next('third',project.id),null);
+  assert.throws(()=>engine.heartbeat('author',first.id,false,head),{status:409});
+  ops.closeIncident(incident);
+  assert.equal(engine.heartbeat('author',first.id,false,head).sourceRevision,head);
+  time+=15*60_000;
+  head=null;
+  await ops.refresh();
+  assert.equal(engine.next('third',project.id),null);
+  assert.equal(engine.heartbeat('author',first.id).latestRevision,null);
+  assert.equal(engine.snapshot().tasks[0].sourceRevision,null);
 });

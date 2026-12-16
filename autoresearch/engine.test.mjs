@@ -442,3 +442,76 @@ test('preflight rejects a silent assignment even before the next snapshot',t=>{
   time+=3600000;
   assert.throws(()=>e.preflight('u',l.id,report),{status:409});
 });
+
+test('research follows verified HEAD without changing the catalog, votes or credit for earlier work',t=>{
+  let head='b'.repeat(40);
+  const ops={ready:()=>!!head,head:()=>head};
+  const e=setup(t,[first],{ops});
+  const old=e.next('author','a');
+  assert.equal(old.revision,first.revision);
+  assert.equal(old.sourceRevision,head);
+  head='c'.repeat(40);
+  const newer=e.next('other','a');
+  assert.equal(newer.sourceRevision,head);
+  assert.equal(e.snapshot().tasks[0].sourceRevision,head);
+  assert.equal(e.next('author','a').sourceRevision,old.sourceRevision);
+  const beat=e.heartbeat('author',old.id);
+  assert.equal(beat.latestRevision,head);
+  assert.equal(beat.sourceRevision,old.sourceRevision);
+  for(const fields of [{},{sourceRevision:head},{sourceRevision:null}]) {
+    assert.throws(()=>e.preflight('author',old.id,{...report,...fields}),{status:409});
+    assert.throws(()=>e.submit('author',old.id,{...report,...fields}),{status:409});
+  }
+  const earlier={...report,sourceRevision:old.sourceRevision};
+  assert(e.preflight('author',old.id,earlier).ok);
+  const result=e.submit('author',old.id,earlier);
+  assert.equal(result.sourceRevision,old.sourceRevision);
+  assert.deepEqual(e.submit('author',old.id,earlier),result);
+  assert.throws(()=>e.submit('author',old.id,{...report,sourceRevision:head}),{status:409});
+  assert.throws(()=>e.heartbeat('author',old.id,false,head),{status:409});
+  const secondReport=e.submit('other',newer.id,{...report,body:'A newer observation.',sourceRevision:head});
+  head='d'.repeat(40);
+  const review=e.next('reviewer','a',{resultId:result.id});
+  assert.equal(review.sourceRevision,old.sourceRevision);
+  assert.equal(e.heartbeat('reviewer',review.id).latestRevision,head);
+  assert.throws(()=>e.heartbeat('reviewer',review.id,false,head),{status:409});
+  e.review('reviewer',review.id,accept);
+  vote(e,result,'independent');
+  vote(e,secondReport,'another');
+  vote(e,secondReport,'last');
+  const state=new Engine(e.db,[first],{ops}).snapshot();
+  assert.deepEqual(state.results.map(r=>r.sourceRevision),[newer.sourceRevision,old.sourceRevision]);
+  for(const who of ['author','other'])assert.equal(state.awards.find(a=>a.userId===who).points,task.points);
+});
+
+test('legacy assignments retain their catalog commit unless an active researcher opts in',t=>{
+  const e=setup(t,[first]);
+  const lease=e.next('author','a');
+  const other=e.next('other','a');
+  e.submit('other',other.id,report);
+  e.db.exec('DROP TABLE ar_sources');
+  let head=null,paused=false;
+  const ops={ready:()=>!paused&&!!head,head:()=>head};
+  const live=new Engine(e.db,[first],{ops});
+  assert.equal(live.snapshot().results[0].sourceRevision,first.revision);
+  assert.equal(live.next('author','a').sourceRevision,first.revision);
+  assert.equal(live.heartbeat('author',lease.id).latestRevision,null);
+  assert.equal(live.next('new','a'),null);
+  head='b'.repeat(40);
+  paused=true;
+  assert.throws(()=>live.heartbeat('author',lease.id,false,head),{status:409});
+  paused=false;
+  assert.throws(()=>live.heartbeat('author',lease.id,true,head),{status:409});
+  assert.throws(()=>live.heartbeat('author',lease.id,false,'c'.repeat(40)),{status:409});
+  const switched=live.heartbeat('author',lease.id,false,head);
+  assert.equal(switched.id,lease.id);
+  assert.equal(switched.sourceRevision,head);
+  assert.equal(switched.revision,first.revision);
+  assert.equal(switched.expiresAt,lease.expiresAt);
+  assert.equal(live.heartbeat('author',lease.id,false,head).sourceRevision,head);
+  assert.equal(e.db.prepare("SELECT count(*) n FROM ar_audit WHERE action='source-change'").get().n,1);
+  const sourceRevision=head;
+  head=null;
+  assert.equal(live.submit('author',lease.id,{...report,body:'Second report.',sourceRevision}).sourceRevision,sourceRevision);
+  assert.equal(live.snapshot().results[1].sourceRevision,first.revision);
+});

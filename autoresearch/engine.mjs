@@ -32,6 +32,9 @@ CREATE TABLE IF NOT EXISTS ar_leases (
 CREATE UNIQUE INDEX IF NOT EXISTS ar_one_per_person ON ar_leases(userId) WHERE status='active';
 DROP INDEX IF EXISTS ar_one_per_task;
 CREATE UNIQUE INDEX IF NOT EXISTS ar_one_per_review ON ar_leases(resultId) WHERE status='active' AND resultId IS NOT NULL;
+CREATE TABLE IF NOT EXISTS ar_sources (
+  leaseId TEXT PRIMARY KEY REFERENCES ar_leases(id), sourceRevision TEXT NOT NULL
+) STRICT;
 CREATE TABLE IF NOT EXISTS ar_briefs (
   project TEXT NOT NULL,revision TEXT NOT NULL,taskId TEXT NOT NULL,brief TEXT NOT NULL,
   PRIMARY KEY(project,revision,taskId),
@@ -141,14 +144,23 @@ function group(rows,by) {
   }
   return result;
 }
-const leaseFields=`SELECT l.*,part.partId,part.confirmation,(SELECT 1 FROM ar_rechecks WHERE leaseId=l.id) AS needsRecheck,a.method,a.lead,a.lastHeartbeat,a.hardDeadline,a.extensions,a.lastProgress
-  FROM ar_leases l LEFT JOIN ar_activity a ON a.leaseId=l.id LEFT JOIN ar_parts part ON part.leaseId=l.id`;
+// The catalog revision identifies the task and its terms. A separate commit
+// identifies the code examined. Legacy leases used the catalog commit itself.
+const leaseFields=`SELECT l.*,coalesce(src.sourceRevision,l.revision) AS sourceRevision,
+  part.partId,part.confirmation,(SELECT 1 FROM ar_rechecks WHERE leaseId=l.id) AS needsRecheck,a.method,a.lead,a.lastHeartbeat,a.hardDeadline,a.extensions,a.lastProgress
+  FROM ar_leases l LEFT JOIN ar_sources src ON src.leaseId=l.id
+  LEFT JOIN ar_activity a ON a.leaseId=l.id LEFT JOIN ar_parts part ON part.leaseId=l.id`;
 function leaseView(row) {
   const data=omitNull(row);
   data.lead=!!data.lead;
   if(data.partId)data.confirmation=!!data.confirmation;
   if(data.hardDeadline) data.graceUntil=iso(Date.parse(data.hardDeadline)+hour);
   return data;
+}
+function matchSource(lease,report) {
+  if(report.sourceRevision===undefined&&lease.sourceRevision===lease.revision)return;
+  if(report.sourceRevision!==lease.sourceRevision)
+    fail(409,'Verify the assignment commit and send its exact sourceRevision with the report.');
 }
 function identity(value) {
   if(typeof value!=='string' || !value.isWellFormed() || !value || value.length>200 || /[\s\p{Cc}]/u.test(value))
@@ -286,11 +298,13 @@ export class Engine {
       FROM ar_reviews v LEFT JOIN ar_ballots b ON b.leaseId=v.leaseId
       ${filter('v.resultId')} ORDER BY v.rowid`,...args);
     const grouped=group(votes,v=>v.resultId);
-    return this._all(`SELECT r.id,r.project,r.revision,r.taskId,r.userId,r.title,r.body,r.outcome,
+    return this._all(`SELECT r.id,r.project,r.revision,coalesce(src.sourceRevision,r.revision) AS sourceRevision,
+      r.taskId,r.userId,r.title,r.body,r.outcome,
       (SELECT 1 FROM ar_rechecks WHERE leaseId=r.leaseId) AS needsRecheck,r.status,r.createdAt,r.followUp,part.partId,part.confirmation,
       CASE WHEN origin.removedAt IS NULL THEN rep.handoffId END AS retryOf,
       CASE WHEN origin.removedAt IS NULL THEN rep.change END AS retryChange,m.severity,m.evidence,m.followUps,m.adjudication,m.correction,m.withheld
       FROM ar_results r LEFT JOIN ar_metadata m ON m.resultId=r.id
+      LEFT JOIN ar_sources src ON src.leaseId=r.leaseId
       LEFT JOIN ar_parts part ON part.leaseId=r.leaseId
       LEFT JOIN ar_retries rep ON rep.leaseId=r.leaseId
       LEFT JOIN ar_messages origin ON origin.id=rep.handoffId
@@ -318,6 +332,11 @@ export class Engine {
     return result;
   }
 
+  _latest(project,revision) {
+    // Offline and example engines do not run the upstream monitor.
+    return this.ops?.head?this.ops.head(project):revision;
+  }
+
   _tasks(results) {
     const active=group(this._all(leaseFields+" WHERE l.status='active'"),key);
     const reports=group(results.filter(r=>r.status!=='revise'&&!r.needsRecheck),key);
@@ -340,6 +359,7 @@ export class Engine {
         if(!roles.every(r=>r.status==='accepted'))done.delete(k);
       }
     }
+    const heads=new Map();
     return tasks.map(row=>{
       const task=omitNull(row),taskKey=key({...task,taskId:task.id});
       const leases=active.get(taskKey)??[];
@@ -351,7 +371,8 @@ export class Engine {
       const available=task.coverage?Math.min(room,task.coverage.filter(r=>r.status==='open').length):room;
       const status=row.status!=='active'||blockedBy.length?'paused':
         reviews.length&&(!task.coverage||available<=0)?'review':done.has(taskKey)?'done':available<=0?'leased':'open';
-      return {...task,status,slots,activeCount:leases.length,availableSlots:status==='open'?available:0,
+      if(!heads.has(task.project)) heads.set(task.project,this._latest(task.project,task.revision));
+      return {...task,sourceRevision:heads.get(task.project),status,slots,activeCount:leases.length,availableSlots:status==='open'?available:0,
         methods:JSON.parse(row.methods??JSON.stringify(methods)),priority:task.priority??0,dependsOn,blockedBy,
         reviewIds:reviews.map(r=>r.id)};
     });
@@ -426,7 +447,7 @@ export class Engine {
     for(const task of work) {
       if(scope!=='all' && task.project!==scope) continue;
       if(taskId && task.id!==taskId) continue;
-      if(this.ops && !this.ops.ready(task.project)) continue;
+      if(!task.sourceRevision||(this.ops&&!this.ops.ready(task.project))) continue;
       if(!['open','review'].includes(task.status)) continue;
       if(resultId && !task.reviewIds.includes(resultId)) continue;
       if(task.proposer===userId) {
@@ -485,6 +506,9 @@ export class Engine {
     const leaseId=id();
     this._run("INSERT INTO ar_leases VALUES(?,?,?,?,?,?,?,?,'active')",
       leaseId,userId,task.project,task.revision,task.id,task.report??null,now,expires);
+    // A reviewer always examines the author's exact commit, even if HEAD moved.
+    const source=task.report?byId.get(task.report).sourceRevision:task.sourceRevision;
+    this._run('INSERT INTO ar_sources VALUES(?,?)',leaseId,source);
     if(pref.modelFamily&&pref.modelFamily!=='other')this._run('INSERT INTO ar_families VALUES(?,?)',leaseId,pref.modelFamily);
     if(task.part)this._run('INSERT INTO ar_parts VALUES(?,?,?)',leaseId,task.part.partId,+task.part.confirmation);
     if(!task.report) {
@@ -510,10 +534,23 @@ export class Engine {
     return this._lease(userId,lease.id);
   }
 
-  heartbeat(userId,leaseId,extend=false) {
+  heartbeat(userId,leaseId,extend=false,sourceRevision) {
     return this._atomic(now=>{
       const lease=this._touch(userId,leaseId,now);
-      if(!extend) return lease;
+      const latestRevision=this._latest(lease.project,lease.revision);
+      if(sourceRevision!==undefined) {
+        if(extend||lease.resultId||now>=lease.hardDeadline)
+          fail(409,'Only an active research assignment can switch commits at check-in.');
+        if(!this.ops?.head||!latestRevision||sourceRevision!==latestRevision||!this.ops.ready(lease.project))
+          fail(409,'Switch only to the latest verified commit of an active project.');
+        if(sourceRevision!==lease.sourceRevision) {
+          this._run(`INSERT INTO ar_sources VALUES(?,?)
+            ON CONFLICT(leaseId) DO UPDATE SET sourceRevision=excluded.sourceRevision`,lease.id,sourceRevision);
+          appendAudit(this.db,userId,'source-change',lease.id+':'+lease.sourceRevision+':'+sourceRevision,now);
+          lease.sourceRevision=sourceRevision;
+        }
+      }
+      if(!extend) return {...lease,latestRevision};
       if(lease.extensions>=4||now>=lease.hardDeadline) fail(409,'This assignment cannot be extended.');
       const task=this._get('SELECT kind FROM ar_tasks WHERE project=? AND revision=? AND id=?',
         lease.project,lease.revision,lease.taskId);
@@ -522,7 +559,7 @@ export class Engine {
       this._run('UPDATE ar_leases SET expiresAt=? WHERE id=?',deadline,lease.id);
       this._run('UPDATE ar_activity SET hardDeadline=?,extensions=extensions+1 WHERE leaseId=?',deadline,lease.id);
       appendAudit(this.db,userId,'extend',lease.id,now);
-      return this._lease(userId,lease.id);
+      return {...this._lease(userId,lease.id),latestRevision};
     });
   }
 
@@ -558,6 +595,7 @@ export class Engine {
     this._active(lease);
     if(lease.resultId) fail(409,'Use this assignment to review the existing report.');
     if(lease.needsRecheck) fail(409,'Prerequisite evidence changed. Release this assignment and request fresh evidence.');
+    matchSource(lease,report);
     retry(this.db,lease,report);
     const data=assess(report);
     const pinned=this._get('SELECT brief FROM ar_briefs WHERE project=? AND revision=? AND taskId=?',lease.project,lease.revision,lease.taskId);
@@ -578,6 +616,7 @@ export class Engine {
       const prior=this._get(`SELECT r.*,m.evidence,m.severity,m.followUps FROM ar_results r
         LEFT JOIN ar_metadata m ON m.resultId=r.id WHERE leaseId=?`,lease.id);
       if(prior) {
+        matchSource(lease,report);
         const original=this._get('SELECT handoffId,change FROM ar_retries WHERE leaseId=?',leaseId);
         if(original?.handoffId!==report.retryOf||original?.change!==(typeof report.change==='string'?report.change.trim():report.change)) fail(409,'A different retry was already submitted.');
         if(prior.title!==title||prior.body!==body||prior.outcome!==outcome||
