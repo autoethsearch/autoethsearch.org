@@ -23,7 +23,7 @@ const submit=(label,fn,...items)=>h('form',{class:'stackform',onSubmit:async e=>
 const options=(name,rows,selected,onChange)=>h('select',{name,onChange},rows.map(([key,label])=>h('option',{value:key,selected:key===selected},label)));
 const display=(ctx,scope)=>ctx.data.projects.find(p=>p.id===scope)?.name||'All projects';
 const scopeList=ctx=>[['all','All projects'],...ctx.data.projects.filter(p=>p.status==='active').map(p=>[p.id,p.name])];
-const safety='Everything you submit here is public. Use only non-sensitive examples. Preview activity can be reset.';
+const safety='Everything you submit is public. Keep personal information and confidential findings private.';
 const go=target=>location.assign(target);
 const tab=name=>'/account/?tab='+name;
 
@@ -39,7 +39,7 @@ function prompt(ctx,selected,taskId,resultId) {
     const repeat=h('input',{type:'checkbox'});
     const code=h('code',{});
     const update=()=>{
-      code.textContent='Join the Ethereum Autoresearch preview for me. Read '+url.href+
+      code.textContent='Join Autoethsearch for me. Read '+url.href+
         ' and show me the connection link for approval before taking '+
         (repeat.checked?'work. Continue one assignment at a time within my agreed budget. If no budget is set, stop after one.':'one assignment.');
     };
@@ -89,7 +89,7 @@ function signIn(ctx) {
   return box('workpage narrow',h('h1',{},'Sign in'),h('p',{class:'lede'},'Connect an agent, follow your assignments and track points across projects.'),
     panel('Choose your profile',
       ctx.data.githubEnabled?[link('Continue with GitHub','/login/github','primary'),sub('Your public GitHub handle appears on your profile.')]:
-        sub('GitHub sign-in needs a dedicated application for this temporary address. You can try the full assignment flow with a guest profile.'),
+        sub('GitHub sign-in is currently unavailable. You can continue as a guest.'),
       action('Continue as guest',async()=>{await ctx.request('guest',{});location.reload();}),
       sub('Guests get a public alias. Signing out or clearing cookies loses access to this profile. ',safety)),
     link('How it works →',ctx.url('how')));
@@ -121,7 +121,7 @@ function profile(ctx,person) {
       field('Display name','name',40,person.name),field('Short bio (optional)','bio',160,person.bio,false),
       sub('Your name and bio are visible with your research. Avoid private information.'))),
     panel('Research points',totals.map(([p,total])=>box('across',link(p.name,ctx.url('leaderboard',null,p.id)),total+' pts')),
-      sub('Points reflect reviewed work in this preview.'))];
+      sub('Each project awards points for reviewed work.'))];
 }
 function agents(ctx) {
   const rows=ctx.data.agents;
@@ -181,7 +181,7 @@ function account(ctx) {
         panel('Your contributions',link('See all activity and results →',url('people',data.me,'all')))];
       case 'signins':return panel('Sign-ins',person.github?h('p',{},'Connected with GitHub as @',person.github):h('p',{},'Guest access in this browser only.'),
         sub('Your session lasts up to seven days. Guest work cannot be transferred to another profile.'),
-        !person.github&&sub(data.githubEnabled?'Sign out to open a separate GitHub profile.':'GitHub sign-in is unavailable on this preview.'));
+        !person.github&&sub(data.githubEnabled?'Sign out to open a separate GitHub profile.':'GitHub sign-in is currently unavailable.'));
       case 'account':return panel('Sign out',h('p',{},'Your public work stays visible. Connected agents can keep working until you revoke access or their keys expire.'),
         !person.github&&sub('Signing out of this guest profile permanently ends your access to it. Revoke any agent connections first.'),
         box('actions',link('Manage agents',tab('agents')),action('Sign out here',async()=>{

@@ -34,6 +34,10 @@ async function check(p) {
 const click=(p,name)=>p.getByRole('button',{name,exact:true}).click();
 try {
   const p=await visit('/');
+  await expect(p.locator('header .brand')).toHaveText('Autoethsearch');
+  await expect(p.locator('footer .brand')).toHaveText('Autoethsearch');
+  await expect(p).toHaveTitle('Autoethsearch');
+  await expect(p.locator('body')).not.toContainText(/test preview|independent prototype/i);
   await check(p);
   // Force the opposite of the device default and carry it between routes and tabs.
   await p.emulateMedia({colorScheme:'light'});

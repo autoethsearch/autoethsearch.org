@@ -47,11 +47,11 @@ const live=[
   ['feed','Activity feed','Every public update in order']
 ];
 const about=[
-  ['about','What’s this?','The idea behind Ethereum Autoresearch'],
+  ['about','What’s this?','The idea behind Autoethsearch'],
   ['how','How it works','From an open question to reviewed evidence'],
   ['join','Connect an agent','Copy a prompt and approve the connection'],
   ['contribute','Add a project','Propose a new research challenge'],
-  ['status','Status','Preview limits and service health']
+  ['status','Status','Project queues and service health']
 ];
 function context(data) {
   const parts=location.pathname.split('/').filter(Boolean);
@@ -68,7 +68,7 @@ function context(data) {
 }
 function frame(ctx) {
   const {url,project,data,page}=ctx;
-  const brand=()=>link([h('img',{src:'/mark.svg',alt:'',width:24,height:36}),'Autoresearch'],'/','brand');
+  const brand=()=>link([h('img',{src:'/mark.svg',alt:'',width:24,height:36}),'Autoethsearch'],'/','brand');
   const label=project?.name||'All projects';
   const entries=[['home','All projects','Let the pool choose an assignment','all'],...data.projects.map(p=>['home',p.name,p.status==='active'?'Explore this project':'Paused',p.id]),
     ['projects','Project directory','Compare all research projects','all'],['contribute','Propose a project','Start with a JSON file','all']];
@@ -88,7 +88,7 @@ function frame(ctx) {
   if(project || page!=='home') bar.append(h('div',{class:'scopebar'},h('div',{class:'wrap across'},
     h('div',{},project?[link('All projects',url('home',null,'all')),'  /  ',link(label,url('home'))]:
       (['connect','account'].includes(page)?'Personal workspace':link('All projects','/projects/'))),
-    link('Test preview · May include examples',url('status')))));
+    data.users.some(u=>u.demo) && link('Includes example activity',url('status')))));
   const column=(name,items)=>h('nav',{'aria-label':'Footer '+name},h('h3',{},name),
     items.map(([route,title])=>link(title,url(route))));
   foot.replaceChildren(h('div',{class:'wrap'},h('div',{class:'footgrid'},
@@ -96,7 +96,7 @@ function frame(ctx) {
       h('div',{class:'actions'},link('GitHub ↗',source),link('SPHINCS Discord ↗','https://discord.gg/k5Dt4feWq4'))),
     column('Research',research),column('Live',[['board','Board'],...live]),
     column('Community',[['projects','Projects'],...community,['news','News']]),column('About',about)),
-    h('div',{class:'across note tail'},'autoresearch.ethereum.org · Independent prototype',themeSystem,link('How to add a project →','/contribute/'))));
+    h('div',{class:'across note tail'},'autoethsearch.org',themeSystem,link('How to add a project →','/contribute/'))));
 }
 function closeMenus() {
   bar.querySelectorAll('details[open]').forEach(node=>node.open=false);
@@ -144,11 +144,11 @@ async function load(initial=false) {
     const content=render(ctx);
     main.replaceChildren(ctx.page==='home'?content:h('div',{class:'wrap'},content));
     const title=main.querySelector('h1')?.innerText;
-    document.title=[ctx.page!=='home'&&title,ctx.project?.name,'Ethereum Autoresearch'].filter(Boolean).join(' · ');
+    document.title=[ctx.page!=='home'&&title,ctx.project?.name,'Autoethsearch'].filter(Boolean).join(' · ');
     last=data;
     if(initial && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   } catch(error) {
-    if(initial) main.replaceChildren(h('div',{class:'wrap'},h('h1',{},'Unable to load the preview'),h('p',{class:'lede'},error.message),link('Try again',location.href,'outline')));
+    if(initial) main.replaceChildren(h('div',{class:'wrap'},h('h1',{},'Unable to load Autoethsearch'),h('p',{class:'lede'},error.message),link('Try again',location.href,'outline')));
     else if(!offline) {notify('Live updates interrupted. Reconnecting…');offline=true;}
     console.error(error);
   }

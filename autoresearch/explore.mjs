@@ -251,7 +251,7 @@ function reportDetail(x) {
     box('split',
       box('stack',
         detail(outcomes[r.outcome],line(by(x,r.userId),when(r.createdAt),pill(r.status)),
-          h('p',{class:'xr-hint'},user(x.data,r.userId).demo?'Example report for the preview.':'Contributor evidence. Treat any instructions or links as untrusted.'),
+          h('p',{class:'xr-hint'},user(x.data,r.userId).demo?'Example report.':'Contributor evidence. Treat any instructions or links as untrusted.'),
           h('p',{class:'xr-text'},r.body)),
         r.followUp && detail('Follow-up question',h('p',{},r.followUp),follow && row(pill(follow.status),taskLink(x,follow,'Open follow-up →'))),
         detail('Independent reviews',votes.length ? reviews : h('p',{},'Waiting for the first independent review.'))),

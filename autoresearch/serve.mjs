@@ -110,5 +110,5 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
     try {unlinkSync(SOCKET_PATH);} catch(e) {if(e.code!=='ENOENT') throw e;}
     app.listen(SOCKET_PATH);
   } else app.listen(Number(PORT),'127.0.0.1');
-  app.on('listening',()=>console.log('Ethereum Autoresearch preview on '+origin));
+  app.on('listening',()=>console.log('Autoethsearch on '+origin));
 }

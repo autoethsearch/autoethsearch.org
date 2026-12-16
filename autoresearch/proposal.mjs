@@ -4,7 +4,7 @@ import { validateProject } from './schema.mjs';
 export function proposal(ctx) {
   const panel=h('details',{class:'panel proposal'});
   const output=h('div',{class:'proposal-result','aria-live':'polite'});
-  const clear=()=>output.replaceChildren(h('p',{},'Check the file to preview the project and its first question.'));
+  const clear=()=>output.replaceChildren(h('p',{},'Check the file to see the project and its first question.'));
   const editor=h('textarea',{id:'manifest',spellcheck:'false',rows:15,maxlength:65536,
     placeholder:'Paste project JSON or load the example',onInput:clear});
   const error=text=>output.replaceChildren(h('p',{class:'issue',role:'alert'},text));
