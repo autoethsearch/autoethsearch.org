@@ -35,6 +35,9 @@ export async function signedMaintainerHead(gh: Pick<GitHubClient, "repo" | "grap
   trusted: Pick<TrustedConfig, "sha" | "governance">, pr: PrDetails, commits: string[] = [pr.head_sha]): Promise<boolean> {
   if (gh.repo !== "ethfleet/sphincs.review" || !pr.sameRepository || pr.state !== "open"
     || !trusted.governance.maintainers.some(m => !m.unverified && m.id === pr.author_id && m.login === pr.author_login)) return false;
+  // The PR target can be a feature branch. Its contents never determine the trusted roster.
+  const target = pr.developmentBase;
+  if (!target?.ref || !/^[0-9a-f]{40}$/.test(target.sha) || (target.ref === "main" && target.sha !== trusted.sha)) return false;
   // Every commit in the REST listing must be signed by this maintainer, even across pages.
   const remaining = new Set(commits);
   if (!remaining.has(pr.head_sha) || remaining.size !== commits.length) return false;
@@ -46,7 +49,7 @@ export async function signedMaintainerHead(gh: Pick<GitHubClient, "repo" | "grap
       const p = repository.pullRequest;
       const reviews = p.latestOpinionatedReviews;
       if (repository.databaseId !== 1494257570 || p.headRepository.databaseId !== repository.databaseId
-        || repository.ref.target.oid !== trusted.sha || p.baseRefOid !== trusted.sha || p.baseRefName !== "main"
+        || repository.ref.target.oid !== trusted.sha || p.baseRefOid !== target.sha || p.baseRefName !== target.ref
         || p.state !== "OPEN" || p.isDraft !== false || p.changedFiles !== pr.changed_files
         || p.author.databaseId !== pr.author_id || p.author.login !== pr.author_login
         || p.headRefName !== pr.head_ref || p.headRefOid !== pr.head_sha || p.commits.totalCount !== commits.length

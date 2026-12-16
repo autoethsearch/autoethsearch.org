@@ -6,7 +6,7 @@ import { changesRelease, PROTOCOL_OWNER } from "../../../checker/src/protocol-re
 import { parseFrontMatter } from "../../../checker/src/frontmatter.ts";
 import type { Issue } from "../../../checker/src/issues.ts";
 import type { Policy } from "../../../checker/src/policy.ts";
-import { isSiteOrDocsChange, parseBranch, type CommitInput, type PrFile, type PrForm } from "../../../checker/src/pr.ts";
+import { isSimplePlatformChange, parseBranch, type CommitInput, type PrFile, type PrForm } from "../../../checker/src/pr.ts";
 import type { TaskKind, Tier } from "../../../checker/src/model.ts";
 import { BudgetExhaustedError } from "../lib/github.ts";
 import type { NormalizedEvent } from "../webhook-ingest/core.ts";
@@ -20,6 +20,7 @@ export interface PrDetails {
   number: number;
   head_sha: string;
   base_sha?: string;
+  developmentBase?: { ref: string; sha: string };
   head_ref: string;
   sameRepository?: boolean;
   authorFork?: boolean;
@@ -239,8 +240,8 @@ export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "mer
   }
   // After the contents: a review PR may name its lease only in the review record it adds.
   const filesIncomplete = files.length !== pr.changed_files;
-  const siteOrDocs = !filesIncomplete && isSiteOrDocsChange(files);
-  const lease: LeaseVerification = siteOrDocs ? { status: "none" } : await verify(deps, pr, contents);
+  const simplePlatform = !filesIncomplete && isSimplePlatformChange(files, deps.policy);
+  const lease: LeaseVerification = simplePlatform ? { status: "none" } : await verify(deps, pr, contents);
   const treeIssues = await deps.validateTree(pr, changed.map((f) => f.path), mergeGroupSha);
   const queued = mergeGroupSha && gh.queuedRevision ? await gh.queuedRevision(number, mergeGroupSha, files) : undefined;
   if (queued?.changed) {
@@ -249,7 +250,7 @@ export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "mer
   // Use GitHub's main revision or the immediate parent of this queued
   // squash, never the editable PR head or the merged result itself.
   const baseContents = new Map<string, string>();
-  const branch = siteOrDocs ? undefined : parseBranch(pr.head_ref);
+  const branch = simplePlatform ? undefined : parseBranch(pr.head_ref);
   const base = queued?.parent ?? pr.base_sha;
   if (base && branch && branch.kind !== "maintainer" && branch.kind !== "orchestrator") {
     for (const path of recordBasePaths(branch, files)) {
@@ -265,15 +266,15 @@ export async function evaluatePr(deps: HygieneDeps, event: "pull_request" | "mer
   const shas = commits.map(c => c.sha ?? "");
   const complete = shas.length === pr.commits && shas.at(-1) === pr.head_sha
     && shas.every(Boolean) && new Set(shas).size === shas.length;
-  if (siteOrDocs && !complete) {
+  if (simplePlatform && !complete) {
     treeIssues.push({ path: "commits", rule: "pr.commit-count", level: "error", message: "Incomplete commit list" });
   }
   // Verify the live PR again for the queue. Do not rely on a passing PR check or a PR-supplied identity.
   const verifiedDevelopmentHead = deps.policy.paths.maintainer_development === true && maintainer
     && !authorUnverified && pr.sameRepository === true && !filesIncomplete
-    && (siteOrDocs ? complete : parseBranch(pr.head_ref)?.kind === "maintainer" && shas.length === 1 && shas[0] === pr.head_sha)
+    && (simplePlatform ? complete : parseBranch(pr.head_ref)?.kind === "maintainer" && shas.length === 1 && shas[0] === pr.head_sha)
     && (await gh.signedMaintainerHead?.(pr, shas)) === true;
-  const expectedBaseline = verifiedDevelopmentHead && candidateShape(pr.head_ref, files)
+  const expectedBaseline = verifiedDevelopmentHead && pr.developmentBase?.ref === "main" && candidateShape(pr.head_ref, files)
     && !approvals.some(a => a.maintainer && !a.involved && a.user_id !== pr.author_id)
     ? await gh.expectedBaseline?.(pr, contents) : undefined;
   const decision = evaluateGate({

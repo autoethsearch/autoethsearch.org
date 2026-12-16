@@ -4,13 +4,16 @@ The hygiene Lambda reads `maintainer_development` from the trusted main version 
 Only the boolean `true` enables it. There is no timer. GitHub Code Owner review is off. Both required checks and
 the merge queue stay on.
 
-A rostered maintainer opens a PR to main from this repository. [Website and documentation PRs](../CONTRIBUTING.md#website-and-documentation)
-can use any branch name and one or more commits without DCO sign-off. For other platform changes, use
-`m/<area>` and one commit with DCO sign-off. The approval exception still requires a verified cryptographic
-signature from the maintainer on every commit. Fork PRs require maintainer approval.
+For platform-only changes, anyone can target any branch with one or more commits, any branch name
+and an optional PR description. DCO, Agent and Task trailers are optional. Both sides of a rename must
+qualify. This includes `autoresearch/`. Turning off the switch restores the normal platform format.
+[Website and documentation PRs](../CONTRIBUTING.md#website-and-documentation) keep their simplified format.
 
-When the PR is ready, the gate verifies the author, GitHub signature and exact head, the current main revision,
-and outstanding change requests. It repeats these checks on the merge group. The PR check reports
+A rostered maintainer can proceed without a second approval on a same-repository PR if GitHub verifies
+their cryptographic signature on every commit. Forks and other contributors still need maintainer review.
+The gate compares the target branch name and revision across GitHub reads and always checks the roster
+and policy against current main. It also checks the author, exact head and outstanding change requests.
+It repeats these checks on the main merge group. The PR check reports
 `maintainer-development` when the signed author satisfies the platform review requirement. This creates no GitHub review.
 
 All platform paths qualify, including the API, infrastructure, workflows and the gate itself. This gives
@@ -18,8 +21,8 @@ each trusted maintainer the ability to change production code and review policy 
 Keep the main roster and project branch permissions current when maintainers leave.
 
 Research submissions, decisions, proofs and leads retain ordinary rules. The only exception for tasks and baseline changes is the generated update below.
-The gate also keeps normal review when evidence is unavailable or stale. Existing checks on trailers, paths,
-the merged tree and CI remain. Protocol release signatures are separate.
+The gate also keeps normal review when evidence is unavailable or stale. Path, merged tree and CI checks remain.
+Publishing a protocol release still requires personal approval by `0xFredrik` on the exact revision.
 
 ## Automatic baseline updates
 

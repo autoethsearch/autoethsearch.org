@@ -179,7 +179,7 @@ describe("sphincs-gate", () => {
       if (event === "pull_request") expect(d.notes.join("\n")).toContain("no-form: the pull request body is blank");
     }
   });
-  it("allows blank bodies for approved m/ platform PRs and still checks trailers and approval", () => {
+  it("allows blank platform PRs and restores trailer checks outside development", () => {
     const update = base({
       pr: { ...base().pr, branch: "m/gate", title: "infra: update gate", body: " \n\t" },
       commits: [{ sha: "c".repeat(40), message: "infra: update gate\n\nAgent: x/y\nTask: none\nSigned-off-by: A <a@b>\n" }],
@@ -191,7 +191,9 @@ describe("sphincs-gate", () => {
       expect(evaluateGate({ ...update, event }, policy).conclusion).toBe("success");
       expect(evaluateGate({ ...update, event, approvals: [] }, policy).reasons).toEqual(["platform-approval-required"]);
       const commits = [{ sha: "c".repeat(40), message: "infra: update gate" }];
-      expect(evaluateGate({ ...update, event, commits }, policy).reasons).toEqual(["trailers"]);
+      expect(evaluateGate({ ...update, event, commits }, policy).conclusion).toBe("success");
+      const strict = { ...policy, paths: { ...policy.paths, maintainer_development: false } };
+      expect(evaluateGate({ ...update, event, commits }, strict).reasons).toEqual(["trailers"]);
     }
   });
   it("fails missing trailers", () => {

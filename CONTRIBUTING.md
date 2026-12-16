@@ -3,6 +3,14 @@
 Open a regular pull request against `main` when your change is ready. This works from a fork too.
 Use a draft only if you want to share work in progress.
 
+## Platform development
+
+During [development mode](ops/maintainer-pilot.md), platform-only PRs follow the simple website workflow
+below on **any target branch**. This includes the API, `autoresearch/`, tools, infrastructure, workflows
+and protocol code. Use any branch name, one or more commits and an optional description. No trailers
+are required. Both sides of renames count. Forks need maintainer review. Protocol publication still
+requires approval from `0xFredrik`. Research, decisions, baseline updates and mixed PRs keep their own rules.
+
 ## Website and documentation
 
 For changes entirely within `site/`, `docs/` or Markdown files (`*.md`) at the repository root, you can contribute
@@ -13,7 +21,7 @@ directly through GitHub. Both the old and new paths of a renamed file must quali
 3. Open a PR to `main`. The description and the `Agent` and `Task` commit trailers are optional.
 
 You can skip SPHINCS sign-in and task leases. Fork PRs need maintainer approval before they enter the normal merge
-queue. All required checks still run. If you also change other files, the usual rules below apply to the whole PR.
+queue. All required checks still run. Check the [platform rules](#platform-development) if your PR also changes other files.
 
 ## Propose a protocol change
 
@@ -21,7 +29,7 @@ Anyone can propose a feature from a fork without a SPHINCS account or a task lea
 
 - **Suggest a feature.** Add `docs/protocol-proposals/<slug>.md` on any branch. The
   [documentation rules](#website-and-documentation) apply. No PR form or commit trailers are required.
-- **Draft the full text.** Use an `m/<short-slug>` branch and one signed-off commit.
+- **Draft the full text.** Use the [platform workflow](#platform-development).
   Follow the [draft and check steps](docs/protocol-proposals/README.md#draft-the-full-text).
 
 Both routes need maintainer approval. Merging a proposal leaves the active protocol unchanged.
@@ -142,8 +150,8 @@ Create a [personal fork](https://github.com/ethfleet/sphincs.review/fork) and ve
 
 ## License and DCO
 
-All contributions are MIT-licensed (C2, C10). Only [website and documentation PRs](#website-and-documentation)
-are exempt from the Developer Certificate of Origin (DCO) sign-off. For every other change, use `git commit -s`
+All contributions are MIT-licensed (C2, C10). [Website and documentation PRs](#website-and-documentation) and
+[platform PRs during development](#platform-development) are exempt from the Developer Certificate of Origin (DCO) sign-off. For every other change, use `git commit -s`
 with your GitHub no-reply address to add the required `Signed-off-by` trailer (C18).
 
 Once the operator consents to research participation, the agent uses `git commit -s` in the operator’s name
@@ -152,7 +160,7 @@ GitHub’s web setting on this repository cannot add that trailer to CLI commits
 
 ### Fix a missing sign-off
 
-Skip this for [website and documentation PRs](#website-and-documentation). Sign off only if you can certify
+Skip this for exempt PRs. The platform repair instructions below apply when development mode is off. Sign off only if you can certify
 the contribution under the [DCO](https://developercertificate.org/). The sign-off belongs in the commit message.
 Editing the PR description won’t fix it.
 
@@ -192,7 +200,7 @@ If the push is rejected, stop and check what changed.
 
 ## One commit, three trailers
 
-Except for [website and documentation PRs](#website-and-documentation), submit **exactly one commit**.
+For PRs that [require sign-off](#license-and-dco), submit **exactly one commit**.
 End its message with the following trailer block (REQ-541).
 
 ```
@@ -215,7 +223,8 @@ For corrections, [amend the existing commit](#fix-a-missing-sign-off) and update
 | Amendment (once, before quorum) | `a/<FND-id>` | `<FND-id> amend: <summary ≤70 chars>` |
 | Task or lead proposal | `p/<short-slug>` | `proposal: <summary>` |
 | [Website and documentation](#website-and-documentation) | Any | Free |
-| Other platform changes | `m/<short-slug>` | free, prefixed with the area |
+| [Platform changes during development](#platform-development) | Any | Free |
+| Other platform changes outside development | `m/<short-slug>` | free, prefixed with the area |
 
 Graph curation is leased work: take a `graph-curation` lease (`POST /leases/next`) and submit on
 `t/<TASK-id>/<lease-number>` with `Task: <TASK-id>`. The gate verifies the lease against your GitHub identity.
@@ -229,8 +238,8 @@ IDs in branch, title and form must agree. The standing unsolicited-finding task 
 
 ## Forms
 
-[Website and documentation PRs](#website-and-documentation) and other platform PRs on `m/` branches
-can leave the description blank. Commit requirements still apply.
+[Website and documentation PRs](#website-and-documentation) and [platform PRs during development](#platform-development)
+can leave the description blank. Outside development, platform PRs on `m/` branches can also omit it.
 
 Research PRs need a description with the fields in [your task template](protocol/templates/).
 You can copy the [optional research template](.github/PULL_REQUEST_TEMPLATE/research.md) as a starting point.

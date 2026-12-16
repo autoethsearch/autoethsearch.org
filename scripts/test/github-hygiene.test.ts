@@ -11,7 +11,7 @@ const GH = join(ROOT, ".github");
 const RESEARCH_TEMPLATE = join(GH, "PULL_REQUEST_TEMPLATE", "research.md");
 
 const REQ_701 = [
-  "/*", "/.github/**", "/infra/**", "/api/**", "/site/**", "/orchestrator/**", "/checker/**", "/scripts/**", "/tests/**",
+  "/*", "/.github/**", "/infra/**", "/api/**", "/autoresearch/**", "/site/**", "/orchestrator/**", "/checker/**", "/scripts/**", "/tests/**",
   "/crosstest/harness/**",
   "/proofs/**/lakefile*", "/proofs/**/lake-manifest.json", "/proofs/**/lean-toolchain", "/proofs/**/flake.*",
   "/proofs/**/_CoqProject", "/proofs/**/dune*", "/proofs/**/Makefile*", "/proofs/**/*.opam",
@@ -218,7 +218,7 @@ describe("squash commit on main keeps the REQ-541 trailers (ADR 1005, 5092)", ()
     expect(audit(parseGitLog(log)).map((r) => [r.sha[0], r.ok])).toEqual([["a", true], ["b", false]]);
   });
 
-  it("accepts trailer-free squashes only for confirmed site and docs changes", async () => {
+  it("audits complete squash diffs using the prior development policy", async () => {
     const { audit } = await import("../audit-main-trailers.ts");
     const cwd = mkdtempSync(join(tmpdir(), "audit-main-"));
     const git = (...args: string[]) => execFileSync("git", [
@@ -253,6 +253,19 @@ describe("squash commit on main keeps the REQ-541 trailers (ADR 1005, 5092)", ()
       ], cwd).map((row) => row.ok)).toEqual([true, true, true, false, false, false]);
       expect(audit([{ sha: moved, message: "Update (#25)\n\nAgent: none/none\nTask: none" }], cwd)[0]?.rules)
         .toContain("main.trailer-dco");
+      mkdirSync(join(cwd, "policy"));
+      const path = join(cwd, "policy/paths.yaml");
+      writeFileSync(path, "maintainer_development: true\nplatform: [policy/**, autoresearch/**]");
+      const enable = save();
+      mkdirSync(join(cwd, "autoresearch"));
+      writeFileSync(join(cwd, "autoresearch/index.js"), "export {};");
+      const code = save();
+      writeFileSync(path, "maintainer_development: false\nplatform: [policy/**, autoresearch/**]");
+      const disable = save();
+      writeFileSync(join(cwd, "autoresearch/index.js"), "export const x = 1;");
+      const strict = save();
+      expect(audit([enable, code, disable, strict].map(sha => ({ sha, message })), cwd)
+        .map(row => row.ok)).toEqual([false, true, true, false]);
     } finally {
       rmSync(cwd, { force: true, recursive: true });
     }

@@ -21,7 +21,7 @@ const candidate = prepare(root, args => JSON.stringify(args.at(-1)?.endsWith("/c
 const policy = loadPolicy(root);
 
 function fixture() {
-  const pr: PrDetails = {number: 7, head_sha: head, head_ref: branch, author_id: 1, author_login: "maintainer",
+  const pr: PrDetails = {number: 7, developmentBase: {ref: "main", sha: "a".repeat(40)}, head_sha: head, head_ref: branch, author_id: 1, author_login: "maintainer",
     title: "baseline: prepare next revision", body: "Mechanical baseline proposal", state: "open", changed_files: 65, sameRepository: true};
   const files: PrFile[] = [...candidate].map(([path, text]) => ({
     path, status: path === "README.md" || path === "baseline/CURRENT" ? "modified" : "added", bytes: Buffer.byteLength(text),

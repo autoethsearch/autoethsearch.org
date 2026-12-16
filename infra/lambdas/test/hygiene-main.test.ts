@@ -250,7 +250,7 @@ describe("hygiene with verified merge group CI", () => {
         sha, parents: [{ sha: MAIN }], files: [{ filename: "old.md", status: "added" }],
       });
       if (platform && path === "/pulls/5" && method === "GET") return jsonResponse({
-        number: 5, node_id: "PR_5", state: "open", title, body: "Clarify queue checks.", changed_files: 1,
+        number: 5, node_id: "PR_5", state: "open", title, body: "Clarify queue checks.", changed_files: 1, commits: 1,
         user: { id: 42, login: "alice" }, head: { sha: HEAD, ref: "m/queue-checks", repo: { full_name: REPO } },
         base: { sha: MAIN, ref: "main" }, labels: [], mergeable: true, merge_commit_sha: MERGE,
       });
