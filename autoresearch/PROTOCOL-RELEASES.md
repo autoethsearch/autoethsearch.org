@@ -24,3 +24,11 @@ review decision and compares the reviewed bytes with the merge. The trusted
 installer consumes the resulting approval only for the matching module.
 It never uses a contributor-provided approval file. Keep the protocol renderer
 self-contained. Review changes to routing and deployment separately.
+
+For a PR by 0xFredrik, GitHub does not offer self-approval. The owner personally
+opens **Files changed → Review changes → Comment** and submits a review whose
+entire body is `/approve-protocol FULL_HEAD_SHA`, replacing the placeholder with
+the 40 lowercase hex digits of the final commit. A conversation comment does
+not count. Delegated tools must never submit this review. A new push, dismissal
+or request for changes invalidates approval. For a PR by anyone else, use the
+normal **Approve** review on the final commit.

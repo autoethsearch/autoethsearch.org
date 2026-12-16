@@ -13,9 +13,18 @@ export function verifyOwnerReview(pr,reviews,target,mergedBytes,reviewedBytes) {
     pr.base.ref!=='m/ethereum-autoresearch' || !/^[0-9a-f]{40}$/.test(pr.head?.sha) ||
     !/^[0-9a-f]{40}$/.test(target) || digest(mergedBytes)!==digest(reviewedBytes))
     throw Error('Expected identical protocol source at the reviewed head and merged commit.');
-  const latest=reviews.filter(r=>r.user?.login==='0xFredrik' && r.user.id===84518844 &&
-    r.user.type==='User' && ['APPROVED','CHANGES_REQUESTED','DISMISSED'].includes(r.state)).at(-1);
-  if(latest?.state!=='APPROVED' || latest.commit_id!==pr.head.sha) throw Error('An approval by 0xFredrik on the final head is required.');
+  // GitHub disallows self-approval. Match the SPHINCS convention for a
+  // review by the owner on their own PR. Never accept general issue comments.
+  let approved=false;
+  for(const review of reviews) {
+    const {user,state,commit_id,body}=review;
+    if(user?.login!=='0xFredrik'||user.id!==84518844||user.type!=='User'||state==='PENDING')continue;
+    if(state==='COMMENTED') {
+      if(pr.user?.id!==user.id||!/^\/approve-protocol [a-f0-9]{40}$/.test(body?.trim()??''))continue;
+      approved=commit_id===pr.head.sha && body.trim()==='/approve-protocol '+pr.head.sha;
+    } else approved=state==='APPROVED' && commit_id===pr.head.sha;
+  }
+  if(!approved)throw Error('An approval by 0xFredrik on the final head is required.');
   return digest(mergedBytes);
 }
 

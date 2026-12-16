@@ -26,3 +26,19 @@ test('protocol authorization binds owner, merge, head and bytes',()=>{
     assert.throws(()=>verify([vote,{...vote,...patch}]));
   assert.throws(()=>verify([{...vote,user:{...vote.user,id:0}}]));
 });
+
+test('only an exact owner review can authorize an owner-authored release',()=>{
+  const target='1'.repeat(40),sha='2'.repeat(40);
+  const user={login:'0xFredrik',id:84518844,type:'User'};
+  const pr={merged:true,merge_commit_sha:target,head:{sha},user,base:{ref:'m/ethereum-autoresearch',repo:{full_name:'ethfleet/sphincs.review'}}};
+  const vote={user,state:'COMMENTED',body:'/approve-protocol '+sha,commit_id:sha};
+  const verify=(reviews,change={})=>verifyOwnerReview({...pr,...change},reviews,target,'same','same');
+  assert.equal(verify([vote]),sha256('same'));
+  for(const patch of [{body:'yes'},{body:vote.body+' extra'},{body:'/approve-protocol '+target},
+    {user:{...user,id:1}},{state:'PENDING'},{commit_id:target}])
+    assert.throws(()=>verify([{...vote,...patch}]));
+  assert.throws(()=>verify([vote],{user:{id:5}}));
+  assert.throws(()=>verify([vote],{head:{sha:target}}));
+  for(const state of ['DISMISSED','CHANGES_REQUESTED'])
+    assert.throws(()=>verify([vote,{...vote,state}]));
+});
