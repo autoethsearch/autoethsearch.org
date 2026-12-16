@@ -1,3 +1,4 @@
+import {crossCheck} from './cross-check.mjs';
 // Offline verification of public citations. No checkout, filters, builds,
 // source execution, tool installation, user-selected remotes or shell.
 import {createHash} from 'node:crypto';
@@ -72,7 +73,9 @@ function publicReplay(value,input) {
     return {type,cases,status,differences};
   });
   if(overall(checks)!==value.status)throw Error('Invalid replay outcome');
-  return {status:value.status,checks};
+  const receipt={status:value.status,checks};
+  if(['confirmed','unverified'].includes(value.crossCheck))receipt.crossCheck=value.crossCheck;
+  return receipt;
 }
 function runReplay(input) {
   if(typeof input!=='string'||input.length>1500)return {status:'unavailable',checks:[]};
@@ -112,7 +115,7 @@ function overall(checks) {
   if(!checks.length)return 'uncited';
   return ['mismatch','unavailable','uncited'].find(state=>checks.some(c=>c.status===state))||'matched';
 }
-export function reproduce(report,projects,mirrors) {
+export function reproduce(report,projects,mirrors,leanHome) {
   if(!valid(report))throw Error('Expected a public report');
   const project=projects.find(p=>p.id===report.project&&p.revision===report.revision);
   const refs=(report.evidence?.paths||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
@@ -121,9 +124,11 @@ export function reproduce(report,projects,mirrors) {
   }));
   const record={...identity(report),status:overall(checks),checks};
   if(report.evidence?.replay)record.replay=runReplay(report.evidence.replay);
+  if(leanHome&&record.replay?.checks.length)
+    record.replay.crossCheck=crossCheck(report.evidence.replay,record.replay.checks,leanHome);
   return record;
 }
-export async function collect({directory,mirrors,projects,origin,read=endpoint(origin)}) {
+export async function collect({directory,mirrors,projects,origin,leanHome,read=endpoint(origin)}) {
   if(!directory||!mirrors)throw Error('Set EVIDENCE_DIR and SOURCE_MIRRORS');
   mkdirSync(directory,{recursive:true,mode:0o700});
   const totals={matched:0,mismatch:0,unavailable:0,uncited:0};
@@ -137,7 +142,8 @@ export async function collect({directory,mirrors,projects,origin,read=endpoint(o
       if(seen.has(result.id))continue;
       seen.add(result.id);
       const cached=receiptFor(directory,result);
-      if(cached&&cached.status!=='unavailable'&&cached.replay?.status!=='unavailable')continue;
+      if(cached&&cached.status!=='unavailable'&&cached.replay?.status!=='unavailable'&&
+        (!leanHome||!cached.replay||cached.replay.crossCheck==='confirmed'))continue;
       if(cached)retry.push({result,last:lstatSync(join(directory,result.id+'.json')).mtimeMs});
       else pending.push(result);
       if(pending.length===25)break;
@@ -147,18 +153,18 @@ export async function collect({directory,mirrors,projects,origin,read=endpoint(o
   // Unavailable citations retry oldest first, behind all newly seen evidence.
   for(const {result} of retry.sort((a,b)=>a.last-b.last).slice(0,25-pending.length))pending.push(result);
   for(const result of pending) {
-    const record=reproduce(result,projects,mirrors);
+    const record=reproduce(result,projects,mirrors,leanHome);
     atomic(join(directory,record.id+'.json'),JSON.stringify(record)+'\n');
     totals[record.status]++;
   }
   return totals;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
-  const {CATALOG_PATH,SOURCE_MIRRORS,EVIDENCE_DIR,PUBLIC_ORIGIN}=process.env;
+  const {CATALOG_PATH,SOURCE_MIRRORS,EVIDENCE_DIR,PUBLIC_ORIGIN,REPLAY_LEAN_HOME}=process.env;
   const projects=loadCatalog(CATALOG_PATH);
   const file=process.argv[2];
   if(file) {
     const report=JSON.parse(readFileSync(file,'utf8'));
-    console.log(JSON.stringify(reproduce(report,projects,SOURCE_MIRRORS)));
-  } else console.log(JSON.stringify(await collect({directory:EVIDENCE_DIR,mirrors:SOURCE_MIRRORS,projects,origin:PUBLIC_ORIGIN})));
+    console.log(JSON.stringify(reproduce(report,projects,SOURCE_MIRRORS,REPLAY_LEAN_HOME)));
+  } else console.log(JSON.stringify(await collect({directory:EVIDENCE_DIR,mirrors:SOURCE_MIRRORS,projects,leanHome:REPLAY_LEAN_HOME,origin:PUBLIC_ORIGIN})));
 }
