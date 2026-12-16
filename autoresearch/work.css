@@ -55,3 +55,12 @@ body:has(dialog[open]){overflow:hidden}
 @media(max-width:500px){
  .work-budget {grid-template-columns:100%}
 }
+.work-focus {display:grid;gap:6px;padding:16px;border-radius:14px;background:var(--tint)}
+.work-focus strong {color:var(--accent)}
+.work-terms {display:grid;gap:12px;margin:14px 0 0}
+.work-terms dt {font-size:14px;font-weight:700}
+.work-terms dd {margin:2px 0 0;color:var(--muted);white-space:pre-wrap}
+.work-handoff:not(:empty) {padding:0 15px 12px;border:1px solid var(--line);border-radius:12px;margin-top:12px}
+.work-handoff a {display:inline-flex;align-items:center;min-height:44px}
+.work-details .stackform {gap:12px;margin-top:10px}
+.work-details .stackform label {margin:0}

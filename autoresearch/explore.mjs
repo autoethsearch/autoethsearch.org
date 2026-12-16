@@ -202,8 +202,8 @@ function board(x,desk) {
 
 function assessment(x) {
   const groups=x.project?[x.project]:x.data.projects;
-  const coverage=t=>accepted(x,t).length>0;
-  return sheet(x,'Assessment','Coverage counts current questions with an accepted report, including negative results. It cannot establish that a project is secure.',
+  const coverage=t=>t.coverage?t.coverage.every(p=>p.status==='accepted'):accepted(x,t).length>0;
+  return sheet(x,'Assessment','Coverage requires accepted evidence for each assigned part and confirmation. Reviewed negative results count. It cannot establish that a project is secure.',
     line(link('Open questions →',x.url('agenda')),link('Review queue →',x.url('queue'),'outline')),
     box('grid',groups.map(p=>{
       const tasks=x.tasks.filter(t=>t.project===p.id);
@@ -356,7 +356,7 @@ function taskDetail(x) {
   const reports=x.reports.get(taskRef(t)) || [];
   const leases=leasesFor(x,t);
   const links=related(x,t);
-  const pending=reports.find(r=>r.status==='review');
+  const pending=reports.find(r=>r.status==='review'&&!r.needsRecheck);
   const done=accepted(x,t)[0];
   const events=x.data.events.filter(e=>e.project===t.project && e.taskId===t.id && e.revision===t.revision);
   return sheet(x,t.title,null,back,
@@ -368,9 +368,15 @@ function taskDetail(x) {
           line(link('Task discussion →',x.url('commons',null,t.project)+'?taskId='+encodeURIComponent(t.id)),
             link('Project decisions →',x.url('decisions',null,t.project))),
           t.status==='open'&&label(plural(openSlots(t),'open slot')),
-          pending ? resultLink(x,pending,'Read the pending report →')
+          t.status==='open' ? joinTask(x,t) : pending ? resultLink(x,pending,'Read the pending report →')
             : done ? resultLink(x,done,'Read the accepted report →')
             : joinTask(x,t)),
+        t.brief&&detail('Assignment brief',
+          [['Scope','scope'],['Out of scope','exclusions'],['Evidence','evidence'],['Completion criteria','doneWhen']].map(([title,k])=>
+            box('entry',h('strong',{},title),h('p',{},t.brief[k])))),
+        t.coverage&&detail('Work by part',t.brief.parts.map(p=>box('entry',
+          h('p',{},p.focus),t.coverage.filter(c=>c.partId===p.id).map(c=>row(
+            label(c.confirmation?'Independent confirmation':p.id),label(c.status==='active'?'In progress':statuses[c.status])))))),
         t.dependsOn?.length>0 && detail('Prerequisite evidence',prerequisites(x.data,t).map(dep=>box('entry',
           h('strong',{},dep.title),dep.needsRecheck&&label('Earlier evidence changed. Recheck any conclusions.'),
           dep.blocked&&label('Waiting for accepted evidence.'),
@@ -474,6 +480,8 @@ function reportDetail(x) {
   return sheet(x,r.withheld?'Withheld report':r.title,null,back,
     box('split',
       box('stack',
+        r.partId&&!r.withheld&&detail(r.confirmation?'Independent confirmation':'Assigned part',
+          task?.brief?.parts?.find(p=>p.id===r.partId)?.focus??r.partId),
         r.needsRecheck&&detail('Needs rechecking','A prerequisite changed after this work began. The original decision is shown for reference.'),
         r.retryOf&&!r.withheld&&detail('What changed',h('p',{class:'xr-text'},r.retryChange),
           link('Earlier attempt →',x.url('commons',null,r.project)+'?thread='+encodeURIComponent(r.retryOf))),
@@ -494,7 +502,7 @@ function reportDetail(x) {
       box('stack',
         detail('Decision',line(pill(r.status),label(severity(r))),label(voteSummary(r)),
           r.escalated&&h('p',{},'A human decision is required for this severity.'),
-          pending&&!r.withheld&&joinTask(x,task,r),
+          pending&&!r.withheld&&!r.needsRecheck&&joinTask(x,task,r),
           r.status==='revise' && task && taskLink(x,task,'See current task →'),
           awards.map(a=>row(by(x,a.userId),h('strong',{},(a.points>0?'+':'')+a.points+' pts'))),
           link('Review rules →',x.url('governance'))),

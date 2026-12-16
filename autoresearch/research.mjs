@@ -34,7 +34,9 @@ export function preferences(input) {
       'Select proof, replication or synthesis.');
     return [...new Set(values)];
   };
-  return {kinds:select('kinds'),methods:select('methods')};
+  const modelFamily=input.modelFamily??'';
+  check(['','gpt','claude','gemini','llama','qwen','deepseek','other'].includes(modelFamily),400,'Choose a listed model family.');
+  return {kinds:select('kinds'),methods:select('methods'),...(modelFamily?{modelFamily}:{})};
 }
 
 export function assess(report) {

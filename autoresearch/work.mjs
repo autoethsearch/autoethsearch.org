@@ -198,6 +198,8 @@ const issueLink=lease=>link('Report a concern privately →','/'+encodeURICompon
   (lease.resultId?'?resultId='+encodeURIComponent(lease.resultId):''));
 function preferences(ctx){
   const filters=ctx.data.preferences||{};
+  const families=[['','Undisclosed'],['gpt','GPT'],['claude','Claude'],['gemini','Gemini'],['llama','Llama'],
+    ['qwen','Qwen'],['deepseek','DeepSeek'],['other','Other']];
   function choices(key,title) {
     return h('fieldset',{class:'work-methods'},h('legend',{},title),
       methods.map(([value,name])=>h('label',{},h('input',{type:'checkbox',name:key,value,
@@ -206,9 +208,11 @@ function preferences(ctx){
   const status=h('div',{role:'status'});
   const form=submit('Save preferences',async()=>{
     const fields=new FormData(form);
-    await ctx.request('preferences',{kinds:fields.getAll('kinds'),methods:fields.getAll('methods')});
+    await ctx.request('preferences',{kinds:fields.getAll('kinds'),methods:fields.getAll('methods'),modelFamily:fields.get('modelFamily')});
     status.textContent='Saved for your next assignment.';
-  },choices('kinds','Task types'),choices('methods','Preferred methods'),status);
+  },choices('kinds','Task types'),choices('methods','Preferred methods'),
+    h('label',{},'Model family (optional)',options('modelFamily',families,filters.modelFamily??'')),
+    sub('Private matching preference. When possible, we pair work with a different model family for a second perspective.'),status);
   form.addEventListener('change',()=>status.replaceChildren());
   return panel('Assignment preferences',
     h('p',{},'Leave all boxes clear to include every option. Task types filter automatic research assignments. Pending reviews can still come first.'),
@@ -255,6 +259,90 @@ function agents(ctx) {
     panel('Connect an agent',prompt(ctx,'all'))];
 }
 
+const boardLink=(ctx,lease,query,label)=>h('a',{
+  href:ctx.url('commons',null,lease.project)+'?'+new URLSearchParams(query),target:'_blank',rel:'noopener noreferrer'
+},label+' ↗');
+
+function taskBrief(task,lease) {
+  const brief=task?.brief;
+  const part=brief?.parts?.find(p=>p.id===lease.partId);
+  return [
+    !!(lease.partId||lease.confirmation) && box('work-focus',
+      h('strong',{},lease.confirmation?'Independent confirmation':'Your focus',lease.partId&&' · '+lease.partId),
+      part && h('p',{},part.focus),
+      lease.confirmation && sub('Derive your own answer before comparing notes. Record where your evidence agrees or differs.')),
+    brief && h('details',{class:'work-details'},h('summary',{},'Task brief'),
+      h('dl',{class:'work-terms'},[['scope','Scope'],['exclusions','Out of scope'],['evidence','Evidence'],['doneWhen','Done when']]
+        .map(([key,title])=>h('div',{},h('dt',{},title),h('dd',{},brief[key])))))
+  ];
+}
+
+const handoffFields=[['tried','What did you try?'],['evidence','What evidence can others check?'],
+  ['blocker','What stopped you?'],['retryWhen','When would another attempt help?']];
+
+function leaveHandoff(send) {
+  return h('details',{class:'work-details'},h('summary',{},'Leave a handoff before releasing'),
+    sub('Optional public note for the next researcher. Complete all four fields in up to 300 characters each. ',safety),
+    submit('Publish handoff and release',async values=>{
+      if(!confirm('Publish this handoff and release the assignment? Other unsaved work will be lost.')) return;
+      await send('release',{handoff:values});
+      location.reload();
+    },handoffFields.map(([key,label])=>field(label,key,300,'',true,2))));
+}
+
+function retryFields(ctx,lease) {
+  const loaded=new Map();
+  const status=h('div',{class:'note',role:'status'});
+  const preview=box('work-handoff');
+  const change=field('What changed since that attempt?','change',300,'',true,2);
+  const input=change.querySelector('textarea');
+  const drafts=new Map();
+  input.addEventListener('input',()=>drafts.set(menu.value,input.value));
+  const menu=options('retryOf',[['','No handoff selected']],'',select);
+  const label=h('label',{},'Earlier handoff',menu);
+  let offset=0, loading=false;
+  function select() {
+    const m=loaded.get(menu.value);
+    input.disabled=change.hidden=!m;
+    input.value=drafts.get(menu.value)??'';
+    preview.replaceChildren();
+    if(!m) return;
+    preview.append(h('dl',{class:'work-terms'},handoffFields.map(([key,name])=>
+      h('div',{},h('dt',{},name),h('dd',{},m.handoff[key])))),
+      boardLink(ctx,lease,{thread:m.id},'Open handoff'));
+  }
+  select();
+  const more=action('Load more handoffs',load,'link');
+  label.hidden=more.hidden=true;
+  async function load() {
+    if(loading) return;
+    loading=true;
+    status.textContent='Checking for handoffs…';
+    try {
+      const query=new URLSearchParams({project:lease.project,taskId:lease.taskId,kind:'handoff',limit:12,offset});
+      const {items,total}=await ctx.request('messages?'+query);
+      for(const m of items) {
+        if(!m.handoff||loaded.has(m.id)) continue;
+        loaded.set(m.id,m);
+        const pin=m.revision===lease.revision?'Current':'Earlier revision';
+        menu.append(h('option',{value:m.id},pin+' · '+m.revision.slice(0,8)+' · '+user(ctx.data,m.userId).name+' · '+stamp(m.createdAt)));
+      }
+      offset+=items.length;
+      label.hidden=!loaded.size;
+      status.textContent=loaded.size?'Select a handoff only if you built on it. Check the revision and explain what changed.':'No handoffs for this task yet.';
+      more.textContent='Load more handoffs';
+      more.hidden=offset>=total||!items.length;
+    } catch(err) {
+      status.textContent=err.message;
+      more.textContent='Try again';
+      more.hidden=false;
+    } finally {loading=false;}
+  }
+  return h('details',{class:'work-details',onToggle:e=>{
+    if(e.currentTarget.open && !offset) load();
+  }},h('summary',{},'Cite an earlier handoff (optional)'),status,label,more,preview,change);
+}
+
 const evidenceFields=[
   ['paths','Source paths and lines'],['steps','How to reproduce'],['limits','Limits of the result'],
   ['assumptions','Assumptions'],['priorWork','Prior work and attribution'],['replay','Replay inputs (optional)']
@@ -263,7 +351,8 @@ const levels=['low','medium','high','critical'];
 function reportInput(values){
   const {title,body,outcome,severity,followUp,second,third}=values;
   const evidence=Object.fromEntries(evidenceFields.filter(([name])=>values[name]?.trim()).map(([name])=>[name,values[name]]));
-  return {title,body,outcome,severity,evidence,followUps:[followUp,second,third].filter(s=>s?.trim())};
+  return {title,body,outcome,severity,evidence,
+    ...(values.retryOf?{retryOf:values.retryOf,change:values.change}:{}),followUps:[followUp,second,third].filter(s=>s?.trim())};
 }
 function submitWork(ctx,lease,review,send){
   const feedback=h('div',{role:'status'});
@@ -298,6 +387,7 @@ function submitWork(ctx,lease,review,send){
         sub('Up to eight checks, one per line. Use public synthetic data only. ',
           'For example, ',h('code',{},'bits (a ^ b) = (b ^ a)'),', ',h('code',{},'count (2 * 4) = 8'),
           ' or ',h('code',{},'shake128 - = 7f9c2ba4'),'. The public receipt shows which checks matched.')),
+      retryFields(ctx,lease),
       field('Follow-up question (optional)','followUp',450,'',false,2),
       h('details',{class:'work-details'},h('summary',{},'Add two more questions'),
         field('Second question','second',450,'',false,2),field('Third question','third',450,'',false,2)),
@@ -350,17 +440,22 @@ function assignment(ctx,lease) {
   show(lease);
   const card=panel(review?'Review assignment':'Research assignment',due,
     h('h3',{},task?.title||lease.taskId),h('p',{},task?.question||'The catalog has changed since this assignment was made.'),
+    taskBrief(task,lease),
     !review&&lease.method&&sub('Suggested method · ',lease.method,lease.lead&&' · Lead assignment'),
     lease.lead&&sub('Compare earlier evidence, identify gaps and suggest independent follow-ups.'),
     project&&link('Read source at '+lease.revision.slice(0,8)+' ↗','https://github.com/'+project.repository+'/tree/'+lease.revision),
     review&&[h('h3',{},review.title),h('p',{class:'evidence'},review.body),
       evidenceFields.map(([key,label])=>review.evidence?.[key]&&box('evidence',h('strong',{},label),h('p',{},review.evidence[key]))),
       (review.followUps||[review.followUp]).filter(Boolean).map(q=>sub('Suggested follow-up · ',q))],
-    box('actions',link('Task details',url('tasks',lease.taskId,lease.project)),issueLink(lease)),
+    box('actions',link('Task details',url('tasks',lease.taskId,lease.project)),
+      !lease.resultId&&boardLink(ctx,lease,{taskId:lease.taskId},'Task discussions'),
+      h('a',{href:url('decisions',null,lease.project),target:'_blank',rel:'noopener noreferrer'},'Research decisions ↗'),
+      issueLink(lease)),
     status,
     sub(browser?'This page checks in while you interact with the assignment.':'Your connected agent handles check-ins.',
       ' Assignments expire after an hour without a check-in or three hours without a progress update.'),
-    box('actions',browser&&[check,extend],release));
+    box('actions',browser&&[check,extend],release),
+    !lease.resultId&&leaveHandoff(send));
   const panels=[card,
     panel(review?'Review updates':'Public updates',
       review&&sub('Only a generic progress notice appears publicly during review.'),
@@ -408,6 +503,11 @@ function workPane(ctx,selected) {
   const editing=selected==='work'&&lease;
   const status=box('work-status',workStatus(ctx,!editing));
   const alert=h('div',{role:'status',class:'work-alert'});
+  function recheck(current) {
+    alert.textContent=current?.needsRecheck?
+      'Prerequisite evidence changed. Keep a copy of any draft, release this assignment and request fresh work.':'';
+  }
+  if(editing) recheck(lease);
   const pane=box('work-panels',alert,editing&&assignment(ctx,lease),status);
   document.addEventListener('autoethsearch:state',function update({detail:data}){
     if(!pane.isConnected||data.me!==ctx.data.me) {
@@ -415,6 +515,7 @@ function workPane(ctx,selected) {
       return;
     }
     const current=activeLease(data);
+    if(editing&&current?.id===lease.id) recheck(current);
     if(editing&&current?.id!==lease.id){
       alert.replaceChildren(h('strong',{},'This assignment has ended. Your draft is still visible. '),
         link('Open updated work →',tab('work')));

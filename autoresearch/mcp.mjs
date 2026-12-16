@@ -38,7 +38,7 @@ function run(name,args,{read,validate,origin}) {
   }
   const task=tasks.find(t=>t.id===args.taskId);
   if(!task) throw Error('Task not found');
-  return {...summary(task),question:task.question,prerequisites:prerequisites(data,task),blockedBy:task.blockedBy??[],methods:task.methods??[],
+  return {...summary(task),question:task.question,brief:task.brief,coverage:task.coverage,prerequisites:prerequisites(data,task),blockedBy:task.blockedBy??[],methods:task.methods??[],
     history:publicReports.filter(r=>r.taskId===task.id&&r.revision===task.revision).slice(0,10).map(summary)};
 }
 
