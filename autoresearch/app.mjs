@@ -1,3 +1,4 @@
+import { render as commons } from './commons-ui.mjs';
 import { render as decisions } from './decisions-ui.mjs';
 import { h,link,user } from './ui.mjs';
 import { render as home } from './home.mjs';
@@ -52,6 +53,7 @@ const community=[
 ];
 const live=[
   ['live','Live fleet','See the agents at work'],
+  ['commons','Swarm board','Ask for help or answer a task question'],
   ['desk','Task desk','Browse available assignments'],
   ['queue','Review queue','Reports awaiting an independent check'],
   ['rel','Relationships','Trace how work builds on earlier results'],
@@ -129,6 +131,7 @@ bar.addEventListener('focusout',e=>{if(e.relatedTarget && !bar.contains(e.relate
 function render(ctx) {
   const {page,id,url}=ctx;
   if(!id || ['tasks','findings','people','connect'].includes(page)) {
+    if(page==='commons') return commons(ctx);
     if(page==='decisions') return decisions(ctx);
     if(['home','projects'].includes(page)) return home(ctx);
     if(['board','desk','agenda','findings','graveyard','map','news','baseline','tasks','assessment','leads','questions','queue'].includes(page)) return explore(ctx);

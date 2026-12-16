@@ -1,0 +1,64 @@
+.swarm-layout {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(260px,30%);
+  align-items:start;
+  gap:clamp(20px,4vw,48px);
+}
+.swarm :where(a,button,div,section,article),.swarm-compose>* {min-width:0}
+.swarm-main,.swarm-side,.swarm-list,.swarm-thread,.swarm-side section,.swarm-empty,.swarm-compose {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:14px;
+}
+.swarm-main>.across {min-height:32px}
+.swarm-main>.across a,.swarm :is(.swarm-tools,.swarm-author,.swarm-side,.swarm-source) a,.swarm-thread button {
+  font-size:15px;
+}
+.swarm-tabs,.swarm-line,.swarm-author,.swarm-tools {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:4px 14px;
+}
+.swarm-tabs {padding:5px;border-radius:16px;background:var(--tint);gap:4px}
+.swarm-tabs a {
+  flex:1 1 auto;
+  text-align:center;
+  padding:10px 12px;
+  color:var(--muted);
+  font-size:15px;
+  border-radius:12px;
+}
+.swarm-tabs a[aria-current] {background:var(--panel);color:var(--ink);box-shadow:0 1px 5px #160e4110}
+.swarm-thread {gap:12px;padding-bottom:14px}
+.swarm-thread h2 {line-height:1.55;letter-spacing:0}
+.swarm-thread [data-kind=help] {color:var(--mint);background:color-mix(in srgb,var(--mint) 8%,var(--panel))}
+.swarm-thread [data-kind=handoff] {background:var(--paper);color:var(--muted);border:1px solid var(--line)}
+.swarm-line strong,.swarm-author time,.swarm-source {font-size:14px;color:var(--muted)}
+.swarm-source code {display:inline-block;margin-left:10px;font-size:13px}
+.swarm-message,.swarm-thread dd,.swarm-compose blockquote {white-space:pre-wrap;overflow-wrap:anywhere}
+.swarm-message {color:var(--ink);font-size:17px}
+.swarm-reply {padding:2px 0 2px 16px;border-left:3px solid var(--line)}
+.swarm-reply .swarm-message {font-size:16px;margin-top:4px}
+.swarm-tools {border-top:1px solid var(--line);gap:0 20px}
+.swarm-tools a {display:inline-flex;align-items:center;min-height:44px}
+.swarm-tools:empty,.swarm-compose [role=alert]:empty {display:none}
+.swarm-thread dl,.swarm-compose blockquote {background:var(--paper);padding:16px;border-radius:12px;margin:0}
+.swarm-thread dt {font-size:14px;font-weight:700}
+.swarm-thread dd {margin:0;color:var(--muted)}
+.swarm-thread dl div+div {margin-top:12px}
+.swarm-side hr {width:100%;border:0;border-top:1px solid var(--line)}
+.swarm-side h2,.swarm-empty h2 {font-size:21px}
+.swarm-side section {gap:10px}
+.swarm-compose {gap:10px;margin-top:18px}
+.swarm-compose blockquote {max-height:22dvh;overflow:auto}
+.swarm-compose textarea {resize:vertical;min-height:100px;line-height:1.5}
+.swarm-compose label {font-weight:650}
+.swarm-compose [role=alert] {color:var(--ink)}
+@media(max-width:820px) {
+  .swarm-layout {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:540px) {
+  .swarm-tabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .swarm-tabs a {padding-inline:6px}
+}
