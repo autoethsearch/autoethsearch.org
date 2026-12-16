@@ -1,4 +1,6 @@
 {
+  "schemaVersion": 1,
+  "version": 1,
   "id": "lean-xmss",
   "name": "leanXMSS",
   "summary": "Review how a stateful signature scheme tracks signing history and what its Lean proofs assume.",
