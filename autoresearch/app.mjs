@@ -146,7 +146,7 @@ function render(ctx) {
 }
 let last, offline=false;
 function busy() {
-  return dialog.open || !!bar.querySelector('.visible,details[open],[data-theme-toggle][aria-expanded=true]') ||
+  return dialog.open || !!main.querySelector('.fleet-detail:not([hidden])') || !!bar.querySelector('.visible,details[open],[data-theme-toggle][aria-expanded=true]') ||
     (main.contains(document.activeElement) && !document.activeElement.closest('[data-sky-control],.universe')) || !!window.getSelection()?.toString() || !!main.querySelector('details[open]');
 }
 let stateTag;

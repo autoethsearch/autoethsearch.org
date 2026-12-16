@@ -357,10 +357,82 @@ try {
   }
   await visitor.route('https://avatars.githubusercontent.com/**',route=>route.abort());
   await visitor.goto(origin+'/live/');
-  const badge=visitor.locator('.fleet-node').filter({hasText:'0xExample'}).locator('.user-avatar');
+  const card=visitor.locator('.fleet-node').filter({hasText:'0xExample'});
+  await expect(card.locator('bdi')).toBeVisible();
+  await expect(card.locator('small')).toBeVisible();
+  await expect(card.locator('small')).toContainText('Submitted');
+  const badge=card.locator('.user-avatar');
   await expect(badge).toHaveText('0X');
   await expect(badge.locator('img')).toHaveCount(0);
   await visitor.close();
+  // Each dense fleet marker should still lead to its own assignment.
+  const dense=await browser.newPage({viewport:{width:1440,height:1000},hasTouch:true});
+  await dense.route('https://avatars.githubusercontent.com/**',githubImage);
+  const fleet=await fetch(origin+'/api/state').then(r=>r.json());
+  fleet.projects=fleet.projects.filter(project=>project.status==='active').slice(0,3);
+  fleet.events=[];
+  fleet.results=[];
+  fleet.users=Array.from({length:100},(_,i)=>({
+    id:'agent-'+i,name:i?'Guest '+i:'Pilot',verified:i===0,github:i?null:'pilot'
+  }));
+  fleet.tasks=fleet.users.map((_,i)=>({
+    project:fleet.projects[i%3].id,id:'task-'+i,title:'Research assignment '+i,revision:1
+  }));
+  fleet.leases=fleet.tasks.map(({project,id,revision},i)=>({
+    project,taskId:id,revision,userId:fleet.users[i].id,status:'active',createdAt:fleet.now
+  }));
+  await dense.route('**/api/state',route=>route.fulfill({json:fleet}));
+  await dense.goto(origin+'/live/');
+  const chart=dense.locator('fleet-chart');
+  const markers=chart.locator('a.fleet-node');
+  await expect(chart.locator('.fleet-project')).toHaveCount(3);
+  await expect(markers).toHaveCount(100);
+  await expect(markers.locator('bdi')).toHaveCount(0);
+  await expect(markers.locator('.fleet-avatar')).toHaveCount(100);
+  expect(await markers.evaluateAll(nodes=>nodes.every(node=>{
+    const box=node.getBoundingClientRect(),bounds=node.parentElement.getBoundingClientRect();
+    return box.width>0 && box.width<=52 && box.height>0 && box.left>=bounds.left &&
+      box.right<=bounds.right && box.top>=bounds.top && box.bottom<=bounds.bottom;
+  }))).toBe(true);
+  const marker=i=>chart.locator(`a.fleet-node[href="/${fleet.tasks[i].project}/tasks/task-${i}/"]`);
+  const detail=chart.locator(':scope > .fleet-detail');
+  await expect(marker(0)).toHaveAccessibleName(/Pilot/);
+  await expect(marker(0).locator('.fleet-avatar img')).toHaveJSProperty('naturalWidth',64);
+  await expect(marker(1).locator('.fleet-avatar')).toHaveText('GU');
+  await expect(detail).toBeHidden();
+  await marker(0).hover();
+  await expect(detail).toBeVisible();
+  await expect(detail).toContainText('Pilot');
+  await expect(detail).toContainText(fleet.tasks[0].title);
+  await expect(detail).toHaveJSProperty('href',await marker(0).evaluate(node=>node.href));
+  await dense.mouse.move(0,0);
+  await expect(detail).toBeHidden();
+  await marker(1).focus();
+  await expect(detail).toBeVisible();
+  await expect(detail).toContainText('Guest 1');
+  await expect(detail).toContainText(fleet.tasks[1].title);
+  await dense.keyboard.press('Escape');
+  await expect(detail).toBeHidden();
+  await expect(marker(1)).toBeFocused();
+  await dense.setViewportSize({width:375,height:812});
+  const agentPager=dense.locator('[data-sky-control="agents"]');
+  await expect(agentPager).toBeVisible();
+  await marker(0).tap();
+  await expect(detail).toContainText(fleet.tasks[0].title);
+  const seen=new Set();
+  do {
+    const links=await markers.evaluateAll(nodes=>nodes.map(node=>node.href));
+    for(const href of links){
+      expect(seen.has(href)).toBe(false);
+      seen.add(href);
+    }
+    await agentPager.tap();
+  } while(!await marker(0).count());
+  expect(seen.size).toBe(100);
+  await marker(0).tap();
+  await detail.tap();
+  await dense.waitForURL(origin+'/'+fleet.projects[0].id+'/tasks/task-0/');
+  await dense.close();
   await p.route('https://avatars.githubusercontent.com/**',route=>route.abort());
   await account.click();
   await p.waitForURL(origin+'/account/');
