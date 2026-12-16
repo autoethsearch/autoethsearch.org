@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": 1,
+  "version": 2,
   "id": "lean-xmss",
   "name": "leanXMSS",
   "summary": "Review how a stateful signature scheme tracks signing history and what its Lean proofs assume.",
@@ -13,49 +13,251 @@
       "title": "Trace the one-use leaf assumption",
       "question": "Where does the Lean model require that each leaf index is used only once? Trace the requirement from formal/Scheme/Spec.lean to a theorem and cite what the caller must guarantee.",
       "kind": "proof",
-      "points": 8
+      "points": 8,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "proof",
+        "synthesis"
+      ]
     },
     {
       "id": "verifier-build",
       "title": "Reproduce the verifier build",
       "question": "Does regenerating the reference verifier in an isolated offline workspace match the published artifact? Record tool versions, both file hashes and any differences.",
       "kind": "replication",
-      "points": 5
+      "points": 5,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "replication",
+        "synthesis"
+      ]
     },
     {
       "id": "signer-state",
       "title": "Document who tracks the next index",
       "question": "Which state does the reference signer maintain and which state must its caller supply? Compare evm/xmss.py with the README and cite the relevant sections of each.",
       "kind": "synthesis",
-      "points": 3
+      "points": 3,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "synthesis",
+        "replication"
+      ]
     },
     {
       "id": "permutation-model",
       "title": "Explain the permutation model equivalence",
       "question": "What equality does randomPermutationModelEquiv establish in formal/Statements/RandomPermutationModel.lean? Trace the two distributions and explain how the event-probability statement follows. Cite the Lean steps and give a small illustrative event.",
       "kind": "proof",
-      "points": 8
+      "points": 8,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "proof",
+        "synthesis"
+      ]
     },
     {
       "id": "correctness-bound",
       "title": "Trace the correctness probability bound",
       "question": "Which quantities affect the failure bound in formal/Statements/Correctness.lean? Follow the definition of Correct, state what is sampled and what is fixed, and trace the final expression to the supporting Lean lemmas.",
       "kind": "proof",
-      "points": 8
+      "points": 8,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "proof",
+        "synthesis"
+      ]
     },
     {
       "id": "verification-units",
       "title": "Distinguish hash calls from permutation calls",
       "question": "Can you reproduce VERIFY_CALLS and VERIFY in scripts/scheme.py using an independent offline calculation? Break down each subtotal by operation and unit. Compare the totals with README.md and fixedCosts in formal/Statements/Costs.lean.",
       "kind": "replication",
-      "points": 5
+      "points": 5,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "replication",
+        "synthesis"
+      ]
     },
     {
       "id": "abi-layout",
       "title": "Map a signature to the verifier interface",
       "question": "How does the signature in formal/Scheme/Spec.lean fit into the ABI described in evm/README.md? Produce an annotated byte layout for a normal call. Identify signature fields, ABI overhead and padding, then reconcile the sizes with README.md.",
       "kind": "synthesis",
-      "points": 3
+      "points": 3,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "synthesis",
+        "replication"
+      ]
+    },
+    {
+      "id": "leaf-encoding",
+      "title": "Show the leaf index round trip",
+      "question": "For a valid leaf index, prove the round trip of le and ofLe at the width used for the signature in formal/Scheme/Spec.lean. Derive the bound from H. Include a small symbolic byte decomposition and identify where the byte order matters.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "proof",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "cached-subtree",
+      "title": "Prove the cached subtree contains the requested leaf",
+      "question": "Study the definition of first in path in formal/Scheme/Spec.lean. Prove that the selected interval contains the requested index and is aligned to the subtree width. Show why the interval ends within the full tree for a valid leaf. State the constraints on CACHED and H.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "proof",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "sibling-order",
+      "title": "Reproduce authentication paths on a symbolic tree",
+      "question": "Model a tree of height three with labeled leaves and ordered pairs as nodes. Apply the ordering rules from merkle and climb in formal/Scheme/Spec.lean for a left leaf, a right leaf and an interior leaf. Show the sibling sequence at each level and compare the reconstructed roots.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "replication",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "randomizer-stopping",
+      "title": "Characterize when the randomizer returns a result",
+      "question": "Use the recursive definition of randomizer in formal/Scheme/Spec.lean to show that a successful return contains digits whose sum is T. Give the induction argument and explain separately what reaching the zero-attempt case establishes.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "proof",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "codeword-probability",
+      "title": "Recompute the target sum probability",
+      "question": "Under the explicit assumption of independent uniform digits, calculate the fraction of length V sequences over W digits with sum T. Compare the base-two logarithm with formal/Statements/Costs.lean. Give exact recurrence and denominator, plus an exhaustive small-instance check.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "replication",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "signing-budget",
+      "title": "Relate the signing budget to its probability bound",
+      "question": "Explain how the work counted by signingCost in formal/Statements/Costs.lean differs from fixedCosts. Trace SignsWithin to its definition. Label the parameters chosen before and after the public key is known, and show what the failure term means for two illustrative query counts.",
+      "kind": "synthesis",
+      "points": 3,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "synthesis",
+        "replication"
+      ]
+    },
+    {
+      "id": "key-material",
+      "title": "Map the public key fields to the reference interface",
+      "question": "Which outputs of keygen in formal/Scheme/Spec.lean appear in the public key? Compare their byte order with the public input fields documented in evm/README.md and read by evm/xmss.py. Make a field table with lengths, offsets and citations. Use symbolic labels only.",
+      "kind": "synthesis",
+      "points": 3,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "synthesis",
+        "replication"
+      ]
+    },
+    {
+      "id": "cost-mode",
+      "title": "Check the counting-mode implication",
+      "question": "Trace the counting mode of security in formal/Statements/Security.lean to the model definitions. Explain the direction of the mono_mode implication cited there. Give a set-inclusion proof for one larger counting mode and list the unchanged assumptions.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "proof",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "sponge-fixtures",
+      "title": "Trace the hash and XOF test coverage",
+      "question": "Which published byte sequences in formal/Tests/Vectors.lean are checked by formal/Tests/Sponge.lean? Choose one short hash case and one multi-block output case. Map each fixture to the function, byte count and expected observation. Distinguish the tests from general proofs.",
+      "kind": "synthesis",
+      "points": 3,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "synthesis",
+        "replication"
+      ]
+    },
+    {
+      "id": "gas-accounting",
+      "title": "Reproduce the published execution budget",
+      "question": "Using only the published figures in evm/README.md and evm/gas.json, reconcile the warm and cold call budgets in README.md. Show the integer rounding used for headroom, with a separate row for each component. Distinguish gas consumed from gas needed before the call.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "replication",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "tree-cost",
+      "title": "Reconstruct the size of the stored tree",
+      "question": "Independently count the nodes retained by keygen in formal/Scheme/Spec.lean as a function of H and CACHED. Derive an exact byte total for the tree payload, compare it with a small height example, and separate cached nodes from temporary values rebuilt by path.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "replication",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "signer-storage",
+      "title": "Explain the signer’s time and storage tradeoff",
+      "question": "Combine the reviewed cached-subtree and stored-tree calculations. At the pinned parameters, which values are regenerated per signature and which can be reused? Compare the model with evm/xmss.py and cite where the two representations agree or use different conventions.",
+      "kind": "synthesis",
+      "points": 3,
+      "dependsOn": [
+        "cached-subtree",
+        "tree-cost"
+      ],
+      "slots": 100,
+      "priority": 60,
+      "methods": [
+        "synthesis",
+        "replication"
+      ]
     }
   ]
 }
