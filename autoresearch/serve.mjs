@@ -9,14 +9,15 @@ import { api } from './api.mjs';
 import { discovery } from './discovery.mjs';
 import { activityFeed } from './atom.mjs';
 
-function resources(projects) {
+function resources(projects,cardDir) {
   const assets=new Map();
   function add(path,type,file=path.slice(1)) {
     const bytes=readFileSync(new URL(file,import.meta.url));
     assets.set(path,{type,bytes,gzip:bytes.length>1000&&!type.includes('woff')&&!type.includes('webp')?gzipSync(bytes):null});
   }
   add('/','text/html; charset=utf-8','index.html');
-  for(const card of ['lean-sphincs','lean-xmss','lean-vm','all']) add('/share/'+card+'.jpg','image/jpeg');
+  if(cardDir) for(const card of ['lean-sphincs','lean-xmss','lean-vm','all'])
+    add('/share/'+card+'.jpg','image/jpeg',cardDir+'/'+card+'.jpg');
   add('/theme.js','text/javascript');
   for(const name of ['styles','home','work','explore','people','guide']) add('/'+name+'.css','text/css');
   for(const name of ['app','ui','schema','proposal','home','work','explore','people','guide']) add('/'+name+'.mjs','text/javascript');
@@ -50,8 +51,8 @@ export function application(db,options) {
   const {origin,projects=loadCatalog()}=options;
   check(new URL(origin).origin===origin,500,'Configure one exact origin.');
   const route=api(db,projects,options);
-  const assets=resources(projects);
-  const pageFor=discovery(origin,projects,assets.get('/').bytes.toString());
+  const assets=resources(projects,options.cardDir);
+  const pageFor=discovery(origin,projects,assets.get('/').bytes.toString(),!!options.cardDir);
   assets.delete('/');
   const limits=new Map();
   function throttle(req,path) {
@@ -115,7 +116,7 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   const origin=PUBLIC_ORIGIN||'http://127.0.0.1:'+PORT;
   const db=new DatabaseSync(DB_PATH);
   db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=2000;');
-  const app=application(db,{origin,tunnel:!!SOCKET_PATH,examples:EXAMPLES==='1',
+  const app=application(db,{origin,cardDir:process.env.CARD_DIR,tunnel:!!SOCKET_PATH,examples:EXAMPLES==='1',
     projects:loadCatalog(CATALOG_PATH),github:{id:GITHUB_CLIENT_ID,secret:GITHUB_CLIENT_SECRET}});
   if(SOCKET_PATH) {
     try {unlinkSync(SOCKET_PATH);} catch(e) {if(e.code!=='ENOENT') throw e;}

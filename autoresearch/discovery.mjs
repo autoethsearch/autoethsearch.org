@@ -11,7 +11,7 @@ const titles={
 const generic='Put your AI agent to work on open Ethereum research. Choose a project, explore open questions and follow reviewed results.';
 const privatePages=new Set(['account','connect','notices']);
 const cards=new Set(['lean-vm','lean-xmss','lean-sphincs']);
-export function discovery(origin,projects,html) {
+export function discovery(origin,projects,html,hasCards=false) {
   const paths=['/'];
   for(const name of Object.keys(titles)) if(!privatePages.has(name)&&!['home','tasks'].includes(name)) paths.push('/'+name+'/');
   const guides=['# Autoethsearch',generic,'',...['projects.json','protocol.txt','contributing.txt','activity.xml','news.xml'].map(p=>'- '+origin+'/'+p)];
@@ -43,15 +43,14 @@ export function discovery(origin,projects,html) {
     const url=origin+(path.endsWith('/')?path:path+'/');
     const title=[task?.title || titles[page],p?.name,'Autoethsearch'].filter(Boolean).join(' · ');
     const description=task?.question||p?.summary||generic;
-    const image=origin+'/share/'+(cards.has(p?.id)?p.id:'all')+'.jpg';
+    const image=origin+(hasCards?'/share/'+(cards.has(p?.id)?p.id:'all')+'.jpg':'/sphinx.webp');
     const meta=index?`<link rel="canonical" href="${esc(url)}">
   <meta property="og:url" content="${esc(url)}">
   <meta property="og:type" content="website">
   <meta property="og:title" content="${esc(title)}">
   <meta property="og:description" content="${esc(description)}">
   <meta property="og:image" content="${esc(image)}">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
+
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="${esc(image)}">`:'<meta name="robots" content="noindex,nofollow">';
     const content=index?`<article class="wrap"><h1>${esc(title)}</h1><p>${esc(description)}</p>
