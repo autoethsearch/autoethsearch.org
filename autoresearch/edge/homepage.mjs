@@ -8,7 +8,7 @@ const origin = 'https://autoethsearch.org';
 const projectPath = p => '/' + p.id + '/';
 const taskPath = (p, t) => projectPath(p) + 'tasks/' + t.id + '/';
 const source = p => '<a href="https://github.com/' + p.repository + '/tree/' + p.revision +
-  '">Source at ' + p.revision.slice(0, 8) + ' ↗</a>';
+  '">Catalog baseline ' + p.revision.slice(0, 8) + ' ↗</a>';
 const heading = p => '<h2><a href="' + projectPath(p) + '">' + esc(p.name) + '</a></h2>' +
   '<p>' + esc(p.summary) + '</p><p>Project v' + p.version + ' · ' + source(p) + '</p>';
 function questions(p, rows) {

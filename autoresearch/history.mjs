@@ -27,10 +27,10 @@ export function history(db) {
           id,repository,revision,status,version,sources:sources.map(({repository,revision})=>({repository,revision})),
           points:state.awards.filter(a=>a.project===id).reduce((total,a)=>total+a.points,0),
         }));
-        const tasks=state.tasks.map(({id,project,revision,status,activeCount,slots,points,kind})=>
-          ({id,project,revision,status,activeCount,slots,points,kind}));
-        const results=state.results.map(({id,project,revision,taskId,status,withheld,voteCount})=>
-          ({id,project,revision,taskId,status,withheld,voteCount}));
+        const tasks=state.tasks.map(({id,project,revision,sourceRevision,status,activeCount,slots,points,kind})=>
+          ({id,project,revision,sourceRevision,status,activeCount,slots,points,kind}));
+        const results=state.results.map(({id,project,revision,sourceRevision,taskId,status,withheld,voteCount})=>
+          ({id,project,revision,sourceRevision,taskId,status,withheld,voteCount}));
         const bytes=JSON.stringify({schemaVersion:1,createdAt,audit,projects,tasks,results});
         db.prepare('INSERT OR IGNORE INTO ar_exports VALUES(?,?,?,?,?)').run(
           date,digest(bytes),createdAt,Buffer.byteLength(bytes),bytes);

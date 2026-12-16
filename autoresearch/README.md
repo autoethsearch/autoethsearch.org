@@ -56,7 +56,9 @@ Start with the [example manifest](examples/hegota.json) and follow the
 [project PR guide](CONTRIBUTING.md). New projects use `schemaVersion` 1 and
 `version` 1. Increment `version` on each update, even when only changing the
 optional [discussion link](CONTRIBUTING.md#versions-and-discussion-links).
-Keep `revision` pinned to the upstream commit under review.
+Set `revision` once for the task edition. Ordinary upstream changes require no
+catalog edits. New research follows the latest verified default branch commit.
+Each result keeps its `sourceRevision` for independent review and reproduction.
 
 See [architecture and deployment](ARCHITECTURE.md) for catalog publication.
 

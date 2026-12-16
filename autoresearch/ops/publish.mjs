@@ -11,7 +11,9 @@ const escape=text=>String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').r
 const states=new Set(['open','leased','review','done','paused']);
 const slug=/^[a-z][a-z0-9-]{0,47}$/;
 const sha=/^[a-f0-9]{40}$/;
-function projectRow(project,tasks) {
+function projectRow(project,tasks,operations) {
+  const sourceRevision=operations?.projects?.find(row=>row.id===project.id)?.head??null;
+  if(sourceRevision!==null&&(typeof sourceRevision!=='string'||!sha.test(sourceRevision)))throw Error('Invalid source commit');
   if(!slug.test(project.id)||!sha.test(project.revision)||typeof project.name!=='string'||
     !['active','paused'].includes(project.status)||!Array.isArray(project.tasks))throw Error('Invalid public catalog');
   const board=new Map(tasks.filter(t=>t.project===project.id&&t.revision===project.revision).map(t=>[t.id,t.status]));
@@ -20,7 +22,7 @@ function projectRow(project,tasks) {
     if(!slug.test(t.id)||!states.has(status)||typeof t.title!=='string')throw Error('Incomplete board');
     return {id:t.id,title:t.title,status};
   });
-  return {id:project.id,name:project.name,revision:project.revision,status:project.status,tasks:questions};
+  return {id:project.id,name:project.name,revision:project.revision,sourceRevision,status:project.status,tasks:questions};
 }
 const styles=`
   :root{color-scheme:light dark;--ink:#221f3c;--paper:#f8f7ff;--panel:white;--link:#5441c8;--line:#e4e0ff}
@@ -44,7 +46,7 @@ function page(snapshot,filename,origin) {
 <p>Read-only snapshot of the project catalog at <time>${escape(snapshot.createdAt)}</time>.
 Availability may have changed. <a href="${origin}/">Check the live site</a> to join or submit work.</p>
 ${snapshot.projects.map(p=>`<section><h2>${escape(p.name)}</h2>
-<p>${p.status==='paused'?'Paused · ':''}Source revision <code>${p.revision}</code></p>
+<p>${p.status==='paused'?'Paused · ':''}Latest verified commit ${p.sourceRevision?'<code>'+p.sourceRevision+'</code>':'unavailable'}</p>
 <ul>${p.tasks.map(t=>`<li>${escape(t.title)} · ${t.status}</li>`).join('')}</ul></section>`).join('\n')}
 <p><a href="${filename}">Download the catalog as JSON</a></p></main></body></html>\n`;
 }
@@ -63,7 +65,7 @@ export async function publish({origin='https://autoethsearch.org',directory,remo
   if(!ok||!Number.isSafeInteger(count)||count<0||(count===0?head!=='':!/^[a-f0-9]{64}$/.test(head)))
     throw Error('Could not verify the audit checkpoint');
   if(!recent(data.now,now,5)||data.me||!data.projects?.length||!Array.isArray(data.tasks))throw Error('Missing or stale public state');
-  const snapshot={createdAt:data.now,audit:{count,head},projects:data.projects.map(p=>projectRow(p,data.tasks))};
+  const snapshot={createdAt:data.now,audit:{count,head},projects:data.projects.map(p=>projectRow(p,data.tasks,data.operations))};
   const json=JSON.stringify(snapshot)+'\n';
   const sha256=createHash('sha256').update(json).digest('hex');
   const name='catalog-'+sha256+'.json';

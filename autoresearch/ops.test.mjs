@@ -152,7 +152,7 @@ test('A standalone catalog publishes only allowlisted fields, with the reference
   const directory=mkdtempSync(join(tmpdir(),'ae-static-'));
   t.after(()=>rmSync(directory,{recursive:true,force:true}));
   const now=Date.now();
-  const state={now:new Date(now).toISOString(),projects:[{...projects[0],name:'A & B',
+  const state={now:new Date(now).toISOString(),operations:{projects:[{id:'one',head:'c'.repeat(40)}]},projects:[{...projects[0],name:'A & B',
     tasks:[{id:'one',title:'<script> & note',question:'private'}]}],
     tasks:[{id:'one',project:'one',revision:projects[0].revision,status:'open',author:'private'},
       {id:'extra',project:'one',revision:projects[0].revision,title:'private'}],
@@ -167,6 +167,11 @@ test('A standalone catalog publishes only allowlisted fields, with the reference
   const bytes=readFileSync(join(directory,manifest.name));
   assert.equal(createHash('sha256').update(bytes).digest('hex'),manifest.sha256);
   assert(!bytes.includes('private'));
+  assert.equal(JSON.parse(bytes).projects[0].sourceRevision,'c'.repeat(40));
+  assert(html.includes('c'.repeat(40)));
+  state.operations.projects[0].head='<bad>';
+  await assert.rejects(publish(opts),/Invalid source commit/);
+  state.operations.projects[0].head=null;
   await assert.rejects(publish({...opts,now:now+600_000}),/stale/);
   state.me='user';
   await assert.rejects(publish(opts),/stale/);
