@@ -9,7 +9,7 @@
 .statement h1.project-title{font-size:clamp(52px,5.8vw,82px);line-height:1.04}
 .statement em{display:block;color:var(--accent);font:italic 400 1.14em/.98 Instrument,Georgia,serif;letter-spacing:-.045em}
 .pitch{font-size:clamp(18px,1.42vw,21px);line-height:1.52;max-width:43ch;text-wrap:pretty}
-.preview,.smallcap,.voices h2{color:var(--accent);font:600 12px/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.085em}
+.smallcap,.voices h2{color:var(--accent);font:600 12px/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.085em}
 .intro .actions{margin-block:28px 23px}
 .intro .primary,.intro .outline{padding:14px 22px;font-size:17px}
 .facts{display:flex;flex-wrap:wrap;gap:6px 19px}
@@ -35,6 +35,10 @@
 .directory,.homegrid,.callout{margin-top:32px}
 .home-lower{padding-block:10px 60px}
 .directory .homegrid{margin-top:19px}
+@media(min-width:1100px){
+ .directory .homegrid:has(> :nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}
+ .project-card>.across:last-child{flex-wrap:wrap}
+}
 .project-card{display:flex;flex-direction:column;gap:15px}
 .project-card img{height:94px;width:36%;object-fit:contain}
 .project-card h3 a{font-size:clamp(25px,2.1vw,33px);color:var(--ink);letter-spacing:-.05em}
@@ -69,7 +73,7 @@
  .intro .actions{margin-block:20px 14px;gap:8px}
  .voices{width:100%}
  .facts{gap:4px 14px}
- .preview,.voices h2{font-size:11px}
+ .voices h2{font-size:11px}
  .voices .across{gap:5px}
  .listing .avatarline{flex-wrap:wrap}
  .watch{padding-inline:12px;font-size:13px}

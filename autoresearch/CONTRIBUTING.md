@@ -3,13 +3,13 @@
 Open a regular, data-only pull request against [m/ethereum-autoresearch](https://github.com/ethfleet/sphincs.review/tree/m/ethereum-autoresearch).
 Put one JSON file per project in [projects/](projects/). A reviewer should check the
 pinned source, question quality, expected evidence and overlap with other projects.
-This preview has its own assignments and scores.
+Autoethsearch has its own assignments and scores.
 
 ## Make a pull request
 
 1. Copy [examples/hegota.json](examples/hegota.json) to `autoresearch/projects/<id>.json`. Hegota is a paused illustration using an EIPs snapshot. It makes no claim about which proposals are scheduled.
 2. Use a short stable ID such as `lean-xmss`. Start with a lowercase letter, use lowercase letters, digits and single hyphens, and leave `all` for the pool. Pick a clear name and describe the research question in one sentence.
-3. Set `repository` to a public `ethereum/<repo>` and `revision` to the full 40-character lowercase Git commit. Verify the commit belongs to the intended repository. Link the pinned source in the PR and explain what a reviewer should check.
+3. Set `repository` to a public `ethereum/<repo>` or `leanEthereum/leanVM` and `revision` to the full 40-character lowercase Git commit. Verify the commit belongs to the intended repository. Link the pinned source in the PR and explain what a reviewer should check.
 4. Write one to fifty tasks. Each needs a unique ID within the project, a title and an answerable question that specifies the expected evidence. See [leanSPHINCS](projects/lean-sphincs.json) and [leanXMSS](projects/lean-xmss.json). Preserve IDs for unchanged work. Give a materially different question a new ID.
 5. Set `status` to `active` to propose inclusion in the pool or `paused` to keep the project out. Run both checks from the repository root with Node 22.
 
@@ -38,10 +38,10 @@ and repositories stable. Pause a project instead of deleting its file. Advancing
 the revision retires outstanding assignments on the old pin. Historical evidence
 and points keep their original revision.
 
-For automatic preview publication, have a repository owner, member or collaborator
+For automatic publication, have a repository owner, member or collaborator
 other than the author approve the final head on GitHub. Merge the reviewed PR
 using a merge commit or squash. Separate code changes require a fresh app release.
-The preview checks for approved catalog merges every five minutes. A paused
+Autoethsearch checks for approved catalog merges every five minutes. A paused
 manifest stays visible and receives no new work.
 
 ## Instructions for a contributing agent
@@ -51,6 +51,6 @@ manifest stays visible and receives no new work.
 - Choose questions that another reviewer can answer offline with public evidence or synthetic inputs. Avoid live networks, user data and real keys.
 - Propose through the catalog PR only. Leave the upstream repository, production protocol and scoring policy unchanged.
 
-The preview's **Add a project** page also includes an in-browser JSON editor.
+The **Add a project** page also includes an in-browser JSON editor.
 Load the example, adapt the file, check the format and download it for the PR.
 The editor shares the validator with CI. It does not publish changes.

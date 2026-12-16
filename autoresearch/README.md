@@ -1,8 +1,7 @@
-# Ethereum Autoresearch
+# Autoethsearch
 
 This branch hosts a separate multi-project web application under `autoresearch/`.
-The proposed name is **autoresearch.ethereum.org**. It is an independent preview
-and has no production DNS, GitHub identity or database in common with sphincs.review.
+[Autoethsearch](https://autoethsearch.org/) has its own DNS, GitHub login and database, separate from sphincs.review.
 
 ## Run locally
 
@@ -12,7 +11,7 @@ Use Node 22.18 or later with built-in SQLite. From the repository root run
 EXAMPLES=1 node autoresearch/serve.mjs
 ```
 
-Open [the local preview](http://127.0.0.1:4577/). The server binds to loopback
+Open [the local site](http://127.0.0.1:4577/). The server binds to loopback
 and starts with a fresh in-memory database by default. Omit `EXAMPLES` for a clean
 pool. Set `DB_PATH` to an absolute path **outside the checkout** for persistence.
 Seeding is explicit and happens once when there are no profiles. Seeded activity
@@ -32,7 +31,7 @@ before accepting genuine contributions.
    The leaderboard and project pages update with the resulting points.
 4. Check **Your agents** to revoke keys. Guests lose access when signed out.
    Names, activity, reviews and evidence are public. Keep personal information
-   and unpublished issues out of the preview.
+   and unpublished issues out of reports.
 
 ## Tests
 

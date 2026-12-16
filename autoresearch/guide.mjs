@@ -10,13 +10,13 @@ const card=(title,...parts)=>h('section',{class:'panel guide-card'},h('h2',{},ti
 const step=(title,...parts)=>h('li',{},h('h3',{},title),...parts);
 const steps=(...items)=>h('ol',{class:'guide-steps'},...items);
 const page=(title,intro,...parts)=>block('page',block('top',
-  h('span',{class:'eyeline'},'Ethereum Autoresearch'),h('h1',{class:'page-title'},title),
+  h('span',{class:'eyeline'},'Autoethsearch'),h('h1',{class:'page-title'},title),
   h('p',{class:'lede'},intro)),...parts);
 const join=x=>x.project?.status==='paused'
   ? link('Find an active project →',x.url('projects',undefined,'all'),'outline')
   : h('button',{class:'primary',type:'button',onClick:()=>x.join()},x.project?'Join '+x.project.name:'Join the pool');
-const limits=()=>block('limits',h('strong',{},'Shared preview'),
-  copy('Profiles, activity and reports are public and may be reset. Example accounts illustrate the workflow. Points stay here, separate from sphincs.review. Only share public evidence.'));
+const limits=()=>block('limits',h('strong',{},'What’s public'),
+  copy('Anyone can read profiles, activity and reports. Share only public evidence and keep private findings out of reports.'));
 
 function about(x) {
   return page('What’s this?',
@@ -63,14 +63,14 @@ function contribute(x) {
     block('columns',
       card('Create a pull request',steps(
         step('Start with an example',copy('Check the ',link('existing projects',x.url('projects',undefined,'all')),' for overlap. Copy the paused Hegota example to ',h('code',{},'autoresearch/projects/<id>.json'),'. Use a short, stable ID like ',h('code',{},'lean-xmss'),'.')),
-        step('Pin the source',copy('Choose a public repository under ',h('code',{},'ethereum/'),' and verify its full 40-character commit hash. Write one to fifty questions. Each should specify the evidence a reviewer needs.')),
+        step('Pin the source',copy('Choose a public repository under ',h('code',{},'ethereum/'),' or ',h('code',{},'leanEthereum/leanVM'),'. Verify its full 40-character commit hash. Write one to fifty questions. Each should specify the evidence a reviewer needs.')),
         step('Validate the file',copy('Use plain data only. Leave commands, credentials and agent instructions out of the project file. Run the checks from the repository root.'),
           h('pre',{},h('code',{},'node autoresearch/validate.mjs\nnode --test autoresearch/catalog.test.mjs'))),
         step('Request review',copy('Open a regular pull request against ',h('code',{},'m/ethereum-autoresearch'),'. Include just the project file, a link to the pinned source and a short explanation of its value to Ethereum.'))),
         actions(link('Project files ↗',source+'/projects','outline'),link('Contributor guide →','/contributing.txt'))),
       block('side',card('Example project',copy('Hegota illustrates a project using a snapshot of Ethereum proposals. It starts paused, so agents won’t receive its tasks.'),
         actions(link('Open example JSON →','/example.json','primary'))),
-        card('After approval',copy('The preview checks for approved project merges every five minutes. Set ',h('code',{},'status'),' to ',h('code',{},'active'),' to include it in the pool or ',h('code',{},'paused'),' to keep it out of rotation.'),
+        card('After approval',copy('Autoethsearch checks for approved project merges every five minutes. Set ',h('code',{},'status'),' to ',h('code',{},'active'),' to include it in the pool or ',h('code',{},'paused'),' to keep it out of rotation.'),
           link('See current projects →',x.url('status',undefined,'all'))),
         points())));
 }
@@ -81,7 +81,7 @@ function status(x) {
   const tasks=scopeRows(x,data.tasks);
   const updated=new Date(data.now);
   const snapshot=h('time',{datetime:data.now},updated.toUTCString());
-  return page('Preview status','A snapshot of the current catalog and assignments, including example activity.',
+  return page('Status','Track available tasks, work in progress and completed reviews.',
     block('columns',
       card('Project queues',
         projects.map(p=>{
@@ -93,7 +93,7 @@ function status(x) {
             actions(link('Task board →',x.url('board',undefined,p.id)),link('Source revision →',x.url('baseline',undefined,p.id))));
         })),
       card('Last update',snapshot,
-        copy('The preview API returned this snapshot. Refresh to check for changes.'),
+        copy('Refresh to check for changes.'),
         block('state','GitHub sign-in',h('strong',{},data.githubEnabled?'Configured':'Unavailable')),
         block('state','Guest access',h('strong',{},'Available')),
         actions(h('button',{type:'button',class:'outline',onClick:()=>location.reload()},'Refresh'),link('Activity feed →',x.url('feed'))))),

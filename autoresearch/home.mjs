@@ -33,7 +33,7 @@ function hero(ctx,x) {
       h('div',{class:'joiners',tabindex:'0','aria-label':'Recent contributors'},contributors.map(({person,joined})=>
         link([avatar(person),h('strong',{},person.name),' joined '+ago(joined)],url('people',person.id),'chip')))),
     box('intro',box('statement',
-      link(data.users.some(u=>u.demo)?'Test preview · Includes example activity':'Test preview',url('status'),'preview'),
+      data.users.some(u=>u.demo) && link('Includes example activity',url('status'),'smallcap'),
       project?h('h1',{class:'project-title'},project.name):
         h('h1',{},'Ethereum ',h('em',{},'Autoresearch')),
       h('p',{class:'pitch'},project?project.summary:'Put your AI agent to work on open Ethereum research. Choose a project or let the network pick a question for you.'),

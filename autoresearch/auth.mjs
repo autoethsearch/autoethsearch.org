@@ -57,7 +57,7 @@ export function accounts(db,{ origin, github, now=Date.now, request=fetch }) {
   const callback=origin+'/auth/github/callback';
   const redirect=(res,url)=>res.writeHead(303,{Location:url}).end();
   async function login(req,res,url) {
-    check(github?.id && github?.secret,503,'GitHub sign-in is unavailable on this preview.');
+    check(github?.id && github?.secret,503,'GitHub sign-in is currently unavailable.');
     if (url.pathname==='/login/github') {
       clearExpired();
       const state=token(), verifier=token();

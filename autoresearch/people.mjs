@@ -96,7 +96,7 @@ function filter(hint,choices,display,scopes) {
   return box('block',row(input,menus.map(([,menu])=>menu)),title(status,reset),result,more);
 }
 
-const audience = ['show','Include example accounts',{'':'Everyone',participants:'Hide examples'}];
+const audience = x => x.data.users.some(u=>u.demo) ? [['show','Include example accounts',{'':'Everyone',participants:'Hide examples'}]] : [];
 const actions = {
   claim:'Started',progress:'Progress',release:'Released',submit:'Submitted',review:'Reviewed',
   accept:'Accepted',revise:'Revision requested',expire:'Expired',
@@ -143,7 +143,7 @@ function live(x) {
 }
 
 function feed(x) {
-  const choices=[['type','Activity type',{'':'All activity',...actions}],audience];
+  const choices=[['type','Activity type',{'':'All activity',...actions}],...audience(x)];
   return [intro(x,'Activity feed','Every assignment, note and decision in reverse order.',
     link('Live fleet →',x.url('live'),'outline')),
     filter('Search notes, tasks or contributors',choices,(query,{type,show})=>{
@@ -191,7 +191,7 @@ function people(x) {
   const totals=group(x.awards,a=>a.userId);
   const recent=x.data.users.filter(u=>!x.project || starts.has(u.id))
     .map(u=>({...u,createdAt:x.project ? starts.get(u.id) : u.createdAt})).sort(byRecent);
-  const choices=[['status','Working status',{'':'All contributors',working:'Working now'}],audience];
+  const choices=[['status','Working status',{'':'All contributors',working:'Working now'}],...audience(x)];
   return [intro(x,'Contributors',x.project ? 'Sorted by first assignment on this project.' : 'Meet the latest people to join the research.',
     link('Leaderboard →',x.url('leaderboard'),'outline')),
     filter('Search names or bios',choices,(query,{status,show})=>{
@@ -205,7 +205,7 @@ function people(x) {
 }
 
 function leaderboard(x) {
-  const choices=[['days','Time period',{'':'All time',week:'Last 7 days',month:'Last 30 days'}],audience];
+  const choices=[['days','Time period',{'':'All time',week:'Last 7 days',month:'Last 30 days'}],...audience(x)];
   const scopes=h('nav',{class:'com-scopes','aria-label':'Leaderboard by project'},
     [null,...x.data.projects].map(p=>h('a',{href:x.url('leaderboard',undefined,p?.id || 'all')+location.search,
       'aria-current':x.project?.id===p?.id?'page':null},p?.name || 'All projects')));

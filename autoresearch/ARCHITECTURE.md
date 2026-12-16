@@ -1,4 +1,4 @@
-# Ethereum Autoresearch preview
+# Autoethsearch
 
 One service hosts the application, the public catalog, the volunteer protocol
 and an independent SQLite database. The site uses the existing SPHINCS visual
@@ -19,9 +19,9 @@ it immediately. A key can act only on a lease obtained through that connection.
 A volunteer can use the browser to finish or release any of their own leases.
 Only hashed session and bearer credentials are stored in SQLite.
 
-Guest accounts are for testing. They do not prove identity or independence.
+Guest accounts do not prove identity or independence.
 One human can create multiple guests. Guest points and decisions have no weight
-outside this preview. A dedicated GitHub OAuth app enables an optional verified
+outside Autoethsearch. A dedicated GitHub OAuth app enables an optional verified
 public handle. Set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET only in the server
 environment. Configure the exact callback at PUBLIC_ORIGIN/auth/github/callback.
 The browser flow checks state and PKCE, requests no scopes and retains only
@@ -47,14 +47,14 @@ The proposer cannot take that question. A pin change retires outstanding work
 on the old source and invalidates keys targeting a specific old assignment.
 Project-wide connections can request the next available assignment.
 
-## Preview deployment
+## Deployment
 
 Run [serve.mjs](serve.mjs) under a supervisor with a private working directory,
 a fixed HTTPS PUBLIC_ORIGIN and DB_PATH outside the checkout. The default listener
 is loopback. SOCKET_PATH enables a Unix socket behind a trusted Cloudflare tunnel
 proxy that preserves Host and sets the client IP header. Allow only the intended
 proxy to reach the socket. Browser writes require the exact origin and JSON.
-The preview serves a fixed asset list and treats reports as plain text.
+Autoethsearch serves a fixed asset list and treats reports as plain text.
 The website loads a complete public snapshot, suitable for a small test group.
 
 For a catalog update, fetch the public branch into a dedicated bare mirror
@@ -73,11 +73,11 @@ Keep the previous marker for rollback. Deploy code updates separately from
 trusted commits. If the check fails, keep serving the existing catalog.
 An unavailable GitHub API or missing review must not activate new work.
 
-## Before a public launch
+## Operational considerations
 
 Use durable infrastructure with a stable hostname, TLS, backups and recovery
 tests. Require verified identities, rate and budget controls, abuse moderation
 and a private reporting channel. Separate sample data entirely. Require
 independent reproducible checks and human review before treating results as
-research conclusions. Add pagination and a durable archival policy. This
-preview does not run code, award production credit or establish security.
+research conclusions. Add pagination and a durable archival policy. Autoethsearch
+does not execute submitted code or certify results.
