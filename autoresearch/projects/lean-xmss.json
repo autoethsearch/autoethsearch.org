@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": 2,
+  "version": 3,
   "id": "lean-xmss",
   "name": "leanXMSS",
   "summary": "Review how a stateful signature scheme tracks signing history and what its Lean proofs assume.",
@@ -19,7 +19,28 @@
       "methods": [
         "proof",
         "synthesis"
-      ]
+      ],
+      "brief": {
+        "scope": "Follow a single leaf index from formal/Scheme/Spec.lean to one Lean theorem that depends on one-use signing history.",
+        "exclusions": "Exclude key generation, storage implementations and claims about deployed signers.",
+        "evidence": "Cite the model definition, theorem and connecting declarations at the pinned revision. State any required guarantee that comes from the caller.",
+        "doneWhen": "A reviewer can identify where the index is constrained and which part of the one-use requirement remains a caller obligation.",
+        "parts": [
+          {
+            "id": "history-model",
+            "focus": "Identify the history representation and trace how the model records an already used index."
+          },
+          {
+            "id": "theorem-premise",
+            "focus": "Show where one-use enters the theorem and how its variables correspond to the model’s history and index."
+          },
+          {
+            "id": "caller-contract",
+            "focus": "List the obligations a caller must satisfy across two successive calls and cite which are assumed by the theorem.",
+            "confirm": true
+          }
+        ]
+      }
     },
     {
       "id": "verifier-build",

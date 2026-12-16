@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": 4,
+  "version": 5,
   "id": "lean-sphincs",
   "name": "leanSPHINCS",
   "summary": "Check how the Lean proofs, reference signer and Solidity verifier agree on a stateless signature scheme.",
@@ -20,7 +20,28 @@
       "methods": [
         "proof",
         "synthesis"
-      ]
+      ],
+      "brief": {
+        "scope": "Choose one theorem in formal/Proof/Adaptive/Final.lean. Trace the assigned aspect of its assumptions through the definitions and formal/AxiomsCheck.lean.",
+        "exclusions": "Leave implementation behavior, deployment parameters and other theorem families out of the conclusion.",
+        "evidence": "Give the theorem name and pinned lines for its statement, relevant definitions and matching axiom checks. Mark any gap in the trace.",
+        "doneWhen": "A reviewer can follow each cited premise to its origin and distinguish explicit hypotheses from dependencies reported by the checks.",
+        "parts": [
+          {
+            "id": "statement",
+            "focus": "List the quantified inputs and hypotheses. Explain where one hypothesis constrains the conclusion."
+          },
+          {
+            "id": "definitions",
+            "focus": "Expand one definition used in a hypothesis. Identify which conditions the definition contributes to the theorem."
+          },
+          {
+            "id": "axiom-coverage",
+            "focus": "Match the theorem and its supporting declarations to the names checked in AxiomsCheck.lean. Record any missing direct check.",
+            "confirm": true
+          }
+        ]
+      }
     },
     {
       "id": "reference-vector",
