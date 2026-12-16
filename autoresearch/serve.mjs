@@ -1,3 +1,7 @@
+import { rpc } from './mcp.mjs';
+import { assess } from './research.mjs';
+import { receiptFor } from './ops/reproduce.mjs';
+import { operations } from './ops/control.mjs';
 import { createServer } from 'node:http';
 import { readFileSync, unlinkSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -34,7 +38,7 @@ function resources(projects,cardDir) {
 }
 async function readBody(req,origin) {
   check(req.headers.origin===origin || (req.headers.origin===undefined && !req.headers.cookie &&
-    (req.headers.authorization || ['/api/pair/start','/api/v1/pair/start'].includes(new URL(req.url,origin).pathname))),403,'Use the same site for this action.');
+    (req.headers.authorization || ['/api/pair/start','/api/v1/pair/start','/api/v1/mcp'].includes(new URL(req.url,origin).pathname))),403,'Use the same site for this action.');
   check(req.headers['content-type']?.split(';')[0]==='application/json',415,'Send JSON.');
   let size=0;
   const chunks=[];
@@ -89,6 +93,20 @@ export function application(db,options) {
       if(path.startsWith('/api/')||['/login/github','/auth/github/callback','/protocol.txt'].includes(path)) {
         if(req.method==='POST'||path==='/login/github') throttle(req,['/api/guest','/api/v1/guest','/api/pair/start','/api/v1/pair/start','/login/github'].includes(path)?'session':'action');
         const body=req.method==='POST'?await readBody(req,origin):null;
+        if(path==='/api/v1/mcp') {
+          check(req.method==='POST',405,'Use POST for stateless MCP.');
+          // No caller identity flows into MCP, even with same-origin credentials.
+          const reply=rpc(body,{origin,validate:assess,read:()=>route({method:'GET',headers:{}},res,new URL('/api/v1/snapshot',origin))});
+          if(!reply) return res.writeHead(202).end();
+          return json(200,reply);
+        }
+        const receipt=/^\/api\/v1\/results\/([a-zA-Z0-9_-]+)\/citations$/.exec(path);
+        if(receipt && req.method!=='POST'){
+          const row=await route({method:'GET',headers:{}},res,new URL('/api/v1/results/'+receipt[1],origin));
+          const current=receiptFor(options.evidenceDir,row);
+          check(current,404,'No current citation receipt.');
+          return json(200,current);
+        }
         const output=await route(req,res,url,body);
         if(res.writableEnded) return;
         if(path==='/protocol.txt') return res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','X-Protocol-SHA256':sha256(output)}).end(output);
@@ -123,8 +141,10 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   const origin=PUBLIC_ORIGIN||'http://127.0.0.1:'+PORT;
   const db=new DatabaseSync(DB_PATH);
   db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=2000;');
-  const app=application(db,{origin,cardDir:process.env.CARD_DIR,tunnel:!!SOCKET_PATH,examples:EXAMPLES==='1',
-    projects:loadCatalog(CATALOG_PATH),github:{id:GITHUB_CLIENT_ID,secret:GITHUB_CLIENT_SECRET}});
+  const projects=loadCatalog(CATALOG_PATH);
+  const ops=operations(db,projects,{monitor:!!SOCKET_PATH || process.env.CHECK_UPSTREAM==='1'});
+  const app=application(db,{origin,ops,projects,evidenceDir:process.env.EVIDENCE_DIR,cardDir:process.env.CARD_DIR,tunnel:!!SOCKET_PATH,examples:EXAMPLES==='1',
+    github:{id:GITHUB_CLIENT_ID,secret:GITHUB_CLIENT_SECRET}});
   if(SOCKET_PATH) {
     try {unlinkSync(SOCKET_PATH);} catch(e) {if(e.code!=='ENOENT') throw e;}
     app.listen(SOCKET_PATH);
