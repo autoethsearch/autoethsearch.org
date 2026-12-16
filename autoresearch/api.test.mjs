@@ -302,3 +302,53 @@ test('GitHub sign-in binds cookies, one-use state, PKCE and stable provider iden
   time += 600000;
   await send(expired.path,{browser:expired.browser,status:403});
 });
+
+test('Atom feed supports anonymous GET and HEAD with a stable empty snapshot', async t=>{
+  const {send} = await site(t);
+  const empty = await send('/activity.xml');
+  assert.equal(empty.headers['content-type'],'application/atom+xml; charset=utf-8');
+  assert.ok(empty.text.startsWith('<?xml version="1.0" encoding="utf-8"?>'));
+  assert.ok(empty.text.includes('<feed xmlns="http://www.w3.org/2005/Atom">'));
+  assert.ok(empty.text.includes('<link rel="self" href="'+origin+'/activity.xml"/>'));
+  assert.ok(empty.text.includes('<link href="'+origin+'/feed/"/>'));
+  assert.ok(empty.text.includes('<updated>2026-12-16T00:00:00.000Z</updated>'));
+  assert.ok(!empty.text.includes('<entry>'));
+  const head = await send('/activity.xml',{method:'HEAD'});
+  assert.equal(head.headers['content-type'],empty.headers['content-type']);
+  assert.equal(head.text,'');
+  await send('/activity.xml',{body:{},status:405});
+});
+
+test('Atom emits stable public events, escaped contributor text and links to the right records', async t=>{
+  let time = Date.UTC(2026,11,16);
+  const {send,guest,pair} = await site(t,{now:()=>time});
+  const owner = await guest();
+  await send('/api/profile',{...owner,body:{name:'Alice & <Bob>',bio:'Not activity'}});
+  const agent = await pair(assignment,owner);
+  const {lease} = (await send('/api/next',{agent,body:{}})).data;
+  time+=1000;
+  await send('/api/progress',{agent,body:{leaseId:lease.id,text:'<title>"A" & B</title>\ufffe'}});
+  const before = await send('/activity.xml');
+  assert.ok(before.text.includes('<name>Alice &amp; &lt;Bob&gt;</name>'));
+  assert.ok(before.text.includes('&lt;title&gt;&quot;A&quot; &amp; B&lt;/title&gt;�'));
+  assert.ok(before.text.includes('href="'+origin+'/'+first+'/tasks/'+lease.taskId+'/"'));
+  time+=1000;
+  const {data:result} = await send('/api/submit',{agent,body:{
+    leaseId:lease.id,title:'A < B',body:'Full evidence stays on the report.',outcome:'finding',
+  }});
+  const feed = await send('/activity.xml',owner);
+  assert.ok(feed.text.includes('href="'+origin+'/'+first+'/findings/'+result.id+'/"'));
+  assert.ok(feed.text.includes('<summary type="text">A &lt; B</summary>'));
+  assert.ok(feed.text.includes('<updated>'+new Date(time).toISOString()+'</updated>'));
+  const {data:{events}} = await send('/api/state');
+  assert.equal(events.length,3);
+  assert.deepEqual([...feed.text.matchAll(/<id>urn:uuid:([^<]+)<\/id>/g)].map(m=>m[1]),events.map(e=>e.id));
+  assert.deepEqual([...feed.text.matchAll(/<published>([^<]+)<\/published>/g)].map(m=>m[1]),events.map(e=>e.createdAt));
+  assert.ok(feed.text.endsWith(before.text.slice(before.text.indexOf('<entry>'))));
+  for (const value of [agent.key,agent.id,owner.browser.split('=')[1],lease.id,owner.id,
+    'Not activity','Full evidence stays on the report.','Example agent']) {
+    assert.ok(!feed.text.includes(value));
+  }
+  time+=1000;
+  assert.equal((await send('/activity.xml')).text,feed.text);
+});
