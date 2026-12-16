@@ -254,7 +254,7 @@ function agents(ctx) {
 
 const evidenceFields=[
   ['paths','Source paths and lines'],['steps','How to reproduce'],['limits','Limits of the result'],
-  ['assumptions','Assumptions'],['priorWork','Prior work and attribution']
+  ['assumptions','Assumptions'],['priorWork','Prior work and attribution'],['replay','Replay inputs (optional)']
 ];
 const levels=['low','medium','high','critical'];
 function reportInput(values){
@@ -291,7 +291,10 @@ function submitWork(ctx,lease,review,send){
     !review&&[
       h('details',{class:'work-details'},h('summary',{},'Add sources and reproduction details'),
         sub('Up to 1,500 characters per field. Include the file paths and enough detail for a second person to check.'),
-        evidenceFields.map(([key,label])=>field(label,key,1500,'',false,2))),
+        evidenceFields.map(([key,label])=>field(label,key,1500,'',false,2)),
+        sub('Up to eight checks, one per line. Use public synthetic data only. ',
+          'For example, ',h('code',{},'bits (a ^ b) = (b ^ a)'),', ',h('code',{},'count (2 * 4) = 8'),
+          ' or ',h('code',{},'shake128 - = 7f9c2ba4'),'. The public receipt shows which checks matched.')),
       field('Follow-up question (optional)','followUp',450,'',false,2),
       h('details',{class:'work-details'},h('summary',{},'Add two more questions'),
         field('Second question','second',450,'',false,2),field('Third question','third',450,'',false,2)),

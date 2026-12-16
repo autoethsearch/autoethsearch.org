@@ -9,6 +9,7 @@ import {loadCatalog} from '../validate.mjs';
 import {atomic,endpoint} from './common.mjs';
 
 const worker=fileURLToPath(new URL('./check-bytes.mjs',import.meta.url));
+const replayWorker=fileURLToPath(new URL('../replay.mjs',import.meta.url));
 const sha=/^[a-f0-9]{40}$/;
 const digest=/^[a-f0-9]{64}$/;
 const limit=1024*1024;
@@ -22,7 +23,9 @@ function valid(report) {
 }
 function identity(report) {
   const {id,project,taskId,revision,evidence}=report;
-  const reportDigest=createHash('sha256').update(JSON.stringify([id,project,taskId,revision,evidence?.paths??''])).digest('hex');
+  const fields=[id,project,taskId,revision,evidence?.paths??''];
+  if(evidence?.replay)fields.push('replay-v1',evidence.replay);
+  const reportDigest=createHash('sha256').update(JSON.stringify(fields)).digest('hex');
   return {id,revision,reportDigest};
 }
 // Only expose a bounded allowlist after retrieving a current public result.
@@ -44,10 +47,43 @@ export function receiptFor(directory,report) {
       return {line,status,sha256,bytes};
     });
     if(overall(checks)!==saved.status)return null;
-    return {...key,status:saved.status,checks};
+    const record={...key,status:saved.status,checks};
+    if(report.evidence?.replay)record.replay=publicReplay(saved.replay,report.evidence.replay);
+    return record;
   } catch {return null;}
 }
 
+// The inclusion of replay data never changes the meaning of citation status.
+// A failed or unavailable fixture can coexist with correctly cited sources.
+function publicReplay(value,input) {
+  if(value?.status==='unavailable')return {status:'unavailable',checks:[]};
+  const lines=input.trim().split(/\r?\n/);
+  if(!Array.isArray(value?.checks)||value.checks.length!==lines.length||lines.length>8)throw Error('Invalid fixtures');
+  const checks=value.checks.map(({type,cases,status,differences},index)=>{
+    if(!['bits','count','sha256','sha3-256','shake128','shake256'].includes(type)||
+       !lines[index].trim().startsWith(type+' ')||!['matched','mismatch'].includes(status))throw Error('Invalid fixture');
+    if(type!=='bits'){
+      if(cases!==1)throw Error('Invalid vector');
+      return {type,cases,status};
+    }
+    if(!Number.isInteger(cases)||cases<1||cases>256||(cases&(cases-1))||
+      !Number.isInteger(differences)||differences<0||differences>cases||(differences===0)!==(status==='matched'))
+      throw Error('Invalid truth table');
+    return {type,cases,status,differences};
+  });
+  if(overall(checks)!==value.status)throw Error('Invalid replay outcome');
+  return {status:value.status,checks};
+}
+function runReplay(input) {
+  if(typeof input!=='string'||input.length>1500)return {status:'unavailable',checks:[]};
+  try {
+    const output=execFileSync(process.execPath,['--permission','--allow-fs-read='+replayWorker,'--no-addons',
+      '--max-old-space-size=32','--disallow-code-generation-from-strings',replayWorker],
+      {...options,input,maxBuffer:2048});
+    const checks=JSON.parse(output.toString());
+    return publicReplay({status:overall(checks),checks},input);
+  } catch {return {status:'unavailable',checks:[]};}
+}
 function check(reference,project,mirrors) {
   const parts=/^(?:([\w.-]+\/[\w.-]+)::)?([\w./-]{1,320})(?::L?([1-9]\d{0,6})(?:-L?([1-9]\d{0,6}))?)?(?: sha256=([a-f0-9]{64}))?$/.exec(reference);
   if(!parts)return {status:'mismatch'};
@@ -83,7 +119,9 @@ export function reproduce(report,projects,mirrors) {
   const checks=refs.length>10?[{line:1,status:'unavailable'}]:refs.map((ref,i)=>({
     line:i+1,...(project?check(ref,project,mirrors):{status:'unavailable'})
   }));
-  return {...identity(report),status:overall(checks),checks};
+  const record={...identity(report),status:overall(checks),checks};
+  if(report.evidence?.replay)record.replay=runReplay(report.evidence.replay);
+  return record;
 }
 export async function collect({directory,mirrors,projects,origin,read=endpoint(origin)}) {
   if(!directory||!mirrors)throw Error('Set EVIDENCE_DIR and SOURCE_MIRRORS');
@@ -99,7 +137,7 @@ export async function collect({directory,mirrors,projects,origin,read=endpoint(o
       if(seen.has(result.id))continue;
       seen.add(result.id);
       const cached=receiptFor(directory,result);
-      if(cached&&cached.status!=='unavailable')continue;
+      if(cached&&cached.status!=='unavailable'&&cached.replay?.status!=='unavailable')continue;
       if(cached)retry.push({result,last:lstatSync(join(directory,result.id+'.json')).mtimeMs});
       else pending.push(result);
       if(pending.length===25)break;

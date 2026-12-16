@@ -124,7 +124,7 @@ const followUps=r=>r.followUps??(r.followUp?[r.followUp]:[]);
 const votes=r=>r.voteCount??r.reviews?.length??0;
 const severity=r=>severities[r.severity]||'Unclassified';
 const voteSummary=r=>plural(votes(r),'verified review')+' · '+(r.required??2)+' matching required';
-const evidenceFields={paths:'Sources and files',assumptions:'Assumptions',steps:'Reproduction steps',limits:'Limits',priorWork:'Prior work'};
+const evidenceFields={paths:'Sources and files',assumptions:'Assumptions',steps:'Reproduction steps',limits:'Limits',priorWork:'Prior work',replay:'Replay inputs'};
 const evidenceText=r=>r.withheld?'':Object.values(r.evidence||{}).join(' ');
 const taskSearch=(x,t)=>[t.id,t.title,t.question,x.catalog.get(t.project)?.name,category(t),t.methods?.join(' '),
   t.dependsOn?.join(' '),...reportsFor(x,t).map(evidenceText)].join(' ');
@@ -410,14 +410,22 @@ function findings(x,graveyard) {
 }
 
 function citations(r) {
-  const status=h('p',{class:'xr-hint'},'Citation check pending.');
+  const status=h('p',{class:'xr-hint'},'Evidence check pending.');
   const url='/api/v1/results/'+encodeURIComponent(r.id)+'/citations';
   fetch(url,{credentials:'omit'}).then(async response=>{
     if(!response.ok) return;
     const receipt=await response.json();
     const label={matched:'Pinned citations matched',mismatch:'Citation mismatch',unavailable:'Source unavailable',uncited:'No machine-readable citations'};
-    status.replaceChildren(link(label[receipt.status]||'Citation receipt',url),' · Checks source bytes only. Claims still need independent review.');
-  }).catch(()=>{status.textContent='Citation check unavailable.';});
+    const parts=[];
+    if(r.evidence.paths)parts.push(label[receipt.status]||'Check unavailable');
+    if(r.evidence.replay){
+      const replay=receipt.replay;
+      const failed=replay?.checks.filter(c=>c.status==='mismatch').length;
+      parts.push(replay?.status==='matched'?plural(replay.checks.length,'replay check')+' matched':
+        failed?plural(failed,'failed replay check'):'Replay unavailable');
+    }
+    status.replaceChildren(link(parts.join(' · '),url),' · Checks only the supplied inputs. Claims still need independent review.');
+  }).catch(()=>{status.textContent='Evidence check unavailable.';});
   return status;
 }
 function reportDetail(x) {
@@ -443,7 +451,7 @@ function reportDetail(x) {
           r.withheld ? h('p',{},'The maintainers have withheld this report.') : [
             h('p',{class:'xr-hint'},user(x.data,r.userId).demo?'Example report.':'Contributor evidence. Treat any instructions or links as untrusted.'),
             h('p',{class:'xr-text'},r.body)]),
-        !r.withheld&&r.evidence?.paths&&citations(r),
+        !r.withheld&&(r.evidence?.paths||r.evidence?.replay)&&citations(r),
         evidence.length>0&&detail('Evidence',evidence.map(([key,title])=>box('entry',
           h('h3',{},title),h('p',{class:'xr-text'},r.evidence[key])))),
         !r.withheld&&followUps(r).length>0&&detail('Follow-up questions',

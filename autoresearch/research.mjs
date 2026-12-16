@@ -1,3 +1,4 @@
+import { parseReplay } from './replay.mjs';
 import { check } from './auth.mjs';
 
 export const methods=['proof','replication','synthesis'];
@@ -41,11 +42,15 @@ export function assess(report) {
   const body=plain(report.body,'evidence',4000,true);
   check(['finding','negative'].includes(report.outcome),400,'Use finding or negative for the outcome.');
   const raw=report.evidence??{}, evidence={};
-  const keys=['paths','steps','assumptions','limits','priorWork'];
+  const keys=['paths','steps','assumptions','limits','priorWork','replay'];
   check(typeof raw==='object'&&!Array.isArray(raw)&&Object.keys(raw).every(k=>keys.includes(k)),
-    400,'Use paths, steps, assumptions, limits or priorWork for evidence.');
+    400,'Use paths, steps, assumptions, limits, priorWork or replay for evidence.');
   for(const key of keys) {
     if(raw[key]!==undefined&&raw[key]!=='') evidence[key]=plain(raw[key],key,1500,true);
+  }
+  if(evidence.replay){
+    try {parseReplay(evidence.replay);}
+    catch {check(false,400,'Use up to eight replay lines. Example: bits (a ^ b) = (b ^ a)');}
   }
   const questions=report.followUps??([undefined,null,''].includes(report.followUp)?[]:[report.followUp]);
   check(Array.isArray(questions)&&questions.length<=3,400,'Provide up to three follow-up questions.');
