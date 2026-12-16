@@ -1,6 +1,6 @@
 import {h,link,user,ago} from './ui.mjs';
 
-const palette=['#b699ff','#59e5cf','#ffb278','#81bfff','#ff95cb'];
+const palette=['#b699ff','#59e5cf','#ffb278','#81bfff','#ff95cb','#ffe084'];
 const tau=2*Math.PI;
 const point=(x,y)=>({x,y});
 const compact = width=>width<620;
@@ -11,11 +11,19 @@ const place=(el,p)=>{
   return el;
 };
 
+const dense=(w,count)=>w<900&&count>=4;
 function layout(count,w,h){
   const narrow=compact(w);
   if(count===1)return [point(w/2,h/2)];
   if(count===3)return (narrow?[[.24,.275],[.76,.295],[.5,.715]]:[[.235,.32],[.75,.295],[.39,.79]])
     .map(([x,y])=>point(w*x,h*y));
+  if(dense(w,count)){
+    // Leave room between the side hubs for the Ethereum mark.
+    const top=[[.25,.23],[.75,.23]];
+    const sides=count===4?[]:[[.2,.51],[.8,.51]];
+    const bottom=count===5?[[.5,.71]]:[[.25,.71],[.75,.71]];
+    return [...top,...sides,...bottom].map(([x,y])=>point(w*x,h*y));
+  }
   return Array.from({length:count},(_,i)=>{
     const a=tau*i/count+(narrow?Math.PI/2:0);
     return point(w*(.5+.29*Math.cos(a)),h*(.5+.32*Math.sin(a)));
@@ -67,7 +75,7 @@ function backdrop(canvas,w,height,groups){
   c.globalAlpha=1;
   for(const {pos:{x,y},tone,tasks,index} of groups){
     const solo=groups.length===1;
-    const radius=solo ? Math.min(w*.41,height*.44) : Math.min(w*.15,height*.21);
+    const radius=solo ? Math.min(w*.41,height*.44) : Math.min(w*.15,height*(groups.length>=4 ? .17 : .21));
     const tilt=index%2 ? .28 : -.3;
     halo(x,y,radius*1.65,tone+'29');
     orbit(x,y,radius,radius*.7,tilt,tone+'45',true);
@@ -118,8 +126,8 @@ function slots(w,height,groups,center){
   const rows=Math.max(2,Math.floor((height-110)/60));
   const candidates=[];
   for(let row=0;row<rows;row++)for(let col=0;col<columns;col++){
-    const p=point((col+.5)*w/columns,80+row*(height-160)/(rows-1));
-    if(Math.abs(p.x-center.x)<width/2+40 && Math.abs(p.y-center.y)<(groups.length===1?116:70))continue;
+    const p=point((col+.5)*w/columns,84+row*(height-168)/(rows-1));
+    if(Math.abs(p.x-center.x)<width/2+40 && Math.abs(p.y-center.y)<(groups.length===1?116:68))continue;
     if(groups.some(g=>Math.abs(p.x-g.pos.x)<width/2+56 && Math.abs(p.y-g.pos.y-16)<56))continue;
     candidates.push(p);
   }
@@ -130,10 +138,8 @@ function draw(stage,x){
   const w=stage.clientWidth,height=stage.clientHeight;
   if(!w||!height)return;
   const center=point(w/2,height/2);
-  const all=x.project?[x.project]:x.data.projects.filter(p=>p.status==='active');
-  const limit=compact(w)?3:6;
-  const projects=all.length<=limit?all:all.filter(p=>x.active.some(l=>l.project===p.id))
-    .concat(all.filter(p=>!x.active.some(l=>l.project===p.id))).slice(0,limit);
+  const projects=stage.projects;
+  stage.classList.toggle('dense',dense(w,projects.length));
   const locations=layout(projects.length,w,height);
   const groups=projects.map((p,i)=>({
     project:p,pos:locations[i],index:i,tone:palette[x.data.projects.indexOf(p)%palette.length],
@@ -144,14 +150,13 @@ function draw(stage,x){
   const lines=svg('svg',{width:w,height,fill:'none','aria-hidden':'true'});
   const hub=link(h('img',{src:'/mark.svg',alt:'',width:36,height:54}),x.project?'/live/':'/projects/','fleet-hub');
   hub.title=x.project?'See the entire fleet':'Explore research projects';
-  if(projects.length<all.length)hub.title+=' · Showing '+projects.length+' of '+all.length+' projects';
   hub.setAttribute('aria-label',hub.title);
   const labels=[hub];
   for(const g of groups){
     const {project:p,pos,tone,active}=g;
     const solo=groups.length===1;
     if(!solo)route(lines,pos,center,tone,active.length>0);
-    const dest=solo?'board':'live';
+    const dest=x.project?'board':'live';
     const caption=active.length?active.length+' working':g.tasks.length+' tasks';
     const name=link([h('bdi',{},p.name),h('small',{},caption)],x.url(dest,null,p.id),'fleet-project'+(solo?' solo':''));
     name.title=p.name+' · '+g.tasks.length+' tasks';
@@ -194,10 +199,29 @@ class FleetChart extends HTMLElement {
 }
 customElements.define('fleet-chart',FleetChart);
 
+let projectPage=0;
 let paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
 export function fleetSky(x){
   const chart=h('fleet-chart',{});
   chart.fleet=x;
+  const projects=x.project?[x.project]:x.data.projects.filter(p=>p.status==='active');
+  const pageSize=6;
+  if(projects.length>pageSize){
+    const working=new Set(x.active.map(l=>l.project));
+    projects.sort((a,b)=>Number(working.has(b.id))-Number(working.has(a.id)));
+  }
+  const next=h('button',{type:'button','data-sky-control':'projects'});
+  function showProjects(){
+    if(projectPage*pageSize>=projects.length)projectPage=0;
+    const start=projectPage*pageSize;
+    chart.projects=projects.slice(start,start+pageSize);
+    const range=(start+1)+'–'+(start+chart.projects.length)+' of '+projects.length;
+    next.textContent=range+' →';
+    next.setAttribute('aria-label',range+' → Show next projects');
+    if(chart.isConnected)draw(chart,x);
+  }
+  next.onclick=()=>{projectPage++;showProjects();};
+  showProjects();
   const toggle=h('button',{type:'button','data-sky-control':'motion'});
   const expand=h('button',{type:'button','data-sky-control':'expand'},
     h('span',{class:'fleet-expand'},'Expand'),h('span',{class:'fleet-exit'},'Exit full screen'));
@@ -212,7 +236,7 @@ export function fleetSky(x){
       link([h('i',{}),x.active.length+' working now ↓'],'#assignments'),
       toggle,document.fullscreenEnabled&&expand),
     h('div',{class:'fleet-key'},h('span',{},'Project'),h('span',{},'Task'),
-      x.project?link('All projects →','/live/'):link('Explore projects →','/projects/')));
+      projects.length>pageSize?next:x.project?link('All projects →','/live/'):link('Explore projects →','/projects/')));
   function update(){
     sky.classList.toggle('still',paused);
     toggle.textContent=paused?'Play':'Pause';
