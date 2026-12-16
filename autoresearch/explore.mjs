@@ -423,6 +423,8 @@ function citations(r) {
       const failed=replay?.checks.filter(c=>c.status==='mismatch').length;
       parts.push(replay?.status==='matched'?plural(replay.checks.length,'replay check')+' matched':
         failed?plural(failed,'failed replay check'):'Replay unavailable');
+      if(replay?.crossCheck)parts.push(replay.crossCheck==='confirmed'?
+        'Second checker agrees':'Second check inconclusive');
     }
     status.replaceChildren(link(parts.join(' · '),url),' · Checks only the supplied inputs. Claims still need independent review.');
   }).catch(()=>{status.textContent='Evidence check unavailable.';});
