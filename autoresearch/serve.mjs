@@ -7,15 +7,18 @@ import { releaseFiles, sha256 } from './release.mjs';
 import { loadCatalog } from './validate.mjs';
 import { check } from './auth.mjs';
 import { api } from './api.mjs';
+import { discovery } from './discovery.mjs';
 import { activityFeed } from './atom.mjs';
 
-function resources(projects) {
+function resources(projects,cardDir) {
   const assets=new Map();
   function add(path,type,file=path.slice(1)) {
     const bytes=readFileSync(new URL(file,import.meta.url));
     assets.set(path,{type,bytes,gzip:bytes.length>1000&&!type.includes('woff')&&!type.includes('webp')?gzipSync(bytes):null});
   }
   add('/','text/html; charset=utf-8','index.html');
+  if(cardDir) for(const card of ['lean-sphincs','lean-xmss','lean-vm','all'])
+    add('/share/'+card+'.jpg','image/jpeg',cardDir+'/'+card+'.jpg');
   add('/theme.js','text/javascript');
   for(const name of ['styles','home','work','explore','people','guide']) add('/'+name+'.css','text/css');
   for(const name of ['app','ui','schema','proposal','home','work','explore','people','guide']) add('/'+name+'.mjs','text/javascript');
@@ -50,7 +53,9 @@ export function application(db,options) {
   check(new URL(origin).origin===origin,500,'Configure one exact origin.');
   const releases=releaseFiles(origin);
   const route=api(db,projects,options);
-  const assets=resources(projects);
+  const assets=resources(projects,options.cardDir);
+  const pageFor=discovery(origin,projects,assets.get('/').bytes.toString(),!!options.cardDir);
+  assets.delete('/');
   const limits=new Map();
   function throttle(req,path) {
     const ip=options.tunnel?req.headers['cf-connecting-ip']:req.socket.remoteAddress;
@@ -91,12 +96,14 @@ export function application(db,options) {
         return json(200,output);
       }
       check(req.method!=='POST',405,'Use a read request.');
-      if(path==='/activity.xml') {
+      if(path==='/activity.xml'||path==='/news.xml') {
         res.setHeader('Content-Type','application/atom+xml; charset=utf-8');
-        return res.end(req.method==='HEAD' ? undefined : activityFeed(db,origin));
+        return res.end(req.method==='HEAD' ? undefined : activityFeed(db,origin,url));
       }
       const page=/^\/(?:[a-zA-Z0-9_-]+\/){0,2}[a-zA-Z0-9_-]*\/?$/.test(path) && path.length<=160;
-      const asset=assets.get(path) || (page && assets.get('/'));
+      const asset=assets.get(path) || ((page || ['/robots.txt','/sitemap.xml','/llms.txt','/llms-full.txt'].includes(path)) && pageFor(path));
+      if(asset?.index || asset?.type==='image/jpeg') res.removeHeader('X-Robots-Tag');
+      if(asset?.index && gzip) asset.gzip=gzipSync(asset.bytes);
       check(asset,404,'Page not found.');
       if(asset.type!=='text/html; charset=utf-8') res.setHeader('Cache-Control','private, max-age=60');
       res.setHeader('Content-Type',asset.type);
@@ -116,7 +123,7 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   const origin=PUBLIC_ORIGIN||'http://127.0.0.1:'+PORT;
   const db=new DatabaseSync(DB_PATH);
   db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=2000;');
-  const app=application(db,{origin,tunnel:!!SOCKET_PATH,examples:EXAMPLES==='1',
+  const app=application(db,{origin,cardDir:process.env.CARD_DIR,tunnel:!!SOCKET_PATH,examples:EXAMPLES==='1',
     projects:loadCatalog(CATALOG_PATH),github:{id:GITHUB_CLIENT_ID,secret:GITHUB_CLIENT_SECRET}});
   if(SOCKET_PATH) {
     try {unlinkSync(SOCKET_PATH);} catch(e) {if(e.code!=='ENOENT') throw e;}
