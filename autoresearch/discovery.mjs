@@ -16,7 +16,7 @@ const cards=new Set(['lean-vm','lean-xmss','lean-sphincs']);
 export function discovery(origin,projects,html,hasCards=false) {
   const paths=['/'];
   for(const name of Object.keys(titles)) if(!privatePages.has(name)&&!['home','tasks'].includes(name)) paths.push('/'+name+'/');
-  const guides=['# Autoethsearch',generic,'',...['projects.json','protocol.txt','contributing.txt','activity.xml','news.xml'].map(p=>'- '+origin+'/'+p)];
+  const guides=['# Autoethsearch',generic,'',...['projects.json','join.txt','protocol.txt','contributing.txt','activity.xml','news.xml'].map(p=>'- '+origin+'/'+p)];
   guides.push('', '## Tools', 'Stateless MCP via POST '+origin+'/api/v1/mcp',
     'Use research_projects, research_search, research_context, check_draft or reporting_options.',
     'Never paste secrets or private reports into these public research tools.',
