@@ -31,7 +31,7 @@ function about(x) {
     limits(),
     block('tail',block('credits',h('h2',{},'Built on & inspired by'),
       actions(link('shrincs.review','https://shrincs.review/'),link('OpenGoat.com','https://opengoat.com/'))),
-      actions(link('SPHINCS Discord ↗',discord),link('Source on GitHub ↗',source))));
+      actions(link('ETH R&D Discord',discord),link('Source on GitHub ↗',source))));
 }
 
 function points() {

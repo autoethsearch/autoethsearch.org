@@ -51,6 +51,8 @@ try {
   await click(sibling,'Light theme');
   await expect(sibling.locator('body')).toHaveCSS('background-color','rgb(251, 250, 255)');
   await expect(p.locator('html')).toHaveAttribute('data-theme','light');
+  await expect(sibling.getByRole('link',{name:'GitHub repository'})).toHaveAttribute('href','https://github.com/ethfleet/sphincs.review/tree/m/ethereum-autoresearch/autoresearch');
+  await expect(sibling.getByRole('link',{name:'Atom feed'})).toHaveAttribute('href','/activity.xml');
   await sibling.reload();
   await expect(sibling.locator('footer a[href="https://discord.gg/k5Dt4feWq4"]')).toHaveText('ETH R&D Discord');
   await expect(sibling.locator('html')).toHaveAttribute('data-theme','light');

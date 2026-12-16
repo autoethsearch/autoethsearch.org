@@ -58,6 +58,10 @@ details:nth-last-child(-n+2) .menu{left:auto;right:-16px}
 .bar .actions{gap:18px}
 .sitefoot{border-top:1px solid var(--line);background:var(--tint);padding:48px 0 25px}
 .footgrid{display:grid;grid-template-columns:1.7fr repeat(4,1fr);gap:30px}
+.footer-icons{display:flex;gap:10px}
+.footer-icons a{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line);border-radius:12px;color:var(--ink)}
+.footer-icons a:hover{background:var(--panel);color:var(--accent)}
+.footer-icons .glyph{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
 .sitefoot nav{align-items:start;gap:7px;flex-direction:column}
 .sitefoot h3{margin:8px 0;font:650 13px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
 .sitefoot nav a,.sitefoot .note a{color:var(--ink);font-size:15px;font-weight:550}
