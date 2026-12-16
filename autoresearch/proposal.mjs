@@ -40,7 +40,7 @@ export function proposal(ctx) {
         h('strong',{},p.tasks[0].title,' · ',p.tasks[0].points,' pts'),h('p',{},p.tasks[0].question),
         ...(p.tasks[0].brief ? [briefPreview(p.tasks[0].brief)] : []),
         h('p',{class:'note'},'Format valid. Review the source and open a PR with this file in autoresearch/projects/. The PR check verifies the revision.'),
-        h('div',{class:'actions'},save,link('Project files on GitHub ↗','https://github.com/ethfleet/sphincs.review/tree/m/ethereum-autoresearch/autoresearch/projects')));
+        h('div',{class:'actions'},save,link('Project files on GitHub ↗','https://github.com/autoethsearch/autoethsearch.org/tree/m/ethereum-autoresearch/autoresearch/projects')));
     } catch(e) {error(e.message);}
   }
   const example=h('button',{class:'outline',type:'button',onClick:async()=>{

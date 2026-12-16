@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { checkProjects } from './check-projects.mjs';
 import { loadCatalog } from './validate.mjs';
 
-const repository='ethfleet/sphincs.review';
+const repository='autoethsearch/autoethsearch.org';
 const branch='m/ethereum-autoresearch';
 const sha=/^[a-f0-9]{40}$/;
 async function github(path) {

@@ -81,7 +81,7 @@ For a catalog update, fetch the public branch into a dedicated bare mirror
 without credentials or a checkout. Run the following from the trusted release
 
 ```sh
-git -C "$MIRROR" fetch --no-tags --depth=24 https://github.com/ethfleet/sphincs.review.git refs/heads/m/ethereum-autoresearch
+git -C "$MIRROR" fetch --no-tags --depth=24 https://github.com/autoethsearch/autoethsearch.org.git refs/heads/m/ethereum-autoresearch
 node autoresearch/sync-catalog.mjs "$MIRROR" "$STATE" "$RELEASE_SHA"
 ```
 

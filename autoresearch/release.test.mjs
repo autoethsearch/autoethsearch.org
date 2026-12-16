@@ -17,7 +17,7 @@ test('release history matches exact protocol bytes and records immutable source 
 });
 test('protocol authorization binds owner, merge, head and bytes',()=>{
   const target='1'.repeat(40),sha='2'.repeat(40);
-  const pr={merged:true,merge_commit_sha:target,head:{sha},base:{ref:'m/ethereum-autoresearch',repo:{full_name:'ethfleet/sphincs.review'}}};
+  const pr={merged:true,merge_commit_sha:target,head:{sha},base:{ref:'m/ethereum-autoresearch',repo:{full_name:'autoethsearch/autoethsearch.org'}}};
   const vote={state:'APPROVED',user:{login:'0xFredrik',id:84518844,type:'User'},commit_id:sha};
   const verify=(reviews,bytes='original')=>verifyOwnerReview(pr,reviews,target,bytes,'original');
   assert.equal(verify([vote]),sha256('original'));
@@ -30,7 +30,7 @@ test('protocol authorization binds owner, merge, head and bytes',()=>{
 test('only an exact owner review can authorize an owner-authored release',()=>{
   const target='1'.repeat(40),sha='2'.repeat(40);
   const user={login:'0xFredrik',id:84518844,type:'User'};
-  const pr={merged:true,merge_commit_sha:target,head:{sha},user,base:{ref:'m/ethereum-autoresearch',repo:{full_name:'ethfleet/sphincs.review'}}};
+  const pr={merged:true,merge_commit_sha:target,head:{sha},user,base:{ref:'m/ethereum-autoresearch',repo:{full_name:'autoethsearch/autoethsearch.org'}}};
   const vote={user,state:'COMMENTED',body:'/approve-protocol '+sha,commit_id:sha};
   const verify=(reviews,change={})=>verifyOwnerReview({...pr,...change},reviews,target,'same','same');
   assert.equal(verify([vote]),sha256('same'));

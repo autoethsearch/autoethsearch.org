@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 
-const repository='ethfleet/sphincs.review';
+const repository='autoethsearch/autoethsearch.org';
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 
 export function verifyOwnerReview(pr,reviews,target,mergedBytes,reviewedBytes) {

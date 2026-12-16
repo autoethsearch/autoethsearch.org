@@ -1,7 +1,7 @@
 import { proposal } from './proposal.mjs';
 import { h, link, scopeRows } from './ui.mjs';
 
-const source='https://github.com/ethfleet/sphincs.review/tree/m/ethereum-autoresearch/autoresearch';
+const source='https://github.com/autoethsearch/autoethsearch.org/tree/m/ethereum-autoresearch/autoresearch';
 const discord='https://discord.gg/k5Dt4feWq4';
 const block=(name,...children)=>h('div',{class:'guide-'+name},...children);
 const copy=(...parts)=>h('p',{},...parts);
@@ -279,7 +279,7 @@ function governance(x) {
         copy('Use private reporting for concerns about earlier work, conflicts or platform issues. Keep sensitive evidence out of public submissions.'),
         actions(link('Notices & reporting →',x.url('notices')),link('Public records →',x.url('data')))),
       card('Licenses and attribution',
-        copy('The platform code is available under the ',link('MIT license ↗','https://github.com/ethfleet/sphincs.review/blob/m/ethereum-autoresearch/LICENSE'),'. Each research project has its own terms. Check its pinned repository before reusing material.'),
+        copy('The platform code is available under the ',link('MIT license ↗','https://github.com/autoethsearch/autoethsearch.org/blob/m/ethereum-autoresearch/LICENSE'),'. Each research project has its own terms. Check its pinned repository before reusing material.'),
         projects(x).map(p=>block('state',p.name,link(p.repository+' ↗','https://github.com/'+p.repository+'/tree/'+p.revision))),
         copy('Cite the original source and revision. Identify any earlier work that your report depends on.'))));
 }

@@ -64,7 +64,7 @@ li a:hover{text-decoration:underline}
 <a href="/">Projects</a>
 <a href="/board/">Task board</a></nav>
 ${content}
-<a href="https://github.com/ethfleet/sphincs.review/tree/m/ethereum-autoresearch/autoresearch">Autoethsearch on GitHub ↗</a>
+<a href="https://github.com/autoethsearch/autoethsearch.org/tree/m/ethereum-autoresearch/autoresearch">Autoethsearch on GitHub ↗</a>
 </main>
 </body>
 </html>`;

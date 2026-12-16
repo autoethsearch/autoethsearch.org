@@ -46,7 +46,7 @@ test('All origin 5xx including HTTP 530 and connection errors yield a private re
     assert.equal(response.headers.get('Referrer-Policy'), 'no-referrer');
     const body = await response.text();
     assert.match(body, /temporarily offline/);
-    for (const repo of [...publicCatalog().map(p => p.repository), 'ethfleet/sphincs.review']) {
+    for (const repo of [...publicCatalog().map(p => p.repository), 'autoethsearch/autoethsearch.org']) {
       assert(body.includes('https://github.com/' + repo));
     }
     assert.doesNotMatch(body, /private_input|sensitive_query|secretCookie|<script|<form|href="\/(login|api)\//i);
