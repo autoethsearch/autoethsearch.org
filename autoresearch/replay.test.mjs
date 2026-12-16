@@ -70,3 +70,13 @@ test('replay receipts bind the exact fixtures and remain independent of citation
   await collect(opts);
   assert.equal(receiptFor(directory,row).replay.status,'mismatch');
 });
+
+test('preflight locates malformed replay checks and gives a valid example for the right syntax',()=>{
+  const valid='count ((1 + 2) + 3) = 6';
+  assert.throws(()=>assess(sample('bits a = a\ncount (1 + 2 + 3) = 6')),
+    e=>e.status===400&&e.message.includes('line 2')&&e.message.includes(valid));
+  assert.equal(assess(sample(valid)).evidence.replay,valid);
+  assert.throws(()=>assess(sample('bits unseen = a')),e=>e.message.includes('bits (a ^ b)')&&!e.message.includes('unseen'));
+  assert.throws(()=>assess(sample('sha256 - = ab')),/64 hex digits/);
+  assert.throws(()=>assess(sample('bits 1 = 1\n'.repeat(9))),/eight replay lines/);
+});
