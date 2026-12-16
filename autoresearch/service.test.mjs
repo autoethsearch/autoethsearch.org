@@ -33,6 +33,15 @@ test('public agent discovery, social previews, protocol integrity, feeds and MCP
   assert.equal((await call('check_draft',{draft:{}})).isError,true);
   const result=await read('/protocol.txt?project='+project.id);
   assert.equal(sha256(await result.text()),result.headers.get('x-protocol-sha256'));
+  for(const scope of ['', '?project='+project.id, '?project='+project.id+'&taskId='+project.tasks[0].id]) {
+    const current=await read('/protocol.txt'+scope);
+    const join=await read('/join.txt'+scope);
+    assert.equal(join.status,200);
+    assert.equal(join.headers.get('x-protocol-sha256'),current.headers.get('x-protocol-sha256'));
+    assert.equal(await join.text(),await current.text());
+  }
+  assert.equal((await read('/join.txt?project=unknown')).status,400);
+  assert.equal((await fetch(origin+'/join.txt',{method:'POST'})).status,405);
   const feed=await (await read('/activity.xml?project=unknown')).text();
   assert.ok(!feed.includes('<entry>'));
   const news=await (await read('/news.xml')).text();

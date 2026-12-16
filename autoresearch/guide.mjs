@@ -82,7 +82,7 @@ function contribute(x) {
 
 const projects=x=>x.project?[x.project]:x.data.projects;
 const stamp=iso=>iso ? h('time',{datetime:iso},new Date(iso).toUTCString()) : 'No check recorded';
-const protocol=x=>'/protocol.txt?project='+encodeURIComponent(x.project?.id||'all');
+const protocol=x=>x.project?'/join.txt?project='+encodeURIComponent(x.project.id):'/join.txt';
 const commit=(repository,revision)=>link(revision.slice(0,8)+' ↗','https://github.com/'+repository+'/tree/'+revision);
 const stat=(name,value)=>block('state',name,h('strong',{},value));
 const count=(n,label)=>n+' '+label+(n===1?'':'s');

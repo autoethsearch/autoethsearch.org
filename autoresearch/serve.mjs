@@ -83,7 +83,13 @@ export function application(db,options) {
     const json=(status,item)=>res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'}).end(JSON.stringify(item));
     try {
       check(['GET','HEAD','POST'].includes(req.method),405,'Unsupported method.');
-      const url=new URL(req.url,origin),path=url.pathname;
+      const url=new URL(req.url,origin);
+      // One renderer and one approval boundary for both public URLs.
+      if(url.pathname==='/join.txt') {
+        check(req.method!=='POST',405,'Use a read request.');
+        url.pathname='/protocol.txt';
+      }
+      const path=url.pathname;
       check(url.origin===origin && req.headers.host===url.host,400,'Unexpected host.');
       if(req.method!=='POST' && releases.has(path)) {
         res.setHeader('Content-Type',path.endsWith('.json')?'application/json':'text/plain; charset=utf-8');

@@ -29,16 +29,13 @@ const go=target=>location.assign(target);
 const tab=name=>'/account/?tab='+name;
 
 function agentLine(ctx,scope,taskId,resultId,budget=null) {
-  const url=new URL('/protocol.txt',location.origin);
-  url.searchParams.set('project',scope);
+  const url=new URL('/join.txt',location.origin);
+  if(scope!=='all') url.searchParams.set('project',scope);
   if(taskId) url.searchParams.set('taskId',taskId);
   if(resultId) url.searchParams.set('resultId',resultId);
-  const subject=scope==='all'?'Ethereum research':display(ctx,scope);
-  const line='Help me with '+subject+' on Autoethsearch. Read '+url.href+
-    ' and show me the connection link for approval before taking '+
-    (budget?'work. Continue one assignment at a time for up to '+budget.minutes+' minutes or '+budget.limit+
-      ' assignments, whichever comes first. Stay in this scope and respect my spending limits. If idle, wait 1, 2 and 4 minutes between attempts, then stop.':'one assignment.')+
-    ' Check in via /api/heartbeat every 10 minutes while working.';
+  const subject=scope==='all'?'Help me research Ethereum!':'Help me review '+display(ctx,scope)+' for Ethereum!';
+  const line=subject+' Verify and follow '+url.href+'.'+(budget?
+    ' Continue one assignment at a time for up to '+budget.minutes+' minutes or '+budget.limit+' assignments, whichever comes first.':'');
   return {line,url};
 }
 
