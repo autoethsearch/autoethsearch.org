@@ -256,6 +256,23 @@ try {
   await click(p,'Check file');
   await expect(p.locator('.proposal-result')).toContainText('project must contain');
   await expect(p.locator('.proposal-result a')).toHaveCount(0);
+  // Use only the in-memory account and a local stand-in for GitHub's image CDN.
+  const account=p.locator('header .theme-picker + a');
+  await expect(account).toHaveText('TE');
+  await p.route('https://avatars.githubusercontent.com/**',route=>route.fulfill({
+    contentType:'image/svg+xml',headers:{'Access-Control-Allow-Origin':'*'},
+    body:'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="32"/></svg>'
+  }));
+  db.prepare("UPDATE users SET providerId='7319',github='example',name='0xExample' WHERE name='Test guest'").run();
+  await p.reload();
+  await expect(account).toHaveAccessibleName('My account');
+  await expect(account.locator('img')).toHaveAttribute('src','https://avatars.githubusercontent.com/u/7319?s=64');
+  await expect(account.locator('img')).toHaveJSProperty('naturalWidth',64);
+  await p.route('https://avatars.githubusercontent.com/**',route=>route.abort());
+  await account.click();
+  await p.waitForURL(origin+'/account/');
+  await expect(account).toHaveText('0X');
+  await expect(account.locator('img')).toHaveCount(0);
   expect(errors).toEqual([]);
   console.log('Passed browser checks for scoped joins, trial accounts, reviews, points, profile, pairing, revocation and mobile navigation.');
 } finally {

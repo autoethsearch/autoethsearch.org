@@ -81,6 +81,7 @@ test('preview serves isolated assets, scoped protocols, compressed state and no 
   const html = await send('/lean-xmss/board/',{headers:{'Accept-Encoding':'gzip'}});
   assert.match(html.headers['content-type'],/^text\/html/);
   assert.match(html.headers['content-security-policy'],/frame-ancestors 'none'/);
+  assert.match(html.headers['content-security-policy'],/img-src 'self' https:\/\/avatars\.githubusercontent\.com;/);
   assert.equal(html.headers['x-content-type-options'],'nosniff');
   assert.equal(html.headers['referrer-policy'],'no-referrer');
   assert.equal((await send('/api/health')).data.ok,true);
@@ -135,6 +136,7 @@ test('browser session is host-only, expires, and signs out independently of conn
   const {data} = await send('/api/state',{browser});
   assert.equal(data.me,id);
   assert.equal(data.users[0].name,'Reviewer');
+  assert.equal(data.avatarUrl,undefined);
   assert.equal(data.agents[0].id,agent.id);
   assert.ok(!JSON.stringify(data).includes(agent.key));
   await send('/api/logout',{browser,body:{}});
@@ -287,6 +289,9 @@ test('GitHub sign-in binds cookies, one-use state, PKCE and stable provider iden
   assert.equal(calls.length,0);
   const profile = await finish(flow);
   assert.equal(profile.users[0].github,'alice');
+  assert.equal(profile.avatarUrl,'https://avatars.githubusercontent.com/u/7319?s=64');
+  assert.ok(!(await send('/api/state')).text.includes('avatars.githubusercontent.com'));
+  assert.ok(!(await send('/api/v1/snapshot')).text.includes('avatars.githubusercontent.com'));
   assert.ok(profile.me);
   assert.equal(calls.length,2);
   assert.equal(calls[0].init.redirect,'error');
@@ -298,10 +303,13 @@ test('GitHub sign-in binds cookies, one-use state, PKCE and stable provider iden
   identity = {id:7319,login:'alice-renamed'};
   const renamed = await finish(await begin());
   assert.equal(renamed.me,profile.me);
+  assert.equal(renamed.avatarUrl,profile.avatarUrl);
   assert.equal(renamed.users[0].github,'alice-renamed');
   identity = {id:9012,login:'alice-renamed'};
   const reassigned = await finish(await begin());
   assert.notEqual(reassigned.me,profile.me);
+  assert.equal(reassigned.avatarUrl,'https://avatars.githubusercontent.com/u/9012?s=64');
+  assert.ok(!JSON.stringify(reassigned).includes(profile.avatarUrl));
   assert.equal(reassigned.users.find(u=>u.id===profile.me).github,null);
 
   scope = 'repo';
