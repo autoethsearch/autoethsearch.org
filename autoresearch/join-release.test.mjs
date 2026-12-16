@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { verifyOwnerReview } from './approve-protocol.mjs';
 import { releaseFiles, sha256 } from './release.mjs';
-import { protocol } from './releases/v0.2.mjs';
+import { protocol as previous } from './releases/v0.2.mjs';
+import { protocol as current } from './releases/v0.3.mjs';
 
-test('scoped join instructions verify against the tracked default and exact guide bytes',()=>{
+for(const [version,protocol] of [['0.2',previous],['0.3',current]]) test('verify the canonical Join v'+version+' and guide bytes',()=>{
   const origin='https://autoethsearch.org';
   const files=releaseFiles(origin);
-  const entry=JSON.parse(files.get('/releases/index.json')).records.find(r=>r.version==='0.2');
-  const canonical=readFileSync(new URL('./releases/protocol-v0.2.txt',import.meta.url),'utf8');
+  const entry=JSON.parse(files.get('/releases/index.json')).records.find(r=>r.version===version);
+  const canonical=readFileSync(new URL('./releases/protocol-v'+version+'.txt',import.meta.url),'utf8');
   assert.equal(canonical,files.get(entry.url));
   assert.equal(sha256(files.get(entry.guide)),entry.guideSha256);
   assert.ok(canonical.includes(entry.guideSha256));
