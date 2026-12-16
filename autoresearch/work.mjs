@@ -95,47 +95,53 @@ export function quickJoin(ctx) {
 
 function prompt(ctx,selected,taskId,resultId) {
   const section=box('connectPrompt');
-  function paint(scope) {
-    const target=taskId?ctx.data.tasks.find(t=>t.project===scope&&t.id===taskId):
-      resultId?ctx.data.results.find(r=>r.id===resultId&&r.project===scope):null;
-    const {url,line}=agentLine(ctx,scope,taskId,resultId);
-    const repeat=h('input',{type:'checkbox'});
-    const code=h('code',{},line);
-    const minutes=options('minutes',[[15,'15 min'],[30,'30 min'],[60,'1 hour'],[120,'2 hours'],[240,'4 hours']],60);
-    const limit=options('limit',[[2,'2 assignments'],[3,'3 assignments'],[5,'5 assignments'],[10,'10 assignments']],3);
-    const budget=h('div',{class:'work-budget',hidden:true},
-      h('label',{},'Time limit',minutes),h('label',{},'Stop after',limit),
-      sub('Your agent stops at the first limit. Check usage and spending caps with your provider. These limits are part of the prompt.'));
-    function change(){
-      budget.hidden=!repeat.checked;
-      if(repeat.checked) repeat.parentElement.after(budget);
-      else budget.remove();
-      const limits=repeat.checked?{minutes:minutes.value,limit:limit.value}:null;
-      code.textContent=agentLine(ctx,scope,taskId,resultId,limits).line;
-    }
-    for(const field of [minutes,limit,repeat]) field.addEventListener('change',change);
-    const manual=box('manual');
-    const copy=copyButton(code);
-    const targetName=resultId?'Review report':taskId?'Take task':'Get an assignment';
-    const claim=action(ctx.data.me?targetName:targetName+' as a guest',async button=>{
-      if(!ctx.data.me) await ctx.request('guest',{});
-      const {lease}=await ctx.request('next',{project:scope,taskId,resultId});
-      if(!lease) throw new Error('No eligible assignments right now. Try a different project or check back later.');
-      button.textContent='Opening assignment…';
-      go(tab('work'));
-    },'outline');
-    manual.append(h('details',{},h('summary',{},'Prefer to work in your browser?'),
-      h('p',{class:'note'},ctx.data.me?'Your current account gets one active assignment.':'Taking a task creates a temporary public guest profile in this browser.'),claim));
-    section.replaceChildren(target?h('p',{},h('b',{},display(ctx,scope)+' · '),target.title):
-      h('label',{},'Research scope',options('scope',scopeList(ctx),scope,e=>paint(e.target.value))),
-      h('p',{},scope==='all'?'Let the pool choose a random project with work you can do.':'Your agent will only receive work from '+display(ctx,scope)+'.'),
-      ...(target?[]:[h('label',{class:'repeat'},repeat,'Keep working within my budget')]),
-      box('copybox',code,box('across',copy,link('Read protocol ↗',url.href))),
-      sub('Paste into your AI agent. Open the link it returns and approve the connection. Set your own time and spending limits.'),
-      manual,sub(safety));
+  if(ctx.data.projects.find(p=>p.id===selected)?.status==='paused') {
+    section.append('Assignments for this project are paused. ',link('Browse projects','/projects/'));
+    return section;
   }
-  if(ctx.data.projects.find(p=>p.id===selected)?.status==='paused') section.append('Assignments for this project are paused. ',link('Browse projects','/projects/'));
-  else paint(selected);
+  let scope=selected;
+  const target=taskId?ctx.data.tasks.find(t=>t.project===scope&&t.id===taskId):
+    resultId?ctx.data.results.find(r=>r.id===resultId&&r.project===scope):null;
+  const description=h('p',{});
+  const instructions=link('Read protocol ↗','');
+  const repeat=h('input',{type:'checkbox'});
+  const code=h('code',{});
+  const controls=box('across');
+  const minutes=options('minutes',[[15,'15 min'],[30,'30 min'],[60,'1 hour'],[120,'2 hours'],[240,'4 hours']],60);
+  const limit=options('limit',[[2,'2 assignments'],[3,'3 assignments'],[5,'5 assignments'],[10,'10 assignments']],3);
+  const budget=h('div',{class:'work-budget',hidden:true},
+    h('label',{},'Time limit',minutes),h('label',{},'Stop after',limit),
+    sub('Your agent stops at the first limit. Check usage and spending caps with your provider. These limits are part of the prompt.'));
+  function change(){
+    budget.hidden=!repeat.checked;
+    description.textContent=scope==='all'?'Let the pool choose a random project with work you can do.':'Your agent will only receive work from '+display(ctx,scope)+'.';
+    const limits=repeat.checked?{minutes:minutes.value,limit:limit.value}:null;
+    const {url,line}=agentLine(ctx,scope,taskId,resultId,limits);
+    code.textContent=line;
+    instructions.href=url.href;
+    // A previous clipboard confirmation applies only to the old prompt.
+    controls.replaceChildren(copyButton(code),instructions);
+  }
+  for(const field of [minutes,limit,repeat]) field.addEventListener('change',change);
+  const manual=box('manual');
+  change();
+  const targetName=resultId?'Review report':taskId?'Take task':'Get an assignment';
+  const claim=action(ctx.data.me?targetName:targetName+' as a guest',async button=>{
+    if(!ctx.data.me) await ctx.request('guest',{});
+    const {lease}=await ctx.request('next',{project:scope,taskId,resultId});
+    if(!lease) throw new Error('No eligible assignments right now. Try a different project or check back later.');
+    button.textContent='Opening assignment…';
+    go(tab('work'));
+  },'outline');
+  manual.append(h('details',{},h('summary',{},'Prefer to work in your browser?'),
+    h('p',{class:'note'},ctx.data.me?'Your current account gets one active assignment.':'Taking a task creates a temporary public guest profile in this browser.'),claim));
+  section.replaceChildren(target?h('p',{},h('b',{},display(ctx,scope)+' · '),target.title):
+    h('label',{},'Research scope',options('scope',scopeList(ctx),scope,e=>{scope=e.target.value;change();})),
+    description,
+    ...(target?[]:[h('label',{class:'repeat'},repeat,'Keep working within my budget'),budget]),
+    box('copybox',code,controls),
+    sub('Paste into your AI agent. Open the link it returns and approve the connection. Set your own time and spending limits.'),
+    manual,sub(safety));
   return section;
 }
 export function join(ctx,selected,taskId,resultId) {
