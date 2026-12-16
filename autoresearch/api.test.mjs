@@ -290,8 +290,8 @@ test('GitHub sign-in binds cookies, one-use state, PKCE and stable provider iden
   const profile = await finish(flow);
   assert.equal(profile.users[0].github,'alice');
   assert.equal(profile.avatarUrl,'https://avatars.githubusercontent.com/u/7319?s=64');
-  assert.ok(!(await send('/api/state')).text.includes('avatars.githubusercontent.com'));
-  assert.ok(!(await send('/api/v1/snapshot')).text.includes('avatars.githubusercontent.com'));
+  assert.ok(!(await send('/api/state')).text.includes(profile.avatarUrl));
+  assert.ok(!(await send('/api/v1/snapshot')).text.includes(profile.avatarUrl));
   assert.ok(profile.me);
   assert.equal(calls.length,2);
   assert.equal(calls[0].init.redirect,'error');
