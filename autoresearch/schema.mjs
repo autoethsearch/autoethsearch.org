@@ -35,8 +35,8 @@ export function validateProject(project) {
   text(project.name, 50, "name");
   text(project.summary, 180, "summary");
   text(project.repository, 109, "repository");
-  requireField(/^ethereum\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(project.repository),
-    "repository must be ethereum/<repository>");
+  requireField(project.repository === "leanEthereum/leanVM" || /^ethereum\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(project.repository),
+    "repository must be ethereum/<repository> or leanEthereum/leanVM");
   text(project.revision, 40, "revision");
   requireField(/^[0-9a-f]{40}$/.test(project.revision) && !/^0+$/.test(project.revision),
     "revision must be a full lowercase commit SHA");
