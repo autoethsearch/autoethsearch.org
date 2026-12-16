@@ -333,8 +333,17 @@ export function isSiteOrDocsChange(files: PrFile[]): boolean {
 }
 
 /** Root files (`/*`) and every platform path need a human maintainer (REQ-701, REQ-753). */
-export function isPlatformPath(path: string, policy: Policy): boolean {
+export function isPlatformPath(path: string, policy: Pick<Policy, "paths">): boolean {
   return !path.includes("/") || matchAny(path, policy.paths.platform) || matchAny(path, EXTRA_PLATFORM);
+}
+
+/** Only trusted policy can extend the ordinary GitHub contribution flow to platform code. */
+export function isSimplePlatformChange(files: PrFile[], policy: Pick<Policy, "paths">): boolean {
+  if (isSiteOrDocsChange(files)) return true;
+  return policy.paths.maintainer_development === true && files.length > 0
+    && files.every(f => f.status !== "renamed" || !!f.previous)
+    && withRenameSources(files).every(({ path }) => !isUnsafePath(path) && isPlatformPath(path, policy)
+      && !/^(?:baseline|decisions|findings|proofs|tasks|leads)\//.test(path));
 }
 
 export interface PathClassification {
@@ -439,6 +448,7 @@ export interface PrInput {
 
 export interface PrCheckResult {
   siteOrDocs: boolean;
+  simplePlatform: boolean;
   issues: Issue[];
   branch?: BranchInfo;
   paths: PathClassification;
@@ -466,8 +476,9 @@ export function checkOrgOnlyTick(body: string | undefined, branch: BranchInfo | 
 export function checkPr(input: PrInput, policy: Policy): PrCheckResult {
   const issues: Issue[] = [];
   const siteOrDocs = !input.filesIncomplete && isSiteOrDocsChange(input.files);
-  const branch = siteOrDocs ? undefined : parseBranch(input.branch);
-  if (siteOrDocs) {
+  const simplePlatform = !input.filesIncomplete && isSimplePlatformChange(input.files, policy);
+  const branch = simplePlatform ? undefined : parseBranch(input.branch);
+  if (simplePlatform) {
     if (!input.commits.length) issues.push(err("commits", "pr.commit-count", "expected at least one commit"));
   } else {
     issues.push(...checkPrNaming(input.branch, input.title, input.form, { taskKind: input.taskKind }));
@@ -476,13 +487,13 @@ export function checkPr(input: PrInput, policy: Policy): PrCheckResult {
   const orgs = policy.contentLint.upstream_orgs;
   issues.push(...lintNotifications(input.title, "PR title", orgs));
   if (input.body) issues.push(...lintNotifications(input.body, "PR body", orgs));
-  if (!siteOrDocs) issues.push(...checkOrgOnlyTick(input.body, branch));
+  if (!simplePlatform) issues.push(...checkOrgOnlyTick(input.body, branch));
   input.commits.forEach((c, i) => issues.push(...lintNotifications(c.message, `commit ${c.sha ?? i + 1}`, orgs)));
   const files = withRenameSources(input.files);
   if (input.filesIncomplete) issues.push(err("files", "paths.incomplete", "the PR changes more files than could be listed; split it"));
   issues.push(...checkTreeEntries(files));
   const paths = classifyPaths(files, policy);
-  issues.push(...checkFileSizes(files, policy, { platformBrand: siteOrDocs || (branch?.kind === "maintainer" && paths.platform.length > 0) }));
+  issues.push(...checkFileSizes(files, policy, { platformBrand: simplePlatform || (branch?.kind === "maintainer" && paths.platform.length > 0) }));
   const kind = branch && pathKind(branch, input.taskKind);
   if (kind) issues.push(...checkPaths(kind, files, policy, { finding: branch?.finding, review: branch?.review }));
   else if (branch && (branch.kind === "deliverable" || branch.kind === "finding" || branch.kind === "review") && !input.taskKind) {
@@ -491,6 +502,7 @@ export function checkPr(input: PrInput, policy: Policy): PrCheckResult {
   return {
     issues,
     siteOrDocs,
+    simplePlatform,
     branch,
     paths,
     platform: siteOrDocs || paths.platform.length > 0 || branch?.kind === "maintainer" || input.filesIncomplete === true,

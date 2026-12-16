@@ -3,6 +3,7 @@
 /.github/**              @0xFredrik @JerichoNow
 /infra/**                @0xFredrik @JerichoNow
 /api/**                  @0xFredrik @JerichoNow
+/autoresearch/**         @0xFredrik @JerichoNow
 /site/**                 @0xFredrik @JerichoNow
 /orchestrator/**         @0xFredrik @JerichoNow
 /checker/**              @0xFredrik @JerichoNow

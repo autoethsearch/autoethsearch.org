@@ -1,4 +1,4 @@
-// Post-merge audit of main (REQ-541, ADR 5093). Website and documentation squashes are
+// Post-merge audit of main (REQ-541, ADR 5093). Platform squashes are
 // exempt from trailers only when the complete change qualifies.
 //
 //   bun scripts/audit-main-trailers.ts [<rev-range>] [--json]
@@ -6,7 +6,8 @@
 //
 // Exit 0 when every commit passes, 1 when any fails, 2 on usage or git errors.
 import { spawnSync } from "node:child_process";
-import { checkMainCommits, isSiteOrDocsChange } from "../checker/src/pr.ts";
+import { parse } from "yaml";
+import { checkMainCommits, isSimplePlatformChange, isSiteOrDocsChange } from "../checker/src/pr.ts";
 
 export interface AuditRow {
   sha: string;
@@ -29,18 +30,28 @@ export function parseGitLog(out: string): { sha: string; message: string }[] {
 
 // Inspect the whole squash, including both sides of renames. A missing parent (e.g. a
 // shallow checkout) or unreadable diff cannot establish eligibility for the exception.
-function siteOrDocsSquash(sha: string, cwd: string): boolean {
+function platformSquash(sha: string, cwd: string): boolean {
   if (!/^[0-9a-f]{40}$/.test(sha)) return false;
   const diff = spawnSync("git", ["diff-tree", "-r", "--no-renames", "--name-only", "-z", `${sha}^`, sha, "--"], { cwd, encoding: "utf8" });
   if (diff.status !== 0 || diff.error || !diff.stdout.endsWith("\0")) return false;
-  return isSiteOrDocsChange(diff.stdout.slice(0, -1).split("\0").map((path) => ({ path })));
+  const files = diff.stdout.slice(0, -1).split("\0").map((path) => ({ path }));
+  if (isSiteOrDocsChange(files)) return true;
+  // Use the policy in force before this squash, even after development mode is switched off.
+  const prior = spawnSync("git", ["show", `${sha}^:policy/paths.yaml`], { cwd, encoding: "utf8" });
+  if (prior.status !== 0 || prior.error) return false;
+  try {
+    const paths = parse(prior.stdout);
+    return Array.isArray(paths?.platform) && isSimplePlatformChange(files, { paths });
+  } catch {
+    return false;
+  }
 }
 
 export function audit(commits: { sha: string; message: string }[], cwd = process.cwd()): AuditRow[] {
   return commits.map((c) => {
     const subject = c.message.split("\n")[0] ?? "";
     let issues = checkMainCommits([c]);
-    if (issues.length && /\(#\d+\)$/.test(subject) && siteOrDocsSquash(c.sha, cwd)) issues = [];
+    if (issues.length && /\(#\d+\)$/.test(subject) && platformSquash(c.sha, cwd)) issues = [];
     return { sha: c.sha, subject, ok: issues.length === 0, rules: issues.map((i) => i.rule) };
   });
 }

@@ -5,7 +5,7 @@ import { evaluateGate, type GateInput } from "../hygiene/gate.ts";
 
 const base = "a".repeat(40), head = "b".repeat(40);
 const author = { databaseId: 84518844, login: "0xFredrik" };
-const pr = { number: 5, head_ref: "m/board", head_sha: head, sameRepository: true,
+const pr = { developmentBase: { ref: "main", sha: base }, number: 5, head_ref: "m/board", head_sha: head, sameRepository: true,
   title: "site: improve board", body: "platform", state: "open", author_id: author.databaseId, author_login: author.login, changed_files: 1 };
 
 function fixture() {
@@ -42,6 +42,24 @@ it("binds the signature, roster, PR, outstanding reviews and main policy to the 
   }
 });
 
+it("checks a feature target independently of the trusted main policy", async () => {
+  const f = fixture();
+  const target = { ref: "m/ethereum-autoresearch", sha: "c".repeat(40) };
+  const check = () => signedMaintainerHead(f.reader, { sha: base, governance: f.governance }, { ...pr, developmentBase: target });
+  expect(await check()).toBe(false);
+  f.p.baseRefName = target.ref;
+  f.p.baseRefOid = target.sha;
+  expect(await check()).toBe(true);
+  f.p.baseRefOid = base;
+  expect(await check()).toBe(false);
+  f.p.baseRefOid = target.sha;
+  f.p.baseRefName = "another";
+  expect(await check()).toBe(false);
+  f.p.baseRefName = target.ref;
+  f.repository.ref.target.oid = target.sha;
+  expect(await check()).toBe(false);
+});
+
 const policy = loadPolicy(new URL("../../..", import.meta.url).pathname);
 const change = { path: "api/src/auth.ts", status: "modified" as const, bytes: 42 };
 const input: GateInput = {
@@ -58,7 +76,11 @@ it("allows platform work without recording approval and respects rollback", () =
     expect(evaluateGate(input, { ...policy, paths: { ...policy.paths, maintainer_development: value } }).reasons)
       .toContain("platform-approval-required");
   }
-  expect(evaluateGate({ ...input, commits: [{ sha: head, message: "missing trailers" }] }, active).conclusion).toBe("failure");
+  const plain = { ...input, pr: { ...input.pr, branch: "theme", body: "" },
+    files: [{ ...change, path: "autoresearch/public/theme.js" }],
+    commits: [{ sha: base, message: "Add theme" }, { sha: head, message: "Fix toggle" }] };
+  expect(evaluateGate(plain, active)).toMatchObject({ conclusion: "success", notes: ["maintainer-development"] });
+  expect(evaluateGate(plain, { ...policy, paths: { ...policy.paths, maintainer_development: false } }).conclusion).toBe("failure");
 });
 
 it("retains review for unverified branches, records, mixed PRs and rename sources", () => {

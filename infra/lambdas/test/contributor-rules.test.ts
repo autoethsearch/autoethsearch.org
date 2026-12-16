@@ -81,7 +81,12 @@ it("requires the whole diff, including rename sources, to qualify", () => {
   expect(check({ filesIncomplete: true }).reasons).toContain("paths");
   expect(check({ files: [{ ...readme, status: "renamed" }] }).conclusion).toBe("failure");
   expect(check({ files: [{ ...readme, status: "renamed", previous: "docs/overview.md" }] }).conclusion).toBe("success");
-  for (const path of ["baseline/R2/README.md", "reviews/REV-000001.md", "policy/paths.yaml", "site-tools/index.ts", "package.json"]) {
+  for (const path of ["policy/paths.yaml", "package.json", "autoresearch/server.mjs"]) {
+    const files = [readme, { path }];
+    expect(check({ files }).conclusion).toBe("success");
+    expect(check({ files, approvals: [] }).reasons).toEqual(["platform-approval-required"]);
+  }
+  for (const path of ["baseline/R2/README.md", "reviews/REV-000001.md", "site-tools/index.ts"]) {
     for (const files of [[readme, { path }], [{ ...readme, status: "renamed" as const, previous: path }]]) {
       expect(check({ files }).reasons).toEqual(expect.arrayContaining(["naming", "trailers"]));
     }

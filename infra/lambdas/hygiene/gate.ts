@@ -160,9 +160,8 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
     },
     policy,
   );
-  // Only research submissions need a form. Site/docs classification checks
-  // the complete diff, and m/ changes still require the platform checks.
-  if (!r.siteOrDocs && r.branch?.kind !== "maintainer" && input.pr.body.trim() === "") {
+  // Only research submissions need a form. Check the complete diff including rename sources.
+  if (!r.simplePlatform && r.branch?.kind !== "maintainer" && input.pr.body.trim() === "") {
     reasons.add("no-form");
     if (input.event === "pull_request") notes.push("no-form: the pull request body is blank. Edit the PR to add your task’s research form.");
   }
@@ -284,7 +283,7 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
   }
   const signedMaintainer = policy.paths.maintainer_development === true && input.verifiedDevelopmentHead === true
     && input.author.maintainer && !input.author.unverified && input.sameRepository === true
-    && (r.siteOrDocs || kind === "maintainer") && !input.filesIncomplete;
+    && (r.simplePlatform || kind === "maintainer") && !input.filesIncomplete;
   // Only an exact reconstruction of the scheduler's diff replaces the two
   // review requirements. All other validation and queue checks still apply.
   const expected = input.expectedBaseline;
@@ -303,8 +302,7 @@ export function evaluateGate(input: GateInput, policy: Policy): GateDecision {
   if (r.platform && !baseline && !input.approvals.some((a) => a.maintainer && a.user_id !== input.pr.author_id)) {
     // Platform development can proceed without a second maintainer. Never count the author
     // as a reviewer. Classify both sides of renames and keep research decisions independent.
-    const development = signedMaintainer && !r.approvalGated && r.paths.content.length === 0
-      && r.paths.platform.length > 0 && !r.paths.platform.some(path => /^(?:decisions|findings|proofs)\//.test(path));
+    const development = signedMaintainer && r.simplePlatform && !r.approvalGated;
     if (development) notes.push("maintainer-development");
     else reasons.add("platform-approval-required");
   }

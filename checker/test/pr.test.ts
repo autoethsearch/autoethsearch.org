@@ -53,14 +53,16 @@ describe("branches and trailers (REQ-541, §7.2)", () => {
     expect(rules(checkCommits([{ message: msg("TASK-000002") }], b))).toEqual(["pr.trailer-task"]);
     expect(rules(checkCommits([{ message: "s\n\nAgent: noslash\nTask: none\nSigned-off-by: x" }]))).toEqual(["pr.trailer-agent", "pr.trailer-dco"]);
   });
-  it("waives sign-off only for complete site, docs and root Markdown diffs", () => {
+  it("limits the sign-off waiver to site and docs when development mode is off", () => {
     const files = [{ path: "site/index.astro" }, { path: "docs/guide.md" }, { path: "README.md" }];
     const input = {
       branch: "m/docs", title: "docs: explain", files,
       commits: [{ message: "Explain\n\nAgent: none/none\nTask: none" }],
     };
     expect(checkPr(input, policy)).toMatchObject({ siteOrDocs: true, issues: [] });
-    const mixed = checkPr({ ...input, files: [...files, { path: "api/src/app.ts" }] }, policy);
+    const strict = { ...policy, paths: { ...policy.paths, maintainer_development: false } };
+    expect(checkPr(input, strict).issues).toEqual([]);
+    const mixed = checkPr({ ...input, files: [...files, { path: "api/src/app.ts" }] }, strict);
     expect(rules(mixed.issues)).toContain("pr.trailer-dco");
     const incomplete = checkPr({ ...input, filesIncomplete: true }, policy);
     expect(rules(incomplete.issues)).toEqual(expect.arrayContaining(["pr.trailer-dco", "paths.incomplete"]));

@@ -370,7 +370,7 @@ describe("hygiene re-evaluates on review events", () => {
   it("invokes development checks on both the PR and merge group, only for the verified head", async () => {
     const sha = "b".repeat(40);
     const { deps } = fake({
-      pr: { head_ref: "m/board", title: "site: improve board", sameRepository: true, state: "open" },
+      pr: { commits: 1, head_ref: "m/board", title: "site: improve board", sameRepository: true, state: "open" },
       gh: {
         listFiles: async () => [{ path: "api/src/board.ts", bytes: 42, status: "modified", binary: false }],
         listCommits: async () => [{ sha, message: "site: improve board\n\nAgent: codex/gpt-6\nTask: none\nSigned-off-by: A <a@users.noreply.github.com>\n" }],
