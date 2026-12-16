@@ -10,13 +10,13 @@
 }
 .xr-page [hidden] {display:none!important}
 .xr-page :where(div,section,a,button,input,select) {min-width:0}
-.xr-intro,.xr-row,.xr-line,.xr-count,.xr-map-top,.xr-key {
+.xr-intro,.xr-row,.xr-line,.xr-count {
   display:flex;
   flex-wrap:wrap;
   align-items:center;
   gap:8px 14px;
 }
-.xr-intro,.xr-row,.xr-count,.xr-map-top {justify-content:space-between}
+.xr-intro,.xr-row,.xr-count {justify-content:space-between}
 .xr-intro {align-items:end;gap:18px;padding-bottom:8px}
 .xr-copy {flex:1 1 36rem;max-width:54rem}
 .xr-copy>.xr-meta {font:650 13px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.1em;color:var(--accent)}
@@ -78,11 +78,11 @@
 .xr-tabs {margin-top:16px;gap:6px}
 .xr-tab {display:flex;align-items:center;gap:9px;color:var(--muted);font-size:15px;padding:8px 13px;border-radius:10px}
 .xr-tab span,.xr-lane h2 span {font:600 13px ui-monospace,monospace}
-.xr-tab:hover,.xr-pick:hover {background:var(--tint)}
+.xr-tab:hover {background:var(--tint)}
 .xr-tab[aria-pressed=true] {background:var(--ink);color:var(--panel)}
 .xr-count {min-height:48px}
 .xr-count button {font-size:14px}
-.xr-grid,.xr-lanes,.xr-split,.xr-atlas,.xr-index {
+.xr-grid,.xr-lanes,.xr-split {
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
   gap:18px;
@@ -98,23 +98,23 @@
 .xr-lane .xr-card .xr-row:last-child {padding-top:10px}
 .xr-lane .xr-row .xr-title,.xr-lane .xr-author,.xr-lane .xr-project,.xr-lane .xr-meta {font-size:14px}
 .xr-split {grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);align-items:start;gap:22px}
-.xr-stack,.xr-card,.xr-section,.xr-pin,.xr-entry,.xr-note,.xr-feature,.xr-dispatch,.xr-focus,.xr-evidence,.xr-empty {
+.xr-stack,.xr-card,.xr-section,.xr-pin,.xr-entry,.xr-note,.xr-feature,.xr-dispatch,.xr-empty {
   display:flex;
   flex-direction:column;
   gap:13px;
 }
 .xr-stack {gap:18px}
 .xr-stack:has(>.xr-card) {max-width:56rem}
-.xr-card,.xr-section,.xr-empty,.xr-feature,.xr-focus {
+.xr-card,.xr-section,.xr-empty,.xr-feature {
   background:var(--panel);
   border-radius:18px;
   border:1px solid var(--line);
   padding:clamp(20px,2.4vw,30px);
   box-shadow:0 3px 14px #31156a04;
 }
-.xr-section h2,.xr-focus h2 {font-size:26px;line-height:1.18;font-weight:650;letter-spacing:-.04em}
+.xr-section h2 {font-size:26px;line-height:1.18;font-weight:650;letter-spacing:-.04em}
 .xr-section h2 {margin-bottom:6px}
-.xr-card>.xr-row:last-child,.xr-grid .xr-section>.xr-line:last-child,.xr-evidence {margin-top:auto;border-top:1px solid var(--line);padding-top:15px}
+.xr-card>.xr-row:last-child,.xr-grid .xr-section>.xr-line:last-child {margin-top:auto;border-top:1px solid var(--line);padding-top:15px}
 .xr-card:has(>.xr-title:hover) {border-color:var(--accent)}
 .xr-card p,.xr-entry p,.xr-dispatch p,.xr-note p {font-size:16px}
 .xr-entry,.xr-dispatch {gap:9px}
@@ -130,40 +130,6 @@
 .xr-feature p {font-size:19px}
 .xr-feature .xr-project {font-size:17px}
 .xr-dispatch h3 {line-height:1.2}
-.xr-sky {
-  background:radial-gradient(ellipse at center,#423575 0%,transparent 64%),linear-gradient(140deg,#211843,#13172d);
-  color:#fff;
-  border-radius:18px;
-  padding:22px;
-  display:flex;
-  flex-direction:column;
-  justify-content:space-between;
-  align-items:stretch;
-  gap:6px;
-}
-.xr-sky .xr-hash {color:#dcd2ff}
-.xr-sky svg {width:100%;margin:auto;max-height:420px;overflow:visible}
-.xr-key {justify-content:center;gap:6px}
-.xr-sky [data-state] {--state:#d4d7e8}
-.xr-sky [data-state=open] {--state:#79e0ca}
-.xr-sky [data-state=leased] {--state:#92caff}
-.xr-sky [data-state=review] {--state:#ffd393}
-.xr-sky [data-state=done] {--state:#c8afff}
-.xr-sky .xr-pill {background:transparent;padding:4px 5px}
-.xr-boundary,.xr-orbit,.xr-spoke {fill:none;stroke:#ad95fe85;stroke-width:1.3}
-.xr-boundary {stroke-dasharray:3 7}
-.xr-spoke {stroke:#d9ceff99}
-.xr-node {cursor:pointer;outline:none}
-.xr-node .xr-halo {fill:#443877;stroke:transparent;stroke-width:2}
-.xr-node[aria-pressed=true] .xr-halo {stroke:var(--state);fill:#23194b}
-.xr-node:is(:hover,:focus-visible) .xr-halo {stroke:#fff;stroke-width:5}
-.xr-node .xr-dot {fill:var(--state)}
-.xr-node text {fill:#23194b;font:700 23px DM,sans-serif}
-.xr-badge {fill:#23194b;font:700 15px DM,sans-serif}
-.xr-index {gap:9px}
-.xr-pick {padding:12px 16px;display:flex;gap:14px;align-items:center;text-align:left;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:13px}
-.xr-pick span {font:600 14px ui-monospace,monospace;color:var(--accent)}
-.xr-pick[aria-pressed=true] {border-color:var(--accent);background:var(--tint);color:var(--accent)}
 :root[data-theme=dark] .xr-page {--xr-blue:#9ecaef;--xr-amber:#ffc889;--xr-violet:#c4aafe}
 @media(max-width:1080px) {
   .xr-lanes {grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -171,19 +137,18 @@
   .xr-split {grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
 }
 @media(max-width:800px) {
-  .xr-split,.xr-atlas,.xr-grid {grid-template-columns:1fr}
+  .xr-split,.xr-grid {grid-template-columns:1fr}
   .xr-filters input {flex-basis:100%}
   .xr-filters select {flex-grow:1}
   .xr-intro .lede {font-size:17px}
 }
 @media(max-width:600px) {
-  .xr-lanes,.xr-index {grid-template-columns:1fr}
+  .xr-lanes {grid-template-columns:1fr}
   .xr-lane-empty {padding:16px}
   .xr-page {gap:17px}
-  .xr-card,.xr-section,.xr-focus {padding:18px}
+  .xr-card,.xr-section {padding:18px}
   .xr-section .xr-card {padding:14px}
   .xr-tab {padding:7px 9px;font-size:14px;gap:6px}
-  .xr-sky {padding:16px 12px}
 }
 .xr-votes summary {cursor:pointer;color:var(--accent);font-weight:650;padding:10px 0}
 .xr-votes .xr-entry {margin-top:12px}
@@ -193,7 +158,7 @@
 .xr-form input,.xr-form textarea,.xr-form select {width:100%;font:inherit;font-weight:400;resize:vertical}
 .xr-card summary {cursor:pointer;color:var(--accent);font-weight:650}
 .xr-entry h3 {font-size:18px}
-.xr-section .xr-text,.xr-focus .xr-text {white-space:pre-wrap;overflow-wrap:anywhere}
+.xr-section .xr-text {white-space:pre-wrap;overflow-wrap:anywhere}
 .xr-more summary {cursor:pointer;color:var(--accent);font-weight:650;text-align:center;padding:12px 6px}
 .xr-more[open] summary {margin-bottom:8px}
 .xr-more>.xr-card+.xr-card {margin-top:18px}

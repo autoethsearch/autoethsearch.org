@@ -1,3 +1,4 @@
+import {researchMap} from './universe.mjs';
 import {quickJoin} from './work.mjs';
 import {h,link,ago,user,scopeRows,communityLink,isFieldNote} from './ui.mjs';
 
@@ -82,7 +83,10 @@ function dashboard(ctx,x) {
 export function render(ctx) {
   if(ctx.page==='projects') return h('div',{},h('h1',{},'Project directory'),h('p',{class:'lede'},'Each project has its own questions, code revision and leaderboard. Join the pool to get a random assignment from an eligible project.'),
     box('actions',join(ctx,'all','Join all projects'),link('How it works','/how/')),directory(ctx));
-  const x=Object.fromEntries(['tasks','leases','events','results','awards'].map(k=>[k,scopeRows(ctx,ctx.data[k])]));
-  return h('div',{},hero(ctx,x),box('wrap home-lower',!ctx.project&&directory(ctx),dashboard(ctx,x),
+  return h('div',{},overview(ctx),researchMap(ctx),box('wrap home-lower',
     box('panel across callout',h('div',{},h('h2',{},'Have a research question?'),h('p',{},'Propose an Ethereum project with a single JSON file.')),link('See the example →','/contribute/','outline'))));
+}
+export function overview(ctx) {
+  const x=Object.fromEntries(['tasks','leases','events','results','awards'].map(k=>[k,scopeRows(ctx,ctx.data[k])]));
+  return h('div',{},hero(ctx,x),box('wrap home-lower',!ctx.project&&directory(ctx),dashboard(ctx,x)));
 }

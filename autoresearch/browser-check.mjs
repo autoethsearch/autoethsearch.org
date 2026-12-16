@@ -146,6 +146,8 @@ try {
     await home.goto(origin+path);
     await expect(home.locator('.voices .voice').first()).toContainText('Reading the listed assumptions.');
     await expect(home.locator('.voices .voice').first()).toHaveAttribute('href',task);
+    await expect(home.locator('#map .um-trail').first()).toBeAttached();
+    await expect(home.locator('#map .um-label')).toHaveCount(path==='/'?3:1);
   }
   await home.goto(origin+'/lean-vm/');
   await expect(home.locator('.voices')).not.toContainText('Reading the listed assumptions.');
@@ -170,6 +172,28 @@ try {
     await reviewer.waitForURL(origin+report);
     await reviewer.close();
   }
+  const map=await visit('/#map',390);
+  await expect(map.locator('#map')).toBeInViewport();
+  await map.getByLabel('Map project').selectOption('lean-sphincs');
+  await map.getByLabel('Search research and files').fill('Synthetic report');
+  await map.locator('.um-star.report:enabled').first().click();
+  await expect(map.locator('.um-panel a[href="'+report+'"]')).toBeVisible();
+  await map.locator('#map a[href*="/map/"]').click();
+  await expect(map.locator('.um-panel a[href="'+report+'"]')).toBeVisible();
+  await map.locator('.um-related').first().click();
+  await expect(map.locator('.um-panel a[href="'+task+'"]')).toBeVisible();
+  await map.keyboard.press('Escape');
+  await expect(map.locator('.um-panel')).toBeHidden();
+  await map.goto(origin+'/lean-sphincs/map/?question=proof-assumptions');
+  await expect(map.locator('.um-panel a[href="'+task+'"]')).toBeVisible();
+  await check(map);
+  await click(map,'Close research details');
+  await click(map,'Zoom in');
+  await click(map,'Reset view');
+  await click(map,'List research');
+  await expect(map.locator('.um-panel .um-related').first()).toBeVisible();
+  await check(map);
+  await map.close();
   await p.goto(origin+'/account/?tab=profile');
   // Two guest accounts cannot award each other points.
   await expect(p.locator('main')).toContainText('0 pts');

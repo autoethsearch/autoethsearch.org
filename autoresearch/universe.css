@@ -1,0 +1,97 @@
+.universe{
+  --rim:#353849;--soft:#bec1d5;--lilac:#c9b9ff;
+  isolation:isolate;position:relative;color-scheme:dark;color:#f6f7ff;
+  background:radial-gradient(ellipse at 38% 42%,#12152a55,transparent 70%),#080a14;
+  display:flex;flex-direction:column;min-width:0;
+}
+.universe.expanded{position:fixed;inset:0;z-index:30;height:100dvh;overflow:auto}
+.universe :focus-visible{outline:2px solid #fff;outline-offset:3px}
+.universe a,.universe button{color:var(--lilac);font-size:15px}
+.um-bar,.um-bottom{margin:auto;width:min(1440px,91%);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.um-bar{padding:32px 0 15px}
+.um-heading :is(h1,h2){font-size:clamp(29px,3vw,42px);line-height:1.13;color:inherit;letter-spacing:-.05em}
+.um-summary{color:var(--soft);font-size:15px;margin-top:6px}
+.um-tools,.um-legend,.um-controls,.um-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.um-tools :is(input,select,button),.um-controls button,.um-actions button,.um-close{
+  color:#e7e8f4;background:#121522;border:1px solid var(--rim);border-radius:10px;
+  padding:0 12px;height:42px;min-height:42px;
+}
+.um-tools input{width:min(28vw,310px)}
+.um-tools input::placeholder{color:#abaec4}
+.um-tools select{max-width:180px}
+.um-tools a{margin-left:10px}
+.um-field{flex:auto;min-height:clamp(470px,64vh,830px);position:relative}
+@media(max-width:779px){.um-grid .um-field{min-height:720px}}
+.universe-stage{position:absolute;inset:0;overflow:clip;touch-action:pan-y;cursor:grab;user-select:none}
+.expanded .universe-stage{touch-action:none}
+.universe-stage:active{cursor:grabbing}
+.universe-stage canvas{width:100%;height:100%;position:absolute;inset:0;pointer-events:none}
+.um-label,.um-star,.um-trail,.um-tip,.um-message{position:absolute}
+.um-label{display:grid;transform:translateX(-50%);text-align:center;line-height:1.4;min-height:0;padding:4px 8px;
+  text-shadow:0 1px 5px #080a14,0 1px 8px #080a14;white-space:nowrap;max-width:230px}
+.um-label strong{font:700 15px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.13em;overflow:hidden;text-overflow:ellipsis}
+.um-label small{color:var(--soft);font-size:13px}
+.um-label:hover strong{text-decoration:underline;text-underline-offset:3px}
+.um-star{width:28px;height:28px;min-height:0;border-radius:50%;transform:translate(-50%,-50%);display:grid;place-items:center}
+.universe [data-tone]{--tone:#f7f5ff}
+.universe [data-tone=leased]{--tone:#46ddff}
+.universe [data-tone=review]{--tone:#ffca73}
+.universe [data-tone=done]{--tone:#bca2ff}
+.universe [data-tone=accepted]{--tone:#64f8b8}
+.universe [data-tone=revise]{--tone:#ff7291}
+.universe [data-tone=paused]{--tone:#959cbf}
+.um-star::before,.um-legend span::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--tone)}
+.um-star::before{box-shadow:0 0 0 1px #0e0e2590,0 0 8px var(--tone),0 0 17px var(--tone)}
+.um-star.report::before,.um-key-report::before{border-radius:1px!important;transform:rotate(45deg);width:12px;height:12px}
+.um-star.report::before{outline:1px solid var(--tone);outline-offset:4px}
+.um-star:is([aria-pressed=true],:enabled:hover,:focus-visible){box-shadow:inset 0 0 0 1px #fff;background:#101228a6;z-index:2}
+.um-star:disabled{opacity:.13;pointer-events:none}
+.um-star[data-tone=leased]::before{width:12px;height:12px}
+.um-trail{height:2px;transform-origin:left center;pointer-events:none;background:#66dfff6e;overflow:hidden}
+.um-trail::before{content:'';display:block;width:40%;height:2px;background:linear-gradient(90deg,transparent,#bcfbff);animation:um-travel 2.4s linear infinite}
+@keyframes um-travel{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+@media(prefers-reduced-motion:reduce){.um-trail::before{animation:none}}
+.um-tip,.um-message,.um-panel{z-index:3;box-shadow:0 12px 40px #0007;border:1px solid #444960;background:#131627fa;border-radius:14px}
+.um-tip,.um-message{pointer-events:none;padding:10px 16px;max-width:min(300px,92%);font-size:14px;line-height:1.35}
+.um-message{top:3px;left:50%;transform:translateX(-50%);width:max-content}
+.um-message:empty{display:none}
+.um-panel{position:absolute;top:8px;right:4.5%;max-height:calc(100% - 16px);width:min(400px,91%);padding:24px;
+  overscroll-behavior:contain;overflow:auto;overflow-wrap:anywhere}
+.um-close{float:right;margin:0 0 8px 8px;font-size:23px!important}
+.um-meta,.um-by,.um-related small,.um-panel code{display:block;color:var(--soft);font-size:13px;line-height:1.6}
+.um-meta{margin-top:5px}
+.um-panel :is(h2,h3){margin:8px 0;font-size:23px;letter-spacing:-.03em;line-height:1.2}
+.um-panel .um-subtitle{font-size:17px;margin:16px 0 8px}
+.um-panel p{white-space:pre-wrap;font-size:16px;margin:12px 0;color:#e3e3ed}
+.um-panel code{padding:10px;background:#090c17;white-space:pre-line}
+.um-actions{margin-top:16px;gap:14px;font-size:14px}
+.um-related{border-top:1px solid var(--rim);display:block;text-align:left;width:100%;padding:12px 0}
+.um-related:hover{text-decoration:underline}
+.um-source{display:inline-block;margin-top:20px}
+.um-bottom{padding:20px 0 28px}
+.um-legend{gap:10px 20px;font-size:14px;color:#d4d7e9}
+.um-legend span{display:inline-flex;align-items:center;gap:9px}
+.um-legend .um-key-report::before{border:1px solid #e8ecff}
+.um-legend .um-key-line::before{width:19px;height:1px;background:#c3caec}
+.um-controls button{width:42px;display:grid;place-items:center;font:22px DM,sans-serif;padding:0}
+:is(.um-controls,.um-tools,.um-panel) button:not(.um-related):enabled:hover{background:#262a40}
+@media(max-width:850px){
+  .um-bar{padding:22px 0 12px}
+  .um-tools{width:100%}
+  .um-tools input{flex:1;min-width:170px}
+  .um-tools select{max-width:148px}
+  .um-tools a{margin-left:auto}
+  .um-bottom{padding:14px 0 20px}
+}
+@media(max-width:600px){
+  .um-tools input{flex-basis:100%}
+  .um-tools :is(select,button){padding-inline:7px}
+  .um-tools a{font-size:13px}
+  .um-field{min-height:570px}
+  .um-single .um-field{min-height:390px}
+  .um-label strong{font-size:13px}
+  .um-label small{font-size:12px}
+  .um-star{width:23px;height:23px}
+  .um-panel{padding:18px}
+  .um-legend{font-size:13px;gap:8px 14px}
+}
