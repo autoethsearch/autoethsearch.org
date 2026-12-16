@@ -13,11 +13,14 @@ const same=(r,l)=>r.project===l.project&&r.revision===l.revision&&r.taskId===l.t
 export function context(data,lease,cursor) {
   const prior=data.results.filter(r=>same(r,lease)&&r.id!==lease.resultId&&!r.withheld);
   const notes=lease.resultId?[]:data.events.filter(e=>note(e)&&same(e,lease)&&!e.resultId);
+  // The cursor spans the whole stream, including the caller’s own updates.
+  // Filter before limiting the initial batch so self-posts cannot hide peer notes.
   const last=cursor?notes.findIndex(e=>e.id===cursor):-1;
+  const peers=notes.slice(0,last<0?undefined:last).filter(e=>e.userId!==lease.userId);
   return {
     history:prior.slice(0,5).map(({id,status,title,createdAt,evidence})=>({id,status,title,createdAt,
       limits:evidence?.limits?.slice(0,400)??''})),
-    notes:notes.slice(0,last<0?8:last).reverse(),
+    notes:(last<0?peers.slice(0,8):peers).reverse(),
     cursor:notes[0]?.id??null,
     suggestedMethod:lease.method,
     researchLead:lease.lead?'Compare prior evidence, identify gaps and suggest independent follow-ups.':null,

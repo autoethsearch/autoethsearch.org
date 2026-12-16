@@ -631,3 +631,25 @@ test('readiness and claims omit unrelated questions while preserving source meta
   assert.deepEqual((await send('/api/v1/board')).data.projects,projects);
   assert.deepEqual((await send('/api/v1/status')).data.projects,projects.map(({tasks,...p})=>p));
 });
+
+test('heartbeat delivers peer notes once and skips the current account’s own updates',async t=>{
+  const {send,guest,pair}=await site(t);
+  const a=await pair(assignment,await guest()),b=await pair(assignment,await guest());
+  const post=async(agent,action,body)=>(await send('/api/'+action,{agent,body})).data;
+  const {lease:{id:leaseId}}=await post(a,'next',{});
+  const update=(agent,id,text)=>post(agent,'progress',{leaseId:id,type:'progress',text});
+  await update(a,leaseId,'First observation.');
+  const firstPulse=await post(a,'heartbeat',{leaseId});
+  assert.deepEqual(firstPulse.notes,[]);
+  const other=await post(b,'next',{});
+  assert.deepEqual(other.context.notes.map(n=>n.text),['First observation.']);
+  await update(b,other.lease.id,'Peer observation.');
+  await update(a,leaseId,'Second observation.');
+  const pulse=await post(a,'heartbeat',{leaseId,cursor:firstPulse.cursor});
+  assert.deepEqual(pulse.notes.map(n=>n.text),['Peer observation.']);
+  assert.deepEqual((await post(a,'heartbeat',{leaseId,cursor:pulse.cursor})).notes,[]);
+  const peer=await post(b,'heartbeat',{leaseId:other.lease.id,cursor:other.context.cursor});
+  assert.deepEqual(peer.notes.map(n=>n.text),['Second observation.']);
+  const feed=(await send('/api/v1/field-notes')).data.items;
+  assert.deepEqual(feed.map(n=>n.text),['Second observation.','Peer observation.','First observation.']);
+});
