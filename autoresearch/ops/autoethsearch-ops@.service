@@ -1,0 +1,12 @@
+[Unit]
+Description=Autoethsearch %i maintenance
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/share/autoethsearch
+EnvironmentFile=%h/.config/autoethsearch/%i.ops
+ExecStart=/usr/bin/flock -s -w 120 .deploy.lock /bin/bash bundle/autoresearch/ops/run.sh %i
+UMask=0077
+NoNewPrivileges=yes
+TimeoutStartSec=10min
