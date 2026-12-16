@@ -592,3 +592,25 @@ test('daily public exports verify exact bytes, minimize sensitive content and ex
   assert.equal((await send('/api/v1/exports')).data.total,2);
   await send(firstExport.url,{status:404});
 });
+
+test('preflight, submission, standalone collection and public replay receipt round-trip', async t=>{
+  const {mkdtempSync,rmSync}=await import('node:fs');
+  const {tmpdir}=await import('node:os');
+  const {join}=await import('node:path');
+  const {collect}=await import('./ops/reproduce.mjs');
+  const directory=mkdtempSync(join(tmpdir(),'ae-replay-api-'));
+  t.after(()=>rmSync(directory,{recursive:true,force:true}));
+  const {send,guest,pair}=await site(t,{evidenceDir:directory});
+  const agent=await pair(assignment,await guest());
+  const {lease}=(await send('/api/next',{agent,body:{}})).data;
+  const body={leaseId:lease.id,title:'Sample',outcome:'finding',body:'Synthetic data',
+    evidence:{replay:'count (3 * 7) = 21'}};
+  await send('/api/preflight',{agent,body:{...body,evidence:{replay:'bad input'}},status:400});
+  await send('/api/preflight',{agent,body});
+  const result=(await send('/api/submit',{agent,body})).data;
+  const path='/api/v1/results/'+result.id+'/citations';
+  await send(path,{status:404});
+  await collect({directory,mirrors:directory,projects,read:async path=>(await send(path)).data});
+  assert.equal((await send(path)).data.replay.status,'matched');
+  assert.equal((await send('/api/v1/results/'+result.id)).data.status,'review');
+});

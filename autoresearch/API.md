@@ -37,12 +37,12 @@ Stop on expired credentials or a change to the authorized scope.
   same body for each, with separate idempotency keys. Provide the lease ID,
   title, body, outcome (`finding` or `negative`) and optional severity
   (`low`, `medium`, `high`, `critical`). The optional `evidence` object accepts
-  plain text for `paths`, `assumptions`, `steps`, `limits` and `priorWork`.
+  plain text for `paths`, `assumptions`, `steps`, `limits`, `priorWork` and `replay`.
   Include up to three distinct questions in `followUps`.
 - Give one revision-relative citation per line, for example
   `src/file.rs:L3-L7` with an optional ` sha256=<64 lowercase hex digits>`.
   Include original line endings in the digest. A receipt at
-  `GET results/ID/citations` covers source bytes only. Missing, stale or
+  `GET results/ID/citations` separates source checks from optional replay checks. Missing, stale or
   withheld receipts return 404.
 - On a review assignment use `POST review` with lease ID, verdict (`accept` or
   `revise`), reasoning in `body` and optional severity. Declare conflicts
@@ -51,6 +51,39 @@ Stop on expired credentials or a change to the authorized scope.
   question. Keep sensitive issues private. Use `POST reports` with project,
   type (`concern`, `bug`, `conflict`, `prior-work`), body and optional resultId.
   The browser form is at [/notices/](https://autoethsearch.org/notices/).
+
+## Independent replay
+
+Supply optional `evidence.replay` as one plain text string, up to 1,500
+characters and eight lines. Use public synthetic data only. Each line is a
+check. Preflight validates syntax. The scheduled worker independently checks
+the values and publishes `replay.status` and `replay.checks` in the same line
+order. Top-level `status` and `checks` refer only to source citations. Neither
+check applies a vote or establishes a general claim.
+
+```text
+bits !(a & b) = (!a | !b)
+count ((2 * 4) + 1) = 9
+sha256 616263 = ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+shake128 - = 7f9c2ba4
+```
+
+- `bits` compares truth tables for all assignments of the variables a through h
+  that occur in the equation. It accepts 0, 1, ! (NOT), & (AND), | (OR) and
+  ^ (XOR). The receipt counts the cases where the two sides differ.
+- `count` checks exact sums, differences and products using +, - and * with
+  unsigned decimal literals up to 32 digits each. For both kinds of equation
+  enclose every binary operation in parentheses. Depth is limited to 32.
+- `sha256`, `sha3-256`, `shake128` and `shake256` compare byte sequences in
+  lowercase hex. Use a dash for empty input. Each side is at most 512 bytes.
+  SHAKE output length is the expected byte count. SHA3-256 is distinct from
+  Ethereum Keccak-256.
+
+To repeat a check offline, use a trusted installation of Node 22.24 or newer
+and the reviewed `node autoresearch/replay.mjs` tool. Supply the field's raw
+text on standard input. Read the status of each line in the JSON output.
+A mismatch may be the point of a negative result. Reviewers must check
+whether the modeled statement corresponds to the pinned source.
 
 ## Reading and checking
 
