@@ -22,6 +22,10 @@ export function accounts(db,{ origin, github, now=Date.now, request=fetch }) {
     ) STRICT;
     CREATE TABLE IF NOT EXISTS sessions (digest TEXT PRIMARY KEY, userId TEXT REFERENCES users(id), expires INTEGER) STRICT;
     CREATE TABLE IF NOT EXISTS oauth (state TEXT PRIMARY KEY, verifier TEXT NOT NULL, expires INTEGER) STRICT;
+    CREATE TABLE IF NOT EXISTS login_context (
+      state TEXT PRIMARY KEY REFERENCES oauth(state) ON DELETE CASCADE,
+      connect TEXT, guestSession TEXT, expires INTEGER NOT NULL
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS agents (
       id TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL, name TEXT NOT NULL, project TEXT NOT NULL,
       userId TEXT REFERENCES users(id), expires INTEGER NOT NULL, createdAt TEXT NOT NULL, target TEXT, result TEXT, pin TEXT
@@ -34,7 +38,7 @@ export function accounts(db,{ origin, github, now=Date.now, request=fetch }) {
   const set = (res,key,value,seconds)=>res.appendHeader('Set-Cookie',
     prefix+key+'='+value+'; HttpOnly; SameSite=Lax; Path=/; Max-Age='+seconds+(secure?'; Secure':''));
   function clearExpired() {
-    for(const table of ['sessions','oauth','agents']) query('DELETE FROM '+table+' WHERE expires<=?').run(now());
+    for(const table of ['sessions','login_context','oauth','agents']) query('DELETE FROM '+table+' WHERE expires<=?').run(now());
   }
   function session(req,res,id) {
     const key = token();
@@ -61,7 +65,15 @@ export function accounts(db,{ origin, github, now=Date.now, request=fetch }) {
     if (url.pathname==='/login/github') {
       clearExpired();
       const state=token(), verifier=token();
+      const connect=url.searchParams.get('connect');
+      check(connect===null||(/^[a-f0-9-]{36}$/.test(connect)&&query(
+        'SELECT 1 FROM agents WHERE id=? AND userId IS NULL AND expires>?').get(connect,now())),
+        400,'Invalid connection request.');
+      const guestSession=url.searchParams.get('upgrade')==='1'?hash(cookie(req,prefix+'session')):null;
+      if(guestSession) check(query(`SELECT 1 FROM sessions s JOIN users u ON u.id=s.userId WHERE s.digest=?
+        AND s.expires>? AND u.providerId IS NULL AND u.demo=0`).get(guestSession,now()),403,'A current guest session is required.');
       query('INSERT INTO oauth VALUES(?,?,?)').run(hash(state),verifier,now()+600000);
+      query('INSERT INTO login_context VALUES(?,?,?,?)').run(hash(state),connect,guestSession,now()+600000);
       set(res,'state',state,600);
       return redirect(res,'https://github.com/login/oauth/authorize?'+new URLSearchParams({
         client_id:github.id,redirect_uri:callback,state,scope:'',code_challenge:hash(verifier),code_challenge_method:'S256'
@@ -69,8 +81,9 @@ export function accounts(db,{ origin, github, now=Date.now, request=fetch }) {
     }
     const state=url.searchParams.get('state'), code=url.searchParams.get('code');
     check(state && state===cookie(req,prefix+'state') && code,403,'Sign-in could not be verified. Start again from Account.');
+    const context=query('SELECT * FROM login_context WHERE state=?').get(hash(state));
     const flow=query('DELETE FROM oauth WHERE state=? AND expires>? RETURNING verifier').get(hash(state),now());
-    check(flow,403,'Sign-in expired. Start again from Account.');
+    check(flow&&context,403,'Sign-in expired. Start again from Account.');
     set(res,'state','',0);
     const get=async (target,init)=>{
       const response=await request(target,{...init,signal:AbortSignal.timeout(9000),redirect:'error'});
@@ -87,16 +100,66 @@ export function accounts(db,{ origin, github, now=Date.now, request=fetch }) {
     check(Number.isSafeInteger(profile.id) && typeof profile.login==='string',502,'Missing public GitHub identity.');
     const login=line(profile.login,50), provider=String(profile.id);
     // Only the stable provider ID can reopen an account. Handles may be reassigned.
-    query('UPDATE users SET github=NULL WHERE github=? AND providerId<>?').run(login,provider);
-    const account=query(`INSERT INTO users (id,name,bio,createdAt,providerId,github) VALUES(?,?,'',?,?,?)
-      ON CONFLICT(providerId) DO UPDATE SET github=excluded.github RETURNING id`)
-      .get(randomUUID(),login,new Date(now()).toISOString(),provider,login);
-    session(req,res,account.id);
-    return redirect(res,'/account/');
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if(context.guestSession) {
+        const owner=query('SELECT userId FROM sessions WHERE digest=? AND expires>?').get(context.guestSession,now());
+        check(owner && context.guestSession===hash(cookie(req,prefix+'session')),403,'The guest session changed.');
+        check(!query('SELECT 1 FROM users WHERE providerId=?').get(provider),409,
+          'That GitHub account already exists. Your guest work is unchanged. Sign in separately.');
+      }
+      query('UPDATE users SET github=NULL WHERE github=? AND providerId<>?').run(login,provider);
+      let account;
+      if(context.guestSession) {
+        account=query(`UPDATE users SET github=?,providerId=? WHERE id=(SELECT userId FROM sessions WHERE digest=?)
+          AND providerId IS NULL AND demo=0 RETURNING id`).get(login,provider,context.guestSession);
+        check(account,409,'The original guest account is unavailable.');
+        // Prior guest clients cannot silently acquire verified voting privileges.
+        query('DELETE FROM agents WHERE userId=?').run(account.id);
+        query('DELETE FROM sessions WHERE userId=?').run(account.id);
+      } else {
+        account=query(`INSERT INTO users (id,name,bio,createdAt,providerId,github) VALUES(?,?,'',?,?,?)
+          ON CONFLICT(providerId) DO UPDATE SET github=excluded.github RETURNING id`)
+          .get(randomUUID(),login,new Date(now()).toISOString(),provider,login);
+      }
+      session(req,res,account.id);
+      db.exec('COMMIT');
+    } catch(error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+    return redirect(res,context.connect?'/connect/'+context.connect+'/':'/account/');
+  }
+  function sessions(req,id) {
+    const current=hash(cookie(req,prefix+'session'));
+    return query('SELECT digest,expires FROM sessions WHERE userId=? AND expires>? ORDER BY expires DESC')
+      .all(id,now()).map(row=>({id:hash('session:'+row.digest),current:row.digest===current,
+        createdAt:new Date(row.expires-7*day*1000).toISOString(),expires:new Date(row.expires).toISOString()}));
   }
   const agentFields = 'id,name,project,target,result,createdAt,expires';
   return {
-    identify, login, clearExpired,
+    identify, login, clearExpired, sessions,
+    refresh(req,res,id) {
+      session(req,res,id);
+      return {ok:true};
+    },
+    endSession(req,res,id,sessionId) {
+      const current=hash(cookie(req,prefix+'session'));
+      for(const row of query('SELECT digest FROM sessions WHERE userId=? AND expires>?').all(id,now())) {
+        if(hash('session:'+row.digest)===sessionId) {
+          query('DELETE FROM sessions WHERE userId=? AND digest=?').run(id,row.digest);
+          if(row.digest===current) set(res,'session','',0);
+          return {ok:true};
+        }
+      }
+      check(false,404,'Session not found.');
+    },
+    renew(userId,id) {
+      const renewal=query('UPDATE agents SET expires=? WHERE id=? AND userId=? AND expires>? RETURNING expires')
+        .get(now()+7*day*1000,id,userId,now());
+      check(renewal,404,'Active connection not found.');
+      return {id,expires:renewal.expires};
+    },
     guest(req,res) {
       clearExpired();
       const id=randomUUID();
@@ -110,7 +173,8 @@ export function accounts(db,{ origin, github, now=Date.now, request=fetch }) {
       query('DELETE FROM sessions WHERE digest=?').run(hash(cookie(req,prefix+'session')));
       set(res,'session','',0);
     },
-    publicUsers:()=>query('SELECT id,name,bio,createdAt,github,demo FROM users ORDER BY createdAt DESC').all(),
+    publicUsers:()=>query('SELECT id,name,bio,createdAt,github,demo,providerId IS NOT NULL AS verified FROM users ORDER BY createdAt DESC')
+      .all().map(row=>({...row,verified:!!row.verified})),
     agents:id=>query('SELECT '+agentFields+' FROM agents WHERE userId=? AND expires>? ORDER BY createdAt DESC').all(id,now()),
     start({name,project,taskId,resultId,pin}) {
       clearExpired();

@@ -6,6 +6,7 @@ import { once } from 'node:events';
 import { gunzipSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 import { application } from './serve.mjs';
+import { Engine } from './engine.mjs';
 
 const origin = 'https://preview.example';
 const first = 'lean-sphincs', second = 'lean-xmss';
@@ -72,7 +73,7 @@ async function site(t, options={}) {
     if (user) await send('/api/pair/approve',{...user,body:{id}});
     return {...data,id};
   }
-  return {send,guest,pair};
+  return {send,guest,pair,db};
 }
 
 test('preview serves isolated assets, scoped protocols, compressed state and no server source', async t=>{
@@ -207,8 +208,17 @@ test('agent writes stay bound to the exact approved project, task, owner and key
 });
 
 test('one API round trip from guest pairing to blind review, awards and a new question', async t=>{
-  const {send,guest,pair} = await site(t);
-  const author = await guest(), reviewer = await guest(), peer = await guest();
+  let n=100;
+  const {send,guest,pair} = await site(t,{github:{id:'app',secret:'fake'},request:async target=>
+    Response.json(target.endsWith('/user')?{login:'r'+n,id:n++}:{access_token:'test',scope:''})});
+  const verified=async()=>{
+    const start=await send('/login/github',{status:303});
+    const state=new URL(start.headers.location).searchParams.get('state');
+    const login=await send('/auth/github/callback?code=ok&state='+state,{browser:cookie(start,'state'),status:303});
+    const browser=cookie(login);
+    return {browser,id:(await send('/api/state',{browser})).data.me};
+  };
+  const author = await guest(), reviewer = await verified(), peer = await verified();
   const agent = await pair(assignment,author);
   const {lease} = (await send('/api/next',{agent,body:{}})).data;
   const report = {leaseId:lease.id,project:second,userId:peer.id,points:999,title:'Scope evidence',
@@ -351,4 +361,138 @@ test('Atom emits stable public events, escaped contributor text and links to the
   }
   time+=1000;
   assert.equal((await send('/activity.xml')).text,feed.text);
+});
+
+test('upgrading a guest in place preserves work and pending pairings without upgrading old credentials', async t=>{
+  const {send,guest,pair}=await site(t,{
+    github:{id:'app',secret:'fake'},request:async target=>
+      Response.json(target.endsWith('/user')?{login:'alice',id:7329}:{access_token:'test',scope:''}),
+  });
+  const owner=await guest(),other=await guest();
+  const old=await pair({project:'all'},owner),pending=await pair({project:first});
+  const {lease}=(await send('/api/next',{agent:old,body:{}})).data;
+  assert.equal((await send('/api/state',owner)).data.browserLeaseId,null);
+  await send('/login/github?connect=https://example.com',{status:400});
+  const start=await send('/login/github?upgrade=1&connect='+pending.id,{...owner,status:303});
+  const finish=(response,user,status=303)=>send('/auth/github/callback?code=ok&state='+
+    new URL(response.headers.location).searchParams.get('state'),{
+      browser:cookie(response,'state')+'; '+(user?.browser??''),status,
+    });
+  const login=await finish(start,owner);
+  assert.equal(login.headers.location,'/connect/'+pending.id+'/');
+  await send('/api/next',{agent:old,body:{},status:401});
+  assert.equal((await send('/api/state',owner)).data.me,null);
+  const github={browser:cookie(login)};
+  const state=(await send('/api/state',github)).data;
+  assert.equal(state.me,owner.id);
+  assert.equal(state.users.find(u=>u.id===owner.id).verified,true);
+  assert.equal(state.browserLeaseId,lease.id);
+  assert.equal(state.sessions.length,1);
+  assert(state.sessions[0].current);
+  assert(!github.browser.includes(state.sessions[0].id));
+  await send('/api/pair/approve',{...github,body:{id:pending.id}});
+  assert.equal((await send('/api/pair/status',{agent:pending})).data.approved,true);
+  await send('/api/pair/renew',{...github,body:{id:pending.id}});
+  await send('/api/pair/renew',{...other,body:{id:pending.id},status:404});
+  const duplicate=await send('/login/github?upgrade=1',{...other,status:303});
+  await finish(duplicate,other,409);
+  assert.equal((await send('/api/state',other)).data.me,other.id);
+  const second=await finish(await send('/login/github',{status:303}));
+  const sessions=(await send('/api/v1/auth/sessions',github)).data.items;
+  assert.equal(sessions.length,2);
+  const id=sessions.find(s=>!s.current).id;
+  await send('/api/sessions/revoke',{...other,body:{id},status:404});
+  await send('/api/sessions/revoke',{...github,body:{id}});
+  await send('/api/v1/me',{browser:cookie(second),status:401});
+  const fresh=await send('/api/auth/refresh',{...github,body:{}});
+  await send('/api/v1/me',{...github,status:401});
+  assert.equal((await send('/api/v1/me',{browser:cookie(fresh)})).data.me,owner.id);
+});
+
+test('idempotent writes, note cursors, and withdrawals round trip through the versioned API', async t=>{
+  const {db,send,guest}=await site(t);
+  const owner=await guest(),peer=await guest();
+  const headers={'Idempotency-Key':'assignment-1'};
+  const a=await send('/api/v1/next',{...owner,headers,body:assignment});
+  const b=await send('/api/next',{...owner,headers,body:assignment});
+  assert.deepEqual(a.data,b.data);
+  const leaseId=a.data.lease.id;
+  assert.equal(a.data.context.suggestedMethod,a.data.lease.method);
+  const c=await send('/api/next',{...peer,headers,body:assignment});
+  assert.notEqual(c.data.lease.id,leaseId);
+  assert.notEqual(c.data.lease.method,a.data.lease.method);
+  await send('/api/next',{...owner,headers,body:{project:first},status:409});
+  await send('/api/extend',{...owner,headers,body:{leaseId},status:409});
+  headers['Idempotency-Key']='extension-1';
+  for(let n=0;n<2;n++) {
+    const {data}=await send('/api/extend',{...owner,headers,body:{leaseId}});
+    assert.equal(data.extensions,1);
+  }
+  await send('/api/progress',{...peer,body:{leaseId:c.data.lease.id,type:'approach',text:'Reading the definitions.'}});
+  const pulse=(await send('/api/v1/heartbeat',{...owner,body:{leaseId}})).data;
+  assert.equal(pulse.notes[0].type,'approach');
+  assert.equal(pulse.signal,'active');
+  assert.equal((await send('/api/heartbeat',{...owner,body:{leaseId,cursor:pulse.cursor}})).data.notes.length,0);
+  assert.equal((await send('/api/v1/me/attention',owner)).data.total,1);
+  assert.equal((await send('/api/v1/me/attention?project='+second,owner)).data.total,0);
+  const body={leaseId,title:'Title',body:'Private withdrawal example.',outcome:'negative'};
+  const preflight=await send('/api/preflight',{...owner,body});
+  assert(preflight.data.ok&&preflight.data.warnings.length);
+  headers['Idempotency-Key']='report-1';
+  const submitted=await send('/api/v1/submit',{...owner,headers,body});
+  const resultId=submitted.data.id;
+  assert.equal((await send('/api/submit',{...owner,headers,body})).data.id,resultId);
+  assert.equal((await send('/api/v1/results/'+resultId)).data.id,resultId);
+  await send('/api/v1/results/'+resultId+'?project='+second,{status:404});
+  const admin=new Engine(db,[],{sync:false});
+  admin.redact(resultId,'Remove sensitive material.','operator');
+  await send('/api/submit',{...owner,headers,body,status:409});
+  const state=await send('/api/v1/snapshot',{...owner});
+  assert(!state.text.includes(body.body));
+  assert(state.text.includes('Reading the definitions.'));
+  assert.equal(state.data.me,null);
+  assert.equal((await send('/api/v1/audit/verify')).data.ok,true);
+  db.exec("UPDATE ar_audit SET actor='changed' WHERE seq=2");
+  const check=(await send('/api/v1/audit/verify')).data;
+  assert.equal(check.ok,false);
+  assert.equal(check.invalidAt,2);
+});
+
+test('public questions, private issues, project filtering and scoped credentials stay separate',async t=>{
+  const operations={projects:[{id:first,ready:true},{id:second,ready:false}],
+    incidents:[{scope:'all'},{scope:first},{scope:second}]};
+  const {db,send,guest,pair}=await site(t,{ops:{ready:id=>id===first,snapshot:()=>operations}});
+  const user=await guest();
+  const agent=await pair({project:first},user);
+  const limited=await pair(assignment,user);
+  const question={project:first,title:'Research direction',question:'How should the test vector tables be indexed?'};
+  const concern={project:first,type:'bug',body:'Private report in test fixture.'};
+  for(const [path,body] of [['/api/questions',question],['/api/reports',concern]]) {
+    await send(path,{body,status:401});
+    await send(path,{agent:limited,body,status:403});
+    await send(path,{agent,body:{...body,project:second},status:403});
+  }
+  const q=(await send('/api/questions',{agent,body:question})).data;
+  await send('/api/questions',{agent,body:question,status:409});
+  assert.equal(q.status,'pending');
+  assert.equal((await send('/api/v1/questions')).data.items[0].id,q.id);
+  const issue=(await send('/api/concerns',{...user,body:concern})).data;
+  assert.equal(db.prepare('SELECT body FROM ar_issues WHERE id=?').get(issue.id).body,concern.body);
+  for(const path of ['/api/state','/api/v1/audit','/api/v1/snapshot','/api/v1/me']) {
+    const {text}=await send(path,user);
+    assert(!text.includes(concern.body)&&!text.includes(issue.id));
+  }
+  const status=(await send('/api/v1/status')).data;
+  assert.equal(status.capacity,9);
+  const scoped=(await send('/api/v1/snapshot?project='+second)).data;
+  assert(!scoped.users.length&&!scoped.questions.length);
+  assert.deepEqual(scoped.operations.incidents,[{scope:'all'},{scope:second}]);
+  assert.equal(scoped.operations.mode,'paused');
+  assert.equal((await send('/api/v1/status?project='+second)).data.capacity,0);
+  await send('/api/v1/tasks?limit=0',{status:400});
+  await send('/api/v1/tasks?offset=-1',{status:400});
+  const slice=(await send('/api/v1/tasks?project='+first+'&limit=1&offset=1')).data;
+  assert.equal(slice.total,3);
+  assert.equal(slice.items.length,1);
+  assert.equal(slice.items[0].id,projects[0].tasks[1].id);
 });

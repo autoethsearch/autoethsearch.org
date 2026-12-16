@@ -30,7 +30,7 @@ function resources(projects) {
 }
 async function readBody(req,origin) {
   check(req.headers.origin===origin || (req.headers.origin===undefined && !req.headers.cookie &&
-    (req.headers.authorization || req.url==='/api/pair/start')),403,'Use the same site for this action.');
+    (req.headers.authorization || ['/api/pair/start','/api/v1/pair/start'].includes(new URL(req.url,origin).pathname))),403,'Use the same site for this action.');
   check(req.headers['content-type']?.split(';')[0]==='application/json',415,'Send JSON.');
   let size=0;
   const chunks=[];
@@ -76,7 +76,7 @@ export function application(db,options) {
       check(url.origin===origin && req.headers.host===url.host,400,'Unexpected host.');
       const gzip=/\bgzip\b/.test(req.headers['accept-encoding']);
       if(path.startsWith('/api/')||['/login/github','/auth/github/callback','/protocol.txt'].includes(path)) {
-        if(req.method==='POST'||path==='/login/github') throttle(req,['/api/guest','/api/pair/start','/login/github'].includes(path)?'session':'action');
+        if(req.method==='POST'||path==='/login/github') throttle(req,['/api/guest','/api/v1/guest','/api/pair/start','/api/v1/pair/start','/login/github'].includes(path)?'session':'action');
         const body=req.method==='POST'?await readBody(req,origin):null;
         const output=await route(req,res,url,body);
         if(res.writableEnded) return;
@@ -98,6 +98,7 @@ export function application(db,options) {
       if(asset.gzip && gzip) {res.setHeader('Content-Encoding','gzip');res.end(asset.gzip);}
       else res.end(asset.bytes);
     } catch(error) {
+      if(error.status===429) res.setHeader('Retry-After','60');
       if(!res.headersSent) json(error.status||500,{error:error.status?error.message:'Unable to complete this request.'});
       if(!error.status) console.error('Request failed',error.code||error.name);
     }

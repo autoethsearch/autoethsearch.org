@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { POINTS, validateProject } from './validate.mjs';
 
-// This store is scoped to the preview database. Callers authenticate users and
-// check token scope before invoking it. Lease ownership is rechecked here.
+import { appendAudit, initAudit } from './audit.mjs';
+import { assess, methods, plain, preferences, severities, severity, similar } from './research.mjs';
+
+// Callers authenticate users and check token scope. Lease ownership is rechecked here.
 const schema = `
 CREATE TABLE IF NOT EXISTS ar_projects (
   id TEXT PRIMARY KEY, repository TEXT NOT NULL, revision TEXT NOT NULL,
@@ -22,7 +24,8 @@ CREATE TABLE IF NOT EXISTS ar_leases (
   FOREIGN KEY (project,revision,taskId) REFERENCES ar_tasks(project,revision,id)
 ) STRICT;
 CREATE UNIQUE INDEX IF NOT EXISTS ar_one_per_person ON ar_leases(userId) WHERE status='active';
-CREATE UNIQUE INDEX IF NOT EXISTS ar_one_per_task ON ar_leases(project,revision,taskId) WHERE status='active';
+DROP INDEX IF EXISTS ar_one_per_task;
+CREATE UNIQUE INDEX IF NOT EXISTS ar_one_per_review ON ar_leases(resultId) WHERE status='active' AND resultId IS NOT NULL;
 CREATE TABLE IF NOT EXISTS ar_requests (
   userId TEXT NOT NULL, requestId TEXT NOT NULL, selection TEXT NOT NULL, leaseId TEXT REFERENCES ar_leases(id),
   PRIMARY KEY(userId,requestId)
@@ -35,7 +38,7 @@ CREATE TABLE IF NOT EXISTS ar_results (
   status TEXT NOT NULL CHECK(status IN ('review','accepted','revise')),
   FOREIGN KEY (project,revision,taskId) REFERENCES ar_tasks(project,revision,id)
 ) STRICT;
-CREATE UNIQUE INDEX IF NOT EXISTS ar_current_report ON ar_results(project,revision,taskId) WHERE status!='revise';
+DROP INDEX IF EXISTS ar_current_report;
 CREATE TABLE IF NOT EXISTS ar_reviews (
   resultId TEXT NOT NULL REFERENCES ar_results(id), leaseId TEXT NOT NULL UNIQUE REFERENCES ar_leases(id),
   userId TEXT NOT NULL, body TEXT NOT NULL, createdAt TEXT NOT NULL,
@@ -52,87 +55,125 @@ CREATE TABLE IF NOT EXISTS ar_awards (
   points INTEGER NOT NULL CHECK(points>0), resultId TEXT NOT NULL REFERENCES ar_results(id),
   createdAt TEXT NOT NULL, UNIQUE(resultId,userId)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS ar_policy (
+  project TEXT NOT NULL, revision TEXT NOT NULL, taskId TEXT NOT NULL,
+  slots INTEGER NOT NULL, priority INTEGER NOT NULL, methods TEXT NOT NULL, dependsOn TEXT NOT NULL,
+  PRIMARY KEY(project,revision,taskId)
+) STRICT;
+CREATE TABLE IF NOT EXISTS ar_activity (
+  leaseId TEXT PRIMARY KEY REFERENCES ar_leases(id), method TEXT NOT NULL, lead INTEGER NOT NULL,
+  lastHeartbeat TEXT NOT NULL, hardDeadline TEXT NOT NULL, extensions INTEGER NOT NULL,
+  lastProgress TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS ar_metadata (
+  resultId TEXT PRIMARY KEY REFERENCES ar_results(id), severity TEXT NOT NULL,
+  evidence TEXT NOT NULL, followUps TEXT NOT NULL,
+  correction TEXT, adjudication TEXT, withheld INTEGER NOT NULL DEFAULT 0
+) STRICT;
+CREATE TABLE IF NOT EXISTS ar_ballots (
+  leaseId TEXT PRIMARY KEY REFERENCES ar_leases(id), verified INTEGER NOT NULL, severity TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS ar_reversals (
+  awardId TEXT PRIMARY KEY REFERENCES ar_awards(id), createdAt TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS ar_questions (
+  id TEXT PRIMARY KEY, project TEXT NOT NULL, revision TEXT NOT NULL, userId TEXT NOT NULL,
+  title TEXT NOT NULL, question TEXT NOT NULL, createdAt TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('pending','accepted','declined')), taskId TEXT UNIQUE,
+  parentId TEXT REFERENCES ar_results(id)
+) STRICT;
+CREATE TABLE IF NOT EXISTS ar_issues (
+  id TEXT PRIMARY KEY, project TEXT NOT NULL, resultId TEXT REFERENCES ar_results(id),
+  type TEXT NOT NULL, userId TEXT NOT NULL, body TEXT NOT NULL, createdAt TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('open','resolved'))
+) STRICT;
+CREATE TABLE IF NOT EXISTS ar_preferences (userId TEXT PRIMARY KEY, settings TEXT NOT NULL) STRICT;
+CREATE INDEX IF NOT EXISTS ar_result_task ON ar_results(project,revision,taskId);
+CREATE INDEX IF NOT EXISTS ar_active ON ar_leases(project,revision,taskId) WHERE status='active';
 `;
 
-// Both public board state and dispatch are projections of the same records.
-// Revisions are immutable. Old reports and their lease history remain readable.
-const board = `
-  SELECT t.id,t.title,t.question,t.kind,t.points,t.project,t.revision,t.parentId,
-    CASE WHEN p.status!='active' THEN 'paused'
-         WHEN r.status='accepted' THEN 'done'
-         WHEN r.status='review' THEN 'review'
-         WHEN l.id IS NOT NULL THEN 'leased'
-         ELSE 'open' END AS status,
-    l.id AS activeLease, r.id AS report, r.userId AS author, parent.userId AS proposer
-  FROM ar_tasks t
-  JOIN ar_projects p ON p.id=t.project AND p.revision=t.revision
-  LEFT JOIN ar_leases l ON l.project=t.project AND l.revision=t.revision AND l.taskId=t.id AND l.status='active'
-  LEFT JOIN ar_results r ON r.project=t.project AND r.revision=t.revision AND r.taskId=t.id AND r.status!='revise'
-  LEFT JOIN ar_results parent ON parent.id=t.parentId
-  WHERE t.listed=1 AND p.status!='removed' ORDER BY t.rowid
-`;
-const reportFields = 'id,project,revision,taskId,userId,title,body,outcome,status,createdAt,followUp';
-const reviews = 'SELECT resultId,userId,body,verdict,createdAt FROM ar_reviews';
-const omitNull = row => Object.fromEntries(Object.entries(row).filter(([,v])=>v !== null));
-const id = () => randomUUID();
-
-function fail(status, message) {
-  throw Object.assign(new Error(message), { status });
-}
-
-function plain(value, field, max, multiline = false) {
-  if (typeof value !== 'string' || !value.isWellFormed() || value.length > max || !value.trim() ||
-      /[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(multiline ? value.replace(/[\r\n\t]/g, '') : value)) {
-    fail(400, `Provide ${field} as plain text between 1 and ${max} characters.`);
+const hour=3600000;
+const iso=ms=>new Date(ms).toISOString();
+const id=()=>randomUUID();
+const omitNull=row=>Object.fromEntries(Object.entries(row).filter(([,v])=>v!==null));
+const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
+const key=({project,revision,taskId})=>JSON.stringify([project,revision,taskId]);
+function group(rows,by) {
+  const result=new Map();
+  for(const row of rows) {
+    const k=by(row);
+    if(!result.has(k)) result.set(k,[]);
+    result.get(k).push(row);
   }
-  return value.trim();
+  return result;
 }
-
+const leaseFields=`SELECT l.*,a.method,a.lead,a.lastHeartbeat,a.hardDeadline,a.extensions,a.lastProgress
+  FROM ar_leases l LEFT JOIN ar_activity a ON a.leaseId=l.id`;
+function leaseView(row) {
+  const data=omitNull(row);
+  data.lead=!!data.lead;
+  if(data.hardDeadline) data.graceUntil=iso(Date.parse(data.hardDeadline)+hour);
+  return data;
+}
 function identity(value) {
-  if (typeof value !== 'string' || !value.isWellFormed() || !value || value.length > 200 || /[\s\p{Cc}]/u.test(value))
-    fail(401, 'Sign in to continue.');
-  return value;
+  if(typeof value!=='string' || !value.isWellFormed() || !value || value.length>200 || /[\s\p{Cc}]/u.test(value))
+    fail(401,'Sign in to continue.');
 }
-
-function assemble(results, votes) {
-  const byResult = new Map();
-  for (const {resultId, ...vote} of votes) {
-    if (!byResult.has(resultId)) byResult.set(resultId, []);
-    byResult.get(resultId).push(vote);
-  }
-  return results.map(r => ({ ...omitNull(r), reviews: byResult.get(r.id) ?? [] }));
+function countVotes(result,verdict) {
+  return result.reviews.filter(v=>v.verified && v.verdict===verdict);
 }
 
 export class Engine {
-  constructor(db, projects, {now=Date.now, random=Math.random}={}) {
-    this.db = db;
-    this.now = now;
-    this.random = random;
+  constructor(db, projects, {now=Date.now, random=Math.random, sync=true, ops, verified}={}) {
+    this.db=db;
+    this.now=now;
+    this.random=random;
+    this.ops=ops;
     db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
     db.exec(schema);
-    this._atomic(now => this._sync(projects,now));
+    initAudit(db);
+    const accounts=!!this._get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'");
+    this.verified=verified??(userId=>accounts && !!this._get(
+      'SELECT 1 FROM users WHERE id=? AND (providerId IS NOT NULL OR demo=1)',userId));
+    this._atomic(now=>{
+      // Preserve the original deadline of in-flight assignments after migration.
+      this._run(`INSERT OR IGNORE INTO ar_activity
+        SELECT l.id,t.kind,0,?,l.expiresAt,0,? FROM ar_leases l JOIN ar_tasks t
+        ON t.project=l.project AND t.revision=l.revision AND t.id=l.taskId WHERE l.status='active'`,now,now);
+      this._run("UPDATE ar_events SET text='Submitted a review.' WHERE type='review' AND text!='Submitted a review.'");
+      this._run(`UPDATE ar_events SET text='Independent review in progress.'
+        WHERE resultId IS NOT NULL AND type IN ('progress','approach','outcome','obstacle')
+          AND text NOT IN ('Withheld','Independent review in progress.')`);
+      if(sync) this._sync(projects,now);
+    });
   }
-
-  _get(sql,...args) { return this.db.prepare(sql).get(...args); }
-  _all(sql,...args) { return this.db.prepare(sql).all(...args); }
-  _run(sql,...args) { return this.db.prepare(sql).run(...args); }
-
+  _get(sql,...args) {return this.db.prepare(sql).get(...args);}
+  _all(sql,...args) {return this.db.prepare(sql).all(...args);}
+  _run(sql,...args) {return this.db.prepare(sql).run(...args);}
   _atomic(fn) {
-    const nested = this.db.isTransaction;
-    this.db.exec(nested ? 'SAVEPOINT ar_action' : 'BEGIN IMMEDIATE');
+    const nested=this.db.isTransaction;
+    this.db.exec(nested?'SAVEPOINT ar_action':'BEGIN IMMEDIATE');
     try {
-      const now = new Date(this.now()).toISOString();
-      const expired = this._all("UPDATE ar_leases SET status='expired' WHERE status='active' AND expiresAt<=? RETURNING *",now);
-      for (const lease of expired) this._event(lease,now,'expire','Assignment expired.');
-      const result = fn(now);
-      this.db.exec(nested ? 'RELEASE ar_action' : 'COMMIT');
+      const now=iso(this.now());
+      // A contributor still checking in gets one hour to submit completed work.
+      this._run(`UPDATE ar_leases SET expiresAt=strftime('%Y-%m-%dT%H:%M:%fZ',expiresAt,'+1 hour')
+        WHERE status='active' AND expiresAt<=? AND EXISTS(
+          SELECT 1 FROM ar_activity a WHERE a.leaseId=ar_leases.id AND a.hardDeadline=ar_leases.expiresAt
+          AND a.lastHeartbeat>? AND a.lastProgress>?
+        )`,now,iso(Date.parse(now)-hour),iso(Date.parse(now)-3*hour));
+      const expired=this._all(`UPDATE ar_leases SET status='expired'
+        WHERE status='active' AND (expiresAt<=? OR id IN (
+          SELECT leaseId FROM ar_activity WHERE lastHeartbeat<=? OR lastProgress<=?
+        )) RETURNING *`,now,iso(Date.parse(now)-hour),iso(Date.parse(now)-3*hour));
+      for(const lease of expired) this._event(lease,now,'expire','Assignment expired.');
+      const result=fn(now);
+      this.db.exec(nested?'RELEASE ar_action':'COMMIT');
       return result;
-    } catch (error) {
-      this.db.exec(nested ? 'ROLLBACK TO ar_action; RELEASE ar_action' : 'ROLLBACK');
+    } catch(error) {
+      this.db.exec(nested?'ROLLBACK TO ar_action; RELEASE ar_action':'ROLLBACK');
       throw error;
     }
   }
-
   _sync(projects,now) {
     const seen = new Set();
     this._run("UPDATE ar_projects SET status='removed'");
@@ -155,12 +196,23 @@ export class Engine {
         this._run(`INSERT INTO ar_tasks VALUES(?,?,?,?,?,?,?,1,NULL)
                    ON CONFLICT(project,revision,id) DO UPDATE SET listed=1`,
           p.id,p.revision,id,title,question,kind,points);
+        this._run('INSERT OR REPLACE INTO ar_policy VALUES(?,?,?,?,?,?,?)',
+          p.id,p.revision,id,task.slots??3,task.priority??0,JSON.stringify(task.methods??methods),
+          JSON.stringify(task.dependsOn??[]));
       }
     }
     // A follow-up only exists while its parent question remains in the catalog.
     this._run(`UPDATE ar_tasks SET listed=1 WHERE parentId IN (
       SELECT r.id FROM ar_results r JOIN ar_tasks t ON t.project=r.project AND t.revision=r.revision
       AND t.id=r.taskId WHERE t.listed=1 AND t.parentId IS NULL AND r.status='accepted')`);
+
+    this._run(`UPDATE ar_tasks SET listed=1 WHERE (project,revision,id) IN (
+      SELECT q.project,q.revision,q.taskId FROM ar_questions q JOIN ar_projects p ON p.id=q.project AND p.revision=q.revision
+      WHERE q.status='accepted' AND q.parentId IS NULL AND p.status!='removed')`);
+    this._run(`UPDATE ar_tasks SET listed=1 WHERE (project,revision,id) IN (
+      SELECT q.project,q.revision,q.taskId FROM ar_questions q JOIN ar_results r ON r.id=q.parentId JOIN ar_tasks t
+      ON t.project=r.project AND t.revision=r.revision AND t.id=r.taskId
+      WHERE q.status='accepted' AND t.listed=1 AND r.status='accepted')`);
     // Never re-label an in-flight assignment with a different source pin.
     // Pausing prevents new claims, but existing work on a listed pin can finish.
     const retired=this._all(`UPDATE ar_leases SET status='released'
@@ -173,34 +225,98 @@ export class Engine {
   }
 
   _event(lease,now,type,text,resultId=lease.resultId) {
+    appendAudit(this.db,lease.userId,type,resultId??lease.id,now);
     this._run('INSERT INTO ar_events VALUES(?,?,?,?,?,?,?,?,?)',
       id(),lease.project,lease.revision,lease.taskId,resultId ?? null,lease.userId,now,type,text);
   }
 
+  _results(resultId,internal=false) {
+    const votes=this._all(`SELECT v.resultId,v.userId,v.body,v.verdict,v.createdAt,b.verified,b.severity
+      FROM ar_reviews v LEFT JOIN ar_ballots b ON b.leaseId=v.leaseId
+      ${resultId?'WHERE v.resultId=?':''} ORDER BY v.rowid`,...(resultId?[resultId]:[]));
+    const grouped=group(votes,v=>v.resultId);
+    return this._all(`SELECT r.id,r.project,r.revision,r.taskId,r.userId,r.title,r.body,r.outcome,
+      r.status,r.createdAt,r.followUp,m.severity,m.evidence,m.followUps,m.adjudication,m.correction,m.withheld
+      FROM ar_results r LEFT JOIN ar_metadata m ON m.resultId=r.id
+      ${resultId?'WHERE r.id=?':''} ORDER BY r.rowid DESC`,...(resultId?[resultId]:[])).map(row=>{
+      const result=omitNull(row);
+      const reviews=(grouped.get(row.id)??[]).map(({userId,body,verdict,createdAt,verified,severity})=>
+        ({userId,body,verdict,createdAt,verified:verified===null?false:!!verified,severity:severity??'low'}));
+      const counted=reviews.filter(v=>v.verified);
+      const level=Math.max(severities.indexOf(row.severity??'low'),...counted.map(v=>severities.indexOf(v.severity)));
+      const escalated=level>=2;
+      const awaitingAdjudication=escalated&&row.status==='review'&&['accept','revise'].some(
+        verdict=>counted.filter(v=>v.verdict===verdict).length>=2);
+      if(row.correction) result.correction=JSON.parse(row.correction);
+      if(row.adjudication) result.adjudication=JSON.parse(row.adjudication);
+      return {...result,withheld:!!row.withheld,severity:severities[level],required:level===1?3:2,escalated,awaitingAdjudication,
+        voteCount:counted.length,evidence:JSON.parse(row.evidence??'{}'),
+        followUps:row.followUps?JSON.parse(row.followUps):row.followUp?[row.followUp]:[],
+        reviews:row.withheld||(!internal&&row.status==='review')?[]:reviews};
+    });
+  }
+  _result(resultId,internal=false) {
+    const result=this._results(resultId,internal)[0];
+    if(!result) fail(404,'Unknown report.');
+    return result;
+  }
+
+  _tasks(results) {
+    const active=group(this._all("SELECT * FROM ar_leases WHERE status='active'"),key);
+    const reports=group(results.filter(r=>r.status!=='revise'),key);
+    const tasks=this._all(`SELECT t.id,t.title,t.question,t.kind,t.points,t.project,t.revision,
+      coalesce(t.parentId,q.parentId) AS parentId,p.status,u.slots,u.methods,u.dependsOn,u.priority,
+      coalesce(q.userId,parent.userId) AS proposer,q.id AS questionId
+      FROM ar_tasks t JOIN ar_projects p ON p.id=t.project AND p.revision=t.revision
+      LEFT JOIN ar_policy u ON u.project=t.project AND u.revision=t.revision AND u.taskId=t.id
+      LEFT JOIN ar_questions q ON q.taskId=t.id AND q.project=t.project AND q.revision=t.revision
+      LEFT JOIN ar_results parent ON parent.id=t.parentId
+      WHERE t.listed=1 AND p.status!='removed' ORDER BY t.rowid`);
+    const done=new Set(results.filter(r=>r.status==='accepted').map(key));
+    return tasks.map(row=>{
+      const task=omitNull(row),taskKey=key({...task,taskId:task.id});
+      const leases=active.get(taskKey)??[];
+      const reviews=(reports.get(taskKey)??[]).filter(r=>r.status==='review');
+      const slots=task.slots??3;
+      const dependsOn=JSON.parse(row.dependsOn??'[]');
+      const blockedBy=dependsOn.filter(taskId=>!done.has(key({...task,taskId})));
+      const status=row.status!=='active'?'paused':reviews.length?'review':done.has(taskKey)?'done':
+        blockedBy.length?'paused':leases.length>=slots?'leased':'open';
+      return {...task,status,slots,activeCount:leases.length,availableSlots:status==='open'?slots-leases.length:0,
+        methods:JSON.parse(row.methods??JSON.stringify(methods)),priority:task.priority??0,dependsOn,blockedBy,
+        reviewIds:reviews.map(r=>r.id)};
+    });
+  }
+
   snapshot() {
-    return this._atomic(() => ({
-      tasks: this._all('SELECT id,title,question,kind,points,project,revision,parentId,status FROM ('+board+')').map(omitNull),
-      leases: this._all('SELECT * FROM ar_leases ORDER BY rowid DESC').map(omitNull),
-      results: assemble(this._all('SELECT '+reportFields+' FROM ar_results ORDER BY rowid DESC'),
-        this._all(reviews+' ORDER BY rowid')),
-      events: this._all('SELECT * FROM ar_events ORDER BY rowid DESC').map(omitNull),
-      awards: this._all('SELECT * FROM ar_awards ORDER BY rowid DESC').map(omitNull)
-    }));
+    return this._atomic(()=>{
+      const results=this._results();
+      const awards=this._all(`SELECT id,project,userId,points,resultId,createdAt FROM (
+        SELECT id,project,userId,points,resultId,createdAt,rowid AS position FROM ar_awards
+        UNION ALL SELECT 'reverse-'||a.id,a.project,a.userId,-a.points,a.resultId,r.createdAt,r.rowid
+        FROM ar_reversals r JOIN ar_awards a ON a.id=r.awardId) ORDER BY createdAt DESC,position DESC`);
+      return {tasks:this._tasks(results),results,
+        leases:this._all(leaseFields+' ORDER BY l.rowid DESC').map(leaseView),
+        events:this._all('SELECT * FROM ar_events ORDER BY rowid DESC').map(omitNull),
+        questions:this._all('SELECT * FROM ar_questions ORDER BY rowid DESC').map(omitNull),
+        awards:awards.map(omitNull)};
+    });
   }
-
-  _result(resultId) {
-    return assemble([this._get('SELECT '+reportFields+' FROM ar_results WHERE id=?',resultId)],
-      this._all(reviews+' WHERE resultId=? ORDER BY rowid',resultId))[0];
-  }
-
-  _lease(userId, leaseId) {
+  _lease(userId,leaseId) {
     identity(userId);
-    const lease = typeof leaseId === 'string' && this._get('SELECT * FROM ar_leases WHERE id=? AND userId=?',leaseId,userId);
-    if (!lease) fail(404,'No such assignment for this account.');
-    return omitNull(lease);
+    const lease=typeof leaseId==='string' && this._get(leaseFields+' WHERE l.id=? AND l.userId=?',leaseId,userId);
+    if(!lease) fail(404,'No such assignment for this account.');
+    return leaseView(lease);
   }
-
-  next(userId,scope,{taskId,requestId,resultId}={}) {
+  preferences(userId,input) {
+    identity(userId);
+    if(!input) return JSON.parse(this._get('SELECT settings FROM ar_preferences WHERE userId=?',userId)?.settings??
+      '{"kinds":[],"methods":[]}');
+    const settings=preferences(input);
+    this._run('INSERT OR REPLACE INTO ar_preferences VALUES(?,?)',userId,JSON.stringify(settings));
+    return settings;
+  }
+  next(userId,scope,{taskId,requestId,resultId,bind}={}) {
     identity(userId);
     plain(scope,'a project ID',48);
     if (taskId !== undefined) plain(taskId,'a task ID',64);
@@ -222,65 +338,126 @@ export class Engine {
       const prior = this._get("SELECT * FROM ar_leases WHERE userId=? AND status='active'",userId);
       if (prior && ((scope!=='all' && prior.project!==scope) || (taskId && (prior.taskId!==taskId || prior.resultId)) ||
           (resultId && prior.resultId!==resultId))) fail(409,'Finish or release your current assignment first.');
-      const lease = prior ? omitNull(prior) : this._claim(userId,scope,taskId,resultId,now);
+      const lease = prior ? this._lease(userId,prior.id) : this._claim(userId,scope,taskId,resultId,now);
+      if (lease) bind?.(lease,!!prior);
       if (requestId) this._run('INSERT INTO ar_requests VALUES(?,?,?,?)',userId,requestId,selection,lease?.id ?? null);
       return lease;
     });
   }
 
   _claim(userId,scope,taskId,resultId,now) {
-    const voted = new Set(this._all('SELECT resultId FROM ar_reviews WHERE userId=?',userId).map(v=>v.resultId));
-    const pool = new Map();
-    for (const task of this._all(board)) {
-      if (scope!=='all' && task.project!==scope) continue;
-      if (taskId && (task.report || task.id!==taskId)) continue;
-      if (resultId && task.report!==resultId) continue;
-      if (task.status!=='open' && task.status!=='review') continue;
-      if (task.author===userId || task.proposer===userId || voted.has(task.report)) {
-        if (resultId || taskId) fail(403,'This assignment needs an independent contributor.');
+    const results=this._results(undefined,true);
+    const byId=new Map(results.map(r=>[r.id,r]));
+    const work=this._tasks(results);
+    const pref=this.preferences(userId);
+    const candidates=[];
+    const occupied=new Set(this._all("SELECT resultId FROM ar_leases WHERE status='active' AND resultId IS NOT NULL")
+      .map(row=>row.resultId));
+    const authored=new Set(results.filter(r=>r.userId===userId&&r.status!=='revise').map(key));
+    for(const task of work) {
+      if(scope!=='all' && task.project!==scope) continue;
+      if(taskId && task.id!==taskId) continue;
+      if(this.ops && !this.ops.ready(task.project)) continue;
+      if(!['open','review'].includes(task.status)) continue;
+      if(resultId && !task.reviewIds.includes(resultId)) continue;
+      if(task.proposer===userId) {
+        if(resultId||taskId) fail(403,'This assignment needs an independent contributor.');
         continue;
       }
-      if (task.activeLease) continue;
-      if (!pool.has(task.project)) pool.set(task.project,[]);
-      pool.get(task.project).push(task);
+      if(task.status==='review') {
+        if(taskId) continue;
+        for(const rid of task.reviewIds) {
+          if(resultId && rid!==resultId) continue;
+          const report=byId.get(rid);
+          const conflicted=authored.has(key(report))||report.reviews.some(v=>v.userId===userId)||
+            this._get("SELECT 1 FROM ar_issues WHERE type='conflict' AND userId=? AND resultId=?",userId,rid);
+          if(conflicted) {
+            if(resultId) fail(403,'This assignment needs an independent contributor.');
+            continue;
+          }
+          if(occupied.has(rid)||['accept','revise'].some(v=>countVotes(report,v).length>=report.required)) continue;
+          candidates.push({...task,report:rid,urgency:severities.indexOf(report.severity)});
+        }
+      } else if(!resultId && (taskId||!pref.kinds.length||pref.kinds.includes(task.kind))) {
+        candidates.push(task);
+      }
     }
-    if (!pool.size) return null;
-    // Do not let projects with more tasks absorb a greater share of the pool.
-    const draw = rows => rows[Math.floor(this.random()*rows.length)];
-    const project = draw([...pool.values()]);
-    const pending = project.filter(t=>t.report);
-    const leads = project.filter(t=>t.parentId);
-    const questions = project.filter(t=>!t.parentId && !t.report);
-    const task = draw(pending.length ? pending :
-      leads.length && (!questions.length || this.random()<0.1) ? leads : questions);
-    const hours = !task.report && task.kind==='proof' ? 48 : 24;
-    const expires = new Date(Date.parse(now)+hours*3600000).toISOString();
-    const leaseId = id();
+    if(!candidates.length) return null;
+    const draw=rows=>rows[Math.floor(this.random()*rows.length)];
+    // Preserve uniform project selection except for high-impact reviews.
+    const urgent=candidates.filter(t=>t.urgency>=2);
+    const pool=draw([...group(urgent.length?urgent:candidates,t=>t.project).values()]);
+    const pending=pool.filter(t=>t.report);
+    const leads=pool.filter(t=>!t.report && (t.parentId||t.questionId));
+    const questions=pool.filter(t=>!t.report && !t.parentId && !t.questionId);
+    const eligible=pending.length?pending:leads.length&&(!questions.length||this.random()<0.1)?leads:questions;
+    const score=t=>(t.urgency??0)*1000+t.priority*2-t.activeCount/t.slots;
+    const maxScore=Math.max(...eligible.map(score));
+    const task=draw(eligible.filter(t=>score(t)===maxScore));
+    const prior=this._all(`SELECT a.method,a.lead,l.createdAt FROM ar_leases l JOIN ar_activity a ON l.id=a.leaseId
+      WHERE l.project=? AND l.revision=? AND l.taskId=? AND l.resultId IS NULL AND l.status IN ('active','submitted')`,
+      task.project,task.revision,task.id);
+    const choices=task.methods.filter(m=>pref.methods.includes(m));
+    const alternatives=choices.length?choices:task.methods;
+    const usage=m=>prior.filter(l=>l.method===m).length;
+    const method=[...alternatives].sort((a,b)=>usage(a)-usage(b)||Number(b===task.kind)-Number(a===task.kind))[0];
+    const lead=!task.report&&!this._get(`SELECT 1 FROM ar_leases l JOIN ar_activity a ON a.leaseId=l.id
+      WHERE l.project=? AND l.revision=? AND l.taskId=? AND a.lead=1 AND l.createdAt>=?`,
+      task.project,task.revision,task.id,now.slice(0,10));
+    const hours=!task.report && task.kind==='proof'?48:24;
+    const expires=iso(Date.parse(now)+hours*hour);
+    const leaseId=id();
     this._run("INSERT INTO ar_leases VALUES(?,?,?,?,?,?,?,?,'active')",
-      leaseId,userId,task.project,task.revision,task.id,task.report,now,expires);
-    const lease = this._lease(userId,leaseId);
-    this._event(lease,now,'claim',task.report ? 'Started an independent review.' : 'Started an assignment.');
+      leaseId,userId,task.project,task.revision,task.id,task.report??null,now,expires);
+    this._run('INSERT INTO ar_activity VALUES(?,?,?,?,?,0,?)',leaseId,method,+lead,now,expires,now);
+    const lease=this._lease(userId,leaseId);
+    this._event(lease,now,'claim',task.report?'Started an independent review.':'Started an assignment.');
     return lease;
   }
-
   _active(lease) {
-    if (lease.status !== 'active') fail(409,'This assignment is no longer active.');
+    if(lease.status!=='active') fail(409,'This assignment is no longer active.');
   }
 
-  progress(userId,leaseId,text) {
-    const message = plain(text,'an update',500);
-    return this._atomic(now => {
-      const lease = this._lease(userId,leaseId);
-      this._active(lease);
-      this._event(lease,now,'progress',message);
+  _touch(userId,leaseId,now,progress=false) {
+    const lease=this._lease(userId,leaseId);
+    this._active(lease);
+    if(progress && now>=lease.hardDeadline) fail(409,'Grace period. Submit completed work or release the assignment.');
+    this._run('UPDATE ar_activity SET lastHeartbeat=?,lastProgress=CASE WHEN ? THEN ? ELSE lastProgress END WHERE leaseId=?',
+      now,+progress,now,lease.id);
+    return this._lease(userId,lease.id);
+  }
+
+  heartbeat(userId,leaseId,extend=false) {
+    return this._atomic(now=>{
+      const lease=this._touch(userId,leaseId,now);
+      if(!extend) return lease;
+      if(lease.extensions>=4||now>=lease.hardDeadline) fail(409,'This assignment cannot be extended.');
+      const task=this._get('SELECT kind FROM ar_tasks WHERE project=? AND revision=? AND id=?',
+        lease.project,lease.revision,lease.taskId);
+      const extension=task.kind==='proof'&&!lease.resultId?24:12;
+      const deadline=iso(Date.parse(lease.hardDeadline)+extension*hour);
+      this._run('UPDATE ar_leases SET expiresAt=? WHERE id=?',deadline,lease.id);
+      this._run('UPDATE ar_activity SET hardDeadline=?,extensions=extensions+1 WHERE leaseId=?',deadline,lease.id);
+      appendAudit(this.db,userId,'extend',lease.id,now);
+      return this._lease(userId,lease.id);
+    });
+  }
+
+  progress(userId,leaseId,text,type='progress') {
+    const message=plain(text,'an update',500);
+    if(!['approach','progress','obstacle','outcome'].includes(type)) fail(400,'Unknown field note type.');
+    return this._atomic(now=>{
+      const lease=this._touch(userId,leaseId,now,true);
+      // Do not expose a reviewer's provisional assessment to the next reviewer.
+      this._event(lease,now,type,lease.resultId?'Independent review in progress.':message);
       return lease;
     });
   }
 
   release(userId,leaseId) {
-    return this._atomic(now => {
-      const lease = this._lease(userId,leaseId);
-      if (lease.status==='released') return lease;
+    return this._atomic(now=>{
+      const lease=this._lease(userId,leaseId);
+      if(lease.status==='released') return lease;
       this._active(lease);
       this._run("UPDATE ar_leases SET status='released' WHERE id=?",lease.id);
       this._event(lease,now,'release','Returned the assignment to the queue.');
@@ -288,83 +465,252 @@ export class Engine {
     });
   }
 
+  preflight(userId,leaseId,report) {
+    const lease=this._lease(userId,leaseId);
+    this._active(lease);
+    if(lease.resultId) fail(409,'Use this assignment to review the existing report.');
+    const data=assess(report);
+    const warnings=[];
+    if(!data.evidence.paths) warnings.push('Include pinned file paths.');
+    if(!data.evidence.steps) warnings.push('Include steps to check the evidence.');
+    const duplicate=this._get(`SELECT id FROM ar_results WHERE project=? AND revision=? AND taskId=?
+      AND status!='revise' AND body=?`,lease.project,lease.revision,lease.taskId,data.body);
+    if(duplicate) fail(409,'This evidence already has a report on this question.');
+    return {ok:true,issues:[],warnings};
+  }
+
   submit(userId,leaseId,report) {
-    const title = plain(report?.title,'a title',150);
-    const body = plain(report.body,'evidence',4000,true);
-    const { outcome } = report;
-    if (!['finding','negative'].includes(outcome)) fail(400,'Use finding or negative for the outcome.');
-    const followUp = [undefined,null,''].includes(report.followUp) ? null :
-      plain(report.followUp,'a follow-up question',450);
-    return this._atomic(now => {
-      const lease = this._lease(userId,leaseId);
-      if (lease.resultId) fail(409,'Use this assignment to review the existing report.');
-      const prior = this._get('SELECT * FROM ar_results WHERE leaseId=?',lease.id);
-      if (prior) {
-        if (prior.title!==title || prior.body!==body || prior.outcome!==outcome || prior.followUp!==followUp)
+    const data=assess(report);
+    const {title,body,outcome,followUps,evidence,severity:level}=data;
+    return this._atomic(now=>{
+      const lease=this._lease(userId,leaseId);
+      const prior=this._get(`SELECT r.*,m.evidence,m.severity,m.followUps FROM ar_results r
+        LEFT JOIN ar_metadata m ON m.resultId=r.id WHERE leaseId=?`,lease.id);
+      if(prior) {
+        if(prior.title!==title||prior.body!==body||prior.outcome!==outcome||
+            (prior.severity??'low')!==level||JSON.stringify(evidence)!==(prior.evidence??'{}')||
+            JSON.stringify(followUps)!==(prior.followUps??JSON.stringify(prior.followUp?[prior.followUp]:[]))) {
           fail(409,'A different report was already submitted.');
+        }
         return this._result(prior.id);
       }
-      this._active(lease);
-      const resultId = id();
+      this.preflight(userId,leaseId,report);
+      const resultId=id();
       this._run("UPDATE ar_leases SET status='submitted' WHERE id=?",lease.id);
       this._run("INSERT INTO ar_results VALUES(?,?,?,?,?,?,?,?,?,?,?,'review')",
-        resultId,lease.id,lease.project,lease.revision,lease.taskId,userId,title,body,followUp,now,outcome);
+        resultId,lease.id,lease.project,lease.revision,lease.taskId,userId,title,body,followUps[0]??null,now,outcome);
+      this._run('INSERT INTO ar_metadata(resultId,severity,evidence,followUps) VALUES(?,?,?,?)',
+        resultId,level,JSON.stringify(evidence),JSON.stringify(followUps));
       this._event(lease,now,'submit',title,resultId);
       return this._result(resultId);
     });
   }
 
   review(userId,leaseId,vote) {
-    const body = plain(vote?.body,'a review',4000,true);
-    const { verdict } = vote;
-    if (!['accept','revise'].includes(verdict)) fail(400,'Use accept or revise for the verdict.');
-    return this._atomic(now => {
-      const lease = this._lease(userId,leaseId);
-      if (!lease.resultId) fail(409,'Choose a report to review first.');
-      const prior = this._get('SELECT * FROM ar_reviews WHERE leaseId=?',lease.id);
-      if (prior) {
-        if (prior.body!==body || prior.verdict!==verdict) fail(409,'A different review was already submitted.');
+    const body=plain(vote?.body,'a review',4000,true);
+    const {verdict}=vote;
+    if(!['accept','revise'].includes(verdict)) fail(400,'Use accept or revise for the verdict.');
+    const level=severity(vote.severity??'low');
+    return this._atomic(now=>{
+      const lease=this._lease(userId,leaseId);
+      if(!lease.resultId) fail(409,'Choose a report to review first.');
+      const prior=this._get('SELECT * FROM ar_reviews LEFT JOIN ar_ballots USING(leaseId) WHERE leaseId=?',lease.id);
+      if(prior) {
+        if(prior.body!==body||prior.verdict!==verdict||(prior.severity??'low')!==level)
+          fail(409,'A different review was already submitted.');
         return this._result(lease.resultId);
       }
       this._active(lease);
-      const result = this._result(lease.resultId);
-      if (result.status !== 'review') fail(409,'This report has already been decided.');
-      if (result.userId===userId || result.reviews.some(v=>v.userId===userId))
+      const result=this._result(lease.resultId,true);
+      if(result.status!=='review') fail(409,'This report has already been decided.');
+      if(result.userId===userId||result.reviews.some(v=>v.userId===userId)||
+          this._get("SELECT 1 FROM ar_issues WHERE type='conflict' AND userId=? AND resultId=?",userId,result.id))
         fail(403,'This assignment needs an independent contributor.');
       this._run("UPDATE ar_leases SET status='submitted' WHERE id=?",lease.id);
       this._run('INSERT INTO ar_reviews VALUES(?,?,?,?,?,?)',result.id,lease.id,userId,body,now,verdict);
-      this._event(lease,now,'review',verdict==='accept' ? 'Recommended acceptance.' : 'Requested revisions.');
-      // Two matching independent votes decide. A split needs one more reviewer.
-      const matching = [...result.reviews,{userId,verdict}].filter(v=>v.verdict===verdict);
-      if (matching.length===2) this._settle(result,verdict,matching,now);
+      this._run('INSERT INTO ar_ballots VALUES(?,?,?)',lease.id,+this.verified(userId),level);
+      this._event(lease,now,'review','Submitted a review.');
+      const current=this._result(result.id,true);
+      const matching=countVotes(current,verdict);
+      if(!current.escalated&&matching.length>=current.required) this._settle(current,verdict,matching,now);
       return this._result(result.id);
     });
   }
 
   _settle(result,verdict,matching,now) {
-    const accepted = verdict==='accept';
-    const {project,revision,taskId} = result;
-    const task = this._get('SELECT * FROM ar_tasks WHERE project=? AND revision=? AND id=?',project,revision,taskId);
-    this._run('UPDATE ar_results SET status=? WHERE id=?',accepted ? 'accepted' : 'revise',result.id);
-    const award = (userId,points) => this._run('INSERT INTO ar_awards VALUES(?,?,?,?,?,?)',
-      id(),project,userId,points,result.id,now);
-    for (const reviewer of matching) award(reviewer.userId,1);
-    if (accepted) {
+    const accepted=verdict==='accept';
+    const {project,revision,taskId}=result;
+    const task=this._get('SELECT * FROM ar_tasks WHERE project=? AND revision=? AND id=?',project,revision,taskId);
+    this._run('UPDATE ar_results SET status=? WHERE id=?',accepted?'accepted':'revise',result.id);
+    const award=(userId,points)=>{
+      this._run('INSERT INTO ar_awards VALUES(?,?,?,?,?,?)',id(),project,userId,points,result.id,now);
+      appendAudit(this.db,userId,'points:+'+points,result.id,now);
+    };
+    for(const reviewer of matching) award(reviewer.userId,1);
+    if(accepted) {
       award(result.userId,task.points);
-      if (result.followUp && !task.parentId) this._followUp(result,task);
+      if(!task.parentId&&!this._get('SELECT 1 FROM ar_questions WHERE project=? AND revision=? AND taskId=?',project,revision,task.id)) {
+        for(const question of result.followUps) {
+          this._followUp(result,task,question,now);
+        }
+      }
     }
-    this._event(result,now,verdict,accepted ? 'Report accepted by independent reviewers.' :
-      'Reviewers requested revisions. The question is open again.',result.id);
+    this._event(result,now,verdict,accepted?'Report accepted by independent reviewers.':
+      'Reviewers requested revisions.',result.id);
   }
 
-  // At most one extra question per accepted catalog task, never recursively.
-  _followUp(result,task) {
-    const {project,revision,followUp} = result;
-    const normalized = value => value.normalize('NFKC').toLowerCase().replace(/\s+/gu,' ').trim();
-    const existing = this._all('SELECT question FROM ar_tasks WHERE project=? AND revision=?',project,revision);
-    if (existing.some(row=>normalized(row.question)===normalized(followUp))) return;
-    const title = 'Follow-up · '+Array.from(task.title).slice(0,74).join('');
-    this._run('INSERT INTO ar_tasks VALUES(?,?,?,?,?,?,?,?,?)',
-      project,revision,'follow-'+id(),title,followUp,'synthesis',POINTS.synthesis,task.listed,result.id);
+  _similar(project,revision,question) {
+    return this._all(`SELECT question FROM ar_tasks WHERE project=? AND revision=?
+      UNION ALL SELECT question FROM ar_questions WHERE project=? AND revision=? AND status='pending'`,
+      project,revision,project,revision).some(row=>similar(row.question,question));
   }
+
+  _followUp(result,task,question,now) {
+    const {project,revision,userId}=result;
+    if(this._similar(project,revision,question)) return;
+    const title='Follow-up · '+Array.from(task.title).slice(0,74).join('');
+    const taskId='follow-'+id();
+    this._run("INSERT INTO ar_questions VALUES(?,?,?,?,?,?,?,'accepted',?,?)",
+      id(),project,revision,userId,title,question,now,taskId,result.id);
+    this._run("INSERT INTO ar_tasks VALUES(?,?,?,?,?,'synthesis',?,?,NULL)",
+      project,revision,taskId,title,question,POINTS.synthesis,task.listed);
+  }
+
+  ask(userId,input) {
+    identity(userId);
+    const project=plain(input.project,'a project',48);
+    const title=plain(input.title,'a title',90);
+    const question=plain(input.question,'a question',450);
+    return this._atomic(now=>{
+      const current=this._get("SELECT revision FROM ar_projects WHERE id=? AND status='active'",project);
+      if(!current) fail(400,'Choose an active project.');
+      if(this._similar(project,current.revision,question)) fail(409,'A similar question already exists for this project.');
+      const key=id();
+      this._run("INSERT INTO ar_questions VALUES(?,?,?,?,?,?,?,'pending',NULL,NULL)",
+        key,project,current.revision,userId,title,question,now);
+      appendAudit(this.db,userId,'question',key,now);
+      return omitNull(this._get('SELECT * FROM ar_questions WHERE id=?',key));
+    });
+  }
+
+  triage(questionId,status,actor) {
+    if(!['accept','decline'].includes(status)) fail(400,'Choose accept or decline.');
+    return this._atomic(now=>{
+      const q=this._get("SELECT * FROM ar_questions WHERE id=? AND status='pending'",questionId);
+      if(!q) fail(404,'Pending question not found.');
+      const accepted=status==='accept';
+      const taskId=accepted?'question-'+id():null;
+      if(accepted) {
+        if(!this._get("SELECT 1 FROM ar_projects WHERE id=? AND revision=? AND status='active'",q.project,q.revision))
+          fail(409,'The original revision is no longer active.');
+        this._run("INSERT INTO ar_tasks VALUES(?,?,?,?,?,'synthesis',?,1,NULL)",
+          q.project,q.revision,taskId,q.title,q.question,POINTS.synthesis);
+      }
+      this._run('UPDATE ar_questions SET taskId=?,status=? WHERE id=?',taskId,accepted?'accepted':'declined',q.id);
+      appendAudit(this.db,actor,'question-'+status,q.id,now);
+      return omitNull(this._get('SELECT * FROM ar_questions WHERE id=?',q.id));
+    });
+  }
+
+  concern(userId,input) {
+    identity(userId);
+    const project=plain(input.project,'a project',48);
+    const type=input.type??'concern';
+    const body=plain(input.body,'a report',4000,true);
+    if(!['concern','bug','prior-work','conflict'].includes(type)) fail(400,'Choose a valid issue type.');
+    const resultId=input.resultId?plain(input.resultId,'a result ID',64):null;
+    return this._atomic(now=>{
+      if(!this._get('SELECT 1 FROM ar_projects WHERE id=?',project)) fail(400,'Choose a valid project.');
+      if(resultId&&!this._get('SELECT 1 FROM ar_results WHERE id=? AND project=?',resultId,project))
+        fail(404,'Unknown report for this project.');
+      const key=id();
+      this._run("INSERT INTO ar_issues VALUES(?,?,?,?,?,?,?,'open')",key,project,resultId,type,userId,body,now);
+      // Never publish the filer, project, issue ID or contents in the public audit.
+      appendAudit(this.db,'system','private-intake','received',now);
+      return {id:key,status:'open'};
+    });
+  }
+
+  issue(issueId,status,actor) {
+    if(!['open','resolved'].includes(status)) fail(400,'Choose open or resolved.');
+    return this._atomic(now=>{
+      if(!this._run('UPDATE ar_issues SET status=? WHERE id=?',status,issueId).changes) fail(404,'Unknown issue.');
+      appendAudit(this.db,actor,'private-issue',status,now);
+      return {id:issueId,status};
+    });
+  }
+
+  revoke(leaseId,reason,actor) {
+    plain(reason,'a reason',500);
+    return this._atomic(now=>{
+      const lease=this._get("SELECT * FROM ar_leases WHERE id=? AND status='active'",leaseId);
+      if(!lease) fail(404,'Active assignment not found.');
+      this.release(lease.userId,leaseId);
+      appendAudit(this.db,actor,'revoke',leaseId,now);
+      return {id:leaseId,status:'released'};
+    });
+  }
+
+  resolve(resultId,verdict,reason,actor) {
+    plain(reason,'a reason',500);
+    if(!['accept','revise'].includes(verdict)) fail(400,'Invalid verdict.');
+    return this._atomic(now=>{
+      const result=this._result(resultId,true);
+      if(!result.escalated||result.status!=='review') fail(409,'This report is not pending escalation.');
+      const matching=countVotes(result,verdict);
+      if(matching.length<result.required) fail(409,'Wait for matching verified reviews before confirming.');
+      const involved=[result.userId,...result.reviews.map(v=>v.userId)];
+      if(!actor||actor==='operator'||involved.some(userId=>this._get(
+        'SELECT 1 FROM users WHERE id=? AND github=? COLLATE NOCASE',userId,actor)))
+        fail(403,'The operator must be independent from the authors and reviewers.');
+      this._run('UPDATE ar_metadata SET adjudication=? WHERE resultId=?',
+        JSON.stringify({reason,createdAt:now,verdict}),resultId);
+      this._settle(result,verdict,matching,now);
+      appendAudit(this.db,actor,'resolve',resultId,now);
+      return this._result(resultId);
+    });
+  }
+
+  _withdraw(resultId,reason,actor,withhold) {
+    plain(reason,'a reason',500);
+    return this._atomic(now=>{
+      const report=this._result(resultId);
+      if(report.withheld||(!withhold&&report.correction)) fail(409,'Report already withdrawn.');
+      const correction=JSON.stringify({reason,createdAt:now});
+      this._run(`INSERT INTO ar_metadata(resultId,severity,evidence,followUps,correction,withheld)
+        VALUES(?,?,?,?,?,?) ON CONFLICT(resultId) DO UPDATE SET correction=excluded.correction,withheld=excluded.withheld`,
+        resultId,report.severity,'{}',JSON.stringify(report.followUps),correction,+withhold);
+      this._run("UPDATE ar_results SET status='revise' WHERE id=?",resultId);
+      for(const row of this._all(`SELECT * FROM ar_awards WHERE resultId=?
+        AND id NOT IN (SELECT awardId FROM ar_reversals)`,resultId)) {
+        this._run('INSERT INTO ar_reversals VALUES(?,?)',row.id,now);
+        appendAudit(this.db,row.userId,'points:-'+row.points,resultId,now);
+      }
+      this._run("UPDATE ar_questions SET status='declined' WHERE parentId=?",resultId);
+      this._run('UPDATE ar_tasks SET listed=0 WHERE parentId=? OR (project,revision,id) IN (SELECT project,revision,taskId FROM ar_questions WHERE parentId=?)',
+        resultId,resultId);
+      this._run(`UPDATE ar_leases SET status='released' WHERE status='active'
+        AND (resultId=? OR (project,revision,taskId) IN (
+          SELECT project,revision,id FROM ar_tasks WHERE listed=0 AND parentId=?
+          UNION ALL SELECT project,revision,taskId FROM ar_questions WHERE parentId=?))`,resultId,resultId,resultId);
+      // A retry must not replay withdrawn or corrected public content.
+      if(this._get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ar_receipts'"))
+        this._run("UPDATE ar_receipts SET output=NULL WHERE instr(output,?)>0",resultId);
+      if(withhold) {
+        this._run(`UPDATE ar_results SET title='Report withheld',body='Withdrawn from public review.',followUp=NULL WHERE id=?`,resultId);
+        this._run("UPDATE ar_metadata SET evidence='{}',followUps='[]',adjudication=NULL WHERE resultId=?",resultId);
+        this._run("UPDATE ar_reviews SET body='Withheld' WHERE resultId=?",resultId);
+        this._run("UPDATE ar_events SET text='Withheld' WHERE resultId=? OR (project=? AND revision=? AND taskId=? AND userId=?)",
+          resultId,report.project,report.revision,report.taskId,report.userId);
+        this._run("UPDATE ar_questions SET question='Withheld' WHERE parentId=?",resultId);
+        this._run(`UPDATE ar_tasks SET question='Withheld' WHERE parentId=?
+          OR (project,revision,id) IN (SELECT project,revision,taskId FROM ar_questions WHERE parentId=?)`,resultId,resultId);
+      }
+      this._event(report,now,'revise',withhold?'Report withheld.':'Decision corrected.',resultId);
+      appendAudit(this.db,actor,withhold?'redact':'correct',resultId,now);
+      return this._result(resultId);
+    });
+  }
+  correct(resultId,reason,actor) {return this._withdraw(resultId,reason,actor,false);}
+  redact(resultId,reason,actor) {return this._withdraw(resultId,reason,actor,true);}
 }
