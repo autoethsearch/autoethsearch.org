@@ -1,0 +1,41 @@
+name: Autoethsearch checks
+on:
+  pull_request:
+    branches: [m/ethereum-autoresearch]
+    paths:
+      - 'autoresearch/**'
+      - '.github/workflows/autoethsearch-tests.yml'
+      - 'site/src/assets/**'
+      - 'bun.lock'
+      - 'package.json'
+permissions:
+  contents: read
+concurrency:
+  group: autoethsearch-tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  application:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.5"
+      - name: Validate projects and exercise the service
+        run: |
+          node autoresearch/validate.mjs
+          node --test autoresearch/*.test.mjs
+      - name: Check browser flows and accessibility
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bunx playwright install --with-deps chromium
+          node autoresearch/browser-check.mjs
