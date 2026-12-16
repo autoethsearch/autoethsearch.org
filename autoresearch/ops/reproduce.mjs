@@ -64,14 +64,19 @@ function publicChecker(value){
 }
 
 function valid(report) {
-  return report&&!report.withheld&&typeof report.id==='string'&&typeof report.revision==='string'&&/^[\w-]{1,80}$/.test(report.id)&&sha.test(report.revision);
+  return report&&!report.withheld&&typeof report.id==='string'&&/^[\w-]{1,80}$/.test(report.id)&&
+    typeof report.revision==='string'&&sha.test(report.revision)&&
+    (report.sourceRevision===undefined||(typeof report.sourceRevision==='string'&&
+      sha.test(report.sourceRevision)&&!/^0+$/.test(report.sourceRevision)));
 }
 function identity(report) {
-  const {id,project,taskId,revision,evidence}=report;
+  const {id,project,taskId,revision,sourceRevision=revision,evidence}=report;
   const fields=[id,project,taskId,revision,evidence?.paths??''];
   if(evidence?.replay)fields.push('replay-v1',evidence.replay);
+  // Keep the original digest for reports checked at the catalog revision.
+  if(sourceRevision!==revision)fields.push('source-v1',sourceRevision);
   const reportDigest=createHash('sha256').update(JSON.stringify(fields)).digest('hex');
-  return {id,revision,reportDigest};
+  return {id,revision,sourceRevision,reportDigest};
 }
 // Only expose a bounded allowlist after retrieving a current public result.
 // Missing, stale, withdrawn and malformed files are invisible to readers.
@@ -91,6 +96,7 @@ function publicRecord(saved,report){
   try {
     const key=identity(report);
     if(saved.id!==key.id||saved.revision!==key.revision||saved.reportDigest!==key.reportDigest||
+      (saved.sourceRevision??saved.revision)!==key.sourceRevision||
       !statuses.includes(saved.status)||!Array.isArray(saved.checks)||saved.checks.length>10)return null;
     const checks=saved.checks.map(({line,status,sha256,bytes},index)=>{
       if(line!==index+1||!statuses.includes(status)||status==='uncited')throw Error('Invalid receipt');
@@ -178,7 +184,10 @@ export function reproduce(report,projects,mirrors,leanHome) {
   return run(report,projects,mirrors,leanHome,checkerForPass(leanHome)(report));
 }
 function run(report,projects,mirrors,leanHome,checker) {
-  const project=projects.find(p=>p.id===report.project&&p.revision===report.revision);
+  // Match the task edition first. Only the primary repository follows the
+  // source commit frozen at assignment time. Secondary pins stay fixed.
+  const edition=projects.find(p=>p.id===report.project&&p.revision===report.revision);
+  const project=edition&&{...edition,revision:report.sourceRevision??edition.revision};
   const refs=(report.evidence?.paths||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
   const checks=refs.length>10?[{line:1,status:'unavailable'}]:refs.map((ref,i)=>({
     line:i+1,...(project&&checker.tools.git!=='unavailable'?check(ref,project,mirrors):{status:'unavailable'})

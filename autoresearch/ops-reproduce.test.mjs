@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync,rmSync,writeFileSync,symlinkSync,readFileSync,statSync} from 'node:fs';
+import {cpSync,mkdirSync,mkdtempSync,rmSync,writeFileSync,symlinkSync,readFileSync,statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {reproduce,collect,receiptFor} from './ops/reproduce.mjs';
@@ -22,7 +22,7 @@ function setup(t) {
   const revision=object('100755 blob '+file+'\tdata.js\n120000 blob '+file+'\tlink.js\n','mktree');
   const project={id:'one',revision,repository:'ethereum/catalog'};
   const report={id:'r-1',revision,project:project.id,taskId:'question',evidence:{paths:'data.js'}};
-  return {mirrors,body,report,project};
+  return {mirrors,body,report,project,object};
 }
 
 test('Citations are checked against exact pinned bytes and plain path ranges in a separate worker',t=>{
@@ -62,23 +62,102 @@ test('Published receipts exclude report text and disappear on withdrawal, mismat
   assert.equal(receiptFor(directory,report),null);
 });
 
-test('Mirror provisioning uses allowlisted pinned commits only and rejects aliases and unexpected commits',async t=>{
+test('Mirror provisioning verifies catalog pins, deduplicates matching HEAD and rejects aliases',async t=>{
   const {populate}=await import('./ops/mirror.mjs');
   const {mirrors,project}=setup(t);
   const folder=join(mirrors,'new');
   const commands=[];
-  const run=args=>{commands.push(args);return project.revision;};
+  const run=args=>{
+    commands.push(args);
+    return args.includes('ls-remote')?project.revision+'\tHEAD\n':project.revision;
+  };
   assert.deepEqual(populate(folder,[project,project],run),[project.repository+'@'+project.revision]);
+  assert.equal(commands.filter(c=>c.includes('ls-remote')).length,1);
+  assert.equal(commands.filter(c=>c.includes('fetch')).length,1);
   const fetch=commands.find(c=>c.includes('fetch'));
   assert(fetch.includes('--no-recurse-submodules'));
   assert(fetch.includes('http.followRedirects=false'));
   assert.deepEqual(fetch.slice(-2),['https://github.com/ethereum/catalog.git',project.revision+':refs/autoethsearch/'+project.revision]);
-  assert.throws(()=>populate(folder,[project],()=>''),/verification/);
+  assert.throws(()=>populate(folder,[project],args=>args.includes('rev-parse')?'b'.repeat(40):run(args)),/verification/);
+  for(const advertised of ['',project.revision,'0'.repeat(40)+'\tHEAD',project.revision+'\trefs/heads/main',
+    project.revision+'\tHEAD\n'+'b'.repeat(40)+'\tHEAD']){
+    assert.throws(()=>populate(folder,[project],args=>args.includes('ls-remote')?advertised:run(args)),/HEAD verification/);
+  }
   assert.throws(()=>populate(folder,[{...project,revision:'HEAD'}],run),/pin/);
   assert.throws(()=>populate(folder,[{...project,repository:'other/catalog'}],run),/pin/);
   assert.throws(()=>populate(folder,[{...project,repository:'ethereum/../catalog'}],run),/pin/);
   symlinkSync(folder,join(mirrors,'alias'));
   assert.throws(()=>populate(join(mirrors,'alias'),[project],run),/private/);
+});
+
+test('mirrors fetch advertised primary commits and retain earlier pins without following secondary branches',async t=>{
+  const {populate}=await import('./ops/mirror.mjs');
+  const {mirrors,project}=setup(t);
+  const directory=join(mirrors,'new');
+  const source={repository:'ethereum/secondary',revision:'a'.repeat(40)};
+  const projects=[{...project,sources:[source],sourceRevision:'c'.repeat(40)}];
+  const heads=[],fetches=[];
+  let head='b'.repeat(40);
+  function run(args){
+    if(args.includes('ls-remote')){
+      heads.push(args.slice(-2));
+      return head+'\tHEAD\n';
+    }
+    if(args.includes('fetch')){
+      const [url,refspec]=args.slice(-2);
+      const [revision,ref]=refspec.split(':');
+      assert.equal(ref,'refs/autoethsearch/'+revision);
+      fetches.push([url,revision]);
+      // Model the retained immutable reference without making a network request.
+      const base=args[0].slice('--git-dir='.length);
+      mkdirSync(join(base,'refs/autoethsearch'),{recursive:true});
+      writeFileSync(join(base,ref),revision);
+    }
+    if(args.includes('rev-parse'))return args.at(-1).split('/').at(-1).split('^')[0];
+    return '';
+  }
+  populate(directory,projects,run);
+  head='d'.repeat(40);
+  populate(directory,projects,run);
+  const url='https://github.com/'+project.repository+'.git';
+  assert.deepEqual(heads,[[url,'HEAD'],[url,'HEAD']]);
+  assert.deepEqual(fetches,[[url,project.revision],[url,'b'.repeat(40)],
+    ['https://github.com/ethereum/secondary.git',source.revision],[url,head]]);
+  assert.equal(readFileSync(join(directory,project.repository+'.git/refs/autoethsearch','b'.repeat(40)),'utf8'),'b'.repeat(40));
+});
+
+test('primary citations use the frozen source commit and secondary citations retain their catalog pins',async t=>{
+  const {mirrors,body,project,report,object}=setup(t);
+  const nextBody='a later source revision';
+  const file=object(nextBody,'hash-object','-w','--stdin');
+  const tree=object('100644 blob '+file+'\tdata.js\n','mktree');
+  const who='Example <test@example.invalid> 1700000000 +0000';
+  const sourceRevision=object('tree '+tree+'\nauthor '+who+'\ncommitter '+who+'\n\nExample\n','hash-object','-t','commit','-w','--stdin');
+  const reference={repository:'ethereum/reference',revision:project.revision};
+  cpSync(join(mirrors,project.repository+'.git'),join(mirrors,reference.repository+'.git'),{recursive:true});
+  const projects=[{...project,sources:[reference]}];
+  const directory=join(mirrors,'out');
+  const current={...report,sourceRevision,evidence:{paths:'data.js\nethereum/catalog::data.js\nethereum/reference::data.js'}};
+  const options={directory,mirrors,projects,read:async()=>({items:[current],total:1})};
+  assert.equal((await collect(options)).matched,1);
+  const receipt=receiptFor(directory,current);
+  assert.equal(receipt.revision,project.revision);
+  assert.equal(receipt.sourceRevision,sourceRevision);
+  assert.deepEqual(receipt.checks.map(c=>c.sha256),[hash(nextBody),hash(nextBody),hash(body)]);
+  assert.equal(receiptFor(directory,{...current,sourceRevision:project.revision}),null);
+  assert.equal(receiptFor(directory,{...current,sourceRevision:undefined}),null);
+  assert.equal((await collect(options)).matched,0);
+  assert.equal(reproduce({...report,sourceRevision:'f'.repeat(40)},projects,mirrors).status,'unavailable');
+  for(const bad of ['HEAD','0'.repeat(40),'--help',null,[sourceRevision]]){
+    assert.throws(()=>reproduce({...report,sourceRevision:bad},projects,mirrors),/public report/);
+  }
+  // Old receipts without a sourceRevision field keep their exact identity.
+  const legacy=reproduce(report,projects,mirrors);
+  assert.equal(legacy.reportDigest,hash(JSON.stringify([report.id,project.id,report.taskId,project.revision,'data.js'])));
+  delete legacy.sourceRevision;
+  writeFileSync(join(directory,report.id+'.json'),JSON.stringify(legacy));
+  assert.deepEqual(receiptFor(directory,{...report,sourceRevision:project.revision}),receiptFor(directory,report));
+  assert.equal(receiptFor(directory,report).checks[0].sha256,hash(body));
 });
 
 test('Pending evidence is processed before unavailable mirrors are retried',async t=>{
