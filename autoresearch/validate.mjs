@@ -4,6 +4,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const POINTS = Object.freeze({ proof: 8, replication: 5, synthesis: 3 });
 
+const routes = new Set([
+  "all", "home", "projects", "about", "how", "contribute", "status", "protocol", "connect",
+  "join", "account", "login", "auth", "api", "news", "board", "desk", "agenda", "findings",
+  "graveyard", "map", "baseline", "tasks", "live", "feed", "rel", "people", "leaderboard",
+]);
+
 function requireField(ok, message) {
   if (!ok) throw new Error(message);
 }
@@ -15,7 +21,7 @@ function fields(value, expected, label) {
 }
 
 function text(value, max, label) {
-  requireField(typeof value === "string" && value.trim() === value && value.length > 0
+  requireField(typeof value === "string" && value.isWellFormed() && value.trim() === value && value.length > 0
     && value.length <= max && !/[<>\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(value),
     `${label} must be a plain text line of 1–${max} characters`);
 }
@@ -28,7 +34,7 @@ function slug(value, label) {
 export function validateProject(project) {
   fields(project, ["id", "name", "summary", "repository", "revision", "status", "tasks"], "project");
   slug(project.id, "id");
-  requireField(project.id !== "all", "id all is reserved for the pool");
+  requireField(!routes.has(project.id), "id is reserved for a site route or the pool");
   text(project.name, 50, "name");
   text(project.summary, 180, "summary");
   text(project.repository, 109, "repository");
@@ -56,6 +62,14 @@ export function validateProject(project) {
   return project;
 }
 
+export function parseProjectFile(file, bytes) {
+  requireField(file.endsWith(".json") && bytes.length <= 65536, "expected a .json file up to 64 KiB");
+  const source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  const project = validateProject(JSON.parse(source));
+  requireField(file === project.id + ".json", "filename must match project id");
+  return project;
+}
+
 export function loadCatalog(directory = fileURLToPath(new URL("./projects/", import.meta.url))) {
   requireField(lstatSync(directory).isDirectory(), "projects must be a regular directory");
   return readdirSync(directory).sort().map(file => {
@@ -64,9 +78,7 @@ export function loadCatalog(directory = fileURLToPath(new URL("./projects/", imp
       const info = lstatSync(path);
       requireField(info.isFile() && file.endsWith(".json") && info.size <= 65536,
         "expected a regular .json file up to 64 KiB");
-      const project = validateProject(JSON.parse(readFileSync(path, "utf8")));
-      requireField(file === project.id + ".json", "filename must match project id");
-      return project;
+      return parseProjectFile(file, readFileSync(path));
     } catch (error) {
       throw new Error(`${file} — ${error.message}`, { cause: error });
     }

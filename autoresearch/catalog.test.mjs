@@ -62,3 +62,17 @@ test("a task can only request a known kind at the fixed reward", () => {
     assert.throws(() => validateProject({ ...template, tasks: [task] }), /tasks\[0\]/);
   }
 });
+
+test("site routes, malformed text and invalid UTF-8 cannot become project data", t => {
+  for (const id of ["all","home","projects","about","how","contribute","status","protocol","connect",
+    "join","account","login","auth","api","news","board","desk","agenda","findings","graveyard","map",
+    "baseline","tasks","live","feed","rel","people","leaderboard"]) {
+    assert.throws(() => validateProject({ ...template, id }), /reserved/);
+  }
+  assert.throws(() => validateProject({ ...template, name:"\udbff" }), /plain text/);
+  const dir = fixture(t);
+  const content = Buffer.from(JSON.stringify(template));
+  content[content.indexOf("Hegota")] = 0xff;
+  writeFileSync(join(dir, "hegota.json"),content);
+  assert.throws(() => loadCatalog(dir), /utf-8/i);
+});

@@ -1,0 +1,35 @@
+name: Autoresearch catalog
+
+on:
+  pull_request:
+    branches: [m/ethereum-autoresearch]
+
+permissions: {}
+
+jobs:
+  catalog:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - name: Validate proposed project data with the base branch validator
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=$(jq -er '.pull_request.base.sha' "$GITHUB_EVENT_PATH")
+          head=$(jq -er '.pull_request.head.sha' "$GITHUB_EVENT_PATH")
+          [[ $base =~ ^[0-9a-f]{40}$ && $head =~ ^[0-9a-f]{40}$ && $GITHUB_SHA =~ ^[0-9a-f]{40}$ ]]
+
+          # Public read. Never check out the PR or execute any of its files.
+          cd "$(mktemp -d)"
+          git init -q
+          git fetch -q --no-tags --no-recurse-submodules --depth=2 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          [[ $(git rev-parse "$GITHUB_SHA^1") == "$base" && $(git rev-parse "$GITHUB_SHA^2") == "$head" ]]
+          for file in validate.mjs check-projects.mjs; do
+            git cat-file blob "$base:autoresearch/$file" > "$file"
+          done
+          node check-projects.mjs "$base" "$GITHUB_SHA"
