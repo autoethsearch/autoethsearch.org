@@ -26,6 +26,34 @@
       "question": "Which state does the reference signer maintain and which state must its caller supply? Compare evm/xmss.py with the README and cite the relevant sections of each.",
       "kind": "synthesis",
       "points": 3
+    },
+    {
+      "id": "permutation-model",
+      "title": "Explain the permutation model equivalence",
+      "question": "What equality does randomPermutationModelEquiv establish in formal/Statements/RandomPermutationModel.lean? Trace the two distributions and explain how the event-probability statement follows. Cite the Lean steps and give a small illustrative event.",
+      "kind": "proof",
+      "points": 8
+    },
+    {
+      "id": "correctness-bound",
+      "title": "Trace the correctness probability bound",
+      "question": "Which quantities affect the failure bound in formal/Statements/Correctness.lean? Follow the definition of Correct, state what is sampled and what is fixed, and trace the final expression to the supporting Lean lemmas.",
+      "kind": "proof",
+      "points": 8
+    },
+    {
+      "id": "verification-units",
+      "title": "Distinguish hash calls from permutation calls",
+      "question": "Can you reproduce VERIFY_CALLS and VERIFY in scripts/scheme.py using an independent offline calculation? Break down each subtotal by operation and unit. Compare the totals with README.md and fixedCosts in formal/Statements/Costs.lean.",
+      "kind": "replication",
+      "points": 5
+    },
+    {
+      "id": "abi-layout",
+      "title": "Map a signature to the verifier interface",
+      "question": "How does the signature in formal/Scheme/Spec.lean fit into the ABI described in evm/README.md? Produce an annotated byte layout for a normal call. Identify signature fields, ABI overhead and padding, then reconcile the sizes with README.md.",
+      "kind": "synthesis",
+      "points": 3
     }
   ]
 }

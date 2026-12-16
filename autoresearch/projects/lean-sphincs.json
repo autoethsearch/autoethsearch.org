@@ -26,6 +26,34 @@
       "question": "Which parts of formal/Scheme/Spec.lean have corresponding verifier tests? Link each cited definition to a test and distinguish tested examples from proved statements.",
       "kind": "synthesis",
       "points": 3
+    },
+    {
+      "id": "correctness-scope",
+      "title": "State what correctness covers for each profile",
+      "question": "What does the correctness theorem in formal/Statements/Correctness.lean guarantee for each signing profile? Trace Correct and Spec.scheme to their definitions. Give the quantified inputs, probability space and failure term, with line references.",
+      "kind": "proof",
+      "points": 8
+    },
+    {
+      "id": "request-accounting",
+      "title": "Compare signing request limits across profiles",
+      "question": "How do the standard and automated profiles count requests? Compare formal/SECURITYMODEL.md, Profile.limit in formal/Scheme/Spec.lean and the single-user statements in formal/Statements/Security.lean. Make a table that includes repeats and requests returning no signature.",
+      "kind": "synthesis",
+      "points": 3
+    },
+    {
+      "id": "signature-layout",
+      "title": "Recalculate the signature size by layer",
+      "question": "Can you reproduce the byte count in README.md from SIG in formal/Scheme/Spec.lean? Show each term, including all three layers. Compare the layer ordering and total with SIZE in scripts/scheme.py using a separate offline calculation.",
+      "kind": "replication",
+      "points": 5
+    },
+    {
+      "id": "verification-count",
+      "title": "Reproduce the verifier hash count",
+      "question": "How much of the verifier’s hash count comes from each part of the scheme? Derive the number from the parameters in formal/Scheme/Spec.lean in a separate offline calculation. Compare your subtotals with WOTS_VERIFY_STEPS and VERIFY_CALLS in scripts/scheme.py.",
+      "kind": "replication",
+      "points": 5
     }
   ]
 }
