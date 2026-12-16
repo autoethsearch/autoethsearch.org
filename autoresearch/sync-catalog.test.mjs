@@ -11,7 +11,7 @@ const head='f'.repeat(40);
 const decision={state:'APPROVED',commit_id:head,user:{id:5},author_association:'MEMBER'};
 const fake=(commit,reviews=[decision])=>async path=>path.includes('/commits/') ? [{
   user:{id:1},number:7,merged_at:'2026-01-01',merge_commit_sha:commit,head:{sha:head},
-  base:{repo:{full_name:'EthFleet/sphincs.review'},ref:'m/ethereum-autoresearch'}
+  base:{repo:{full_name:'autoethsearch/autoethsearch.org'},ref:'m/ethereum-autoresearch'}
 }]:reviews;
 test('preview requires an independent approval on the merged PR head',async()=>{
   for(const reviews of [[],[{...decision,user:{id:1}}],[{...decision,commit_id:'d'.repeat(40)}],

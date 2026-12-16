@@ -562,7 +562,7 @@ function baseline(x) {
         older.map(rev=>line(label('Earlier revision'),baselineLink(x,{project:p.id,revision:rev}),
           link('Reports →',x.url('news',undefined,p.id)+'?revision='+rev))),
         line(link('Project v'+(p.version??1)+' history ↗',
-          'https://github.com/ethfleet/sphincs.review/commits/m/ethereum-autoresearch/autoresearch/projects/'+p.id+'.json'),
+          'https://github.com/autoethsearch/autoethsearch.org/commits/m/ethereum-autoresearch/autoresearch/projects/'+p.id+'.json'),
           communityLink(p)),
         line(link('Project overview →',x.url('home',undefined,p.id)),link('Open board →',x.url('board',undefined,p.id))));
     })),

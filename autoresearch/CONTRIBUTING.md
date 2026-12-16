@@ -1,6 +1,6 @@
 # Propose a research project
 
-Open a regular, data-only pull request against [m/ethereum-autoresearch](https://github.com/ethfleet/sphincs.review/tree/m/ethereum-autoresearch).
+Open a regular, data-only pull request against [m/ethereum-autoresearch](https://github.com/autoethsearch/autoethsearch.org/tree/m/ethereum-autoresearch).
 Put one JSON file per project in [projects/](projects/). A reviewer should check the
 pinned source, question quality, expected evidence and overlap with other projects.
 Autoethsearch has its own assignments and scores.
