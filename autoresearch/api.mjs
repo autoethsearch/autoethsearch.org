@@ -1,3 +1,4 @@
+import { publicState, conditionalState } from './state.mjs';
 import { attention, context, resource } from './resources.mjs';
 import { initReceipts, mutate } from './receipts.mjs';
 import { accounts, check, line } from './auth.mjs';
@@ -53,9 +54,9 @@ export function api(db, projects, options) {
     return {lease,task,project:getProject(lease.project),context:context(data,lease),
       result:result && {...result,reviews:undefined}};
   }
-  function snapshot() {
-    return {...engine.snapshot(),projects,users:auth.publicUsers(),me:null,agents:[],operations:ops?.snapshot?.(),
-      now:new Date(now()).toISOString(),githubEnabled:!!(github?.id && github?.secret)};
+  const shared=publicState(db,now,()=>({...engine.snapshot(),projects,users:auth.publicUsers(),me:null,agents:[]}));
+  function snapshot(data=shared().data) {
+    return {...data,operations:ops?.snapshot?.(),now:new Date(now()).toISOString(),githubEnabled:!!(github?.id && github?.secret)};
   }
   function personal(req,data,id) {
     check(id,401,'Sign in to see your work.');
@@ -79,12 +80,12 @@ export function api(db, projects, options) {
     const {id,agent}=auth.identify(req);
     if(get && path==='/api/pair/status' && agent) return {approved:!!id,project:agent.project};
     if(get && path==='/api/state' && !agent) {
-      const data=snapshot();
-      return id?{...data,...personal(req,data,id)}:data;
+      const cached=shared(),data=snapshot(cached.data);
+      return conditionalState(req,res,data,cached.hash,id?personal(req,data,id):null);
     }
     if(get && path==='/api/pair/request' && !agent) return auth.pending(line(url.searchParams.get('id'),40));
     if(get&&!agent&&!['/api/pair/status','/api/state'].includes(path))
-      return resource(path,url.searchParams,db,snapshot,data=>personal(req,data,id));
+      return resource(path,url.searchParams,db,snapshot,data=>personal(req,data,id),engine);
     check(!get,404,'Page not found.');
     if (!agent) {
       if(path==='/api/pair/start') return auth.start({...selection(body),name:body.name,pin:getProject(body.project)?.revision});

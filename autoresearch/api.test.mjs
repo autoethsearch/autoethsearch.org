@@ -88,7 +88,7 @@ test('preview serves isolated assets, scoped protocols, compressed state and no 
     await send(path,{status:404});
   }
   const state = await send('/api/state',{headers:{'Accept-Encoding':'gzip'}});
-  assert.equal(state.headers['cache-control'],'no-store');
+  assert.equal(state.headers['cache-control'],'private, no-store');
   assert.equal(state.headers['content-encoding'],'gzip');
   assert.equal(state.data.me,null);
   assert.ok(state.data.users.length && state.data.users.every(u=>u.demo));
@@ -495,4 +495,100 @@ test('public questions, private issues, project filtering and scoped credentials
   assert.equal(slice.total,3);
   assert.equal(slice.items.length,1);
   assert.equal(slice.items[0].id,projects[0].tasks[1].id);
+});
+
+test('private conditional state rechecks identity, expiry, authorization, operations and time',async t=>{
+  let time=Date.now(),ready=true;
+  const {send,guest,pair}=await site(t,{now:()=>time,ops:{ready:()=>ready,snapshot:()=>({ready})}});
+  const user=await guest(),other=await guest(),agent=await pair({project:first},other);
+  const a=await send('/api/state',user);
+  assert.match(a.headers.etag,/^W\/"[\w-]+"$/);
+  for(const name of ['Authorization','Cookie','Accept-Encoding']) assert(a.headers.vary.includes(name));
+  const headers={'If-None-Match':a.headers.etag};
+  time+=15000;
+  const unchanged=await send('/api/v1/state',{...user,headers,status:304});
+  assert.equal(unchanged.headers['x-server-time'],new Date(time).toISOString());
+  assert.equal(unchanged.text,'');
+  assert.equal((await send('/api/state',{...other,headers})).data.me,other.id);
+  assert.equal((await send('/api/state',{headers})).data.me,null);
+  await send('/api/state',{agent,headers,status:404});
+  ready=false;
+  assert.equal((await send('/api/state',{...user,headers})).data.operations.ready,false);
+  ready=true;
+  const lease=(await send('/api/next',{...user,body:assignment})).data.lease;
+  const active=await send('/api/state',{...user,headers});
+  headers['If-None-Match']=active.headers.etag;
+  time+=3599000;
+  await send('/api/state',{...user,headers,status:304});
+  time+=1000;
+  const expired=await send('/api/state',{...user,headers});
+  assert.equal(expired.data.leases.find(v=>v.id===lease.id).status,'expired');
+  headers['If-None-Match']=expired.headers.etag;
+  time+=7*day;
+  const signedOut=await send('/api/state',{...user,headers});
+  assert.equal(signedOut.data.me,null);
+  assert(!signedOut.data.sessions);
+});
+
+test('indexed history pages isolate project cursors and preserve order across new entries',async t=>{
+  const {send,guest}=await site(t);
+  const entries=[];
+  for(let n=0;n<3;n++) {
+    const owner=await guest();
+    const leaseId=(await send('/api/next',{...owner,body:{project:first,taskId:projects[0].tasks[n].id}})).data.lease.id;
+    await send('/api/progress',{...owner,body:{leaseId,text:'Research note '+n}});
+    const report=(await send('/api/submit',{...owner,body:{leaseId,title:'Report '+n,body:'Public evidence '+n,outcome:'negative'}})).data;
+    entries.unshift(report.id);
+  }
+  for(const kind of ['events','field-notes','leases','results']) {
+    const url='/api/v1/'+kind+'?project='+first;
+    const all=(await send(url)).data;
+    const a=(await send(url+'&limit=2')).data;
+    assert.equal(a.total,all.items.length);
+    assert.deepEqual(a.items,all.items.slice(0,2));
+    assert.equal(a.nextCursor,a.items[1].id);
+    const b=(await send(url+'&cursor='+a.nextCursor)).data;
+    assert.deepEqual(b.items,all.items.slice(2));
+    assert.equal(b.nextCursor,null);
+    await send(url+'&cursor='+a.nextCursor+'&offset=1',{status:400});
+    await send('/api/v1/'+kind+'?project='+second+'&cursor='+a.nextCursor,{status:400});
+    if(kind==='results') assert.deepEqual(all.items.map(r=>r.id),entries);
+  }
+  const owner=await guest();
+  const ask=async n=>(await send('/api/questions',{...owner,body:{
+    project:first,title:'Question '+n,question:'Which lemma '+n+' applies?',
+  }})).data;
+  const oldest=await ask(1);
+  await ask(2);
+  const {nextCursor}=(await send('/api/v1/questions?limit=1')).data;
+  await ask(3);
+  assert.equal((await send('/api/v1/questions?cursor='+nextCursor)).data.items[0].id,oldest.id);
+});
+
+test('daily public exports verify exact bytes, minimize sensitive content and expire after 90 days',async t=>{
+  let time=Date.UTC(2026,1,1);
+  const {db,send,guest}=await site(t,{now:()=>time});
+  const owner=await guest();
+  const leaseId=(await send('/api/next',{...owner,body:assignment})).data.lease.id;
+  const report=(await send('/api/submit',{...owner,body:{
+    leaseId,title:'Sensitive title',body:'Sensitive body',outcome:'negative',
+  }})).data;
+  const index=(await send('/api/v1/exports')).data;
+  assert.equal(index.total,1);
+  const [firstExport]=index.items;
+  const {text,data}=await send(firstExport.url);
+  assert.equal(createHash('sha256').update(text).digest('hex'),firstExport.sha256);
+  assert.equal(Buffer.byteLength(text),firstExport.size);
+  assert.equal(data.results[0].id,report.id);
+  assert(data.audit.hash);
+  for(const value of ['Sensitive',owner.id,leaseId,owner.browser]) assert(!text.includes(value));
+  time+=day;
+  await send('/api/state');
+  assert.equal((await send('/api/v1/exports')).data.total,2);
+  assert.equal((await send(firstExport.url)).text,text);
+  db.prepare("UPDATE ar_exports SET bytes='{}' WHERE sha256=?").run(firstExport.sha256);
+  await send(firstExport.url,{status:500});
+  time+=89*day;
+  assert.equal((await send('/api/v1/exports')).data.total,2);
+  await send(firstExport.url,{status:404});
 });

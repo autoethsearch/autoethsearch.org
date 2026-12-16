@@ -1,3 +1,4 @@
+import { readExport } from './history.mjs';
 import { check } from './auth.mjs';
 import { verifyAudit } from './audit.mjs';
 
@@ -40,7 +41,7 @@ function page(query) {
   return {limit:number('limit',50,1,200),offset:number('offset',0,0,1e9)};
 }
 
-export function resource(path,query,db,snapshot,personal) {
+export function resource(path,query,db,snapshot,personal,engine) {
   if(path==='/api/audit/verify') return verifyAudit(db);
   const {limit,offset}=page(query);
   if(path==='/api/audit') {
@@ -49,6 +50,12 @@ export function resource(path,query,db,snapshot,personal) {
     const items=db.prepare('SELECT * FROM ar_audit ORDER BY seq LIMIT ? OFFSET ?').all(limit,offset);
     return {items,total,offset,limit};
   }
+  if(path==='/api/exports'||path.startsWith('/api/exports/')) {
+    snapshot();
+    return readExport(db,path,query,limit,offset);
+  }
+  if(['/api/results','/api/leases','/api/field-notes','/api/questions','/api/events'].includes(path))
+    return engine.page(path,query,limit,offset);
   const data=snapshot();
   const project=query.get('project')||'all';
   const scoped=project!=='all';
@@ -78,12 +85,7 @@ export function resource(path,query,db,snapshot,personal) {
     case '/api/status': return status;
     case '/api/board': return {...status,tasks:data.tasks};
     case '/api/projects': return list(data.projects);
-    case '/api/results': return list(data.results);
     case '/api/tasks': return list(data.tasks);
-    case '/api/leases': return list(data.leases);
-    case '/api/field-notes': return list(data.events.filter(note));
-    case '/api/questions': return list(data.questions);
-    case '/api/events': return list(data.events);
     case '/api/me': {
       const account=personal(data);
       if(scoped) {

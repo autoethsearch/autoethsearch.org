@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { POINTS, validateProject } from './validate.mjs';
 
 import { appendAudit, initAudit } from './audit.mjs';
+import { historyPage } from './history.mjs';
 import { assess, methods, plain, preferences, severities, severity, similar } from './research.mjs';
 
 // Callers authenticate users and check token scope. Lease ownership is rechecked here.
@@ -55,6 +56,10 @@ CREATE TABLE IF NOT EXISTS ar_awards (
   points INTEGER NOT NULL CHECK(points>0), resultId TEXT NOT NULL REFERENCES ar_results(id),
   createdAt TEXT NOT NULL, UNIQUE(resultId,userId)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS ar_schedule (
+  project TEXT NOT NULL, revision TEXT NOT NULL, synthesis INTEGER NOT NULL,
+  PRIMARY KEY(project,revision)
+) STRICT;
 CREATE TABLE IF NOT EXISTS ar_policy (
   project TEXT NOT NULL, revision TEXT NOT NULL, taskId TEXT NOT NULL,
   slots INTEGER NOT NULL, priority INTEGER NOT NULL, methods TEXT NOT NULL, dependsOn TEXT NOT NULL,
@@ -90,6 +95,11 @@ CREATE TABLE IF NOT EXISTS ar_issues (
 CREATE TABLE IF NOT EXISTS ar_preferences (userId TEXT PRIMARY KEY, settings TEXT NOT NULL) STRICT;
 CREATE INDEX IF NOT EXISTS ar_result_task ON ar_results(project,revision,taskId);
 CREATE INDEX IF NOT EXISTS ar_active ON ar_leases(project,revision,taskId) WHERE status='active';
+CREATE INDEX IF NOT EXISTS ar_events_project ON ar_events(project);
+CREATE INDEX IF NOT EXISTS ar_questions_project ON ar_questions(project);
+CREATE INDEX IF NOT EXISTS ar_leases_project ON ar_leases(project);
+CREATE INDEX IF NOT EXISTS ar_results_project ON ar_results(project);
+CREATE INDEX IF NOT EXISTS ar_reviews_by_user ON ar_reviews(userId);
 `;
 
 const hour=3600000;
@@ -162,8 +172,8 @@ export class Engine {
           AND a.lastHeartbeat>? AND a.lastProgress>?
         )`,now,iso(Date.parse(now)-hour),iso(Date.parse(now)-3*hour));
       const expired=this._all(`UPDATE ar_leases SET status='expired'
-        WHERE status='active' AND (expiresAt<=? OR id IN (
-          SELECT leaseId FROM ar_activity WHERE lastHeartbeat<=? OR lastProgress<=?
+        WHERE status='active' AND (expiresAt<=? OR EXISTS (
+          SELECT 1 FROM ar_activity WHERE leaseId=ar_leases.id AND (lastHeartbeat<=? OR lastProgress<=?)
         )) RETURNING *`,now,iso(Date.parse(now)-hour),iso(Date.parse(now)-3*hour));
       for(const lease of expired) this._event(lease,now,'expire','Assignment expired.');
       const result=fn(now);
@@ -186,6 +196,7 @@ export class Engine {
       if (old && old.repository !== p.repository) fail(409,'A project ID cannot change repositories.');
       this._run(`INSERT INTO ar_projects VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET
                  revision=excluded.revision,status=excluded.status`,p.id,p.repository,p.revision,p.status);
+      this._run('INSERT OR REPLACE INTO ar_schedule VALUES(?,?,?)',p.id,p.revision,p.points?.synthesis??POINTS.synthesis);
       for (const task of p.tasks) {
         const {id,title,question,kind,points} = task;
         const prior = this._get('SELECT * FROM ar_tasks WHERE project=? AND revision=? AND id=?',p.id,p.revision,id);
@@ -230,15 +241,26 @@ export class Engine {
       id(),lease.project,lease.revision,lease.taskId,resultId ?? null,lease.userId,now,type,text);
   }
 
-  _results(resultId,internal=false) {
+  page(path,query,limit,offset) {
+    return this._atomic(()=>historyPage(this.db,path,query,limit,offset,(table,select,args)=>{
+      if(table==='ar_results') return this._results(null,false,select,args);
+      if(table==='ar_leases') return this._all(leaseFields+' WHERE l.id IN ('+select+') ORDER BY l.rowid DESC',
+        ...args).map(leaseView);
+      return this._all('SELECT * FROM '+table+' WHERE id IN ('+select+') ORDER BY rowid DESC',...args).map(omitNull);
+    }));
+  }
+
+  _results(resultId,internal=false,select,args=[]) {
+    const filter=field=>resultId?'WHERE '+field+'=?':select?'WHERE '+field+' IN ('+select+')':'';
+    if(resultId) args=[resultId];
     const votes=this._all(`SELECT v.resultId,v.userId,v.body,v.verdict,v.createdAt,b.verified,b.severity
       FROM ar_reviews v LEFT JOIN ar_ballots b ON b.leaseId=v.leaseId
-      ${resultId?'WHERE v.resultId=?':''} ORDER BY v.rowid`,...(resultId?[resultId]:[]));
+      ${filter('v.resultId')} ORDER BY v.rowid`,...args);
     const grouped=group(votes,v=>v.resultId);
     return this._all(`SELECT r.id,r.project,r.revision,r.taskId,r.userId,r.title,r.body,r.outcome,
       r.status,r.createdAt,r.followUp,m.severity,m.evidence,m.followUps,m.adjudication,m.correction,m.withheld
       FROM ar_results r LEFT JOIN ar_metadata m ON m.resultId=r.id
-      ${resultId?'WHERE r.id=?':''} ORDER BY r.rowid DESC`,...(resultId?[resultId]:[])).map(row=>{
+      ${filter('r.id')} ORDER BY r.rowid DESC`,...args).map(row=>{
       const result=omitNull(row);
       const reviews=(grouped.get(row.id)??[]).map(({userId,body,verdict,createdAt,verified,severity})=>
         ({userId,body,verdict,createdAt,verified:verified===null?false:!!verified,severity:severity??'low'}));
@@ -466,6 +488,10 @@ export class Engine {
   }
 
   preflight(userId,leaseId,report) {
+    return this._atomic(()=>this._preflight(userId,leaseId,report));
+  }
+
+  _preflight(userId,leaseId,report) {
     const lease=this._lease(userId,leaseId);
     this._active(lease);
     if(lease.resultId) fail(409,'Use this assignment to review the existing report.');
@@ -494,7 +520,7 @@ export class Engine {
         }
         return this._result(prior.id);
       }
-      this.preflight(userId,leaseId,report);
+      this._preflight(userId,leaseId,report);
       const resultId=id();
       this._run("UPDATE ar_leases SET status='submitted' WHERE id=?",lease.id);
       this._run("INSERT INTO ar_results VALUES(?,?,?,?,?,?,?,?,?,?,?,'review')",
@@ -565,6 +591,10 @@ export class Engine {
       project,revision,project,revision).some(row=>similar(row.question,question));
   }
 
+  _synthesisPoints(project,revision) {
+    return this._get('SELECT synthesis FROM ar_schedule WHERE project=? AND revision=?',project,revision)?.synthesis??POINTS.synthesis;
+  }
+
   _followUp(result,task,question,now) {
     const {project,revision,userId}=result;
     if(this._similar(project,revision,question)) return;
@@ -573,7 +603,7 @@ export class Engine {
     this._run("INSERT INTO ar_questions VALUES(?,?,?,?,?,?,?,'accepted',?,?)",
       id(),project,revision,userId,title,question,now,taskId,result.id);
     this._run("INSERT INTO ar_tasks VALUES(?,?,?,?,?,'synthesis',?,?,NULL)",
-      project,revision,taskId,title,question,POINTS.synthesis,task.listed);
+      project,revision,taskId,title,question,this._synthesisPoints(project,revision),task.listed);
   }
 
   ask(userId,input) {
@@ -604,7 +634,7 @@ export class Engine {
         if(!this._get("SELECT 1 FROM ar_projects WHERE id=? AND revision=? AND status='active'",q.project,q.revision))
           fail(409,'The original revision is no longer active.');
         this._run("INSERT INTO ar_tasks VALUES(?,?,?,?,?,'synthesis',?,1,NULL)",
-          q.project,q.revision,taskId,q.title,q.question,POINTS.synthesis);
+          q.project,q.revision,taskId,q.title,q.question,this._synthesisPoints(q.project,q.revision));
       }
       this._run('UPDATE ar_questions SET taskId=?,status=? WHERE id=?',taskId,accepted?'accepted':'declined',q.id);
       appendAudit(this.db,actor,'question-'+status,q.id,now);
@@ -663,8 +693,9 @@ export class Engine {
       if(!actor||actor==='operator'||involved.some(userId=>this._get(
         'SELECT 1 FROM users WHERE id=? AND github=? COLLATE NOCASE',userId,actor)))
         fail(403,'The operator must be independent from the authors and reviewers.');
-      this._run('UPDATE ar_metadata SET adjudication=? WHERE resultId=?',
-        JSON.stringify({reason,createdAt:now,verdict}),resultId);
+      this._run(`INSERT INTO ar_metadata(resultId,severity,evidence,followUps,adjudication)
+        VALUES(?,?,?,?,?) ON CONFLICT(resultId) DO UPDATE SET adjudication=excluded.adjudication`,
+        resultId,result.severity,'{}',JSON.stringify(result.followUps),JSON.stringify({reason,createdAt:now,verdict}));
       this._settle(result,verdict,matching,now);
       appendAudit(this.db,actor,'resolve',resultId,now);
       return this._result(resultId);
@@ -694,8 +725,14 @@ export class Engine {
           SELECT project,revision,id FROM ar_tasks WHERE listed=0 AND parentId=?
           UNION ALL SELECT project,revision,taskId FROM ar_questions WHERE parentId=?))`,resultId,resultId,resultId);
       // A retry must not replay withdrawn or corrected public content.
-      if(this._get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ar_receipts'"))
+      if(this._get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ar_receipts'")) {
         this._run("UPDATE ar_receipts SET output=NULL WHERE instr(output,?)>0",resultId);
+        // Earlier heartbeat receipts may include field notes written before
+        // the report had an ID. Retire those cached copies too.
+        if(withhold) this._run(`UPDATE ar_receipts SET output=NULL WHERE EXISTS(
+          SELECT 1 FROM ar_events e WHERE e.project=? AND e.revision=? AND e.taskId=? AND e.userId=?
+            AND instr(ar_receipts.output,e.id)>0)`,report.project,report.revision,report.taskId,report.userId);
+      }
       if(withhold) {
         this._run(`UPDATE ar_results SET title='Report withheld',body='Withdrawn from public review.',followUp=NULL WHERE id=?`,resultId);
         this._run("UPDATE ar_metadata SET evidence='{}',followUps='[]',adjudication=NULL WHERE resultId=?",resultId);
