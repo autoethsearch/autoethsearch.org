@@ -48,6 +48,7 @@ try {
   await expect(sibling.locator('body')).toHaveCSS('background-color','rgb(251, 250, 255)');
   await expect(p.locator('html')).toHaveAttribute('data-theme','light');
   await sibling.reload();
+  await expect(sibling.locator('footer a[href="https://discord.gg/k5Dt4feWq4"]')).toHaveText('ETH R&D Discord');
   await expect(sibling.locator('html')).toHaveAttribute('data-theme','light');
   await click(sibling,'Use system theme');
   await expect(sibling.locator('html')).toHaveAttribute('data-theme','dark');
