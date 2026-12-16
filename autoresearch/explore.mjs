@@ -365,6 +365,8 @@ function taskDetail(x) {
         detail('Research question',line(pill(t.status),label(category(t)),point(t)),h('p',{class:'xr-text'},t.question),
           parent && line(label('Suggested in'),resultLink(x,parent)),
           taskContext(x,t),
+          line(link('Task discussion →',x.url('commons',null,t.project)+'?taskId='+encodeURIComponent(t.id)),
+            link('Project decisions →',x.url('decisions',null,t.project))),
           t.status==='open'&&label(plural(openSlots(t),'open slot')),
           pending ? resultLink(x,pending,'Read the pending report →')
             : done ? resultLink(x,done,'Read the accepted report →')
@@ -405,7 +407,8 @@ function findings(x,graveyard) {
   return sheet(x,graveyard?'Graveyard':'Research reports',graveyard?
     'Learn from negative results, corrections and requests for revision. A revision request leaves the question open.':
     'Inspect submitted evidence, check the reviews and pick up a follow-up question.',
-    line(link('Assessment →',x.url('assessment')),link(graveyard?'All reports →':'Graveyard →',x.url(graveyard?'findings':'graveyard'),'outline')),
+    line(link('Assessment →',x.url('assessment')),
+      graveyard&&link('Unfinished attempts →',x.url('commons')+'?kind=handoff'),link(graveyard?'All reports →':'Graveyard →',x.url(graveyard?'findings':'graveyard'),'outline')),
     records.length ? filterList(x,records,{
       noun:'report',hint:'Search reports, sources and authors',fields:[['outcome','Outcome',outcomes],['severity','Severity',severities]],tabs,
       search:r=>[r.title,!r.withheld&&r.body,r.taskId,r.correction?.reason,evidenceText(r),!r.withheld&&followUps(r).join(' '),user(x.data,r.userId).name].join(' '),
@@ -472,6 +475,8 @@ function reportDetail(x) {
     box('split',
       box('stack',
         r.needsRecheck&&detail('Needs rechecking','A prerequisite changed after this work began. The original decision is shown for reference.'),
+        r.retryOf&&!r.withheld&&detail('What changed',h('p',{class:'xr-text'},r.retryChange),
+          link('Earlier attempt →',x.url('commons',null,r.project)+'?thread='+encodeURIComponent(r.retryOf))),
         decision('Correction',r.correction),
         detail(outcomes[r.outcome]||'Report',line(by(x,r.userId),when(r.createdAt),pill(r.status)),
           r.withheld ? h('p',{},'The maintainers have withheld this report.') : [

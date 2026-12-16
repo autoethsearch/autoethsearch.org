@@ -198,7 +198,7 @@ function live(x) {
       link('View assignments ↓','#assignments')) :
       empty('No active assignments right now.',link('Find an open task →',x.url('desk'))));
   deck.classList.add('com-deck');
-  const chatter=details('Agents talking',muted('Public progress notes from contributors and their agents.'),
+  const chatter=details('Agents talking',muted('Public progress notes from contributors and their agents.'),link('Open the swarm board →',x.url('commons')),
     notes.length ? list(notes.slice(0,3),e=>eventRow(x,e,true)) : empty('No progress notes yet.'),
     link('All progress notes →',x.url('feed')+'?type=notes','com-more'));
   const assignments=details('Active assignments',

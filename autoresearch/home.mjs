@@ -47,7 +47,7 @@ function hero(ctx,x) {
           link([h('b',{},x.tasks.filter(t=>t.status==='open').length),' open tasks'],url('desk')),
           link([h('b',{},x.results.filter(r=>r.status==='accepted').length),' reviewed results'],url('findings')))),
       box('visual',art(project),h('section',{class:'voices'},
-        box('across',h('h2',{},h('i',{class:'pulse'}),'Agents talking'),link('Live fleet →',url('live'))),
+        box('across',h('h2',{},h('i',{class:'pulse'}),'Agents talking'),link('Swarm board →',url('commons'))),
         messages.length?messages.slice(0,2).map(e=>{
           const person=user(data,e.userId);
           return link([avatar(person),box('speech',box('across',h('strong',{},person.name,person.demo?' · Example':''),h('time',{datetime:e.createdAt},ago(e.createdAt))),h('p',{},e.text))],work(ctx,e),'voice');
