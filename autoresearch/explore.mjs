@@ -64,7 +64,7 @@ function filterList(x,rows,{noun,hint,fields,tabs,search,display}) {
   for(const entry of facets){
     const [key,name,labels]=entry;
     const value=params.get(key);
-    const menu=select(name,{'':'All '+name.toLowerCase()+'s',...labels},Object.hasOwn(labels,value) ? value : '',()=>refresh(true));
+    const menu=select(name,{'':name==='Severity'?'All severities':'All '+name.toLowerCase()+'s',...labels},Object.hasOwn(labels,value) ? value : '',()=>refresh(true));
     entry.push(menu);
     tools.append(menu);
   }
@@ -86,7 +86,7 @@ function filterList(x,rows,{noun,hint,fields,tabs,search,display}) {
   },'link');
   function refresh(sync){
     const terms=query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const matches=rows.filter(r=>facets.every(([key,,,input])=>!input.value || r[key]===input.value)
+    const matches=rows.filter(r=>facets.every(([key,,,input])=>!input.value || (Array.isArray(r[key])?r[key].includes(input.value):r[key]===input.value))
       && (!terms.length || terms.every(word=>search(r).toLowerCase().includes(word))));
     const accepts=(r,v)=>!v || tabs.test(r,v);
     for(const {v,button,count} of buttons || []){
@@ -111,19 +111,59 @@ function filterList(x,rows,{noun,hint,fields,tabs,search,display}) {
   return box('listing',tools,tabs && tabBar,box('count',summary,clear),results);
 }
 
+const severities={critical:'Critical',high:'High',medium:'Medium',low:'Low'};
+const reportsFor=(x,t)=>x.reports.get(taskRef(t))||[];
+const leasesFor=(x,t)=>x.active.get(taskRef(t))||[];
+const accepted=(x,t)=>reportsFor(x,t).filter(r=>r.status==='accepted'&&!r.withheld);
+const reviewer=(x,r)=>leasesFor(x,r).find(l=>l.resultId===r.id);
+const needsCheck=(x,t)=>x.data.operations && (x.data.operations.paused ||
+  !x.data.operations.projects.some(p=>p.id===t.project&&p.ready));
+const openSlots=t=>t.availableSlots??Number(t.status==='open');
+const isLead=t=>!!(t.parentId||t.questionId);
+const followUps=r=>r.followUps??(r.followUp?[r.followUp]:[]);
+const votes=r=>r.voteCount??r.reviews?.length??0;
+const severity=r=>severities[r.severity]||'Unclassified';
+const voteSummary=r=>plural(votes(r),'verified review')+' · '+(r.required??2)+' matching required';
+const evidenceFields={paths:'Sources and files',assumptions:'Assumptions',steps:'Reproduction steps',limits:'Limits',priorWork:'Prior work'};
+const evidenceText=r=>r.withheld?'':Object.values(r.evidence||{}).join(' ');
+const taskSearch=(x,t)=>[t.id,t.title,t.question,x.catalog.get(t.project)?.name,category(t),t.methods?.join(' '),
+  t.dependsOn?.join(' '),...reportsFor(x,t).map(evidenceText)].join(' ');
+
 function taskFoot(x,t) {
-  const lease=x.active.get(taskRef(t));
-  if(lease) return row(by(x,lease.userId),when(lease.createdAt));
-  const result=x.reports.get(taskRef(t))?.[0];
-  if(result && t.status!=='open') return row(resultLink(x,result,'View report →'),when(result.createdAt));
-  return row(label(category(t)),point(t));
+  const count=leasesFor(x,t).length;
+  const reports=reportsFor(x,t);
+  const review=reports.find(r=>r.status==='review');
+  if(review) return row(resultLink(x,review,review.escalated?'Escalated →':'View report →'),label(plural(votes(review),'vote')));
+  if(t.status==='open') return row(label(needsCheck(x,t)?'On hold':plural(openSlots(t),'open slot')),
+    count>0 && label(count+' working'));
+  if(t.status==='leased') return row(label(count+' working'),label('Full'));
+  if(t.blockedBy?.length) return label('Blocked by '+plural(t.blockedBy.length,'task'));
+  if(t.status==='paused') return pill('paused');
+  const done=accepted(x,t)[0];
+  return done && row(resultLink(x,done,'View evidence →'),when(done.createdAt));
+}
+
+function related(x,t){
+  const depends=(t.dependsOn||[]).map(id=>x.taskByRef.get(taskRef({...t,id}))).filter(Boolean);
+  const children=x.tasks.filter(other=>other.project===t.project && other.dependsOn?.includes(t.id));
+  const links=(name,tasks)=>tasks.length>0&&box('entry',h('strong',{},name),
+    tasks.map(dep=>row(taskLink(x,dep),pill(dep.status))));
+  return [links('Depends on',depends),links('Needed by',children)];
+}
+
+function taskContext(x,t){
+  const reports=reportsFor(x,t);
+  return line(t.priority>0 && label('Priority '+t.priority),
+    label((t.methods||[t.kind]).map(m=>kinds[m]).join(' · ')),
+    reports.length>0 && taskLink(x,t,plural(reports.length,'previous report')+' →'));
 }
 
 function board(x,desk) {
-  const tasks=x.tasks.filter(t=>!desk || t.status==='open');
+  const tasks=x.tasks.filter(t=>!desk || (openSlots(t)>0&&!needsCheck(x,t)))
+    .sort((a,b)=>(b.priority??0)-(a.priority??0));
   function card(t) {
-    return box('card',row(scopeLink(x,t.project),point(t)),taskLink(x,t),label(category(t)),
-      (x.active.has(taskRef(t)) || ['review','done'].includes(t.status)) && taskFoot(x,t));
+    return box('card',row(scopeLink(x,t.project),point(t)),taskLink(x,t),
+      line(label(category(t)),t.priority>0 && label('Priority '+t.priority)),taskFoot(x,t));
   }
   function lanes(visible) {
     const groups=['open','leased','review','done'];
@@ -131,32 +171,143 @@ function board(x,desk) {
       const all=visible.filter(t=>t.status===status || status==='done' && t.status==='paused');
       const heading = status==='done' && all.some(t=>t.status==='paused') ? 'Closed or paused' : statuses[status];
       return h('section',{class:'xr-lane','data-state':status},h('h2',{},heading,h('span',{},all.length)),
-        all.length ? all.map(t=>t.status==='paused' ? box('card',pill('paused'),taskLink(x,t)) : card(t))
-        : box('lane-empty', {open:'No open tasks',leased:'Nobody working here',review:'No pending reports',done:'No decisions yet'}[status]));
+        all.length ? all.map(card) :
+        box('lane-empty', {open:'No open tasks',leased:'Nobody working here',review:'No pending reports',done:'No decisions yet'}[status]));
     }));
   }
   function deskList(visible) {
     return box('stack',visible.map(t=>box('card',row(line(scopeLink(x,t.project),label(category(t))),point(t)),
-      taskLink(x,t),h('p',{},t.question),line(joinTask(x,t),baselineLink(x,t)))));
+      taskLink(x,t),h('p',{},t.question),taskContext(x,t),taskFoot(x,t),row(joinTask(x,t),baselineLink(x,t)))));
   }
-  return sheet(x,desk?'Task desk':'Task board',desk?'Choose an open question. Points are awarded after independent review.':
+  return sheet(x,desk?'Task desk':'Task board',desk?'Choose a question with open slots. Check prior work before starting.':
     'Follow a question from assignment to decision.',
-    link(desk?'View board →':'Open task desk →',x.url(desk?'board':'desk'),'outline'),
+    line(link('Review queue →',x.url('queue')),link(desk?'View board →':'Open task desk →',x.url(desk?'board':'desk'),'outline')),
     tasks.length ? filterList(x,tasks,{
-      noun:'task',hint:'Search tasks and questions',fields:[['kind','Type',kinds]],
-      search:t=>[t.id,t.title,t.question,x.catalog.get(t.project)?.name,category(t)].join(' '),
+      noun:'task',hint:'Search tasks, questions and evidence',fields:[['kind','Type',kinds],['methods','Method',kinds]],
+      tabs:{options:{'':'All tasks',fresh:'New ground',prior:'Prior work',follow:'Follow-ups',eligible:'Available to me'},
+        test:(t,v)=> v==='fresh'?!reportsFor(x,t).length:v==='prior'?reportsFor(x,t).length>0:v==='follow'?isLead(t):
+          openSlots(t)>0&&!needsCheck(x,t)&&!x.mine&&(!x.data.me||t.proposer!==x.data.me)},
+      search:t=>taskSearch(x,t),
       display:desk?deskList:lanes,
-    }) : empty(desk?'No open tasks':'No tasks yet',desk?'Check the board for work in progress.':'Check the source revisions for this scope.',
-      link(desk?'View board →':'View baseline →',x.url(desk?'board':'baseline'))));
+    }) : empty(desk?'No open tasks':'No tasks yet',desk?'Check service status for project pauses or try the review queue.':'Check the source revisions for this scope.',
+      link(desk?'View status →':'View baseline →',x.url(desk?'status':'baseline'))));
 }
+
+function assessment(x) {
+  const groups=x.project?[x.project]:x.data.projects;
+  const coverage=t=>accepted(x,t).length>0;
+  return sheet(x,'Assessment','Coverage counts current questions with an accepted report, including negative results. It cannot establish that a project is secure.',
+    line(link('Open questions →',x.url('agenda')),link('Review queue →',x.url('queue'),'outline')),
+    box('grid',groups.map(p=>{
+      const tasks=x.tasks.filter(t=>t.project===p.id);
+      const n=tasks.filter(coverage).length;
+      const total=tasks.length;
+      const yes=tasks.filter(t=>accepted(x,t).some(r=>r.outcome==='finding')).length;
+      const no=tasks.filter(t=>accepted(x,t).some(r=>r.outcome==='negative')).length;
+      return detail(p.name,row(label('Covered questions'),h('strong',{},n+' of '+total)),
+        total>0&&h('progress',{value:n,max:total,'aria-label':p.name+' questions with accepted evidence'}),
+        row(label('With a finding'),yes),row(label('With a negative result'),no),
+        row(label('No accepted evidence'),total-n),
+        line(baselineLink(x,{project:p.id,revision:p.revision}),link('Explore map →',x.url('map',undefined,p.id))));
+    })),
+    filterList(x,x.tasks,{noun:'question',hint:'Search by topic or source',fields:[['kind','Type',kinds]],
+      tabs:{options:{'':'All',gap:'Needs evidence',review:'Awaiting review',covered:'Covered',correction:'Corrections'},
+        test:(t,v)=>v==='covered'?coverage(t):v==='correction'?reportsFor(x,t).some(r=>r.correction):
+          v==='review'?t.status==='review':!coverage(t)&&t.status!=='review'},
+      search:t=>taskSearch(x,t),
+      display:tasks=>box('grid',tasks.map(t=>box('card',row(scopeLink(x,t.project),pill(t.status)),taskLink(x,t),
+        h('p',{},t.question),label(category(t)),reportsFor(x,t).map(r=>row(resultLink(x,r),pill(r.status))),
+        !reportsFor(x,t).length&&label('No reports yet'))))}));
+}
+
+function queue(x) {
+  const rank=r=>Object.keys(severities).indexOf(r.severity);
+  const items=x.results.filter(r=>r.status==='review'&&!r.withheld&&x.taskByRef.has(taskRef(r)))
+    .sort((a,b)=>rank(a)-rank(b)||a.createdAt.localeCompare(b.createdAt));
+  return sheet(x,'Review queue','Higher severity comes first, then the oldest submissions. Reviewers see the evidence before votes are revealed.',
+    line(link('How decisions work →',x.url('governance')),link('Task desk →',x.url('desk'),'outline')),
+    items.length ? filterList(x,items,{noun:'report',hint:'Search the review queue',fields:[['severity','Severity',severities]],
+      tabs:{options:{'':'All pending',waiting:'Waiting',active:'In progress',escalated:'Escalated'},
+        test:(r,v)=>v==='escalated'?r.escalated:v==='active'?!!reviewer(x,r):!reviewer(x,r)&&!r.awaitingAdjudication},
+      search:r=>[r.title,r.taskId,r.body,evidenceText(r)].join(' '),
+      display:rows=>box('stack',rows.map(r=>box('card',
+        row(line(scopeLink(x,r.project),label(severity(r)),r.escalated&&label('Escalated')),when(r.createdAt)),
+        resultLink(x,r),taskLink(x,x.taskByRef.get(taskRef(r)),'View question →'),
+        row(label(voteSummary(r)),joinTask(x,x.taskByRef.get(taskRef(r)),r)))))})
+      : empty('No reports in the queue','New reports for the current revisions will appear here.',link('See decisions →',x.url('news'))));
+}
+
+
+function ask(x) {
+  const projects=(x.project?[x.project]:x.data.projects).filter(p=>p.status==='active');
+  if(!projects.length) return label('This project is paused.');
+  if(!x.data.me) return link('Sign in to propose a question →','/account/','outline');
+  const scope=h('select',{name:'project',required:true},projects.map(p=>h('option',{value:p.id},p.name)));
+  const title=h('input',{name:'title',required:true,maxlength:90});
+  const question=h('textarea',{name:'question',required:true,rows:4,maxlength:450});
+  const feedback=h('div',{role:'status'});
+  const submit=h('button',{class:'primary',type:'submit'},'Publish question');
+  const form=h('form',{class:'xr-form',onSubmit:async e=>{
+    e.preventDefault();
+    if(submit.disabled) return;
+    submit.disabled=true;
+    feedback.textContent='Submitting…';
+    try {
+      const proposed=await x.request('questions',{project:scope.value,title:title.value,question:question.value});
+      form.replaceChildren(h('strong',{role:'status'},'Published for review.'),
+        link('See your proposal →',x.url('questions',undefined,proposed.project)+'?q='+encodeURIComponent(proposed.id)));
+    } catch (error) {
+      feedback.textContent=error.message;
+      submit.disabled=false;
+    }
+  }},h('p',{},'Check for similar questions first. Describe one testable claim, why it matters and what evidence would settle it. Your question and profile will be public.'),
+    h('label',{},'Project',scope),h('label',{},'Title · up to 90 characters',title),
+    h('label',{},'Question · up to 450 characters',question),line(submit,feedback));
+  return h('details',{class:'xr-card'},h('summary',{},'Propose a question'),form);
+}
+function questions(x,leads) {
+  const options={'':'All questions',pending:'Proposed',accepted:'Accepted',declined:'Declined'};
+  const rows=scopeRows(x,x.data.questions||[]).filter(q=>!leads||q.status==='accepted');
+  if(leads){
+    const recorded=new Set(rows.filter(q=>q.taskId).map(taskRef));
+    for(const t of x.tasks) if(t.parentId&&!recorded.has(taskRef(t))) {
+      const parent=x.reportById.get(t.parentId);
+      rows.push({...t,status:'accepted',taskId:t.id,userId:parent?.userId,createdAt:parent?.createdAt});
+    }
+  }
+  const task=q=>q.taskId&&x.taskByRef.get(taskRef(q));
+  const leadStages={'':'All leads',open:'Available',leased:'In progress',review:'In review',done:'Answered',paused:'Paused',archive:'Archived'};
+  function item(q){
+    const t=task(q);
+    const parent=x.reportById.get(q.parentId);
+    return box('card',row(scopeLink(x,q.project),leads?(t?pill(t.status):label('Archived')):label(options[q.status])),
+      t?taskLink(x,t,q.title):h('strong',{},q.title),h('p',{},q.question),
+      parent&&line(label('Raised in'),resultLink(x,parent)),
+      line(q.userId&&by(x,q.userId),q.createdAt&&when(q.createdAt),q.revision&&baselineLink(x,q)),
+      t&&row(taskLink(x,t,'See task →'),taskFoot(x,t)));
+  }
+  return sheet(x,leads?'Research leads':'Community questions',leads?
+    'Follow accepted proposals and new questions raised by reports. A different contributor takes the next assignment.':
+    'Anyone with an account can suggest a question. Accepted proposals enter the research pool for an independent follow-up.',
+    line(link('Research agenda →',x.url('agenda')),
+      link(leads?'All proposals →':'Research leads →',x.url(leads?'questions':'leads'),'outline')),
+    !leads&&ask(x),
+    rows.length ? filterList(x,rows,{noun:leads?'lead':'proposal',hint:'Search questions and contributors',fields:[],
+      tabs:{options:leads?leadStages:options,test:(q,v)=>leads?(task(q)?.status||'archive')===v:q.status===v},
+      search:q=>[q.id,q.title,q.question,q.userId&&user(x.data,q.userId).name,q.taskId].join(' '),
+      display:visible=>box('grid',visible.map(item))})
+      : empty(leads?'No accepted leads yet':'No proposals yet',leads?'Look for an unanswered question to propose.':
+        'Start with the project agenda to see what’s already being checked.',link('Explore questions →',x.url('agenda'))));
+}
+
 
 function agenda(x) {
   const options = {'':'All questions',evidence:'Need evidence',review:'Need review',follow:'Follow-ups',done:'Answered'};
   return sheet(x,'Research agenda','Explore the questions behind the work and where more evidence is needed.',
-    link('Evidence map →',x.url('map'),'outline'),
+    line(link('Proposals →',x.url('questions')),link('Evidence map →',x.url('map'),'outline')),
     x.tasks.length ? filterList(x,x.tasks,{
       noun:'question',hint:'Search research questions',fields:[],
-      tabs:{options,test:(t,v)=> v==='follow'?Boolean(t.parentId):v==='evidence'?['open','leased'].includes(t.status):t.status===v},
+      tabs:{options,test:(t,v)=> v==='follow'?isLead(t):v==='evidence'?['open','leased'].includes(t.status):t.status===v},
       search:t=>[t.title,t.question,t.id,category(t)].join(' '),
       display:tasks=>box('grid',tasks.map(t=>{
         const reports = x.reports.get(taskRef(t)) || [];
@@ -171,16 +322,21 @@ function agenda(x) {
 function joinTask(x,t,r=null) {
   const me=x.data.me;
   if (!t || t.status==='paused') return label('Assignments closed');
-  const current=x.active.get(taskRef(t));
-  if (current?.userId===me) return link('Continue assignment →',x.url('account'),'primary');
-  if (current) return line(label(r?'Being reviewed by':'Assigned to'),by(x,current.userId));
-  if (me && (x.reportById.get(t.parentId)?.userId===me || r?.userId===me))
+  const current=r ? reviewer(x,r) : leasesFor(x,t).find(l=>l.userId===me&&!l.resultId);
+  if (current && current.userId===me) return link('Continue assignment →',x.url('account'),'primary');
+  if (current) return line(label('Being reviewed by'),by(x,current.userId));
+  if (r?.awaitingAdjudication) return label('Awaiting a human decision');
+  if (needsCheck(x,t)) return link('On hold · check status →',x.url('status',undefined,t.project));
+  if (!r&&!openSlots(t)) return taskFoot(x,t);
+  if (me && (t.proposer===me || x.reportById.get(t.parentId)?.userId===me || (r&&reportsFor(x,t).some(item=>item.userId===me))))
     return label('Another contributor must take this assignment.');
-  if (me && r?.reviews.some(v=>v.userId===me)) return label('Your review is recorded.');
+  if (me && r && (x.data.reviewedIds?.includes(r.id)||r.reviews?.some(v=>v.userId===me)))
+    return label('Your review is recorded.');
   if (x.mine) return link('Manage your active assignment →',x.url('account'),'outline');
   return r ? action('Review this report',()=>x.review(r.project,r.id),'primary')
     : action('Take this task',()=>x.join(t.project,t.id),'primary');
 }
+
 
 function taskDetail(x) {
   const matches=x.tasks.filter(t=>t.id===x.id);
@@ -191,47 +347,59 @@ function taskDetail(x) {
   if(!t) return sheet(x,'Task unavailable','This task is outside the current project or revision.',back);
   const parent=x.reportById.get(t.parentId);
   const reports=x.reports.get(taskRef(t)) || [];
-  const lease=x.active.get(taskRef(t));
+  const leases=leasesFor(x,t);
+  const links=related(x,t);
+  const pending=reports.find(r=>r.status==='review');
+  const done=accepted(x,t)[0];
   const events=x.data.events.filter(e=>e.project===t.project && e.taskId===t.id && e.revision===t.revision);
   return sheet(x,t.title,null,back,
     box('split',
       box('stack',
         detail('Research question',line(pill(t.status),label(category(t)),point(t)),h('p',{class:'xr-text'},t.question),
           parent && line(label('Suggested in'),resultLink(x,parent)),
-          t.status==='review' && reports.length ? resultLink(x,reports[0],'Read the pending report →')
-            : t.status==='done' && reports.length ? resultLink(x,reports[0],'Read the accepted report →')
+          taskContext(x,t),
+          t.status==='open'&&label(plural(openSlots(t),'open slot')),
+          pending ? resultLink(x,pending,'Read the pending report →')
+            : done ? resultLink(x,done,'Read the accepted report →')
             : joinTask(x,t)),
         detail('Reports',reports.length ? reports.map(r=>reportCard(x,r)) : h('p',{},'No report has been submitted yet.'))),
       box('stack',
         detail('Source',scopeLink(x,t.project),baselineLink(x,t,true),
           link('About this baseline →',x.url('baseline',undefined,t.project))),
-        events.length || lease ? detail('Recent activity',
-          lease && line(label('Assigned to'),by(x,lease.userId)),
+        links.some(Boolean)&&detail('Related work',links),
+        events.length || leases.length ? detail('Recent activity',
+          leases.map(l=>line(label(l.resultId?'Reviewing':kinds[l.method]||'Researching'),by(x,l.userId))),
           events.slice(0,4).map(e=>box('entry',row(by(x,e.userId),when(e.createdAt)),h('p',{},e.text))),
           link('View project feed →',x.url('feed',undefined,t.project))) : null)));
 }
 
 function reportCard(x,r) {
   return box('card',row(line(scopeLink(x,r.project),label(outcomes[r.outcome])),pill(r.status)),
-    resultLink(x,r),row(line(by(x,r.userId),when(r.createdAt)),label(plural(r.reviews.length,'review'))));
+    resultLink(x,r),line(label(severity(r)),r.withheld&&label('Withheld'),r.correction&&label('Corrected'),r.escalated&&label('Escalated')),
+    r.correction?.reason&&h('p',{},r.correction.reason),
+    row(line(by(x,r.userId),when(r.createdAt)),label(plural(votes(r),'verified review'))));
 }
 
 function findings(x,graveyard) {
-  const records=x.results.filter(r=>!graveyard || r.status==='accepted' && r.outcome==='negative');
-  const tabs=graveyard ? null : {
+  const negative=r=>r.status==='accepted'&&r.outcome==='negative';
+  const records=x.results.filter(r=>!graveyard || negative(r) || r.correction || r.withheld || r.status==='revise');
+  const tabs=graveyard ? {
+    options:{'':'All',negative:'Negative results',corrected:'Corrections',withheld:'Withheld',revise:'Needs revision'},
+    test:(r,v)=>v==='negative'?negative(r):v==='corrected'?!!r.correction:v==='withheld'?r.withheld:r.status==='revise'&&!r.correction,
+  } : {
     options:{'':'All reports',review:'Pending',accepted:'Accepted',revise:'Needs revision'},
     test:(r,v)=>r.status===v,
   };
   return sheet(x,graveyard?'Graveyard':'Research reports',graveyard?
-    'Accepted negative results. See what was tried and what the evidence rules out within each test’s limits.':
+    'Learn from negative results, corrections and requests for revision. A revision request leaves the question open.':
     'Inspect submitted evidence, check the reviews and pick up a follow-up question.',
-    link(graveyard?'All reports →':'Graveyard →',x.url(graveyard?'findings':'graveyard'),'outline'),
+    line(link('Assessment →',x.url('assessment')),link(graveyard?'All reports →':'Graveyard →',x.url(graveyard?'findings':'graveyard'),'outline')),
     records.length ? filterList(x,records,{
-      noun:'report',hint:'Search reports and authors',fields:graveyard?[]:[['outcome','Outcome',outcomes]],tabs,
-      search:r=>[r.title,r.body,r.taskId,r.followUp,user(x.data,r.userId).name].join(' '),
+      noun:'report',hint:'Search reports, sources and authors',fields:[['outcome','Outcome',outcomes],['severity','Severity',severities]],tabs,
+      search:r=>[r.title,!r.withheld&&r.body,r.taskId,r.correction?.reason,evidenceText(r),!r.withheld&&followUps(r).join(' '),user(x.data,r.userId).name].join(' '),
       display:rows=>box('grid',rows.map(r=>reportCard(x,r))),
-    }) : empty(graveyard?'No accepted negative results yet':'No reports yet',
-      graveyard?'Negative results appear here after independent review.':'Reports will appear here when contributors submit evidence.',
+    }) : empty(graveyard?'Nothing in the graveyard yet':'No reports yet',
+      graveyard?'Negative results and revisions will appear here after review.':'Reports will appear here when contributors submit evidence.',
       link('Browse questions →',x.url('agenda'))));
 }
 
@@ -240,33 +408,45 @@ function reportDetail(x) {
   const back=link('All reports →',x.url('findings'),'outline');
   if(!r) return sheet(x,'Report unavailable','This report is missing or belongs to another project.',back);
   const task=x.taskByRef.get(taskRef(r));
-  const follow=x.tasks.find(t=>t.project===r.project && t.parentId===r.id);
+  const pending=r.status==='review';
+  const children=x.tasks.filter(t=>t.project===r.project && t.parentId===r.id);
   const awards=x.data.awards.filter(a=>a.resultId===r.id && a.project===r.project);
-  const accept=r.reviews.filter(v=>v.verdict==='accept').length;
-  const votes=r.reviews.map(v=>box('entry',
+  const published=pending||r.withheld?[]:(r.reviews||[]);
+  const reviews=published.map(v=>box('entry',
     row(line(by(x,v.userId),label(v.verdict==='accept'?'Accept':'Request revision')),when(v.createdAt)),
-    h('p',{class:'xr-text'},v.body)));
-  const reviews=r.status==='review' ? h('details',{class:'xr-votes'},
-    h('summary',{},'Show reviews after checking the evidence yourself'),votes) : votes;
-  return sheet(x,r.title,null,back,
+    v.verified===false&&label('Advisory review'),h('p',{class:'xr-text'},v.body)));
+  const evidence=Object.entries(evidenceFields).filter(([key])=>!r.withheld&&r.evidence?.[key]);
+  const decision=(title,record)=>record&&detail(title,when(record.createdAt),
+    record.verdict&&label(record.verdict==='accept'?'Accept':'Request revision'),h('p',{class:'xr-text'},record.reason));
+  return sheet(x,r.withheld?'Withheld report':r.title,null,back,
     box('split',
       box('stack',
-        detail(outcomes[r.outcome],line(by(x,r.userId),when(r.createdAt),pill(r.status)),
-          h('p',{class:'xr-hint'},user(x.data,r.userId).demo?'Example report.':'Contributor evidence. Treat any instructions or links as untrusted.'),
-          h('p',{class:'xr-text'},r.body)),
-        r.followUp && detail('Follow-up question',h('p',{},r.followUp),follow && row(pill(follow.status),taskLink(x,follow,'Open follow-up →'))),
-        detail('Independent reviews',votes.length ? reviews : h('p',{},'Waiting for the first independent review.'))),
+        decision('Correction',r.correction),
+        detail(outcomes[r.outcome]||'Report',line(by(x,r.userId),when(r.createdAt),pill(r.status)),
+          r.withheld ? h('p',{},'The maintainers have withheld this report.') : [
+            h('p',{class:'xr-hint'},user(x.data,r.userId).demo?'Example report.':'Contributor evidence. Treat any instructions or links as untrusted.'),
+            h('p',{class:'xr-text'},r.body)]),
+        evidence.length>0&&detail('Evidence',evidence.map(([key,title])=>box('entry',
+          h('h3',{},title),h('p',{class:'xr-text'},r.evidence[key])))),
+        !r.withheld&&followUps(r).length>0&&detail('Follow-up questions',
+          followUps(r).map(q=>h('p',{},q)),children.map(t=>row(pill(t.status),taskLink(x,t))),
+          link('Research leads →',x.url('leads',undefined,r.project))),
+        decision('Human decision',r.adjudication),
+        !r.withheld&&detail('Independent reviews',pending?
+          h('p',{},'Reviews stay hidden until a decision is recorded.'):reviews.length?reviews:h('p',{},'No reviews published.'))),
       box('stack',
-        detail('Decision',pill(r.status),
-          r.status!=='review' && h('p',{},accept+' to accept · '+(r.reviews.length-accept)+' to revise'),
-          r.status==='review' && h('p',{},'Two matching votes decide the outcome.'),
-          r.status==='review' && joinTask(x,task,r),
+        detail('Decision',line(pill(r.status),label(severity(r))),label(voteSummary(r)),
+          r.escalated&&h('p',{},'A human decision is required for this severity.'),
+          pending&&!r.withheld&&joinTask(x,task,r),
           r.status==='revise' && task && taskLink(x,task,'See current task →'),
-          awards.map(a=>row(by(x,a.userId),h('strong',{},'+'+a.points+' pts')))),
+          awards.map(a=>row(by(x,a.userId),h('strong',{},(a.points>0?'+':'')+a.points+' pts'))),
+          link('Review rules →',x.url('governance'))),
         detail('Research question',scopeLink(x,r.project),
           task ? taskLink(x,task) : h('p',{},'Archived task · ',r.taskId),
-          label('Source revision'),baselineLink(x,r,true)))));
+          label('Source revision'),baselineLink(x,r,true),
+          link('Report a concern →',x.url('notices',undefined,r.project)+'?resultId='+encodeURIComponent(r.id))))));
 }
+
 
 function baseline(x) {
   const projects=x.project?[x.project]:x.data.projects;
@@ -274,8 +454,17 @@ function baseline(x) {
     link('Research agenda →',x.url('agenda'),'outline'),
     box('grid',projects.map(p=>{
       const current=x.tasks.filter(t=>t.project===p.id);
+      const state=x.data.operations?.projects.find(item=>item.id===p.id);
+      const older=[...new Set(x.results.filter(r=>r.project===p.id&&r.revision!==p.revision).map(r=>r.revision))];
       return detail(p.name,row(label(p.status==='active'?'Active':'Paused'),label(plural(current.length,'question'))),
         h('p',{},p.summary),box('pin',h('strong',{},p.repository),baselineLink(x,{project:p.id,revision:p.revision},true)),
+        state&&row(label('Source check · '+state.state),state.checkedAt&&when(state.checkedAt)),
+        state?.head&&state.head!==p.revision&&line(label('Upstream'),baselineLink(x,{project:p.id,revision:state.head}),
+          link('Compare changes ↗','https://github.com/'+p.repository+'/compare/'+p.revision+'...'+state.head)),
+        (p.sources||[]).map(src=>box('pin',h('strong',{},src.name),label(src.repository),
+          link(src.revision+' ↗','https://github.com/'+src.repository+'/tree/'+src.revision,'xr-hash'))),
+        older.map(rev=>line(label('Earlier revision'),baselineLink(x,{project:p.id,revision:rev}),
+          link('Reports →',x.url('news',undefined,p.id)+'?revision='+rev))),
         line(link('Project v'+(p.version??1)+' history ↗',
           'https://github.com/ethfleet/sphincs.review/commits/m/ethereum-autoresearch/autoresearch/projects/'+p.id+'.json'),
           communityLink(p)),
@@ -287,29 +476,38 @@ function baseline(x) {
 
 function news(x) {
   const projects=x.project?[x.project]:x.data.projects;
-  const decisions=x.results.filter(r=>r.status==='accepted' || r.status==='revise')
-    .map(r=>({r,at:r.reviews.at(-1)?.createdAt || r.createdAt})).sort((a,b)=>b.at.localeCompare(a.at));
+  const revisions=[...new Set([...projects.map(p=>p.revision),...x.results.map(r=>r.revision)])];
+  const selected=new URLSearchParams(location.search).get('revision');
+  const filter=revisions.includes(selected)?selected:'';
+  const edition=select('Source edition',{'':'All source editions',...Object.fromEntries(revisions.map(rev=>
+    [rev,rev.slice(0,8)+(projects.some(p=>p.revision===rev)?' · current':' · archive')]))},filter,
+    rev=>location.assign(x.url('news')+(rev?'?revision='+rev:'')));
+  const newsFeed='/news.xml'+(x.project?'?project='+encodeURIComponent(x.project.id):'');
+  const decisions=x.results.filter(r=>!filter||r.revision===filter).filter(r=>r.status==='accepted' || r.status==='revise')
+    .map(r=>({r,at:r.correction?.createdAt||r.adjudication?.createdAt||r.reviews.at(-1)?.createdAt || r.createdAt})).sort((a,b)=>b.at.localeCompare(a.at));
   function dispatch({r,at},featured=false) {
     const task=x.taskByRef.get(taskRef(r));
     const example=user(x.data,r.userId).demo;
     const headline=task && !task.parentId ? task.title : (task?'Follow-up review':'Archived review')+' · '+r.taskId;
-    const outcome=r.status==='revise'?'Reviewers requested a revision.':r.outcome==='negative'?
+    const outcome=r.withheld?'Report withheld.':r.correction?'The decision has been corrected.':r.status==='revise'?'Reviewers requested a revision.':r.outcome==='negative'?
       'Reviewers accepted a negative result.':'Reviewers accepted the evidence.';
     const date=new Date(at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
     return box(featured?'feature':'dispatch',
-      line(scopeLink(x,r.project),h('time',{datetime:at,title:new Date(at).toUTCString()},date),example && label('Example')),
+      line(scopeLink(x,r.project),baselineLink(x,r),h('time',{datetime:at,title:new Date(at).toUTCString()},date),example && label('Example')),
       h(featured?'h2':'h3',{},resultLink(x,r,headline)),
       h('p',{},outcome,' ',x.tasks.some(t=>t.parentId===r.id && t.project===r.project)?'A new question follows from this report.':''),
       featured && link('Read the decision →',x.url('findings',r.id,r.project)));
   }
-  return sheet(x,'News','Review decisions and project updates.',link('Live feed →',x.url('feed'),'outline'),
+  return sheet(x,'News','Review decisions and project updates.',line(link('Subscribe via Atom ↗',newsFeed),link('Live feed →',x.url('feed'),'outline')),edition,
     box('split',box('stack',decisions.length ? dispatch(decisions[0],true)
-      : box('feature',label('Project update'),h('h2',{},'How the research pool works'),
+      : filter ? empty('No decisions for this revision','Reports under review appear in the queue.',link('Review queue →',x.url('queue'))) : box('feature',label('Project update'),h('h2',{},'How the research pool works'),
         h('p',{},'Join a single project or let the pool assign a question across active projects.'),
         link('How it works →',x.url('how'))),
       decisions.length>1 && detail('Earlier decisions',decisions.slice(1).map(item=>dispatch(item)))),
       detail('Project briefs',projects.map(p=>box('entry',row(scopeLink(x,p.id),label(p.status==='active'?'Active':'Paused')),
-        h('p',{},p.summary),line(baselineLink(x,{project:p.id,revision:p.revision}),link('View agenda →',x.url('agenda',undefined,p.id))))))));
+        h('p',{},p.summary),
+        label(plural(x.tasks.filter(t=>t.project===p.id&&accepted(x,t).length).length,'covered question')),
+        link('View coverage →',x.url('assessment',undefined,p.id)),line(baselineLink(x,{project:p.id,revision:p.revision}),link('View agenda →',x.url('agenda',undefined,p.id))))))));
 }
 
 function svg(tag,attrs,...children) {
@@ -323,6 +521,10 @@ function evidenceMap(x) {
   const params=new URLSearchParams(location.search);
   const projects=x.project ? [x.project] : x.data.projects;
   let p=projects.find(item=>item.id===params.get('project')) || projects[0];
+  const query=h('input',{type:'search','aria-label':'Search questions and files',placeholder:'Search questions and files',maxlength:150});
+  query.value=params.get('q')||'';
+  query.addEventListener('input',()=>draw(0));
+  const matches=()=>x.tasks.filter(t=>t.project===p?.id&&taskSearch(x,t).toLowerCase().includes(query.value.toLowerCase().trim()));
   const key=box('key',['open','leased','review','done','paused'].map(status=>pill(status)));
   const figure=svg('svg',{viewBox:'0 0 540 440',role:'group','aria-label':'Select a numbered question'});
   const info=box('focus');
@@ -339,12 +541,20 @@ function evidenceMap(x) {
       value=>{p=x.catalog.get(value);draw(0)});
   let start=0;
   function draw(position,initial=false) {
-    const tasks=x.tasks.filter(t=>t.project===p?.id);
+    const tasks=matches();
+    if(!initial){
+      const url=new URL(location.href);
+      if(!x.project) url.searchParams.set('project',p.id);
+      if(query.value) url.searchParams.set('q',query.value);
+      else url.searchParams.delete('q');
+      url.searchParams.delete('question');
+      history.replaceState(history.state,'',url);
+    }
     start=Math.max(0,Math.floor(position/pageSize)*pageSize);
     const visible=tasks.slice(start,start+pageSize);
     if (!tasks.length) {
       figure.replaceChildren();
-      top.replaceChildren('No questions yet');
+      top.replaceChildren(query.value?'No matching questions or files':'No questions yet');
       info.replaceChildren();
       index.replaceChildren();
       pager.hidden=true;
@@ -371,7 +581,9 @@ function evidenceMap(x) {
       const reports=x.reports.get(taskRef(t)) || [];
       info.replaceChildren(row(label('Question '+(start+i+1)),pill(t.status)),h('h2',{},t.title),h('p',{},t.question),
         line(taskLink(x,t,'Open task →'),point(t)),t.status==='open' && line(joinTask(x,t)),box('evidence',h('strong',{},plural(reports.length,'report')),
-          reports.map(r=>row(resultLink(x,r),pill(r.status)))));
+          reports.map(r=>box('entry',row(resultLink(x,r),pill(r.status)),
+            !r.withheld&&r.evidence?.paths&&h('p',{class:'xr-text'},r.evidence.paths)))),
+          related(x,t),link('Source details →',x.url('baseline',undefined,p.id)));
       if (sync) {
         const url=new URL(location.href);
         if (!x.project) url.searchParams.set('project',p.id);
@@ -401,9 +613,9 @@ function evidenceMap(x) {
     });
     choose(Math.max(0,position-start),!initial);
   }
-  draw(x.tasks.filter(t=>t.project===p?.id).findIndex(t=>t.id===params.get('question')),true);
+  draw(matches().findIndex(t=>t.id===params.get('question')),true);
   return sheet(x,'Evidence map','Select a numbered question to see its evidence. White badges count submitted reports.',chooser,
-    box('atlas',box('sky',top,figure,key),info),pager,index);
+    query,box('atlas',box('sky',top,figure,key),info),pager,index);
 }
 
 export function render(ctx) {
@@ -417,13 +629,22 @@ export function render(ctx) {
     reports.get(key).push(r);
   }
   const active=data.leases.filter(l=>l.status==='active');
+  const byTask=new Map();
+  for(const lease of scopeRows(ctx,active)){
+    const key=taskRef(lease);
+    if(!byTask.has(key)) byTask.set(key,[]);
+    byTask.get(key).push(lease);
+  }
   const x={...ctx,tasks,results,reports,
     catalog:new Map(data.projects.map(p=>[p.id,p])),
     taskByRef:new Map(tasks.map(t=>[taskRef(t),t])),
     reportById:new Map(results.map(r=>[r.id,r])),
-    active:new Map(scopeRows(ctx,active).map(l=>[taskRef(l),l])),
+    active:byTask,
     mine:active.find(l=>l.userId===data.me)};
   switch(page) {
+    case 'questions': case 'leads': return questions(x,page==='leads');
+    case 'queue': return queue(x);
+    case 'assessment': return assessment(x);
     case 'board': case 'desk': return board(x,page==='desk');
     case 'agenda': return agenda(x);
     case 'tasks': return taskDetail(x);
