@@ -15,7 +15,7 @@ Autoethsearch has its own assignments and scores.
 
 ```sh
 node autoresearch/validate.mjs
-node --test autoresearch/catalog.test.mjs
+node --test autoresearch/catalog.test.mjs autoresearch/briefs.test.mjs
 ```
 
 Open a regular PR targeting the branch with this catalog. Include just the project file. Explain the scope, why the questions matter to Ethereum and how a second reviewer can check the answers. Reviewers should inspect the source pin, scope, task independence and feasibility before approving. The validator checks structure offline. It cannot confirm source ownership or the quality of a question.
@@ -27,6 +27,7 @@ Open a regular PR targeting the branch with this catalog. Include just the proje
 | `schemaVersion` | Keep this integer at `1`. It identifies the JSON format. |
 | `version` | Start at `1` and increment this positive integer for every project update, including changes to the summary, status, discussion link, tasks or source pin. |
 | `revision` | Change this 40-character commit SHA only when moving the research to another upstream commit. |
+| `steward` | Optionally nominate a GitHub login without `@`. An administrator must verify the account separately. A nomination grants no permissions. |
 | `communicationUrl` | Optionally give people a public HTTPS link to the project's forum, chat or discussion thread. Omit the field if there is no channel. |
 
 For example, to add a discussion link to a project at version 1, set these
@@ -50,6 +51,30 @@ Older files without either version field count as version `1` of format `1`. Add
 compares against the target branch and rejects substantive edits at the same
 version or a lower one. If another edit merges first, bring your PR up to date
 and increment from the merged version.
+
+## Divide a question into distinct investigations
+
+A task can include a `brief`, as in the [Hegota example](examples/hegota.json).
+Use four plain text fields, each on one line of up to 450 characters.
+
+| Field | What the reviewer needs |
+| --- | --- |
+| `scope` | Which source, claim or example to investigate |
+| `exclusions` | Explicit boundaries on what the work can establish |
+| `evidence` | References or observations a second researcher can check |
+| `doneWhen` | An observable condition for finishing the investigation |
+
+For parallel work, add `brief.parts` with two to eight entries. Each part needs a
+unique lowercase slug `id` and a distinct `focus` of up to 240 characters. Each
+focus should support a useful report on its own. For example, one researcher
+can trace the premises of a theorem while another locates its axiom checks.
+Set `"confirm": true` on a part that warrants a second independent check.
+Share enough context for coordination while preserving independent conclusions.
+A confirmation request does not change the reward or replace report review.
+
+At the same source revision, you can add a brief to an existing question once.
+Preserve the original question and terms. Give later changes to the brief or its
+parts a new task ID so existing reports retain their meaning.
 
 ## Choose a reward
 
