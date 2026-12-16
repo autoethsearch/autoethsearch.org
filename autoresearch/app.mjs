@@ -1,3 +1,4 @@
+import { render as decisions } from './decisions-ui.mjs';
 import { h,link,user } from './ui.mjs';
 import { render as home } from './home.mjs';
 import { render as explore } from './explore.mjs';
@@ -38,6 +39,7 @@ const research=[
   ['assessment','Assessment','What the evidence establishes'],
   ['questions','Questions','Suggest a question or follow a lead'],
   ['findings','Findings','Read evidence and peer reviews'],
+  ['decisions','Project decisions','Ask for a ruling or see what was decided'],
   ['graveyard','Graveyard','What didn’t work and why'],
   ['map','Research map','Explore connections between tasks'],
   ['baseline','Code revisions','See exactly what is being reviewed']
@@ -127,6 +129,7 @@ bar.addEventListener('focusout',e=>{if(e.relatedTarget && !bar.contains(e.relate
 function render(ctx) {
   const {page,id,url}=ctx;
   if(!id || ['tasks','findings','people','connect'].includes(page)) {
+    if(page==='decisions') return decisions(ctx);
     if(['home','projects'].includes(page)) return home(ctx);
     if(['board','desk','agenda','findings','graveyard','map','news','baseline','tasks','assessment','leads','questions','queue'].includes(page)) return explore(ctx);
     if(['live','feed','rel','people','leaderboard','progress'].includes(page)) return people(ctx);
@@ -151,7 +154,7 @@ async function load(initial=false) {
     if(offline) {notify('Back online');offline=false;}
     const ctx=context(data);
     if(!last||last.me!==data.me||JSON.stringify(last.projects)!==JSON.stringify(data.projects)) frame(ctx);
-    if(!initial && ['join','account','connect','contribute','questions','notices'].includes(ctx.page)) {
+    if(!initial && ['join','account','connect','contribute','questions','notices','decisions'].includes(ctx.page)) {
       if(last.me!==data.me) return location.reload();
       last=data;
       if(ctx.page==='account') document.dispatchEvent(new CustomEvent('autoethsearch:state',{detail:data}));

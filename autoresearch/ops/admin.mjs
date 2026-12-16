@@ -3,6 +3,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {statSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {operations} from './control.mjs';
+import {decisions} from '../decisions.mjs';
 import {Engine} from '../engine.mjs';
 import {appendAudit,verifyAudit} from '../audit.mjs';
 
@@ -20,6 +21,16 @@ export function administer(db,args,actor) {
   if(action==='inspect') {
     need(2);
     return db.prepare('SELECT * FROM ar_issues WHERE id=?').get(id)??null;
+  }
+  if(action==='decisions') {
+    need(id?2:1);
+    const params=new URLSearchParams({status:'pending',limit:'100'});
+    if(id)params.set('project',id);
+    return decisions(db).list(params);
+  }
+  if(['steward','unsteward','rule'].includes(action)) {
+    need({steward:5,unsteward:3,rule:4}[action]);
+    return decisions(db).administer(actor,args);
   }
   if(action==='queue')return {
     questions:db.prepare("SELECT id,project,title,question,createdAt FROM ar_questions WHERE status='pending'").all(),
@@ -52,7 +63,7 @@ export function administer(db,args,actor) {
     }
   }
   if(!['issue','triage','revoke','redact','correct','resolve'].includes(action))
-    throw Error('Available commands: status, pause, notice, close, verify, issues, inspect, queue, issue, triage, revoke, redact, correct, resolve');
+    throw Error('Available commands: status, pause, notice, close, verify, issues, inspect, queue, decisions, steward, unsteward, rule, issue, triage, revoke, redact, correct, resolve');
   need(action==='resolve'?4:3);
   if(action==='resolve'&&(!actor||!db.prepare('SELECT 1 FROM users WHERE github=? COLLATE NOCASE AND providerId IS NOT NULL AND demo=0').get(actor)))
     throw Error('Set OPS_ACTOR to your verified GitHub login for an independent decision');

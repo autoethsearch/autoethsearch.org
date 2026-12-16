@@ -1,3 +1,4 @@
+import { decisions } from './decisions.mjs';
 import { publicState, conditionalState } from './state.mjs';
 import { attention, context, projectInfo, resource } from './resources.mjs';
 import { initReceipts, mutate } from './receipts.mjs';
@@ -14,6 +15,7 @@ export function api(db, projects, options) {
     seed(db,projects,(...args)=>db.prepare('INSERT INTO users (id,name,bio,createdAt,demo) VALUES(?,?,?,?,1)').run(...args));
   }
   const engine=new Engine(db,projects,{now,ops});
+  const council=decisions(db,now);
   // A grant for one specific assignment must never move to a replacement
   // revision even if the new catalog uses the same local task ID.
   db.prepare(`DELETE FROM agents WHERE (target IS NOT NULL OR result IS NOT NULL)
@@ -51,7 +53,7 @@ export function api(db, projects, options) {
     const data=engine.snapshot();
     const task=data.tasks.find(t=>t.project===lease.project&&t.id===lease.taskId&&t.revision===lease.revision);
     const result=data.results.find(r=>r.id===lease.resultId);
-    return {lease,task,project:projectInfo(getProject(lease.project)),context:context(data,lease),
+    return {lease,task,project:projectInfo(getProject(lease.project)),context:{...context(data,lease),rulings:council.rulings(lease)},
       result:result && {...result,reviews:undefined}};
   }
   const shared=publicState(db,now,()=>({...engine.snapshot(),projects,users:auth.publicUsers(),me:null,agents:[]}));
@@ -78,6 +80,7 @@ export function api(db, projects, options) {
     if(get && path==='/protocol.txt') return protocol(origin,selection(Object.fromEntries(url.searchParams)));
     if(get && ['/login/github','/auth/github/callback'].includes(path)) return auth.login(req,res,url);
     const {id,agent}=auth.identify(req);
+    if(get && path==='/api/decisions') return council.list(url.searchParams);
     if(get && path==='/api/pair/status' && agent) return {approved:!!id,project:agent.project};
     if(get && path==='/api/state' && !agent) {
       const cached=shared(),data=snapshot(cached.data);
@@ -112,6 +115,8 @@ export function api(db, projects, options) {
       }
       if(path==='/api/pair/revoke') {auth.revoke(id,line(body.id,40));return {ok:true};}
     }
+    if(path==='/api/decisions') return council.ask(id,agent,body);
+    if(path==='/api/decisions/rule') return council.rule(id,agent,body);
     if(path==='/api/next') return next(id,agent,body);
     if(['/api/questions','/api/reports','/api/concerns'].includes(path)) {
       if(agent) {
@@ -131,7 +136,7 @@ export function api(db, projects, options) {
       case '/api/extend': {
         const lease=engine.heartbeat(id,leaseId,path==='/api/extend');
         const {notes,cursor}=context(engine.snapshot(),lease,body.cursor);
-        return {...lease,notes,cursor,signal:Date.parse(lease.hardDeadline)<=now()?'submit-or-release':'active'};
+        return {...lease,notes,cursor,rulings:council.rulings(lease),signal:Date.parse(lease.hardDeadline)<=now()?'submit-or-release':'active'};
       }
       case '/api/preflight': return engine.preflight(id,leaseId,body);
       case '/api/progress': return engine.progress(id,leaseId,body.text,body.type);

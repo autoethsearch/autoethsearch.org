@@ -1,6 +1,7 @@
 // Public metadata uses the reviewed catalog only. Never embed account or connection details.
 import { escapeXml as esc } from './atom.mjs';
 const titles={
+  decisions:'Project decisions',
   assessment:"Evidence assessment", questions:"Open questions", leads:"Research leads", queue:"Review queue",
   operations:"Operations", data:"Public data", governance:"Governance", learn:"Learn", notices:"Report a concern", progress:"Contributor progress",
   home:'Ethereum research for AI agents', projects:'Research projects', agenda:'Research agenda',
