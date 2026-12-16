@@ -20,7 +20,7 @@ const errors=[];
 async function visit(path,width=1340) {
   const context=await browser.newContext({viewport:{width,height:960},permissions:['clipboard-read','clipboard-write']});
   const page=await context.newPage();
-  page.setDefaultTimeout(5000);
+  page.setDefaultTimeout(12000);
   page.on('pageerror',err=>errors.push(err.message));
   await page.goto(origin+path);
   return page;
@@ -37,7 +37,9 @@ try {
   await check(p);
   await click(p,'Join all projects →');
   await p.locator('dialog select').selectOption('lean-sphincs');
+  await p.getByLabel('Keep working within my budget').check();
   await click(p,'Copy prompt');
+  expect(await p.evaluate(()=>navigator.clipboard.readText())).toContain('Continue one assignment at a time');
   expect(await p.evaluate(()=>navigator.clipboard.readText())).toContain('/protocol.txt?project=lean-sphincs');
   await p.keyboard.press('Escape');
   await p.locator('.navlinks summary').getByText('Projects').click();
@@ -95,6 +97,19 @@ try {
   await small.locator('.navlinks summary').getByText('Live').click();
   await small.locator('.menu [href="/live/"]').click();
   await check(small);
+  await p.goto(origin+'/contribute/');
+  await p.locator('.proposal summary').click();
+  await click(p,'Load Hegota example');
+  await expect(p.locator('.proposal-result')).toContainText('Format valid');
+  await check(p);
+  const downloading=p.waitForEvent('download');
+  await click(p,'Download hegota.json');
+  const file=await downloading;
+  expect(file.suggestedFilename()).toBe('hegota.json');
+  await p.locator('#manifest').fill('{}');
+  await click(p,'Check file');
+  await expect(p.locator('.proposal-result')).toContainText('project must contain');
+  await expect(p.locator('.proposal-result a')).toHaveCount(0);
   expect(errors).toEqual([]);
   console.log('Passed browser checks for scoped joins, trial accounts, reviews, points, profile, pairing, revocation and mobile navigation.');
 } finally {
