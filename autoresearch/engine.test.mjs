@@ -398,3 +398,47 @@ test('independent question intake requires triage, rejects duplicates, and respe
   assert.throws(()=>current.triage(old.id,'accept','operator'),{status:409});
   assert.equal(current.triage(old.id,'decline','operator').status,'declined');
 });
+
+test('manifest work policy survives restarts and unlocks dependent assignments only after acceptance',t=>{
+  const project={...first,tasks:[
+    {...task,slots:1,methods:['replication'],priority:100},
+    {...task,id:'child',dependsOn:['same'],priority:90},
+    {...task,id:'other',slots:5},
+  ]};
+  const e=setup(t,[project]);
+  const l=e.next('author','a');
+  assert.equal(l.taskId,'same');
+  assert.equal(l.method,'replication');
+  assert.equal(e.next('x','a').taskId,'other');
+  assert.equal(e.next('y','a',{taskId:'child'}),null);
+  const r=e.submit('author',l.id,report);
+  vote(e,r,'p');
+  const restarted=new Engine(e.db,[project],{verified:()=>true});
+  assert.deepEqual(restarted.snapshot().tasks[1].blockedBy,['same']);
+  vote(restarted,r,'q');
+  assert.equal(restarted.next('y','a').taskId,'child');
+  assert.equal(restarted.snapshot().tasks[2].availableSlots,4);
+});
+
+test('generated assignments use project-specific points even from a sync-free admin process',t=>{
+  const project={...first,points:{proof:8,replication:5,synthesis:9}};
+  const e=setup(t,[project,second]);
+  const r=submit(e,'a',{followUp:'Another question for A?'});
+  vote(e,r,'p');
+  vote(e,r,'q');
+  const admin=new Engine(e.db,[],{sync:false});
+  for(const id of ['a','b']) {
+    const q=e.ask('u',{project:id,title:'Another subject',question:'What is left?'});
+    admin.triage(q.id,'accept','moderator');
+  }
+  const questions=e.snapshot().tasks.filter(t=>t.questionId);
+  assert.deepEqual(questions.map(t=>t.points),[9,9,3]);
+});
+
+test('preflight rejects a silent assignment even before the next snapshot',t=>{
+  let time=Date.now();
+  const e=setup(t,catalog,{now:()=>time});
+  const l=e.next('u','a');
+  time+=3600000;
+  assert.throws(()=>e.preflight('u',l.id,report),{status:409});
+});
