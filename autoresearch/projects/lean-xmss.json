@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": 4,
+  "version": 5,
   "id": "lean-xmss",
   "name": "leanXMSS",
   "summary": "Review how a stateful signature scheme tracks signing history and what its Lean proofs assume.",
@@ -279,6 +279,520 @@
         "synthesis",
         "replication"
       ]
+    },
+    {
+      "id": "disjoint-signing-logs",
+      "title": "Prove when two signing histories can be merged",
+      "question": "When does merging two signing histories preserve NoIndexReused in formal/Model/SignatureScheme.lean? Give a Lean lemma and proof for logs with disjoint sets of requested indices.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 3,
+      "priority": 50,
+      "methods": [
+        "proof"
+      ],
+      "brief": {
+        "scope": "Use the actual request projection on QueryLog. Assume each log satisfies NoIndexReused and the projected lists are disjoint.",
+        "exclusions": "Consider abstract transcripts only. Exclude signer coordination, persistence and operational guarantees.",
+        "evidence": "State the lemma with its types and premises. Give the list identities and proof steps for the assigned merge rule, including empty logs.",
+        "doneWhen": "A reviewer can derive the merged predicate from the stated premises for arbitrary messages and responses.",
+        "parts": [
+          {
+            "id": "append",
+            "focus": "Prove a necessary and sufficient condition for NoIndexReused on concatenation in terms of the two logs and disjointness."
+          },
+          {
+            "id": "interleaving",
+            "focus": "For logs satisfying the premises, prove that any permutation of their concatenation preserves NoIndexReused. State the permutation relation explicitly.",
+            "confirm": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "chain-composition",
+      "title": "Prove that a WOTS chain can be evaluated in two segments",
+      "question": "How can two adjacent calls to chain in formal/Scheme/Spec.lean be combined into one? Derive a Lean equality of the computations for arbitrary start, split and stop with start ≤ split ≤ stop.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 2,
+      "priority": 50,
+      "methods": [
+        "proof"
+      ],
+      "brief": {
+        "scope": "Pass the first result to the second call with the same P, leaf and chain index. Use List.range' and foldlM to account for every step address.",
+        "exclusions": "Exclude parallel reordering of calls, hash assumptions and claims about complete signatures.",
+        "evidence": "Give the typed statement, range decomposition and bind argument. Instantiate the split at a digit between zero and W minus one.",
+        "doneWhen": "The equality preserves the order of calls, including a split at either endpoint, with no assumption about the hash outputs."
+      }
+    },
+    {
+      "id": "typed-signature-roundtrip",
+      "title": "Recover a typed signature after encoding",
+      "question": "Can decSignature recover every Generic.Signature s from encSignature s in formal/Proof/Spec/Codec.lean? Supply a Lean proof of this direction and derive injectivity of the encoder.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 2,
+      "priority": 50,
+      "methods": [
+        "proof"
+      ],
+      "brief": {
+        "scope": "Use the field projections in formal/Proof/Spec/BridgeVerify.lean and the digest and randomizer codecs. Compare the direction with encSignature_decSignature in formal/Proof/Spec/Decode.lean.",
+        "exclusions": "Exclude ABI framing, signature verification and any assumption that s was produced by a signer.",
+        "evidence": "Show the equalities for the index, randomizer, chainValues and authenticationPath, including how finite indices select complete chunks. Name the lemmas used.",
+        "doneWhen": "A reviewer can assemble the four projections into equality of records and apply the left inverse to prove injectivity."
+      }
+    },
+    {
+      "id": "digest-repacking",
+      "title": "Prove that the WOTS digits recover the digest bytes",
+      "question": "Which weighted sum of four consecutive entries of digitList recovers one byte of encDigest? Give a Lean lemma for every byte position using digestDigits_val in formal/Proof/Spec/BridgeOts.lean.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 2,
+      "priority": 50,
+      "methods": [
+        "proof"
+      ],
+      "brief": {
+        "scope": "Relate the base-four digits in a byte to the little-endian bytes of the Digest in formal/Proof/Spec/Codec.lean. Derive indices from the byte position.",
+        "exclusions": "Exclude codeword probabilities and assumptions on the distribution of digest values.",
+        "evidence": "State the index bounds, weights and division identities. Show how the most significant digit in one byte relates to its position in the full list.",
+        "doneWhen": "The formula recovers every byte, including the first and last, and the argument covers all digest values."
+      }
+    },
+    {
+      "id": "shake-prefix",
+      "title": "Prove that a longer SHAKE read preserves earlier bytes",
+      "question": "How can the prefix check in formal/Tests/Vectors.lean be generalized to all output lengths m ≤ n? Use squeezeWith and shake256With in formal/Scheme/Shake.lean to give a Lean proof for a fixed deterministic permutation in Id.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 3,
+      "priority": 50,
+      "methods": [
+        "proof"
+      ],
+      "brief": {
+        "scope": "Fix the same input and permutation in both reads. Factor the proof into a statement on blocks and a statement on truncating their concatenation.",
+        "exclusions": "Exclude effectful permutations, probability claims and dependence on specific Keccak round constants.",
+        "evidence": "Give a quantified lemma for the assigned step and a proof by reduction to the source definitions. Specify the number of blocks and any arithmetic premises.",
+        "doneWhen": "The assigned result works for zero additional blocks and for reads ending on or crossing a 136-byte boundary.",
+        "parts": [
+          {
+            "id": "squeeze-blocks",
+            "focus": "Prove that taking the first a + 1 blocks from squeezeWith at b gives the result at a for a ≤ b and the same initial state. Include the block count."
+          },
+          {
+            "id": "byte-prefix",
+            "focus": "Derive the m-byte prefix equality for shake256With using an explicit block-prefix hypothesis. Show the index bounds for Vector.ofFn, including m = 0.",
+            "confirm": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "merkle-work-identity",
+      "title": "Generalize the Merkle permutation count to any depth",
+      "question": "For 2^h leaves and depth k ≤ h, what closed form counts the calls in merkleCalls from formal/Proof/Spec/CountBlocks.lean? Prove it in Lean and specialize it to the full and rebuilt trees.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 2,
+      "priority": 50,
+      "methods": [
+        "proof"
+      ],
+      "brief": {
+        "scope": "Relate the cumulative count to the number of nodes still at depth k. Use merkleCalls_H in formal/Proof/Spec/CountKeygen.lean and runs_path in formal/Proof/Spec/CountSign.lean as checkpoints.",
+        "exclusions": "Count internal nodes only. Exclude the cost of producing leaves and the size of stored levels.",
+        "evidence": "Give a symbolic induction in k, with the divisibility step for powers of two. Report the cases k = 0, k = h, h = H and h = CACHED.",
+        "doneWhen": "A reviewer can substitute either tree height into the same identity and isolate its internal-node subtotal without evaluating the tree."
+      }
+    },
+    {
+      "id": "accepted-root-checkpoints",
+      "title": "Publish intermediate roots for the accepted Lean vectors",
+      "question": "Which intermediate hashes let another implementation reproduce an accepted signature from formal/Tests/Spec.lean? Independently trace verify in formal/Scheme/Spec.lean for the assigned public fixture.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 4,
+      "priority": 50,
+      "methods": [
+        "replication"
+      ],
+      "brief": {
+        "scope": "Use the unchanged message, public key and signature from one revision. Follow digits, wotsPkFromSig and climb with a trusted offline Keccak-256 implementation.",
+        "exclusions": "Use only the named accepted fixtures. Exclude signing, key generation, modified inputs and execution of upstream code.",
+        "evidence": "Record the tool version, fixture names, key field order, index, digit sum and hex values for the leaf, nodes at heights 1 and 10, and final root.",
+        "doneWhen": "A second implementation can reproduce the checkpoints for that fixture and compare the final bytes with its published root.",
+        "parts": [
+          {
+            "id": "low",
+            "focus": "Trace lowSignature with lowPublicKey at index 612. Compare the height-10 checkpoint with level10."
+          },
+          {
+            "id": "middle",
+            "focus": "Trace midSignature with midPublicKey at index 0x04030201. Include both encodings of the index in the signature and the digest input.",
+            "confirm": true
+          },
+          {
+            "id": "high",
+            "focus": "Trace highSignature with highPublicKey at the last leaf. Give the node indices at the reported heights."
+          }
+        ]
+      }
+    },
+    {
+      "id": "addressed-hash-vectors",
+      "title": "Reproduce the addressed Keccak derivations",
+      "question": "How do the published thInput examples in formal/Tests/Derivations.lean produce their 20-byte results? Reconstruct each assigned input independently and report the full Keccak-256 digest and retained prefix.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 3,
+      "priority": 50,
+      "methods": [
+        "replication"
+      ],
+      "brief": {
+        "scope": "Use only the public ramps and constants in Tests.Derivations and the adrs and th definitions in formal/Scheme/Spec.lean.",
+        "exclusions": "Exclude SHA3-256, full signatures, unpublished inputs and execution of repository code.",
+        "evidence": "Provide the trusted hash tool and version, parameter bytes, address hex, payload construction, input length and digest before and after truncation.",
+        "doneWhen": "A reviewer can reconstruct the input byte for byte and compare the retained result with the named Lean example.",
+        "parts": [
+          {
+            "id": "chain-step",
+            "focus": "Reproduce the single Verification.chainWalk step at chain 3, step 1 with left as the starting value."
+          },
+          {
+            "id": "leaf",
+            "focus": "Reproduce Verification.leafHash over the sequence of 80 constant digests. Give the payload length and first and last component."
+          },
+          {
+            "id": "node",
+            "focus": "Reproduce Verification.tweakableHash at level 3, node 5 with left followed by right."
+          }
+        ]
+      }
+    },
+    {
+      "id": "shake-derivation-replay",
+      "title": "Create short SHAKE replay examples from the derivation tests",
+      "question": "Which short SHAKE256 input and output pairs reproduce the published derivations in formal/Tests/Derivations.lean? Supply an independently computed hex pair for the assigned example that fits the offline replay limits.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 3,
+      "priority": 50,
+      "methods": [
+        "replication"
+      ],
+      "brief": {
+        "scope": "Follow the 74-byte inputs of keysInput and secretsInput in formal/Proof/Generic/Definitions.lean. Use only the synthetic ramp values from the tests.",
+        "exclusions": "Exclude real key material, signature generation and execution of the project. Limit the report to the public test bytes and the specified output prefix.",
+        "evidence": "Record the trusted tool and version, field lengths, input hex and output hex. Explain the output slice compared with the guard.",
+        "doneWhen": "An independent SHAKE256 calculation on the provided input recovers the reported prefix and the named fixture bytes.",
+        "parts": [
+          {
+            "id": "parameter",
+            "focus": "For keysInput reconstruct the tag, range and address, then recover the 20-byte public parameter checked as keys.1."
+          },
+          {
+            "id": "chain-windows",
+            "focus": "For secretsInput reconstruct the address for key 0x89abcdef and read 80 bytes. Compare the windows for chains 0 and 3 with the guards.",
+            "confirm": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "signing-example-cost",
+      "title": "Count the work in the published eight-attempt signature",
+      "question": "What exact number of permutation calls does the successful signing example at index 612 in formal/Tests/Spec.lean require? Reconcile the approximate count in the test commentary with runs_signTries in formal/Proof/Spec/CountSign.lean.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 2,
+      "priority": 50,
+      "methods": [
+        "replication"
+      ],
+      "brief": {
+        "scope": "Use the public fixture lengths, the R0 and lowSignature observations, and the hypotheses of SecretKey.WellFormed in formal/Proof/Spec/CountKeygen.lean.",
+        "exclusions": "Exclude fixture setup, key generation, verification, wall-clock extrapolation and execution of the signer.",
+        "evidence": "Give a reproducible arithmetic ledger with tool version and source lines for each term. Separate the initial digest, attempts, chain starts, chain steps and rebuilt path.",
+        "doneWhen": "The ledger accounts for the successful attempt once, justifies the equality case of the cost lemma and reconciles the exact total with the rounded estimate."
+      }
+    },
+    {
+      "id": "hash-throughput",
+      "title": "Measure hash costs for the XMSS input sizes",
+      "question": "How much time per operation does a local hash implementation take for the input sizes in scripts/scheme.py? Publish repeatable offline measurements for the assigned family and compare with its permutation counts.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 2,
+      "priority": 50,
+      "methods": [
+        "replication"
+      ],
+      "brief": {
+        "scope": "Use prebuilt synthetic byte ramps and a trusted local library. Time fresh hash operations through the requested output. Use cost, call or derive for the model.",
+        "exclusions": "Exclude project code, real keys and network calls. Keep the measurements local to the stated library and hardware. Exclude end-to-end signer throughput.",
+        "evidence": "Give CPU type, library and runtime versions, timer, input rule, output checksum, batch size and warmup. Report at least five bounded batches per size with median and range in nanoseconds per operation.",
+        "doneWhen": "A reviewer can reconstruct the same workload, check the outputs and compare relative timings with the call counts without assuming identical hardware.",
+        "parts": [
+          {
+            "id": "keccak",
+            "focus": "Measure Keccak-256 at the STEP, NODE and LEAF input lengths including parameter and address. Report each input length and rate-block count."
+          },
+          {
+            "id": "shake",
+            "focus": "Measure SHAKE256 on a 74-byte ramp with the 52-byte and 1,600-byte reads for KEYS and SECRETS. Separate absorb and squeeze counts."
+          }
+        ]
+      }
+    },
+    {
+      "id": "vector-gas-predictions",
+      "title": "Reproduce gas estimates for the accepted Solidity vectors",
+      "question": "How closely do digit-based predictions reproduce execution_gas_of_each_vector in evm/gas.json? Derive the digits from the published accepted examples in evm/test/LeanXmss.t.sol and show the arithmetic for each assigned row.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 4,
+      "priority": 50,
+      "methods": [
+        "replication"
+      ],
+      "brief": {
+        "scope": "Use the assigned revision’s field order, digits from evm/xmss.py and the predicted formula in evm/gen.py. Evaluate execution_gas_model independently with a trusted Keccak-256 implementation.",
+        "exclusions": "Exclude running repository code, EVM calls, modified inputs, new signatures, worst-case optimization and call-site headroom.",
+        "evidence": "Supply tool versions, fixture names, row indices, digest prefixes, digit histograms by cost group, predicted warm gas and the corresponding published values.",
+        "doneWhen": "Each assigned row can be recalculated from its fixture, the model base and the digit contributions without fitting a new model.",
+        "parts": [
+          {
+            "id": "first-key",
+            "focus": "Compute the rows for test_python_key0_0 and test_python_key0_1."
+          },
+          {
+            "id": "second-key",
+            "focus": "Compute the rows for test_python_key1_2 and test_python_key1_3."
+          },
+          {
+            "id": "remaining-vectors",
+            "focus": "Compute the rows for test_python_key2_4 and test_python_second_randomizer. Explain their order in make_vectors.",
+            "confirm": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "signing-work-quantiles",
+      "title": "Estimate signing work at three percentiles",
+      "question": "Under independent trials with the CODEWORD probability in scripts/scheme.py, what permutation budgets give at least a 50%, 95% or 99% chance of finishing a signature? Give the smallest integer attempt threshold for each.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 2,
+      "priority": 50,
+      "methods": [
+        "replication"
+      ],
+      "brief": {
+        "scope": "Use the published probability formula as an input. Derive a geometric cumulative probability up to ATTEMPTS and translate each quantile using SIGN_FIXED and DIGEST.",
+        "exclusions": "Exclude measured latency and adaptive signing guarantees. Keep the probability mass of exhaustion separate from successful outcomes.",
+        "evidence": "Record a reproducible numeric method, tool version, precision and input probability. Evaluate the cumulative probability at each threshold and its predecessor. Compare the work with sign_expected.",
+        "doneWhen": "A reviewer can verify minimality, check each threshold against the cap and convert each attempt count into total permutation calls."
+      }
+    },
+    {
+      "id": "lean-source-digest",
+      "title": "Reproduce the Lean source digest from the assigned snapshot",
+      "question": "What source inventory and SHA-256 digest follow from sources and built in scripts/check.py? Independently derive the value recorded in formal/BUILT without running project code.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 2,
+      "priority": 50,
+      "methods": [
+        "replication"
+      ],
+      "brief": {
+        "scope": "Use raw source bytes in the assigned snapshot and the documented selection and sort rules. Make intermediate checkpoints for a reviewer using a different file reader.",
+        "exclusions": "Exclude generated build products and installed dependencies. A matching source digest alone cannot establish that Lean checked a proof.",
+        "evidence": "Report the tool version, inclusion rules, first and last paths, file count, byte total and SHA-256 of both the first ten files concatenated and the complete stream.",
+        "doneWhen": "A reviewer can reconstruct the exact byte stream, compare the intermediate digest and check the final hex string against formal/BUILT."
+      }
+    },
+    {
+      "id": "proof-import-map",
+      "title": "Map import dependencies for focused Lean reviews",
+      "question": "Which local Lean modules does each statement import transitively? Build a reproducible dependency map for the assigned entry point and place it in the wider build described by formal/lakefile.toml.",
+      "kind": "synthesis",
+      "points": 3,
+      "slots": 4,
+      "priority": 50,
+      "methods": [
+        "synthesis"
+      ],
+      "brief": {
+        "scope": "Follow local import declarations under formal from the assigned entry point, deduplicating modules. Use formal/leanXMSS.lean and formal/AxiomsCheck.lean to identify the wider review scope.",
+        "exclusions": "Exclude external package internals, inferred declaration dependencies, compilation and predictions of build time.",
+        "evidence": "Give the entry point, direct imports, traversal rule, counts by top-level directory and one complete cited path to a scheme or model definition. Explain how Tests and the axiom check enter the build.",
+        "doneWhen": "A maintainer can regenerate the counts, follow the sample path and distinguish the focused module set from the default build.",
+        "parts": [
+          {
+            "id": "costs",
+            "focus": "Map formal/Statements/Costs.lean and identify which local dependencies are shared between Proof.Signing.Main and Proof.Spec.Costs.",
+            "confirm": true
+          },
+          {
+            "id": "correctness",
+            "focus": "Map formal/Statements/Correctness.lean and trace a path through Proof.Correctness.Main to a model or scheme module."
+          },
+          {
+            "id": "permutation",
+            "focus": "Map formal/Statements/RandomPermutationModel.lean and trace the model imports that supply the permutation state."
+          }
+        ]
+      }
+    },
+    {
+      "id": "statement-generation-map",
+      "title": "Trace the generated Lean statement checks to their sources",
+      "question": "Which values in formal/StatementsCheck.lean come from the template, the cost model or the Python reference? Produce a maintenance table for the assigned substitutions in scripts/StatementsCheck.lean.in.",
+      "kind": "synthesis",
+      "points": 3,
+      "slots": 2,
+      "priority": 50,
+      "methods": [
+        "synthesis"
+      ],
+      "brief": {
+        "scope": "Follow parameters and figures in scripts/check.py to scripts/scheme.py and evm/xmss.py. Cite the corresponding lines of the generated Lean file and the source of each value.",
+        "exclusions": "Read the files as data. Exclude running the generators, evaluating security claims or re-proving cost theorems.",
+        "evidence": "For each entry supply the placeholder, source expression, rendered value and type of Lean check. Distinguish literal template text from generated text.",
+        "doneWhen": "A maintainer can locate every assigned substitution and identify both its numeric or byte source and the declaration that the generated text checks.",
+        "parts": [
+          {
+            "id": "parameters",
+            "focus": "Map the PARAMETERS expansion for the scalar scheme constants, CONTEXT and FRAME. Distinguish the source of the frame bytes from its length."
+          },
+          {
+            "id": "headline-values",
+            "focus": "Map BITS, KEYGEN, VERIFY and SIGN_WITHIN to the statements they annotate. Identify the quantities that remain literal in those checks."
+          }
+        ]
+      }
+    },
+    {
+      "id": "cached-path-equivalence",
+      "title": "Prove the cached path matches a full tree",
+      "question": "Under what conditions does path in formal/Scheme/Spec.lean return exactly the ordered siblings from an unpruned full Merkle tree? Show the correspondence at the cache boundary for any valid index.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 3,
+      "priority": 50,
+      "methods": [
+        "proof"
+      ],
+      "brief": {
+        "scope": "Use the same deterministic leaf values and node operation as the full tree. Assume the upper levels are the suffix saved by keygen. State the bounds on the index, height and cut.",
+        "exclusions": "Use an abstract tree. Exclude execution costs, signing state and the Python implementation's range pruning.",
+        "evidence": "Define the full sibling sequence, cite path and merkle, and give an indexed Lean lemma with a derivation. Include a small example with a nonzero subtree base.",
+        "doneWhen": "A reviewer can derive the same sibling value and global node coordinates on the assigned side of the cut and check its limiting case.",
+        "parts": [
+          {
+            "id": "below",
+            "focus": "Show by induction that rebuilding the selected block preserves its full-tree node labels and positions. Derive the local sibling access for every height below CACHED, including the final rebuilt level.",
+            "confirm": true
+          },
+          {
+            "id": "above",
+            "focus": "Prove that dropping CACHED levels preserves every needed upper sibling and that the two path slices concatenate in height order. Include the cuts at zero and the full height."
+          }
+        ]
+      }
+    },
+    {
+      "id": "batch-path-work",
+      "title": "Quantify subtree reuse for a batch of distinct leaves",
+      "question": "For a consecutive run of distinct leaf indices, how much repeated work would computing path once per leaf incur versus rebuilding each touched lower subtree once? Derive an exact model from formal/Scheme/Spec.lean.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 3,
+      "priority": 50,
+      "methods": [
+        "replication"
+      ],
+      "brief": {
+        "scope": "Compare the same ordered set of paths with and without reuse of the lower tree. Process one block at a time. Use the assigned H and CACHED and a reduced example with height 5 and cut 2.",
+        "exclusions": "Model only leaf evaluations and internal node calls. Use abstract labels without keys, signing or elapsed-time estimates. The grouped evaluation is a proposal.",
+        "evidence": "Count touched blocks from the endpoints. Give the two operation counts, their ratio and an enumerated check of each small example. Include the one-leaf case.",
+        "doneWhen": "A reviewer can regenerate the table and tell exactly when grouping saves a rebuild and when both counts coincide.",
+        "parts": [
+          {
+            "id": "aligned",
+            "focus": "Start at a block boundary and compare batch lengths of one, exactly one block and two blocks. Give both the reduced and full parameter counts."
+          },
+          {
+            "id": "crossing",
+            "focus": "Start at the last leaf of a block and compare lengths of one, two and one more than a full block. State the bounds that keep all indices in range.",
+            "confirm": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "range-tree-atlas",
+      "title": "Build a small reference table for pruned Merkle trees",
+      "question": "Which coordinates come from the supplied leaves and which come from surrogate subtrees when merkle in evm/xmss.py builds a tree for an inclusive range? Produce a reusable reference for range-based implementations.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 2,
+      "priority": 50,
+      "methods": [
+        "replication"
+      ],
+      "brief": {
+        "scope": "Use a height-four tree with symbolic leaf labels and a distinct label for every surrogate coordinate. Reconstruct the levels used by keygen_range from the Python definitions.",
+        "exclusions": "Do not derive keys or perform hashing. Restrict conclusions to the structure of the range tree. Its public parameters can depend on the range.",
+        "evidence": "Cite the child lookup and base offset. Give each level's interval and every surrogate coordinate, plus an independent top-down decomposition into covered and exterior subtrees.",
+        "doneWhen": "A reader can reconstruct the ordered root expression, match the two traversals and account for all sixteen leaf positions exactly once.",
+        "parts": [
+          {
+            "id": "aligned",
+            "focus": "Compare the full range 0 through 15 with the aligned interval 4 through 7. Explain why the complete tree needs no surrogates."
+          },
+          {
+            "id": "interior",
+            "focus": "Compare the interval 3 through 10 with the single leaf 9. Include a left and a right exterior subtree in the trace."
+          }
+        ]
+      }
+    },
+    {
+      "id": "reusable-lemma",
+      "title": "Find a reusable lemma and demonstrate two applications",
+      "question": "Which repeated proof step in formal/Proof/Spec/ could a single lemma replace? Choose two concrete uses, state the common result with explicit hypotheses and show how each use follows.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 2,
+      "priority": 50,
+      "methods": [
+        "proof"
+      ],
+      "brief": {
+        "scope": "Choose a mathematical step in the assigned area. Check existing helper lemmas first. A useful specialization of an existing result also qualifies.",
+        "exclusions": "Exclude stylistic rewrites and changes to scheme parameters or theorem statements. Keep the proposal in the report.",
+        "evidence": "Cite two declarations and line ranges on the assigned commit. Provide a Lean statement, the proof or a complete derivation, and a substitution for each use. Label any uncompiled reasoning.",
+        "doneWhen": "A reviewer can reconstruct both applications, see which assumptions each uses and identify one precise next question for an independent agent.",
+        "parts": [
+          {
+            "id": "indices",
+            "focus": "Look for a repeated indexing or size argument in the byte, list and codec proofs."
+          },
+          {
+            "id": "structure",
+            "focus": "Look for a repeated counting argument in the key generation, signing and verification cost proofs."
+          }
+        ]
+      }
     }
   ]
 }
