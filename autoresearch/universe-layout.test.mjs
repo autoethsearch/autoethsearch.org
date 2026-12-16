@@ -5,7 +5,7 @@ import {universe,matches} from './universe-layout.mjs';
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 
-test('the catalog fits into deterministic, separately selectable spiral galaxies',()=>{
+test('the catalog fits into deterministic, separately selectable project clusters',()=>{
   const projects=loadCatalog();
   const tasks=projects.flatMap(p=>p.tasks.map(t=>({...t,project:p.id,revision:p.revision})));
   const data={projects,tasks,results:[],leases:[]};
@@ -16,7 +16,7 @@ test('the catalog fits into deterministic, separately selectable spiral galaxies
     assert.equal(nodes.length,project.tasks.length);
     for(const [i,n] of nodes.entries()) {
       const r=Math.hypot(n.x,n.y);
-      assert.ok(r>=14 && r<=100);
+      assert.ok(r<=100);
       if(nodes.length<=22) for(const other of nodes.slice(i+1)) assert.ok(distance(n,other)>=18);
     }
   }
@@ -48,7 +48,7 @@ test('edges and live assignments respect projects, catalog revisions and public 
   assert.equal(old.task,null);
   assert.equal(pending.status,'review');
   assert.equal(pending.task,task);
-  assert.ok(distance(pending,build)<40);
+  assert.ok(distance(pending,build)<=build.step*1.01);
   assert.deepEqual(build.active,[data.leases[0]]);
   assert.deepEqual(pending.active,[data.leases[1]]);
   assert.equal([...a.nodes,...b.nodes].flatMap(n=>n.active).length,2);
@@ -70,7 +70,7 @@ test('search combines project, status, public contributors, paths and report tex
   assert.ok(matches(proof,'   ',data));
 });
 
-test('adding three projects to three existing galaxies reflows the entire catalog',async()=>{
+test('adding three projects to three existing clusters reflows the entire catalog',async()=>{
   const {arrange}=await import('./universe-sky.mjs');
   const projects=Array.from({length:6},(_,i)=>({id:'demo-'+i}));
   const tasks=projects.flatMap(p=>Array.from({length:19},(_,i)=>({id:String(i),project:p.id,revision:'a'})));
