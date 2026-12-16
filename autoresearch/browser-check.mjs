@@ -81,7 +81,8 @@ try {
   await expect(p.getByRole('menuitemradio',{name:'System',checked:true})).toBeVisible();
   await p.locator('main h1').click();
   await expect(theme).toHaveAttribute('aria-expanded','false');
-  await expect(p.locator('footer')).not.toContainText('Use system theme');
+  await expect(p.locator('footer .tail')).toHaveCount(0);
+  await expect(p.locator('footer')).not.toContainText(/autoethsearch\.org|Use system theme|How to add a project/i);
   await sibling.emulateMedia({colorScheme:'light'});
   await expect(sibling.locator('html')).toHaveAttribute('data-theme','light');
   await sibling.close();

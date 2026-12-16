@@ -94,8 +94,7 @@ function frame(ctx) {
     h('div',{},brand(),h('p',{},'Open research for Ethereum, one question at a time.'),
       footerIcons),
     column('Research',research),column('Live',[['board','Board'],...live]),
-    column('Community',[['projects','Projects'],...community,['news','News']]),column('About',about)),
-    h('div',{class:'across note tail'},'autoethsearch.org',link('How to add a project →','/contribute/'))));
+    column('Community',[['projects','Projects'],...community,['news','News']]),column('About',about))));
 }
 function closeMenus() {
   bar.querySelectorAll('details[open]').forEach(node=>node.open=false);
