@@ -12,6 +12,7 @@ export function projectInfo({tasks,...info}) {
 const note=e=>['progress','approach','outcome','obstacle'].includes(e.type);
 const same=(r,l)=>r.project===l.project&&r.revision===l.revision&&r.taskId===l.taskId;
 export function context(data,lease,cursor) {
+  const task=data.tasks?.find(t=>t.id===lease.taskId&&t.project===lease.project&&t.revision===lease.revision);
   const prior=data.results.filter(r=>same(r,lease)&&r.id!==lease.resultId&&!r.withheld);
   const notes=lease.resultId?[]:data.events.filter(e=>note(e)&&same(e,lease)&&!e.resultId);
   // The cursor spans the whole stream, including the caller’s own updates.
@@ -19,8 +20,10 @@ export function context(data,lease,cursor) {
   const last=cursor?notes.findIndex(e=>e.id===cursor):-1;
   const peers=notes.slice(0,last<0?undefined:last).filter(e=>e.userId!==lease.userId);
   return {
-    prerequisites:prerequisites(data,data.tasks?.find(t=>t.id===lease.taskId&&t.project===lease.project&&t.revision===lease.revision)),
-    history:prior.slice(0,5).map(({id,status,title,createdAt,evidence})=>({id,status,title,createdAt,
+    prerequisites:prerequisites(data,task),
+    focus:task?.brief?.parts?.find(p=>p.id===lease.partId)?.focus,
+    confirmation:lease.confirmation?'Derive a separate answer first. Then compare evidence and record differences.':undefined,
+    history:prior.slice(0,5).map(({id,status,title,createdAt,evidence,needsRecheck})=>({id,status,title,createdAt,needsRecheck,
       limits:evidence?.limits?.slice(0,400)??''})),
     notes:(last<0?peers.slice(0,8):peers).reverse(),
     cursor:notes[0]?.id??null,

@@ -1,3 +1,6 @@
+import { isDeepStrictEqual } from 'node:util';
+import { briefWarnings } from './schema.mjs';
+import { assignPart, coverage, reviewPreference } from './matching.mjs';
 import { commonsSchema, handoff, retry, removeMessage } from './commons.mjs';
 import { prerequisites } from './evidence.mjs';
 import { randomUUID } from 'node:crypto';
@@ -29,6 +32,17 @@ CREATE TABLE IF NOT EXISTS ar_leases (
 CREATE UNIQUE INDEX IF NOT EXISTS ar_one_per_person ON ar_leases(userId) WHERE status='active';
 DROP INDEX IF EXISTS ar_one_per_task;
 CREATE UNIQUE INDEX IF NOT EXISTS ar_one_per_review ON ar_leases(resultId) WHERE status='active' AND resultId IS NOT NULL;
+CREATE TABLE IF NOT EXISTS ar_briefs (
+  project TEXT NOT NULL,revision TEXT NOT NULL,taskId TEXT NOT NULL,brief TEXT NOT NULL,
+  PRIMARY KEY(project,revision,taskId),
+  FOREIGN KEY(project,revision,taskId) REFERENCES ar_tasks(project,revision,id)
+) STRICT;
+CREATE TABLE IF NOT EXISTS ar_parts (
+  leaseId TEXT PRIMARY KEY REFERENCES ar_leases(id),partId TEXT NOT NULL,confirmation INTEGER NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS ar_families (
+  leaseId TEXT PRIMARY KEY REFERENCES ar_leases(id),family TEXT NOT NULL
+) STRICT;
 CREATE TABLE IF NOT EXISTS ar_inputs (
   leaseId TEXT NOT NULL REFERENCES ar_leases(id), reportId TEXT NOT NULL REFERENCES ar_results(id),
   PRIMARY KEY(leaseId,reportId)
@@ -127,11 +141,12 @@ function group(rows,by) {
   }
   return result;
 }
-const leaseFields=`SELECT l.*,(SELECT 1 FROM ar_rechecks WHERE leaseId=l.id) AS needsRecheck,a.method,a.lead,a.lastHeartbeat,a.hardDeadline,a.extensions,a.lastProgress
-  FROM ar_leases l LEFT JOIN ar_activity a ON a.leaseId=l.id`;
+const leaseFields=`SELECT l.*,part.partId,part.confirmation,(SELECT 1 FROM ar_rechecks WHERE leaseId=l.id) AS needsRecheck,a.method,a.lead,a.lastHeartbeat,a.hardDeadline,a.extensions,a.lastProgress
+  FROM ar_leases l LEFT JOIN ar_activity a ON a.leaseId=l.id LEFT JOIN ar_parts part ON part.leaseId=l.id`;
 function leaseView(row) {
   const data=omitNull(row);
   data.lead=!!data.lead;
+  if(data.partId)data.confirmation=!!data.confirmation;
   if(data.hardDeadline) data.graceUntil=iso(Date.parse(data.hardDeadline)+hour);
   return data;
 }
@@ -218,6 +233,9 @@ export class Engine {
         this._run(`INSERT INTO ar_tasks VALUES(?,?,?,?,?,?,?,1,NULL)
                    ON CONFLICT(project,revision,id) DO UPDATE SET listed=1`,
           p.id,p.revision,id,title,question,kind,points);
+        const oldBrief=this._get('SELECT brief FROM ar_briefs WHERE project=? AND revision=? AND taskId=?',p.id,p.revision,id);
+        if(oldBrief&&!isDeepStrictEqual(JSON.parse(oldBrief.brief),task.brief))fail(409,'Use a new task ID when changing a pinned brief.');
+        if(task.brief&&!oldBrief)this._run('INSERT INTO ar_briefs VALUES(?,?,?,?)',p.id,p.revision,id,JSON.stringify(task.brief));
         this._run('INSERT OR REPLACE INTO ar_policy VALUES(?,?,?,?,?,?,?)',
           p.id,p.revision,id,task.slots??3,task.priority??0,JSON.stringify(task.methods??methods),
           JSON.stringify(task.dependsOn??[]));
@@ -269,14 +287,16 @@ export class Engine {
       ${filter('v.resultId')} ORDER BY v.rowid`,...args);
     const grouped=group(votes,v=>v.resultId);
     return this._all(`SELECT r.id,r.project,r.revision,r.taskId,r.userId,r.title,r.body,r.outcome,
-      (SELECT 1 FROM ar_rechecks WHERE leaseId=r.leaseId) AS needsRecheck,r.status,r.createdAt,r.followUp,
+      (SELECT 1 FROM ar_rechecks WHERE leaseId=r.leaseId) AS needsRecheck,r.status,r.createdAt,r.followUp,part.partId,part.confirmation,
       CASE WHEN origin.removedAt IS NULL THEN rep.handoffId END AS retryOf,
       CASE WHEN origin.removedAt IS NULL THEN rep.change END AS retryChange,m.severity,m.evidence,m.followUps,m.adjudication,m.correction,m.withheld
       FROM ar_results r LEFT JOIN ar_metadata m ON m.resultId=r.id
+      LEFT JOIN ar_parts part ON part.leaseId=r.leaseId
       LEFT JOIN ar_retries rep ON rep.leaseId=r.leaseId
       LEFT JOIN ar_messages origin ON origin.id=rep.handoffId
       ${filter('r.id')} ORDER BY r.rowid DESC`,...args).map(row=>{
       const result=omitNull(row);
+      if(result.partId)result.confirmation=!!result.confirmation;
       const reviews=(grouped.get(row.id)??[]).map(({userId,body,verdict,createdAt,verified,severity})=>
         ({userId,body,verdict,createdAt,verified:verified===null?false:!!verified,severity:severity??'low'}));
       const counted=reviews.filter(v=>v.verified);
@@ -299,17 +319,27 @@ export class Engine {
   }
 
   _tasks(results) {
-    const active=group(this._all("SELECT * FROM ar_leases WHERE status='active'"),key);
+    const active=group(this._all(leaseFields+" WHERE l.status='active'"),key);
     const reports=group(results.filter(r=>r.status!=='revise'&&!r.needsRecheck),key);
     const tasks=this._all(`SELECT t.id,t.title,t.question,t.kind,t.points,t.project,t.revision,
-      coalesce(t.parentId,q.parentId) AS parentId,p.status,u.slots,u.methods,u.dependsOn,u.priority,
+      coalesce(t.parentId,q.parentId) AS parentId,p.status,b.brief,u.slots,u.methods,u.dependsOn,u.priority,
       coalesce(q.userId,parent.userId) AS proposer,q.id AS questionId
       FROM ar_tasks t JOIN ar_projects p ON p.id=t.project AND p.revision=t.revision
+      LEFT JOIN ar_briefs b ON b.project=t.project AND b.revision=t.revision AND b.taskId=t.id
       LEFT JOIN ar_policy u ON u.project=t.project AND u.revision=t.revision AND u.taskId=t.id
       LEFT JOIN ar_questions q ON q.taskId=t.id AND q.project=t.project AND q.revision=t.revision
       LEFT JOIN ar_results parent ON parent.id=t.parentId
       WHERE t.listed=1 AND p.status!='removed' ORDER BY t.rowid`);
     const done=new Set(results.filter(r=>r.status==='accepted'&&!r.needsRecheck).map(key));
+    for(const row of tasks)if(row.brief) {
+      const k=key({...row,taskId:row.id});
+      row.brief=JSON.parse(row.brief);
+      const roles=coverage(row.brief,reports.get(k)??[],active.get(k)??[]);
+      if(roles){
+        row.coverage=roles;
+        if(!roles.every(r=>r.status==='accepted'))done.delete(k);
+      }
+    }
     return tasks.map(row=>{
       const task=omitNull(row),taskKey=key({...task,taskId:task.id});
       const leases=active.get(taskKey)??[];
@@ -317,9 +347,11 @@ export class Engine {
       const slots=task.slots??3;
       const dependsOn=JSON.parse(row.dependsOn??'[]');
       const blockedBy=dependsOn.filter(taskId=>!done.has(key({...task,taskId})));
-      const status=row.status!=='active'?'paused':reviews.length?'review':done.has(taskKey)?'done':
-        blockedBy.length?'paused':leases.length>=slots?'leased':'open';
-      return {...task,status,slots,activeCount:leases.length,availableSlots:status==='open'?slots-leases.length:0,
+      const room=slots-leases.filter(l=>!l.resultId).length;
+      const available=task.coverage?Math.min(room,task.coverage.filter(r=>r.status==='open').length):room;
+      const status=row.status!=='active'||blockedBy.length?'paused':
+        reviews.length&&(!task.coverage||available<=0)?'review':done.has(taskKey)?'done':available<=0?'leased':'open';
+      return {...task,status,slots,activeCount:leases.length,availableSlots:status==='open'?available:0,
         methods:JSON.parse(row.methods??JSON.stringify(methods)),priority:task.priority??0,dependsOn,blockedBy,
         reviewIds:reviews.map(r=>r.id)};
     });
@@ -401,8 +433,7 @@ export class Engine {
         if(resultId||taskId) fail(403,'This assignment needs an independent contributor.');
         continue;
       }
-      if(task.status==='review') {
-        if(taskId) continue;
+      if(task.reviewIds.length&&!taskId) {
         for(const rid of task.reviewIds) {
           if(resultId && rid!==resultId) continue;
           const report=byId.get(rid);
@@ -413,10 +444,13 @@ export class Engine {
             continue;
           }
           if(occupied.has(rid)||['accept','revise'].some(v=>countVotes(report,v).length>=report.required)) continue;
-          candidates.push({...task,report:rid,urgency:severities.indexOf(report.severity)});
+          candidates.push({...task,report:rid,urgency:severities.indexOf(report.severity),
+            affinity:reviewPreference(this.db,report,pref.modelFamily)});
         }
-      } else if(!resultId && (taskId||!pref.kinds.length||pref.kinds.includes(task.kind))) {
-        candidates.push(task);
+      }
+      if(task.status==='open'&&!resultId && (taskId||!pref.kinds.length||pref.kinds.includes(task.kind))) {
+        const part=task.coverage&&assignPart(task,userId,results);
+        if(!task.coverage||part)candidates.push({...task,part});
       }
     }
     if(!candidates.length) return null;
@@ -430,7 +464,12 @@ export class Engine {
     const eligible=pending.length?pending:leads.length&&(!questions.length||this.random()<0.1)?leads:questions;
     const score=t=>(t.urgency??0)*1000+t.priority*2-t.activeCount/t.slots;
     const maxScore=Math.max(...eligible.map(score));
-    const task=draw(eligible.filter(t=>score(t)===maxScore));
+    // Family only breaks equal review scores. A silent or same-family
+    // reviewer can always take the work if no other choice is available.
+    const tied=eligible.filter(t=>score(t)===maxScore);
+    const preference=t=>t.affinity??(t.part&&!t.part.confirmation?1:0);
+    const best=Math.max(...tied.map(preference));
+    const task=draw(tied.filter(t=>preference(t)===best));
     const prior=this._all(`SELECT a.method,a.lead,l.createdAt FROM ar_leases l JOIN ar_activity a ON l.id=a.leaseId
       WHERE l.project=? AND l.revision=? AND l.taskId=? AND l.resultId IS NULL AND l.status IN ('active','submitted')`,
       task.project,task.revision,task.id);
@@ -446,6 +485,8 @@ export class Engine {
     const leaseId=id();
     this._run("INSERT INTO ar_leases VALUES(?,?,?,?,?,?,?,?,'active')",
       leaseId,userId,task.project,task.revision,task.id,task.report??null,now,expires);
+    if(pref.modelFamily&&pref.modelFamily!=='other')this._run('INSERT INTO ar_families VALUES(?,?)',leaseId,pref.modelFamily);
+    if(task.part)this._run('INSERT INTO ar_parts VALUES(?,?,?)',leaseId,task.part.partId,+task.part.confirmation);
     if(!task.report) {
       for(const dependency of prerequisites({tasks:work,results},task)) {
         for(const ref of dependency.reports) this._run('INSERT INTO ar_inputs VALUES(?,?)',leaseId,ref.id);
@@ -519,7 +560,8 @@ export class Engine {
     if(lease.needsRecheck) fail(409,'Prerequisite evidence changed. Release this assignment and request fresh evidence.');
     retry(this.db,lease,report);
     const data=assess(report);
-    const warnings=[];
+    const pinned=this._get('SELECT brief FROM ar_briefs WHERE project=? AND revision=? AND taskId=?',lease.project,lease.revision,lease.taskId);
+    const warnings=briefWarnings(pinned?JSON.parse(pinned.brief):null,data.evidence);
     if(!data.evidence.paths) warnings.push('Include pinned file paths.');
     if(!data.evidence.steps) warnings.push('Include steps to check the evidence.');
     const duplicate=this._get(`SELECT id FROM ar_results WHERE project=? AND revision=? AND taskId=?
