@@ -1,11 +1,10 @@
 import {researchMap} from './universe.mjs';
 import {quickJoin} from './work.mjs';
-import {h,link,ago,user,scopeRows,communityLink,isFieldNote} from './ui.mjs';
+import {h,link,avatar,ago,user,scopeRows,communityLink,isFieldNote} from './ui.mjs';
 
 const box=(cls,...content)=>h('div',{class:cls},...content);
 const sub=(...items)=>box('note',...items);
 const group=(title,action,...items)=>h('section',{class:'panel showcase'},box('across',h('h2',{},title),action),...items);
-const avatar=person=>h('span',{class:'initials','aria-hidden':'true'},Array.from(person.name).slice(0,2).join('').toUpperCase());
 const art=project=>h('img',{src:project?.id==='lean-sphincs'?'/sphinx.webp':project?.id==='lean-xmss'?'/tree.svg':'/orbit.svg',alt:''});
 const join=(ctx,scope,text)=>h('button',{class:'primary',onClick:()=>ctx.join(scope)},text,' →');
 const work=(ctx,t)=>ctx.url('tasks',t.taskId??t.id,t.project);

@@ -333,15 +333,34 @@ try {
   // Use only the in-memory account and a local stand-in for GitHub's image CDN.
   const account=p.locator('header .theme-picker + a');
   await expect(account).toHaveText('TE');
-  await p.route('https://avatars.githubusercontent.com/**',route=>route.fulfill({
+  const githubImage=route=>route.fulfill({
     contentType:'image/svg+xml',headers:{'Access-Control-Allow-Origin':'*'},
     body:'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="32"/></svg>'
-  }));
+  });
+  await p.route('https://avatars.githubusercontent.com/**',githubImage);
   db.prepare("UPDATE users SET providerId='7319',github='example',name='0xExample' WHERE name='Test guest'").run();
   await p.reload();
   await expect(account).toHaveAccessibleName('My account');
   await expect(account.locator('img')).toHaveAttribute('src','https://avatars.githubusercontent.com/u/7319?s=64');
   await expect(account.locator('img')).toHaveJSProperty('naturalWidth',64);
+  await p.goto(origin+'/account/?tab=profile');
+  await expect(p.locator('.workcard .user-avatar img')).toHaveAttribute('src','https://avatars.githubusercontent.com/u/7319?s=64');
+  // A signed-out visitor sees the verified handle's picture even when the display name differs.
+  const visitor=await browser.newPage();
+  await visitor.route('https://avatars.githubusercontent.com/**',githubImage);
+  for(const [path,selector] of [['/live/','.fleet-node'],['/lean-sphincs/live/','.fleet-node'],['/','.chip'],['/people/','.com-person'],['/people/'+draft.userId+'/','h1']]){
+    await visitor.goto(origin+path);
+    const photo=visitor.locator(selector).filter({hasText:'0xExample'}).first().locator('.user-avatar img');
+    await expect(photo).toHaveAttribute('src','https://avatars.githubusercontent.com/example?s=96');
+    await expect(photo).toHaveJSProperty('naturalWidth',64);
+    await expect(photo).toBeVisible();
+  }
+  await visitor.route('https://avatars.githubusercontent.com/**',route=>route.abort());
+  await visitor.goto(origin+'/live/');
+  const badge=visitor.locator('.fleet-node').filter({hasText:'0xExample'}).locator('.user-avatar');
+  await expect(badge).toHaveText('0X');
+  await expect(badge.locator('img')).toHaveCount(0);
+  await visitor.close();
   await p.route('https://avatars.githubusercontent.com/**',route=>route.abort());
   await account.click();
   await p.waitForURL(origin+'/account/');
