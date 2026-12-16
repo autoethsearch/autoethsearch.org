@@ -9,9 +9,9 @@ import { loadCatalog } from './validate.mjs';
 
 const head='f'.repeat(40);
 const decision={state:'APPROVED',commit_id:head,user:{id:5},author_association:'MEMBER'};
-const fake=(commit,reviews=[decision])=>async path=>path.includes('/commits/') ? [{
+const fake=(commit,reviews=[decision],ref='main')=>async path=>path.includes('/commits/') ? [{
   user:{id:1},number:7,merged_at:'2026-01-01',merge_commit_sha:commit,head:{sha:head},
-  base:{repo:{full_name:'autoethsearch/autoethsearch.org'},ref:'m/ethereum-autoresearch'}
+  base:{repo:{full_name:'autoethsearch/autoethsearch.org'},ref}
 }]:reviews;
 test('preview requires an independent approval on the merged PR head',async()=>{
   for(const reviews of [[],[{...decision,user:{id:1}}],[{...decision,commit_id:'d'.repeat(40)}],
@@ -19,6 +19,7 @@ test('preview requires an independent approval on the merged PR head',async()=>{
     assert.equal(await approved(head,fake(head,reviews)),false);
   }
   assert.equal(await approved(head,fake(head)),true);
+  assert.equal(await approved(head,fake(head,[decision],'other')),false);
 });
 test('sync only publishes validated catalog snapshots and holds the last good release',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'ar-sync-'));

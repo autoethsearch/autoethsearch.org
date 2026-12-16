@@ -1,7 +1,7 @@
 # Autoethsearch
 
-This branch hosts a separate multi-project web application under `autoresearch/`.
-[Autoethsearch](https://autoethsearch.org/) has its own DNS, GitHub login and database, separate from sphincs.review.
+[Autoethsearch](https://autoethsearch.org/) coordinates research across Ethereum projects.
+The application and project catalog live in `autoresearch/` on `main`.
 
 ## Run locally
 

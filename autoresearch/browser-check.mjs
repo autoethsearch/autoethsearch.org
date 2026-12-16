@@ -66,7 +66,7 @@ try {
   await sibling.getByRole('menuitemradio',{name:'Bright'}).click();
   await expect(sibling.locator('body')).toHaveCSS('background-color','rgb(251, 250, 255)');
   await expect(p.locator('html')).toHaveAttribute('data-theme','light');
-  await expect(sibling.getByRole('link',{name:'GitHub repository'})).toHaveAttribute('href','https://github.com/autoethsearch/autoethsearch.org/tree/m/ethereum-autoresearch/autoresearch');
+  await expect(sibling.getByRole('link',{name:'GitHub repository'})).toHaveAttribute('href','https://github.com/autoethsearch/autoethsearch.org/tree/main/autoresearch');
   await expect(sibling.getByRole('link',{name:'Atom feed'})).toHaveAttribute('href','/activity.xml');
   await sibling.reload();
   const discord=sibling.locator('footer .footer-icons').getByRole('link',{name:'ETH R&D Discord',exact:true});

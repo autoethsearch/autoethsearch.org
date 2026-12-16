@@ -27,7 +27,7 @@ test('A digest mismatch blocks installation and a failed smoke test restores the
     mock('git',`case "$3" in
       archive) cat "$SOURCE" ;;
       remote) echo https://github.com/autoethsearch/autoethsearch.org.git ;;
-      ls-remote) echo "$SHA" ;;
+      ls-remote) [[ "$4" == origin && "$5" == refs/heads/main ]]; echo "$SHA" ;;
       merge-base) exit 0 ;;
       *) exit 2 ;;
     esac`);

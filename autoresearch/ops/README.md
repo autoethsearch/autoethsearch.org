@@ -75,7 +75,12 @@ The optional systemd user unit templates run every 15 minutes. Install both temp
 
 ## Release and rollback
 
-Use an operator-controlled copy of `deploy.sh`. On an isolated build host without service credentials, run `bash deploy.sh verify "$repo" "$commit"` on a reviewed full commit ID. Retain the printed archive SHA256 after tests and review. For installation, use the canonical HTTPS origin ending in `.git`, the current `m/ethereum-autoresearch` tip and the independently recorded digest. A changed `protocol.mjs` requires the owner's exact approved SHA256 in `$AUTOETHSEARCH_ROOT/approved-protocol.sha256`, provisioned outside the release. The installer consumes it on success.
+Use `main` for deployments, catalog sync and new protocol reviews. Point the
+host's separate `sync.sh` at `refs/heads/main` during cutover. Keep the public
+compatibility branch referenced by Join v0.3 unchanged. Agents compare their
+instructions against the exact release bytes at that URL.
+
+Use an operator-controlled copy of `deploy.sh`. On an isolated build host without service credentials, run `bash deploy.sh verify "$repo" "$commit"` on a reviewed full commit ID. Retain the printed archive SHA256 after tests and review. For installation, use the canonical HTTPS origin ending in `.git`, the current `main` tip and the independently recorded digest. A changed `protocol.mjs` requires the owner's exact approved SHA256 in `$AUTOETHSEARCH_ROOT/approved-protocol.sha256`, provisioned outside the release. The installer consumes it on success.
 
 ```bash
 export AUTOETHSEARCH_ROOT="$HOME/.local/share/autoethsearch"

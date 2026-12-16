@@ -10,7 +10,7 @@ const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 
 export function verifyOwnerReview(pr,reviews,target,mergedBytes,reviewedBytes) {
   if(!pr.merged || pr.merge_commit_sha!==target || pr.base?.repo?.full_name!==repository ||
-    pr.base.ref!=='m/ethereum-autoresearch' || !/^[0-9a-f]{40}$/.test(pr.head?.sha) ||
+    pr.base.ref!=='main' || !/^[0-9a-f]{40}$/.test(pr.head?.sha) ||
     !/^[0-9a-f]{40}$/.test(target) || digest(mergedBytes)!==digest(reviewedBytes))
     throw Error('Expected identical protocol source at the reviewed head and merged commit.');
   // GitHub disallows self-approval. Match the SPHINCS convention for a

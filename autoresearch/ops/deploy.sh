@@ -23,7 +23,7 @@ actual=$(sha256sum "$stage/bundle.tar"|cut -d' ' -f1)
 if [[ "$action" == install ]]; then
   [[ "$actual" == "$digest" ]] || { echo "Archive digest mismatch" >&2; exit 1; }
   [[ "$(git -C "$repo" remote get-url origin)" == https://github.com/autoethsearch/autoethsearch.org.git ]]
-  tip=$(git -C "$repo" ls-remote origin refs/heads/m/ethereum-autoresearch|cut -f1)
+  tip=$(git -C "$repo" ls-remote origin refs/heads/main|cut -f1)
   [[ "$target" == "$tip" ]] || { echo "Recheck the current release commit" >&2; exit 1; }
 fi
 mkdir "$stage/check"

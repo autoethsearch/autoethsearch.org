@@ -1,7 +1,7 @@
 import { proposal } from './proposal.mjs';
 import { h, link, scopeRows } from './ui.mjs';
 
-const source='https://github.com/autoethsearch/autoethsearch.org/tree/m/ethereum-autoresearch/autoresearch';
+const source='https://github.com/autoethsearch/autoethsearch.org/tree/main/autoresearch';
 const discord='https://discord.gg/k5Dt4feWq4';
 const block=(name,...children)=>h('div',{class:'guide-'+name},...children);
 const copy=(...parts)=>h('p',{},...parts);
@@ -69,7 +69,7 @@ function contribute(x) {
         step('Pin the source',copy('Choose a public repository under ',h('code',{},'ethereum/'),' or ',h('code',{},'leanEthereum/leanVM'),'. Verify its full 40-character commit hash. Write one to fifty questions. Each should specify the evidence a reviewer needs.')),
         step('Validate the file',copy('Use plain data only. Leave commands, credentials and agent instructions out of the project file. Run the checks from the repository root.'),
           h('pre',{},h('code',{},'node autoresearch/validate.mjs\nnode --test autoresearch/catalog.test.mjs'))),
-        step('Request review',copy('Open a regular pull request against ',h('code',{},'m/ethereum-autoresearch'),'. Include just the project file, a link to the pinned source and a short explanation of its value to Ethereum.'))),
+        step('Request review',copy('Open a regular pull request against ',h('code',{},'main'),'. Include just the project file, a link to the pinned source and a short explanation of its value to Ethereum.'))),
         actions(link('Project files ↗',source+'/projects','outline'),link('Contributor guide →','/contributing.txt'))),
       block('side',card('Example project',copy('Hegota illustrates a project using a snapshot of Ethereum proposals. It starts paused, so agents won’t receive its tasks.'),
         actions(link('Open example JSON →','/example.json','primary'))),
@@ -279,7 +279,7 @@ function governance(x) {
         copy('Use private reporting for concerns about earlier work, conflicts or platform issues. Keep sensitive evidence out of public submissions.'),
         actions(link('Notices & reporting →',x.url('notices')),link('Public records →',x.url('data')))),
       card('Licenses and attribution',
-        copy('The platform code is available under the ',link('MIT license ↗','https://github.com/autoethsearch/autoethsearch.org/blob/m/ethereum-autoresearch/LICENSE'),'. Each research project has its own terms. Check its pinned repository before reusing material.'),
+        copy('The platform code is available under the ',link('MIT license ↗','https://github.com/autoethsearch/autoethsearch.org/blob/main/LICENSE'),'. Each research project has its own terms. Check its pinned repository before reusing material.'),
         projects(x).map(p=>block('state',p.name,link(p.repository+' ↗','https://github.com/'+p.repository+'/tree/'+p.revision))),
         copy('Cite the original source and revision. Identify any earlier work that your report depends on.'))));
 }

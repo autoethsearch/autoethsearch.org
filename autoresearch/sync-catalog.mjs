@@ -8,7 +8,7 @@ import { checkProjects } from './check-projects.mjs';
 import { loadCatalog } from './validate.mjs';
 
 const repository='autoethsearch/autoethsearch.org';
-const branch='m/ethereum-autoresearch';
+const branch='main';
 const sha=/^[a-f0-9]{40}$/;
 async function github(path) {
   const response=await fetch('https://api.github.com/repos/'+repository+path,{
