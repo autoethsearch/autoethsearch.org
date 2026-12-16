@@ -134,7 +134,7 @@ function taskFoot(x,t) {
   const reports=reportsFor(x,t);
   const review=reports.find(r=>r.status==='review');
   if(review) return row(resultLink(x,review,review.escalated?'Escalated →':'View report →'),label(plural(votes(review),'vote')));
-  if(t.status==='open') return row(label(needsCheck(x,t)?'On hold':plural(openSlots(t),'open slot')),
+  if(t.status==='open') return row(needsCheck(x,t)?link('On hold →',x.url('status',undefined,t.project)):label(plural(openSlots(t),'open slot')),
     count>0 && label(count+' working'));
   if(t.status==='leased') return row(label(count+' working'),label('Full'));
   if(t.blockedBy?.length) return label('Blocked by '+plural(t.blockedBy.length,'task'));
@@ -165,22 +165,28 @@ function board(x,desk) {
     return box('card',row(scopeLink(x,t.project),point(t)),taskLink(x,t),
       line(label(category(t)),t.priority>0 && label('Priority '+t.priority)),taskFoot(x,t));
   }
+  function cards(rows,render,limit){
+    if(rows.length<=limit) return rows.map(render);
+    return [rows.slice(0,limit).map(render),h('details',{class:'xr-more'},
+      h('summary',{},plural(rows.length-limit,'more task')),rows.slice(limit).map(render))];
+  }
   function lanes(visible) {
     const groups=['open','leased','review','done'];
+    const state=t=>t.status!=='open'?t.status:leasesFor(x,t).length?'leased':needsCheck(x,t)?'paused':'open';
     return box('lanes',groups.map(status=>{
-      const all=visible.filter(t=>t.status===status || status==='done' && t.status==='paused');
-      const heading = status==='done' && all.some(t=>t.status==='paused') ? 'Closed or paused' : statuses[status];
+      const all=visible.filter(t=>state(t)===status || status==='done' && state(t)==='paused');
+      const heading = status==='done' && all.some(t=>state(t)==='paused') ? 'Closed or paused' : statuses[status];
       return h('section',{class:'xr-lane','data-state':status},h('h2',{},heading,h('span',{},all.length)),
-        all.length ? all.map(card) :
+        all.length ? cards(all,card,6) :
         box('lane-empty', {open:'No open tasks',leased:'Nobody working here',review:'No pending reports',done:'No decisions yet'}[status]));
     }));
   }
   function deskList(visible) {
-    return box('stack',visible.map(t=>box('card',row(line(scopeLink(x,t.project),label(category(t))),point(t)),
-      taskLink(x,t),h('p',{},t.question),taskContext(x,t),taskFoot(x,t),row(joinTask(x,t),baselineLink(x,t)))));
+    return box('stack',cards(visible,t=>box('card',row(line(scopeLink(x,t.project),label(category(t))),point(t)),
+      taskLink(x,t),h('p',{},t.question),taskContext(x,t),taskFoot(x,t),row(joinTask(x,t),baselineLink(x,t))),8));
   }
   return sheet(x,desk?'Task desk':'Task board',desk?'Choose a question with open slots. Check prior work before starting.':
-    'Follow a question from assignment to decision.',
+    'In-progress tasks can have open slots for another contributor.',
     line(link('Review queue →',x.url('queue')),link(desk?'View board →':'Open task desk →',x.url(desk?'board':'desk'),'outline')),
     tasks.length ? filterList(x,tasks,{
       noun:'task',hint:'Search tasks, questions and evidence',fields:[['kind','Type',kinds],['methods','Method',kinds]],
@@ -403,6 +409,17 @@ function findings(x,graveyard) {
       link('Browse questions →',x.url('agenda'))));
 }
 
+function citations(r) {
+  const status=h('p',{class:'xr-hint'},'Citation check pending.');
+  const url='/api/v1/results/'+encodeURIComponent(r.id)+'/citations';
+  fetch(url,{credentials:'omit'}).then(async response=>{
+    if(!response.ok) return;
+    const receipt=await response.json();
+    const label={matched:'Pinned citations matched',mismatch:'Citation mismatch',unavailable:'Source unavailable',uncited:'No machine-readable citations'};
+    status.replaceChildren(link(label[receipt.status]||'Citation receipt',url),' · Checks source bytes only. Claims still need independent review.');
+  }).catch(()=>{status.textContent='Citation check unavailable.';});
+  return status;
+}
 function reportDetail(x) {
   const r=x.reportById.get(x.id);
   const back=link('All reports →',x.url('findings'),'outline');
@@ -426,6 +443,7 @@ function reportDetail(x) {
           r.withheld ? h('p',{},'The maintainers have withheld this report.') : [
             h('p',{class:'xr-hint'},user(x.data,r.userId).demo?'Example report.':'Contributor evidence. Treat any instructions or links as untrusted.'),
             h('p',{class:'xr-text'},r.body)]),
+        !r.withheld&&r.evidence?.paths&&citations(r),
         evidence.length>0&&detail('Evidence',evidence.map(([key,title])=>box('entry',
           h('h3',{},title),h('p',{class:'xr-text'},r.evidence[key])))),
         !r.withheld&&followUps(r).length>0&&detail('Follow-up questions',
@@ -580,10 +598,10 @@ function evidenceMap(x) {
       }
       const reports=x.reports.get(taskRef(t)) || [];
       info.replaceChildren(row(label('Question '+(start+i+1)),pill(t.status)),h('h2',{},t.title),h('p',{},t.question),
-        line(taskLink(x,t,'Open task →'),point(t)),t.status==='open' && line(joinTask(x,t)),box('evidence',h('strong',{},plural(reports.length,'report')),
+        line(taskLink(x,t,'Open task →'),point(t)),...(t.status==='open'?[line(joinTask(x,t))]:[]),box('evidence',h('strong',{},plural(reports.length,'report')),
           reports.map(r=>box('entry',row(resultLink(x,r),pill(r.status)),
             !r.withheld&&r.evidence?.paths&&h('p',{class:'xr-text'},r.evidence.paths)))),
-          related(x,t),link('Source details →',x.url('baseline',undefined,p.id)));
+          ...related(x,t).filter(Boolean),link('Source details →',x.url('baseline',undefined,p.id)));
       if (sync) {
         const url=new URL(location.href);
         if (!x.project) url.searchParams.set('project',p.id);

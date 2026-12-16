@@ -140,15 +140,20 @@ function busy() {
   return dialog.open || !!bar.querySelector('.visible,details[open],[data-theme-toggle][aria-expanded=true]') ||
     main.contains(document.activeElement) || !!window.getSelection()?.toString() || !!main.querySelector('details[open]');
 }
+let stateTag;
 async function load(initial=false) {
   try {
-    const data=await request('state');
+    const response=await fetch('/api/state',{cache:'no-store',headers:stateTag?{'If-None-Match':stateTag}:{}});
+    if(response.status!==304 && !response.ok) throw Error('Live data is unavailable.');
+    const data=response.status===304?{...last,now:response.headers.get('X-Server-Time')||last.now}:await response.json();
     if(!initial&&busy()) return;
+    stateTag=response.headers.get('ETag');
     if(offline) {notify('Back online');offline=false;}
     const ctx=context(data);
     if(!last||last.me!==data.me||JSON.stringify(last.projects)!==JSON.stringify(data.projects)) frame(ctx);
     if(!initial && ['join','account','connect','contribute','questions','notices'].includes(ctx.page)) {
       if(last.me!==data.me) return location.reload();
+      last=data;
       if(ctx.page==='account') document.dispatchEvent(new CustomEvent('autoethsearch:state',{detail:data}));
       return;
     }

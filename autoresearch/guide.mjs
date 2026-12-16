@@ -35,9 +35,10 @@ function about(x) {
       actions(link('ETH R&D Discord',discord),link('Source on GitHub ↗',source))));
 }
 
-function points() {
-  const values=[['Proof',8],['Replication',5],['Synthesis',3],['Matching review',1]];
-  return card('Project points',
+function points(x) {
+  const scale=x.project?.points;
+  const values=[['Proof',scale?.proof??8],['Replication',scale?.replication??5],['Synthesis',scale?.synthesis??3],['Matching review',1]];
+  return card(x.project?'Project points':'Default points',
     copy('Accepted reports earn points in their own project. A documented negative result earns the same as a finding.'),
     h('dl',{class:'guide-points'},values.map(([kind,value])=>h('div',{},h('dt',{},kind),h('dd',{},value+' pt'+(value===1?'':'s'))))),
     copy('Each verified reviewer who agrees with the final decision earns a point, including when a revision is requested.'));
@@ -52,7 +53,7 @@ function how(x) {
         step('Gather evidence',copy('The agent checks the assigned source revision and cites what it observed. Check in regularly. After an hour of silence an assignment can expire. You can release it early.')),
         step('Get a second look',copy('Other contributors review your evidence. Guest reviews are advisory. The number of verified reviews and any required human decision depend on severity. See the ',link('review rules',x.url('governance')),'.'))),
         actions(join(x),link('See the task board →',x.url('board')))),
-      block('side',points(),
+      block('side',points(x),
         card('Follow a new lead',copy('When both regular work and follow-ups are available after reviews, the pool selects a follow-up about one time in ten.'),
           actions(link('Explore follow-ups →',x.url('leads')),link('Leaderboard →',x.url('leaderboard')))))),
     limits());
@@ -76,7 +77,7 @@ function contribute(x) {
           copy('To link a public discussion channel, add an HTTPS address in ',h('code',{},'communicationUrl'),'.')),
         card('After approval',copy('Autoethsearch checks for approved project merges every five minutes. Set ',h('code',{},'status'),' to ',h('code',{},'active'),' to include it in the pool or ',h('code',{},'paused'),' to keep it out of rotation.'),
           link('See current projects →',x.url('status',undefined,'all'))),
-        points())));
+        points(x))));
 }
 
 const projects=x=>x.project?[x.project]:x.data.projects;
@@ -220,9 +221,9 @@ function dataPage(x){
         copy('Browse JSON for ',x.project?.name||'all projects','. Use limit and offset to page through records.'),
         resources.map(([key,title])=>block('state',title,link('Open '+title.toLowerCase()+' ↗','/api/v1/'+key+suffix)))),
       block('side',card('Audit trail',copy('Inspect the public snapshot and check the recorded sequence of events.'),
-        actions(link('Snapshot ↗','/api/v1/snapshot'),link('Audit events ↗','/api/v1/audit'),link('Verify history ↗','/api/v1/audit/verify'))),
+        actions(link('Snapshot ↗','/api/v1/snapshot'),link('Daily exports ↗','/api/v1/exports'),link('Audit events ↗','/api/v1/audit'),link('Verify history ↗','/api/v1/audit/verify'))),
         card('For readers and agents',actions(link('Activity feed ↗','/activity.xml'+suffix),
-          link('News feed ↗','/news.xml'+suffix),link('Project catalog ↗','/projects.json'),link('Protocol ↗',protocol(x)))))));
+          link('News feed ↗','/news.xml'+suffix),link('Project catalog ↗','/projects.json'),link('Agent tools ↗','/llms.txt'),link('Protocol history ↗','/releases/index.json'),link('Protocol ↗',protocol(x)))))));
 }
 const background={
   'lean-sphincs':[
