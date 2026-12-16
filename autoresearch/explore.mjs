@@ -35,11 +35,14 @@ const empty = (title,note,cta) => box('empty',h('strong',{},title),h('p',{},note
 const taskRef = t => [t.project,t.revision,t.taskId ?? t.id].join('/');
 const category = t => t.parentId ? 'Follow-up' : kinds[t.kind] || t.kind;
 
+const commitOf=r=>r.sourceRevision??r.revision;
+const currentCommit=(x,p)=>x.data.operations?.projects.find(row=>row.id===p.id)?.head??p.revision;
 function baselineLink(x,r,long=false) {
+  const sha=commitOf(r);
   const p = x.catalog.get(r.project);
-  const title = long ? r.revision : r.revision.slice(0,8);
-  const url = p && isProjectRepository(p.repository) && /^[a-f0-9]{40}$/.test(r.revision)
-    ? 'https://github.com/'+p.repository+'/tree/'+r.revision : '';
+  const title = long ? sha : sha.slice(0,8);
+  const url = p && isProjectRepository(p.repository) && /^[a-f0-9]{40}$/.test(sha)
+    ? 'https://github.com/'+p.repository+'/tree/'+sha : '';
   return url ? link(title+' ↗',url,'xr-hash') : h('code',{},title);
 }
 
@@ -212,7 +215,7 @@ function coordination(x) {
     try {
       const {coverage:c,prerequisites:p,retries:t,reviews:r,checker,decisions:d}=await x.request(path);
       body.replaceChildren(
-        label('Current source revisions only. These counts describe the review process.'),
+        label('These counts describe the review process across commits.'),
         row(label('Synthesis assignments with all prerequisite reports'),count(p.complete,p.assignments)),
         row(label('Different parts covered by accepted reports'),String(c.uniqueParts)),
         row(label('Independent confirmations accepted'),String(c.confirmations)),
@@ -245,7 +248,7 @@ function assessment(x) {
         total>0&&h('progress',{value:n,max:total,'aria-label':p.name+' questions with accepted evidence'}),
         row(label('With a finding'),yes),row(label('With a negative result'),no),
         row(label('Still needs evidence'),total-n),
-        line(baselineLink(x,{project:p.id,revision:p.revision}),link('Explore map →',x.url('map',undefined,p.id))));
+        line(baselineLink(x,{project:p.id,revision:currentCommit(x,p)}),link('Explore map →',x.url('map',undefined,p.id))));
     })),
     coordination(x),
     filterList(x,x.tasks,{noun:'question',hint:'Search by topic or source',fields:[['kind','Type',kinds]],
@@ -272,7 +275,7 @@ function queue(x) {
         row(line(scopeLink(x,r.project),label(severity(r)),r.escalated&&label('Escalated')),when(r.createdAt)),
         resultLink(x,r),taskLink(x,x.taskByRef.get(taskRef(r)),'View question →'),
         row(label(voteSummary(r)),joinTask(x,x.taskByRef.get(taskRef(r)),r)))))})
-      : empty('No reports in the queue','New reports for the current revisions will appear here.',link('See decisions →',x.url('news'))));
+      : empty('No reports in the queue','Reports awaiting independent review will appear here.',link('See decisions →',x.url('news'))));
 }
 
 
@@ -546,16 +549,16 @@ function reportDetail(x) {
 
 function baseline(x) {
   const projects=x.project?[x.project]:x.data.projects;
-  return sheet(x,'Source revisions','Each project reviews an exact commit. Use the same revision to reproduce a result.',
+  return sheet(x,'Source revisions','New assignments follow the latest verified commit. Each report links to the exact code its author examined.',
     link('Research agenda →',x.url('agenda'),'outline'),
     box('grid',projects.map(p=>{
       const current=x.tasks.filter(t=>t.project===p.id);
       const state=x.data.operations?.projects.find(item=>item.id===p.id);
-      const older=[...new Set(x.results.filter(r=>r.project===p.id&&r.revision!==p.revision).map(r=>r.revision))];
+      const older=[...new Set(x.results.filter(r=>r.project===p.id&&commitOf(r)!==currentCommit(x,p)).map(commitOf))];
       return detail(p.name,row(label(p.status==='active'?'Active':'Paused'),label(plural(current.length,'question'))),
-        h('p',{},p.summary),box('pin',h('strong',{},p.repository),baselineLink(x,{project:p.id,revision:p.revision},true)),
+        h('p',{},p.summary),box('pin',h('strong',{},p.repository),baselineLink(x,{project:p.id,revision:currentCommit(x,p)},true)),
         state&&row(label('Source check · '+state.state),state.checkedAt&&when(state.checkedAt)),
-        state?.head&&state.head!==p.revision&&line(label('Upstream'),baselineLink(x,{project:p.id,revision:state.head}),
+        state?.head&&state.head!==p.revision&&line(label('Project definition'),baselineLink(x,{project:p.id,revision:p.revision}),
           link('Compare changes ↗','https://github.com/'+p.repository+'/compare/'+p.revision+'...'+state.head)),
         (p.sources||[]).map(src=>box('pin',h('strong',{},src.name),label(src.repository),
           link(src.revision+' ↗','https://github.com/'+src.repository+'/tree/'+src.revision,'xr-hash'))),
@@ -566,20 +569,20 @@ function baseline(x) {
           communityLink(p)),
         line(link('Project overview →',x.url('home',undefined,p.id)),link('Open board →',x.url('board',undefined,p.id))));
     })),
-    box('note',h('strong',{},'When a project moves forward'),h('p',{},'Project versions track changes to the project file. A new source revision gets its own board. Earlier reports keep their original commit so you can trace the evidence.'),
+    box('note',h('strong',{},'When a project moves forward'),h('p',{},'Upstream changes do not reset the board or the leaderboard. Reports from every commit follow the same review and scoring rules.'),
       link('Browse research reports →',x.url('findings'))));
 }
 
 function news(x) {
   const projects=x.project?[x.project]:x.data.projects;
-  const revisions=[...new Set([...projects.map(p=>p.revision),...x.results.map(r=>r.revision)])];
+  const revisions=[...new Set([...projects.map(p=>currentCommit(x,p)),...x.results.map(commitOf)])];
   const selected=new URLSearchParams(location.search).get('revision');
   const filter=revisions.includes(selected)?selected:'';
   const edition=select('Source edition',{'':'All source editions',...Object.fromEntries(revisions.map(rev=>
-    [rev,rev.slice(0,8)+(projects.some(p=>p.revision===rev)?' · current':' · archive')]))},filter,
+    [rev,rev.slice(0,8)+(projects.some(p=>currentCommit(x,p)===rev)?' · current':'')]))},filter,
     rev=>location.assign(x.url('news')+(rev?'?revision='+rev:'')));
   const newsFeed='/news.xml'+(x.project?'?project='+encodeURIComponent(x.project.id):'');
-  const decisions=x.results.filter(r=>!filter||r.revision===filter).filter(r=>r.status==='accepted' || r.status==='revise')
+  const decisions=x.results.filter(r=>!filter||commitOf(r)===filter).filter(r=>r.status==='accepted' || r.status==='revise')
     .map(r=>({r,at:r.correction?.createdAt||r.adjudication?.createdAt||r.reviews.at(-1)?.createdAt || r.createdAt})).sort((a,b)=>b.at.localeCompare(a.at));
   function dispatch({r,at},featured=false) {
     const task=x.taskByRef.get(taskRef(r));
@@ -603,7 +606,7 @@ function news(x) {
       detail('Project briefs',projects.map(p=>box('entry',row(scopeLink(x,p.id),label(p.status==='active'?'Active':'Paused')),
         h('p',{},p.summary),
         label(plural(x.tasks.filter(t=>t.project===p.id&&accepted(x,t).length).length,'covered question')),
-        link('View coverage →',x.url('assessment',undefined,p.id)),line(baselineLink(x,{project:p.id,revision:p.revision}),link('View agenda →',x.url('agenda',undefined,p.id))))))));
+        link('View coverage →',x.url('assessment',undefined,p.id)),line(baselineLink(x,{project:p.id,revision:currentCommit(x,p)}),link('View agenda →',x.url('agenda',undefined,p.id))))))));
 }
 
 function svg(tag,attrs,...children) {
@@ -660,7 +663,7 @@ function evidenceMap(x) {
     previous.disabled=start===0;
     next.disabled=start+pageSize>=tasks.length;
     counter.textContent=(start+1)+'–'+(start+visible.length)+' of '+tasks.length;
-    top.replaceChildren(h('strong',{},p.name),baselineLink(x,{project:p.id,revision:p.revision}));
+    top.replaceChildren(h('strong',{},p.name),baselineLink(x,{project:p.id,revision:currentCommit(x,p)}));
     const ring=(r,cls)=>svg('circle',{cx:270,cy:216,r,class:cls});
     const heart=svg('g',{transform:'translate(270 216)'},
       svg('path',{d:'M0 -43 L25 0 L0 15 L-25 0 Z M0 20 L25 5 L0 41 L-25 5 Z',fill:'#e5d7ff'}),

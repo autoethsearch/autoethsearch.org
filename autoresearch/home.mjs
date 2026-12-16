@@ -28,6 +28,7 @@ function hero(ctx,x) {
     return {person:user(data,id),joined:first.createdAt};
   }).reverse();
   const messages=x.events.filter(e=>e.type==='progress');
+  const source=data.operations?.projects.find(p=>p.id===project?.id)?.head??project?.revision;
   const current=x.leases.filter(l=>l.status==='active');
   return h('section',{class:'hero'},box('wrap',
     box('ticker',link([h('i',{class:'pulse'}),current.length+' working now'],url('live'),'watch'),
@@ -41,7 +42,7 @@ function hero(ctx,x) {
       box('actions',project?.status==='paused'?h('span',{class:'pill'},'Assignments paused'):quickJoin(ctx),link('How it works',url('how'),'outline')),
       project?.status!=='paused'&&h('p',{class:'agent-helper'},'Paste into your coding agent. It asks before starting.'),
       project?box('project-links',
-        link([project.repository,' · ',project.revision.slice(0,8),' ↗'],'https://github.com/'+project.repository+'/tree/'+project.revision,'source-pin'),
+        link([project.repository,' · ',source.slice(0,8),' ↗'],'https://github.com/'+project.repository+'/tree/'+source,'source-pin'),
         link('Project v'+(project.version??1),url('baseline'),'source-pin'),communityLink(project)):
         box('facts',link([h('b',{},data.projects.filter(p=>p.status==='active').length),' active projects'],'/projects/'),
           link([h('b',{},x.tasks.filter(t=>t.status==='open').length),' open tasks'],url('desk')),

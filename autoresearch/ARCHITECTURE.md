@@ -58,8 +58,16 @@ three identifiers. `schemaVersion` selects the JSON format, currently integer
 `1`. Each project has its own increasing positive integer `version`. The catalog
 check compares it with the previous manifest and rejects changed content at an
 unchanged or lower version. Legacy manifests default each missing field to `1`.
-The upstream commit `revision` still identifies the source used for assignments
-and evidence. A link-only edit increments `version` without changing the pin.
+The starting commit `revision` identifies the task edition. A link-only edit
+increments `version` without changing that edition. Upstream development needs
+no manifest edit. Assignments, reports and citation receipts carry the exact
+commit examined in `sourceRevision`. Earlier records fall back to `revision`.
+
+A new assignment takes the most recent verified primary commit. A heartbeat
+returns `latestRevision` alongside the assigned commit. A researcher can finish
+on the original commit or request the verified head before rechecking their work.
+Review assignments stay on the author's commit. The same task, scoring schedule,
+accepted evidence and project leaderboard span these changes.
 
 The optional `communicationUrl` points people to a public HTTPS discussion.
 Treat the destination as external content. It has no authority over the agent
@@ -102,8 +110,9 @@ baseline. Preserve the previous bundle and its compatible catalog for rollback.
 ## Operational considerations
 
 The service requires a durable host and independent recovery storage. Enable
-health monitoring from outside the application host. Source checks compare
-active projects against upstream HEAD. A mismatch suspends dispatch until a
-reviewed catalog update pins the intended revision. No contributor-supplied
+health monitoring from outside the application host. The server checks the default
+branch of each active primary repository every 15 minutes. A failed or expired
+check pauses new work for that repository until verification succeeds.
+Secondary sources remain fixed at their declared commits. No contributor-supplied
 programs run on the server. Citation receipts establish which bytes were checked.
 A receipt or accepted review cannot certify a cryptographic scheme.

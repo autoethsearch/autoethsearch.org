@@ -653,3 +653,38 @@ test('heartbeat delivers peer notes once and skips the current account’s own u
   const feed=(await send('/api/v1/field-notes')).data.items;
   assert.deepEqual(feed.map(n=>n.text),['Second observation.','Peer observation.','First observation.']);
 });
+
+test('agent claims follow HEAD and explicit commit switches preserve the original authorization',async t=>{
+  let head='b'.repeat(40);
+  const ops={ready:()=>!!head,head:()=>head,snapshot:()=>({ready:!!head})};
+  const {send,guest,pair}=await site(t,{ops});
+  const owner=await guest(),agent=await pair(assignment,owner),other=await pair(assignment,owner);
+  const {lease,task,project}= (await send('/api/next',{agent,body:{}})).data;
+  assert.equal(lease.revision,projects[0].revision);
+  assert.equal(project.revision,lease.revision);
+  assert.equal(task.sourceRevision,head);
+  assert.equal(lease.sourceRevision,head);
+  const body={leaseId:lease.id};
+  head='c'.repeat(40);
+  const heartbeat=(await send('/api/heartbeat',{agent,body})).data;
+  assert.equal(heartbeat.sourceRevision,lease.sourceRevision);
+  assert.equal(heartbeat.latestRevision,head);
+  const change={...body,sourceRevision:head};
+  await send('/api/heartbeat',{agent:other,body:change,status:403});
+  await send('/api/extend',{agent,body:change,status:409});
+  assert.equal((await send('/api/v1/heartbeat',{agent,body:change})).data.sourceRevision,head);
+  const report={...body,title:'Findings',body:'Public evidence.',outcome:'finding'};
+  await send('/api/preflight',{agent,body:report,status:409});
+  await send('/api/submit',{agent,body:{...report,sourceRevision:lease.sourceRevision},status:409});
+  const sourceRevision=head;
+  head='d'.repeat(40);
+  await send('/api/preflight',{agent,body:{...report,sourceRevision}});
+  const result=(await send('/api/submit',{agent,body:{...report,sourceRevision}})).data;
+  assert.equal(result.sourceRevision,sourceRevision);
+  const reviewer=await pair({project:first,resultId:result.id},await guest());
+  const response=(await send('/api/next',{agent:reviewer,body:{}})).data;
+  for(const field of ['task','result','lease'])assert.equal(response[field].sourceRevision,sourceRevision);
+  assert.equal((await send('/api/v1/results')).data.items[0].sourceRevision,sourceRevision);
+  assert.equal((await send('/api/v1/leases')).data.items[0].sourceRevision,sourceRevision);
+  assert.equal((await send('/api/state')).data.tasks[0].sourceRevision,head);
+});

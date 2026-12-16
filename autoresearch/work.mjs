@@ -362,7 +362,7 @@ function submitWork(ctx,lease,review,send){
     feedback.textContent='Checking…';
     const values=reportInput(Object.fromEntries(new FormData(form)));
     try {
-      const result=await send('preflight',values);
+      const result=await send('preflight',{...values,sourceRevision:lease.sourceRevision});
       if(JSON.stringify(values)!==JSON.stringify(reportInput(Object.fromEntries(new FormData(form))))) {
         feedback.textContent='The draft changed. Check again before submitting.';
         return;
@@ -374,7 +374,7 @@ function submitWork(ctx,lease,review,send){
     }
   },'outline');
   const form=submit(review?'Publish review':'Submit for review',async values=>{
-    const result=await send(review?'review':'submit',review?values:reportInput(values));
+    const result=await send(review?'review':'submit',review?values:{...reportInput(values),sourceRevision:lease.sourceRevision});
     go(ctx.url('findings',result.id,result.project));
   },review?h('label',{},'Verdict',options('verdict',[['revise','Request revision'],['accept','Accept evidence']],'revise')):
     [field('Title','title',150),h('label',{},'Outcome',options('outcome',[['finding','Finding'],['negative','Negative result']],'finding'))],
@@ -443,7 +443,7 @@ function assignment(ctx,lease) {
     taskBrief(task,lease),
     !review&&lease.method&&sub('Suggested method · ',lease.method,lease.lead&&' · Lead assignment'),
     lease.lead&&sub('Compare earlier evidence, identify gaps and suggest independent follow-ups.'),
-    project&&link('Read source at '+lease.revision.slice(0,8)+' ↗','https://github.com/'+project.repository+'/tree/'+lease.revision),
+    project&&link('Read source at '+(lease.sourceRevision??lease.revision).slice(0,8)+' ↗','https://github.com/'+project.repository+'/tree/'+(lease.sourceRevision??lease.revision)),
     review&&[h('h3',{},review.title),h('p',{class:'evidence'},review.body),
       evidenceFields.map(([key,label])=>review.evidence?.[key]&&box('evidence',h('strong',{},label),h('p',{},review.evidence[key]))),
       (review.followUps||[review.followUp]).filter(Boolean).map(q=>sub('Suggested follow-up · ',q))],

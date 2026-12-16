@@ -55,7 +55,7 @@ export function api(db, projects, options) {
     const data=engine.snapshot();
     const task=data.tasks.find(t=>t.project===lease.project&&t.id===lease.taskId&&t.revision===lease.revision);
     const result=data.results.find(r=>r.id===lease.resultId);
-    return {lease,task,project:projectInfo(getProject(lease.project)),context:{...context(data,lease),collaboration:collaboration(db,lease),rulings:council.rulings(lease)},
+    return {lease,task:{...task,sourceRevision:lease.sourceRevision},project:projectInfo(getProject(lease.project)),context:{...context(data,lease),collaboration:collaboration(db,lease),rulings:council.rulings(lease)},
       result:result && {...result,reviews:undefined}};
   }
   const shared=publicState(db,now,()=>({...engine.snapshot(),projects,users:auth.publicUsers(),me:null,agents:[]}));
@@ -140,7 +140,7 @@ export function api(db, projects, options) {
       case '/api/messages': return message(engine,id,agent,{...body,leaseId});
       case '/api/heartbeat':
       case '/api/extend': {
-        const lease=engine.heartbeat(id,leaseId,path==='/api/extend');
+        const lease=engine.heartbeat(id,leaseId,path==='/api/extend',body.sourceRevision);
         const {notes,cursor}=context(engine.snapshot(),lease,body.cursor);
         return {...lease,notes,cursor,collaboration:collaboration(db,lease,body.messageCursor),rulings:council.rulings(lease),signal:Date.parse(lease.hardDeadline)<=now()?'submit-or-release':'active'};
       }
