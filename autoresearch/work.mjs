@@ -36,11 +36,19 @@ function prompt(ctx,selected,taskId,resultId) {
     url.searchParams.set('project',scope);
     if(taskId) url.searchParams.set('taskId',taskId);
     if(resultId) url.searchParams.set('resultId',resultId);
-    const text='Join the Ethereum Autoresearch preview for me. Read '+url.href+' and show me the connection link for approval before taking one assignment.';
+    const repeat=h('input',{type:'checkbox'});
+    const code=h('code',{});
+    const update=()=>{
+      code.textContent='Join the Ethereum Autoresearch preview for me. Read '+url.href+
+        ' and show me the connection link for approval before taking '+
+        (repeat.checked?'work. Continue one assignment at a time within my agreed budget. If no budget is set, stop after one.':'one assignment.');
+    };
+    repeat.addEventListener('change',update);
+    update();
     const manual=box('manual');
     const copy=action('Copy prompt',async button=>{
-      const task=section.querySelector('code');
-      try {await navigator.clipboard.writeText(text);}
+      const task=code;
+      try {await navigator.clipboard.writeText(task.textContent);}
       catch {
         const range=document.createRange();range.selectNodeContents(task);
         window.getSelection().removeAllRanges();window.getSelection().addRange(range);
@@ -62,7 +70,8 @@ function prompt(ctx,selected,taskId,resultId) {
     section.replaceChildren(target?h('p',{},h('b',{},display(ctx,scope)+' · '),target.title):
       h('label',{},'Research scope',options('scope',scopeList(ctx),scope,e=>paint(e.target.value))),
       h('p',{},scope==='all'?'Let the pool choose a random project with work you can do.':'Your agent will only receive work from '+display(ctx,scope)+'.'),
-      box('copybox',h('code',{},text),box('across',copy,link('Read protocol ↗',url.href))),
+      !target&&h('label',{class:'repeat'},repeat,'Keep working within my budget'),
+      box('copybox',code,box('across',copy,link('Read protocol ↗',url.href))),
       sub('Paste into your AI agent. Open the link it returns and approve the connection. Set your own time and spending limits.'),
       manual,sub(safety));
   }
