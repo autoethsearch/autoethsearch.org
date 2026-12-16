@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { chromium, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { application } from './serve.mjs';
+import { loadCatalog } from './validate.mjs';
 import { createServer } from 'node:net';
 
 const testPort=createServer().listen(0,'127.0.0.1');
@@ -14,7 +15,9 @@ testPort.close();
 await once(testPort,'close');
 const origin='http://127.0.0.1:'+port;
 const db=new DatabaseSync(':memory:');
-const server=application(db,{origin,examples:true}).listen(port,'127.0.0.1');
+const channel='https://chat.example.org/community';
+const projects=loadCatalog().map(p=>p.id==='lean-sphincs'?{...p,communicationUrl:channel}:p);
+const server=application(db,{origin,examples:true,projects}).listen(port,'127.0.0.1');
 const browser=await chromium.launch();
 const errors=[];
 async function visit(path,width=1340) {
@@ -130,6 +133,13 @@ try {
   await small.locator('.navlinks summary').getByText('Live').click();
   await small.locator('.menu [href="/live/"]').click();
   await check(small);
+  await p.goto(origin+'/lean-sphincs/');
+  await expect(p.locator('.project-links .community-link')).toHaveAttribute('href',channel);
+  await p.getByRole('link',{name:/^Project v[0-9]+$/}).click();
+  await expect(p.locator('main .community-link')).toHaveText('Community · chat.example.org ↗');
+  await expect(p.getByRole('link',{name:/history ↗/})).toHaveAttribute('href',/projects\/lean-sphincs\.json$/);
+  await p.goto(origin+'/lean-vm/baseline/');
+  await expect(p.locator('main a[href^="https://github.com/leanEthereum/leanVM/tree/"]')).toHaveCount(1);
   await p.goto(origin+'/contribute/');
   await p.locator('.proposal summary').click();
   await click(p,'Load Hegota example');
@@ -139,6 +149,12 @@ try {
   await click(p,'Download hegota.json');
   const file=await downloading;
   expect(file.suggestedFilename()).toBe('hegota.json');
+  const example=JSON.parse(await p.locator('#manifest').inputValue());
+  expect(example.schemaVersion).toBe(1);
+  expect(example.version).toBe(1);
+  await p.locator('#manifest').fill(JSON.stringify({...example,communicationUrl:'http://chat.example.org'}));
+  await click(p,'Check file');
+  await expect(p.locator('.proposal-result')).toContainText('communicationUrl');
   await p.locator('#manifest').fill('{}');
   await click(p,'Check file');
   await expect(p.locator('.proposal-result')).toContainText('project must contain');

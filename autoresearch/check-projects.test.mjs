@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { checkProjects, verifyPin } from "./check-projects.mjs";
 
 const project = {
+  schemaVersion: 1, version: 1,
   id: "sample", name: "Sample", summary: "Example project",
   repository: "ethereum/sample", revision: "a".repeat(40), status: "paused",
   tasks: [{ id: "proof", title: "Test", question: "Test?", kind: "proof", points: 8 }],
@@ -37,9 +38,9 @@ test("read only candidate git objects and verify new or updated pins, including 
   const { tree, check, requests } = fixture(t);
   const empty = tree();
   const added = tree(project);
-  const active = { ...project, status: "active" };
+  const active = { ...project, version: 2, status: "active" };
   const enabled = tree(active);
-  const updated = { ...active, revision: "b".repeat(40) };
+  const updated = { ...active, version: 3, revision: "b".repeat(40) };
   const moved = tree(updated);
   assert.deepEqual(await check(empty, added), [project]);
   assert.deepEqual(await check(added, enabled), [active]);
@@ -75,8 +76,8 @@ test("project identity and pinned task terms must survive a catalog update", asy
   await assert.rejects(check(base,empty), /Pause/);
   await assert.rejects(check(base,tree({ ...project, repository:"ethereum/other" })), /repositories/);
   const renamed = { ...project.tasks[0], title:"New work" };
-  await assert.rejects(check(base,tree({ ...project, tasks:[renamed] })), /new task ID/);
-  const appended = { ...project, tasks:[...project.tasks,{ ...renamed, id:"new" }] };
+  await assert.rejects(check(base,tree({ ...project, version: 2, tasks:[renamed] })), /new task ID/);
+  const appended = { ...project, version: 2, tasks:[...project.tasks,{ ...renamed, id:"new" }] };
   assert.deepEqual(await check(base,tree(appended)),[appended]);
 });
 
@@ -93,4 +94,28 @@ test("reject missing commits, wrong repositories and pins outside upstream histo
     Response.json({status:"identical",base_commit:{sha:"other"},merge_base_commit:{sha}}),
   ]) await assert.rejects(verifyPin(project,async () => response));
   await assert.rejects(verifyPin({ ...project, repository:"../other" }, () => assert.fail()), /repository/);
+});
+
+test("a legacy manifest may gain version 1 once without changing the project", async t => {
+  const { tree, check, requests } = fixture(t);
+  const old = { ...project };
+  delete old.schemaVersion;
+  delete old.version;
+  const empty = tree();
+  const legacy = tree(old);
+  const migrated = tree(project);
+  await assert.rejects(check(empty,legacy), /schemaVersion/);
+  await assert.rejects(check(empty,tree({ ...project, version: 2 })), /version 1/);
+  assert.deepEqual(await check(legacy,migrated), [project]);
+  await assert.rejects(check(migrated,legacy), /increase version/);
+  await assert.rejects(check(legacy,tree({ ...old, status: "active" })), /increase version/);
+  const withLink = { ...project, communicationUrl: "https://example.org/" };
+  await assert.rejects(check(legacy,tree(withLink)), /increase version/);
+  const linked = { ...withLink, version: 2 };
+  assert.deepEqual(await check(legacy,tree(linked)), [linked]);
+  assert.deepEqual(await check(migrated,tree(linked)), [linked]);
+  await assert.rejects(check(tree(linked),migrated), /increase version/);
+  await assert.rejects(check(tree(linked),tree({ ...linked, summary: "Changed" })), /increase version/);
+  await assert.rejects(check(tree(linked),tree({ ...linked, revision: "c".repeat(40) })), /increase version/);
+  assert.equal(requests.length, 0);
 });

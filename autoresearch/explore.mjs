@@ -1,5 +1,6 @@
 // Research views read a single public snapshot. The API owns assignments and decisions.
-import { h, link, ago, user, scopeRows } from './ui.mjs';
+import { h, link, ago, user, scopeRows, communityLink } from './ui.mjs';
+import { isProjectRepository } from './schema.mjs';
 
 const statuses = {
   open:'Available', leased:'In progress', review:'In review', done:'Complete',
@@ -36,7 +37,7 @@ const category = t => t.parentId ? 'Follow-up' : kinds[t.kind] || t.kind;
 function baselineLink(x,r,long=false) {
   const p = x.catalog.get(r.project);
   const title = long ? r.revision : r.revision.slice(0,8);
-  const url = p && /^ethereum\/[A-Za-z0-9._-]+$/.test(p.repository) && /^[a-f0-9]{40}$/.test(r.revision)
+  const url = p && isProjectRepository(p.repository) && /^[a-f0-9]{40}$/.test(r.revision)
     ? 'https://github.com/'+p.repository+'/tree/'+r.revision : '';
   return url ? link(title+' ↗',url,'xr-hash') : h('code',{},title);
 }
@@ -275,9 +276,12 @@ function baseline(x) {
       const current=x.tasks.filter(t=>t.project===p.id);
       return detail(p.name,row(label(p.status==='active'?'Active':'Paused'),label(plural(current.length,'question'))),
         h('p',{},p.summary),box('pin',h('strong',{},p.repository),baselineLink(x,{project:p.id,revision:p.revision},true)),
+        line(link('Project v'+(p.version??1)+' history ↗',
+          'https://github.com/ethfleet/sphincs.review/commits/m/ethereum-autoresearch/autoresearch/projects/'+p.id+'.json'),
+          communityLink(p)),
         line(link('Project overview →',x.url('home',undefined,p.id)),link('Open board →',x.url('board',undefined,p.id))));
     })),
-    box('note',h('strong',{},'When a project moves forward'),h('p',{},'A new source revision gets its own board. Earlier reports keep their original commit so you can trace the evidence.'),
+    box('note',h('strong',{},'When a project moves forward'),h('p',{},'Project versions track changes to the project file. A new source revision gets its own board. Earlier reports keep their original commit so you can trace the evidence.'),
       link('Browse research reports →',x.url('findings'))));
 }
 
