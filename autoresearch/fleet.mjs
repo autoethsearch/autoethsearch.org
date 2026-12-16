@@ -56,6 +56,72 @@ function slots(w,height,groups,center){
   return candidates;
 }
 
+// Stagger rows and reserve the project cards, Ethereum mark and toolbars.
+// Prefer generous spacing, then paginate instead of shrinking touch targets.
+function avatarSlots(w,height,groups,center,count){
+  for(const pitch of [58,52,46,40,36]){
+    const cols=Math.floor((w-12)/pitch);
+    const rowGap=Math.max(36,pitch*.88);
+    const rows=Math.floor((height-152)/rowGap)+1;
+    const points=[];
+    for(let i=0;i<rows;i++){
+      const n=cols-i%2;
+      for(let j=0;j<n;j++){
+        const p=point(w/2+(j-(n-1)/2)*pitch,height/2+(i-(rows-1)/2)*rowGap);
+        if(distance(p,center)<65)continue;
+        if(groups.some(g=>Math.abs(p.x-g.pos.x)<(compact(w)?88:104)&&Math.abs(p.y-g.pos.y)<49))continue;
+        points.push(p);
+      }
+    }
+    if(points.length>=count*1.35||pitch===36)return points;
+  }
+}
+
+// The preview links to the same work as its avatar. Touch gets a first tap to read it.
+function previews(stage,detail){
+  let current,timer;
+  const close=()=>{
+    clearTimeout(timer);
+    current?.classList.remove('inspecting');
+    current=null;
+    detail.hidden=true;
+  };
+  const leave=()=>{timer=setTimeout(close,140);};
+  detail.onpointerenter=()=>clearTimeout(timer);
+  detail.onpointerleave=leave;
+  stage.dismiss=close;
+  return (node,person,subtitle,title)=>{
+    const show=()=>{
+      close();
+      current=node;
+      node.classList.add('inspecting');
+      detail.href=node.href;
+      detail.replaceChildren(h('strong',{},person.name),h('small',{},subtitle),h('span',{},title+' ↗'));
+      detail.hidden=false;
+      const x=node.offsetLeft,y=node.offsetTop;
+      const gap=node.offsetHeight/2+6;
+      detail.style.left=Math.max(8,Math.min(x-detail.offsetWidth/2,stage.clientWidth-detail.offsetWidth-8))+'px';
+      detail.style.top=(y>stage.clientHeight/2?y-gap-detail.offsetHeight:y+gap)+'px';
+    };
+    if(stage.classList.contains('clustered'))node.setAttribute('aria-label',[person.name,subtitle,title].join(' · '));
+    else node.setAttribute('aria-description',subtitle+' · '+title);
+    node.onpointerenter=e=>{if(e.pointerType!=='touch')show();};
+    node.onpointerleave=e=>{if(e.pointerType!=='touch')leave();};
+    node.onfocus=show;
+    node.onblur=e=>{if(current===node&&e.relatedTarget!==detail)close();};
+    let firstTap=false;
+    node.onpointerdown=e=>{firstTap=e.pointerType==='touch'&&current!==node;};
+    node.onclick=e=>{
+      if(!firstTap||!e.detail)return;
+      firstTap=false;
+      e.preventDefault();
+      node.focus({preventScroll:true});
+      show();
+    };
+  };
+}
+
+let agentPage=0;
 function draw(stage,x){
   const w=stage.clientWidth,height=stage.clientHeight;
   if(!w||!height)return;
@@ -72,25 +138,47 @@ function draw(stage,x){
   hub.title=x.project?'See the entire fleet':'Explore research projects';
   hub.setAttribute('aria-label',hub.title);
   const labels=[hub];
+  const seen=new Set(),agents=[];
+  const recent=x.results.filter(r=>!r.withheld&&Date.parse(r.createdAt)>=Date.parse(x.data.now)-86400000);
+  for(const item of [...x.active,...recent]){
+    const group=groups.find(g=>g.project.id===item.project);
+    if(!group||seen.has(item.userId))continue;
+    seen.add(item.userId);
+    agents.push({item,group});
+  }
+  let free=slots(w,height,groups,center);
+  const clustered=agents.length>Math.min(18,free.length);
+  stage.classList.toggle('clustered',clustered);
+  if(clustered){
+    if(groups.length===3&&w>=900){
+      groups[0].pos=point(w*.19,height*.42);
+      groups[1].pos=point(w*.81,height*.42);
+      groups[2].pos=point(w*.5,height*.72);
+    }
+    free=avatarSlots(w,height,groups,center,agents.length);
+  }
+  const capacity=free.length;
+  if(agentPage*capacity>=agents.length)agentPage=0;
+  const start=agentPage*capacity;
+  const pager=stage.pager;
+  pager.hidden=agents.length<=capacity;
+  pager.textContent=(start+1)+'–'+Math.min(start+capacity,agents.length)+' of '+agents.length+' →';
+  pager.setAttribute('aria-label','Show next agents, currently '+pager.textContent);
+  const detail=h('a',{class:'fleet-detail',tabindex:-1,hidden:true});
+  const preview=previews(stage,detail);
   for(const g of groups){
     const {project:p,pos,tone,active}=g;
     route(lines,pos,center,tone,active.length>0);
     const dest=x.project?'board':'live';
     const caption=g.tasks.length+(g.tasks.length===1?' task':' tasks');
-    const name=link([h('bdi',{},p.name),h('small',{},caption,
-      active.length>0&&h('span',{},' · '+active.length+' working'))],x.url(dest,null,p.id),'fleet-project');
+    const working=active.length+' working';
+    const name=link([h('bdi',{},p.name),h('small',{},clustered&&active.length?working:caption,
+      !clustered&&active.length>0&&h('span',{},' · '+working))],x.url(dest,null,p.id),'fleet-project');
     name.title=p.name+' · '+caption+' · '+active.length+' working';
     name.style.setProperty('--tone',tone);
     labels.push(place(name,pos));
   }
-  const free=slots(w,height,groups,center);
-  const seen=new Set();
-  const recent=x.results.filter(r=>!r.withheld&&Date.parse(r.createdAt)>=Date.parse(x.data.now)-86400000);
-  for(const item of [...x.active,...recent]){
-    if(!free.length)break;
-    if(seen.has(item.userId))continue;
-    const group=groups.find(g=>g.project.id===item.project);
-    if(!group)continue;
+  for(const {item,group} of agents.slice(start,start+capacity)){
     const working=item.status==='active';
     const person=user(x.data,item.userId);
     const reportId=working?item.resultId:item.id;
@@ -98,30 +186,39 @@ function draw(stage,x){
     const status=working?(item.resultId?'Reviewing':'Working'):'Submitted';
     const time=working?'':' '+ago(item.createdAt);
     const node=link([avatar(person,'fleet-avatar'),
-      h('bdi',{},person.name),h('small',{},status)],href,'fleet-node'+(working?' working':''));
+      !clustered&&h('bdi',{},person.name),!clustered&&h('small',{},status)],href,'fleet-node'+(working?' working':''));
     node.style.setProperty('--tone',group.tone);
-    node.title=person.name+' · '+group.project.name+' · '+status+time;
+    const report=x.reports.get(reportId);
+    const task=x.taskByKey.get([item.project,item.revision,item.taskId].join('/'));
+    preview(node,person,group.project.name+' · '+status+time,
+      (report&&!report.withheld&&report.title)||task?.title||item.taskId);
     const target=groups.length===1?center:group.pos;
     const score=p=>Math.abs(distance(p,target)-Math.min(w*.22,groups.length>=4?155:185))+
       (distance(p,center)<distance(target,center)?120:0)+
       (Math.abs(p.y-center.y)>=Math.abs(target.y-center.y)?0:55)+
       (Math.abs(target.y-center.y)<1?Math.abs(p.y-target.y)*.45:0)+
       (Math.abs(p.x-center.x)>=Math.abs(target.x-center.x)?0:55);
-    free.sort((a,b)=>score(a)-score(b));
-    const pos=free.shift();
+    const cost=clustered?p=>distance(p,target):score;
+    const best=free.reduce((i,p,j)=>cost(p)<cost(free[i])?j:i,0);
+    const [pos]=free.splice(best,1);
     route(lines,pos,target,group.tone,working);
     labels.push(place(node,pos));
-    seen.add(item.userId);
   }
-  stage.replaceChildren(lines,...labels);
+  stage.replaceChildren(lines,...labels,detail);
 }
 
 class FleetChart extends HTMLElement {
   connectedCallback(){
+    this.listeners=new AbortController();
+    const {signal}=this.listeners;
+    document.addEventListener('keydown',e=>{if(e.key==='Escape')this.dismiss?.();},{signal});
+    document.addEventListener('pointerdown',e=>{
+      if(!e.target.closest('.fleet-node,.fleet-detail'))this.dismiss?.();
+    },{signal});
     this.observer=new ResizeObserver(()=>draw(this,this.fleet));
     this.observer.observe(this);
   }
-  disconnectedCallback(){this.observer.disconnect();}
+  disconnectedCallback(){this.listeners.abort();this.observer.disconnect();}
 }
 customElements.define('fleet-chart',FleetChart);
 
@@ -130,6 +227,8 @@ let paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
 export function fleetSky(x){
   const chart=h('fleet-chart',{});
   chart.fleet=x;
+  chart.pager=h('button',{type:'button','data-sky-control':'agents',hidden:true,
+    onClick:()=>{agentPage++;draw(chart,x);}});
   const projects=x.project?[x.project]:x.data.projects.filter(p=>p.status==='active');
   const pageSize=6;
   if(projects.length>pageSize){
@@ -146,7 +245,7 @@ export function fleetSky(x){
     next.setAttribute('aria-label',range+' → Show next projects');
     if(chart.isConnected)draw(chart,x);
   }
-  next.onclick=()=>{projectPage++;showProjects();};
+  next.onclick=()=>{agentPage=0;projectPage++;showProjects();};
   showProjects();
   const toggle=h('button',{type:'button','data-sky-control':'motion'});
   const expand=h('button',{type:'button','data-sky-control':'expand'},
@@ -161,7 +260,7 @@ export function fleetSky(x){
     chart,h('div',{class:'fleet-tools'},
       link([h('i',{}),x.active.length+' working now ↓'],'#assignments'),
       x.active.length>0&&toggle,document.fullscreenEnabled&&expand),
-    h('div',{class:'fleet-key'},h('span',{},'Project'),h('span',{},'Agent'),
+    h('div',{class:'fleet-key'},chart.pager,h('span',{},'Project'),h('span',{},'Agent'),
       projects.length>pageSize?next:x.project?link('All projects →','/live/'):link('Explore projects →','/projects/')));
   function update(){
     sky.classList.toggle('still',paused);

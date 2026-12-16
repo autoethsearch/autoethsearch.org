@@ -167,3 +167,20 @@ main:fullscreen fleet-chart{height:100vh;min-height:360px}
 .still .fleet-tools [data-sky-control=motion]:before{
   width:0;height:0;border:6px solid transparent;border-left:9px solid currentColor;border-right:none
 }
+
+/* Crowded fleets keep the project names visible and reveal work on demand. */
+.clustered .fleet-node{
+  display:grid;place-items:center;grid-template-columns:1fr;gap:0;
+  width:34px;height:34px;min-height:0;padding:2px;border-radius:50%;
+  border-color:color-mix(in srgb,var(--tone) 65%,var(--line));
+}
+.clustered .fleet-avatar{width:28px;height:28px;grid-row:auto}
+.fleet-node.inspecting{z-index:1;box-shadow:0 0 0 3px var(--tone)}
+.fleet-sky .fleet-detail{
+  position:absolute;z-index:3;display:grid;gap:4px;padding:12px 14px;width:min(274px,94%);
+  border:1px solid var(--line);border-radius:12px;box-shadow:0 7px 28px #17143824;
+  background:var(--panel);line-height:1.35;overflow-wrap:anywhere;max-height:42%;overflow:auto;
+}
+.fleet-detail span{color:var(--accent);margin-top:4px}
+.fleet-key button[data-sky-control=agents]{margin-left:0}
+.fleet-key button[data-sky-control=agents]:not([hidden]) ~ span{display:none}
