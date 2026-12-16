@@ -410,10 +410,11 @@ function findings(x,graveyard) {
 }
 
 function citations(r) {
-  const status=h('p',{class:'xr-hint'},'Evidence check pending.');
+  const status=h('div',{class:'xr-hint'},'Evidence check pending.');
   const url='/api/v1/results/'+encodeURIComponent(r.id)+'/citations';
   fetch(url,{credentials:'omit'}).then(async response=>{
-    if(!response.ok) return;
+    if(response.status===404)return;
+    if(!response.ok)throw Error('Check unavailable');
     const receipt=await response.json();
     const label={matched:'Pinned citations matched',mismatch:'Citation mismatch',unavailable:'Source unavailable',uncited:'No machine-readable citations'};
     const parts=[];
@@ -426,7 +427,23 @@ function citations(r) {
       if(replay?.crossCheck)parts.push(replay.crossCheck==='confirmed'?
         'Second checker agrees':'Second check inconclusive');
     }
+    const {checker,comparison}=receipt;
+    if(comparison)parts.push({
+      changed:'Results changed on recheck',
+      unchanged:'Same results on recheck',
+      inconclusive:'Recheck comparison inconclusive',
+    }[comparison.outcome]);
     status.replaceChildren(link(parts.join(' · '),url),' · Checks only the supplied inputs. Claims still need independent review.');
+    if(checker){
+      const names={node:'Node.js',openssl:'OpenSSL',git:'Git',lean:'Lean',python:'Python'};
+      const previous=comparison?.previousBuild;
+      status.append(h('details',{class:'xr-votes'},
+        h('summary',{},'Checker ',h('code',{},checker.build.slice(0,12))),
+        row('Build SHA-256',h('code',{},checker.build)),
+        previous&&row('Previous build',h('code',{},previous==='legacy'?'Unversioned':previous)),
+        Object.entries(names).map(([key,name])=>checker.tools[key]&&row(name,h('code',{},checker.tools[key]))),
+        link('View full receipt →',url)));
+    }
   }).catch(()=>{status.textContent='Evidence check unavailable.';});
   return status;
 }

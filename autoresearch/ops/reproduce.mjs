@@ -1,9 +1,10 @@
-import {crossCheck} from './cross-check.mjs';
+import {crossCheck,crossCheckVersion} from './cross-check.mjs';
 // Offline verification of public citations. No checkout, filters, builds,
 // source execution, tool installation, user-selected remotes or shell.
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,realpathSync,lstatSync,mkdirSync} from 'node:fs';
+import {isDeepStrictEqual} from 'node:util';
 import {join,resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {loadCatalog} from '../validate.mjs';
@@ -19,6 +20,49 @@ const options={timeout:3000,maxBuffer:limit,stdio:['pipe','pipe','ignore'],cwd:'
   env:{PATH:'/usr/bin:/bin',GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1',
     GIT_NO_LAZY_FETCH:'1',GIT_ALLOW_PROTOCOL:'',GIT_LITERAL_PATHSPECS:'1',GIT_TERMINAL_PROMPT:'0'}};
 
+// Fingerprint only the code that interprets the evidence. An unrelated site
+// release should not invalidate every receipt. Tool probes run in the worker
+// only, at most once per tool per collection pass.
+const sources=['./reproduce.mjs','./check-bytes.mjs','../replay.mjs','./cross-check.mjs'];
+const build=createHash('sha256').update(JSON.stringify(sources.map(name=>
+  [name,createHash('sha256').update(readFileSync(new URL(name,import.meta.url))).digest('hex')]))).digest('hex');
+
+function gitVersion(){
+  try {
+    const text=execFileSync('git',['--version'],options).toString().trim();
+    return /^git version (\d+\.\d+\.\d+)$/.exec(text)?.[1]??'unavailable';
+  }catch{return 'unavailable';}
+}
+
+function checkerForPass(leanHome){
+  const cache={};
+  return ({evidence})=>{
+    const tools={node:process.versions.node,openssl:process.versions.openssl};
+    if(evidence?.paths)tools.git=cache.git??=gitVersion();
+    if(leanHome&&typeof evidence?.replay==='string'&&evidence.replay.length<=1500){
+      if(/^\s*(?:bits|count) /m.test(evidence.replay))tools.lean=cache.lean??=crossCheckVersion('lean',leanHome);
+      if(/^\s*(?:sha256|sha3-256|shake128|shake256) /m.test(evidence.replay))tools.python=cache.python??=crossCheckVersion('python',leanHome);
+    }
+    return {build,tools};
+  };
+}
+
+function publicChecker(value){
+  if(typeof value?.build!=='string'||!digest.test(value.build))throw Error('Invalid build');
+  const tools={};
+  for(const name of ['node','openssl','git','lean','python']){
+    const version=value.tools?.[name];
+    const optional=name!=='node'&&name!=='openssl';
+    if(optional&&version===undefined)continue;
+    const pattern=name==='lean'?/^\d+\.\d+\.\d+(?:-rc\d+)?\+[a-f0-9]{40}$/:/^\d+\.\d+\.\d+(?:\+quic)?$/;
+    const missing=optional&&version==='unavailable';
+    if(typeof version!=='string'||version.length>64||(!missing&&!pattern.test(version)))
+      throw Error('Invalid tool version');
+    tools[name]=version;
+  }
+  return {build:value.build,tools};
+}
+
 function valid(report) {
   return report&&!report.withheld&&typeof report.id==='string'&&typeof report.revision==='string'&&/^[\w-]{1,80}$/.test(report.id)&&sha.test(report.revision);
 }
@@ -33,23 +77,37 @@ function identity(report) {
 // Missing, stale, withdrawn and malformed files are invisible to readers.
 export function receiptFor(directory,report) {
   if(!directory||!valid(report))return null;
+  return publicRecord(readJson(join(directory,report.id+'.json'),8192),report);
+}
+function readJson(path,bytes){
   try {
-    const path=join(directory,report.id+'.json');
     const info=lstatSync(path);
-    if(!info.isFile()||info.size>8192)return null;
-    const saved=JSON.parse(readFileSync(path,'utf8'));
+    if(!info.isFile()||info.size>bytes)return null;
+    return JSON.parse(readFileSync(path,'utf8'));
+  }catch{return null;}
+}
+function publicRecord(saved,report){
+  if(!saved)return null;
+  try {
     const key=identity(report);
     if(saved.id!==key.id||saved.revision!==key.revision||saved.reportDigest!==key.reportDigest||
       !statuses.includes(saved.status)||!Array.isArray(saved.checks)||saved.checks.length>10)return null;
     const checks=saved.checks.map(({line,status,sha256,bytes},index)=>{
       if(line!==index+1||!statuses.includes(status)||status==='uncited')throw Error('Invalid receipt');
       if(sha256===undefined&&status!=='matched')return {line,status};
-      if(!digest.test(sha256)||!Number.isSafeInteger(bytes)||bytes<0||bytes>limit)throw Error('Invalid digest');
+      if(typeof sha256!=='string'||!digest.test(sha256)||!Number.isSafeInteger(bytes)||bytes<0||bytes>limit)throw Error('Invalid digest');
       return {line,status,sha256,bytes};
     });
     if(overall(checks)!==saved.status)return null;
     const record={...key,status:saved.status,checks};
     if(report.evidence?.replay)record.replay=publicReplay(saved.replay,report.evidence.replay);
+    if(saved.checker!==undefined)record.checker=publicChecker(saved.checker);
+    if(saved.comparison!==undefined){
+      const {previousBuild,outcome}=saved.comparison;
+      if(!record.checker||typeof previousBuild!=='string'||!(previousBuild==='legacy'||digest.test(previousBuild))||
+        !['changed','unchanged','inconclusive'].includes(outcome))return null;
+      record.comparison={previousBuild,outcome};
+    }
     return record;
   } catch {return null;}
 }
@@ -117,46 +175,87 @@ function overall(checks) {
 }
 export function reproduce(report,projects,mirrors,leanHome) {
   if(!valid(report))throw Error('Expected a public report');
+  return run(report,projects,mirrors,leanHome,checkerForPass(leanHome)(report));
+}
+function run(report,projects,mirrors,leanHome,checker) {
   const project=projects.find(p=>p.id===report.project&&p.revision===report.revision);
   const refs=(report.evidence?.paths||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
   const checks=refs.length>10?[{line:1,status:'unavailable'}]:refs.map((ref,i)=>({
-    line:i+1,...(project?check(ref,project,mirrors):{status:'unavailable'})
+    line:i+1,...(project&&checker.tools.git!=='unavailable'?check(ref,project,mirrors):{status:'unavailable'})
   }));
-  const record={...identity(report),status:overall(checks),checks};
+  const record={...identity(report),checker,status:overall(checks),checks};
   if(report.evidence?.replay)record.replay=runReplay(report.evidence.replay);
   if(leanHome&&record.replay?.checks.length)
-    record.replay.crossCheck=crossCheck(report.evidence.replay,record.replay.checks,leanHome);
+    record.replay.crossCheck=[checker.tools.lean,checker.tools.python].includes('unavailable')
+      ?'unverified':crossCheck(report.evidence.replay,record.replay.checks,leanHome);
   return record;
+}
+
+function incomplete(record){
+  return record.checks.some(c=>c.status==='unavailable')||record.replay?.status==='unavailable'||
+    record.replay?.crossCheck==='unverified'||Object.values(record.checker?.tools??{}).includes('unavailable');
+}
+
+// Archive only normalized receipts for identical inputs. The API reads only
+// the current file. Write the private history first so a crash cannot erase
+// the previous result, and deduplicate on retry after an interrupted write.
+function compare(directory,result,record,cached) {
+  if(!cached)return;
+  const changed=!isDeepStrictEqual(record.checker,cached.checker);
+  if(!changed&&!cached.comparison)return;
+  const path=join(directory,record.id+'.history');
+  const saved=readJson(path,8*8192);
+  const history=Array.isArray(saved)?saved.slice(-8).map(r=>publicRecord(r,result)).filter(Boolean):[];
+  if(changed&&!isDeepStrictEqual(history.at(-1),cached)){
+    history.push(cached);
+    atomic(path,JSON.stringify(history.slice(-8))+'\n');
+  }
+  const previous=history.at(-1);
+  if(!previous)return;
+  const same=isDeepStrictEqual(previous.checks,record.checks)&&isDeepStrictEqual(previous.replay?.checks,record.replay?.checks);
+  const outcome=incomplete(previous)||incomplete(record)?'inconclusive':same?'unchanged':'changed';
+  record.comparison={previousBuild:previous.checker?.build??'legacy',outcome};
 }
 export async function collect({directory,mirrors,projects,origin,leanHome,read=endpoint(origin)}) {
   if(!directory||!mirrors)throw Error('Set EVIDENCE_DIR and SOURCE_MIRRORS');
   mkdirSync(directory,{recursive:true,mode:0o700});
   const totals={matched:0,mismatch:0,unavailable:0,uncited:0};
   const pending=[],retry=[];
+  const checkerFor=checkerForPass(leanHome);
   const seen=new Set();
-  // Bound each pass even if the public queue grows during collection.
-  for(let offset=0;offset<1000&&pending.length<25;offset+=100){
+  // Always scan the newest page first. Rotate through older pages so a
+  // checker upgrade eventually reaches reports outside the first 1,000.
+  const cursorPath=join(directory,'.recheck-offset');
+  const saved=readJson(cursorPath,24);
+  let next=Number.isSafeInteger(saved)&&saved>=100&&saved<=1e9&&saved%100===0?saved:100;
+  for(let page=0;page<10&&pending.length<25;page++){
+    const offset=page?next:0;
     const {items,total}=await read('/api/v1/results?limit=100&offset='+offset);
     for(const result of items) {
       if(!valid(result)||!projects.some(p=>p.id===result.project&&p.revision===result.revision))continue;
       if(seen.has(result.id))continue;
       seen.add(result.id);
       const cached=receiptFor(directory,result);
-      if(cached&&cached.status!=='unavailable'&&cached.replay?.status!=='unavailable'&&
-        (!leanHome||!cached.replay||cached.replay.crossCheck==='confirmed'))continue;
-      if(cached)retry.push({result,last:lstatSync(join(directory,result.id+'.json')).mtimeMs});
-      else pending.push(result);
+      const checker=checkerFor(result);
+      const entry={result,cached,checker};
+      if(!cached||!isDeepStrictEqual(checker,cached.checker))pending.push(entry);
+      else if(incomplete(cached))retry.push({...entry,last:lstatSync(join(directory,result.id+'.json')).mtimeMs});
       if(pending.length===25)break;
     }
-    if(offset+items.length>=total||items.length===0)break;
+    if(pending.length===25)break; // Resume on the same page after draining a partial batch.
+    if(offset+items.length>=total||items.length===0){next=100;break;}
+    if(page)next=offset+100;
+    else if(next>=total)next=100;
   }
   // Unavailable citations retry oldest first, behind all newly seen evidence.
-  for(const {result} of retry.sort((a,b)=>a.last-b.last).slice(0,25-pending.length))pending.push(result);
-  for(const result of pending) {
-    const record=reproduce(result,projects,mirrors,leanHome);
+  pending.push(...retry.sort((a,b)=>a.last-b.last).slice(0,25-pending.length));
+  for(const {result,cached,checker} of pending) {
+    const record=run(result,projects,mirrors,leanHome,checker);
+    compare(directory,result,record,cached);
     atomic(join(directory,record.id+'.json'),JSON.stringify(record)+'\n');
     totals[record.status]++;
   }
+  if((saved!==null||next>100)&&saved!==next)atomic(cursorPath,JSON.stringify(next)+'\n');
   return totals;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {

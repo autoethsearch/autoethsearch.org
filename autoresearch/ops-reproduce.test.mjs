@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync,rmSync,writeFileSync,symlinkSync} from 'node:fs';
+import {mkdtempSync,rmSync,writeFileSync,symlinkSync,readFileSync,statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {reproduce,collect,receiptFor} from './ops/reproduce.mjs';
@@ -90,4 +90,112 @@ test('Pending evidence is processed before unavailable mirrors are retried',asyn
   items.push({...report,evidence:{}});
   assert.equal((await collect(options)).uncited,1);
   assert.equal(receiptFor(directory,{...report,id:undefined}),null);
+});
+
+test('checker and tool upgrades replay unchanged evidence with private, bounded history',async t=>{
+  const {mirrors,report,project}=setup(t);
+  const directory=join(mirrors,'out');
+  const options={directory,mirrors,projects:[project],read:async()=>({items:[report],total:1})};
+  const path=join(directory,report.id+'.json');
+  const history=join(directory,report.id+'.history');
+  const receipt=()=>receiptFor(directory,report);
+  const save=record=>writeFileSync(path,JSON.stringify(record));
+  await collect(options);
+  const current=receipt();
+  assert.match(current.checker.build,/^[a-f0-9]{64}$/);
+  assert.equal(current.checker.tools.node,process.versions.node);
+  assert.equal(current.checker.tools.openssl,process.versions.openssl);
+  assert.match(current.checker.tools.git,/^\d+\.\d+\.\d+$/);
+  assert.equal(current.checker.tools.lean,undefined);
+  assert.equal(current.comparison,undefined);
+
+  const {checker,...legacy}=current;
+  save({...legacy,extra:'sensitive'});
+  assert.deepEqual(receipt(),legacy);
+  assert.equal((await collect(options)).matched,1);
+  assert.deepEqual(receipt().comparison,{previousBuild:'legacy',outcome:'unchanged'});
+  assert.equal((await collect(options)).matched,0);
+  assert.equal(statSync(history).mode&0o777,0o600);
+  assert.deepEqual(JSON.parse(readFileSync(history)),[legacy]);
+
+  const old=receipt();
+  old.checker.build='a'.repeat(64);
+  old.checks[0].sha256=hash('different bytes');
+  save(old);
+  assert.equal((await collect(options)).matched,1);
+  assert.deepEqual(receipt().comparison,{previousBuild:old.checker.build,outcome:'changed'});
+  assert.equal(receipt().checker.build,checker.build);
+
+  const other=receipt();
+  other.checker.tools.node='1.0.0';
+  save(other);
+  assert.equal((await collect({...options,mirrors:join(mirrors,'missing')})).unavailable,1);
+  assert.equal(receipt().comparison.outcome,'inconclusive');
+  assert.equal((await collect(options)).matched,1);
+  assert.equal(receipt().comparison.outcome,'unchanged');
+  assert.equal(JSON.parse(readFileSync(history)).length,3);
+  assert.equal(receipt().history,undefined);
+  assert.equal(receiptFor(directory,{...report,withheld:true}),null);
+
+  for(let i=0;i<7;i++){
+    save({...current,checker:{...checker,tools:{...checker.tools,git:'1.0.'+i}}});
+    await collect(options);
+  }
+  assert.equal(JSON.parse(readFileSync(history)).length,8);
+  assert.doesNotMatch(readFileSync(history,'utf8'),/data\.js|sensitive/);
+  report.evidence.paths='data.js:1';
+  await collect(options);
+  assert.equal(receipt().comparison,undefined);
+});
+
+test('public version and comparison fields cannot return raw metadata',async t=>{
+  const {mirrors,report,project}=setup(t);
+  const current=reproduce(report,[project],mirrors);
+  const read=record=>{
+    writeFileSync(join(mirrors,report.id+'.json'),JSON.stringify(record));
+    return receiptFor(mirrors,report);
+  };
+  const checker={...current.checker,tools:{...current.checker.tools,unknown:'/private'}};
+  assert.deepEqual(read({...current,checker}),current);
+  assert.equal(read({...current,checker:{...checker,build:'private'}}),null);
+  checker.tools.git='/private';
+  assert.equal(read({...current,checker}),null);
+  assert.equal(read({...current,comparison:{previousBuild:'private',outcome:'unchanged'}}),null);
+  assert.equal(read({...current,comparison:{previousBuild:'legacy',outcome:'private'}}),null);
+});
+
+test('real sandboxed tools identify only relevant fixture versions',{skip:!process.env.REPLAY_LEAN_HOME},async t=>{
+  const {mirrors,report,project}=setup(t);
+  report.evidence={replay:'count (2 + 2) = 4\nsha256 - = '+hash('')};
+  const options={directory:mirrors,mirrors,projects:[project],read:async()=>({items:[report],total:1})};
+  await collect(options);
+  const leanHome=process.env.REPLAY_LEAN_HOME;
+  await collect({...options,leanHome});
+  const receipt=receiptFor(mirrors,report);
+  assert.equal(receipt.replay.crossCheck,'confirmed');
+  assert.equal(receipt.comparison.outcome,'unchanged');
+  assert.equal(receipt.checker.tools.git,undefined);
+  assert.match(receipt.checker.tools.lean,/^\d+\.\d+\.\d+(?:-rc\d+)?\+[a-f0-9]{40}$/);
+  assert.match(receipt.checker.tools.python,/^\d+\.\d+\.\d+$/);
+  assert.equal(JSON.stringify(receipt).includes(leanHome),false);
+  assert.equal((await collect({...options,leanHome})).uncited,0);
+});
+
+test('rechecks visit the backlog while bounding scans and work per pass',async t=>{
+  const {mirrors,report,project}=setup(t);
+  const items=Array.from({length:1030},(_,i)=>({...report,id:'r'+i,withheld:i<1000,evidence:{}}));
+  const offsets=[];
+  const opts={directory:mirrors,mirrors,projects:[project],read:async path=>{
+    const offset=Number(new URL(path,'http://localhost').searchParams.get('offset'));
+    offsets.push(offset);
+    return {items:items.slice(offset,offset+100),total:items.length};
+  }};
+  assert.equal((await collect(opts)).uncited,0);
+  assert.equal(offsets.length,10);
+  assert.equal((await collect(opts)).uncited,25);
+  assert.deepEqual(offsets.slice(10),[0,1000]);
+  assert.equal((await collect(opts)).uncited,5);
+  assert.deepEqual(offsets.slice(12),[0,1000]);
+  assert.equal((await collect(opts)).uncited,0);
+  assert.equal(offsets[15],100);
 });
