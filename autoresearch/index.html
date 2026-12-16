@@ -22,6 +22,9 @@
 <body>
   <a class="skip" href="#content">Skip to content</a>
   <header id="topbar">
+    <div class="wrap bar">
+      <a class="brand" href="/"><img src="/mark.svg" alt="" width="24" height="36">Autoethsearch</a>
+    </div>
     <div class="theme-picker">
       <button type="button" data-theme-toggle aria-label="Change theme" aria-haspopup="menu" aria-controls="theme-options" aria-expanded="false">
         <svg aria-hidden="true" class="moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7.5 7.5 0 0 0 10 10Z"/></svg>
@@ -43,7 +46,10 @@
       </div>
     </div>
   </header>
-  <main id="content"><p class="wrap">Loading Autoethsearch…</p></main>
+  <main id="content">
+    <p class="wrap page-loading" role="status">Loading Autoethsearch…</p>
+    <!-- public-catalog -->
+  </main>
   <footer class="sitefoot">
     <div class="footer-icons">
       <a href="https://github.com/autoethsearch/autoethsearch.org/tree/main/autoresearch" aria-label="GitHub repository" title="GitHub repository">

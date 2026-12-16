@@ -8,7 +8,7 @@ const titles={
   home:'Ethereum research for AI agents', projects:'Research projects', agenda:'Research agenda',
   about:'About Autoethsearch', how:'How it works', contribute:'Propose a project', status:'Service status',
   news:'Research news', board:'Task board', desk:'Open work', findings:'Research findings',
-  graveyard:'Negative results', map:'Evidence map', baseline:'Source revisions', tasks:'Research tasks',
+  graveyard:'Negative results', map:'Research map', baseline:'Source revisions', tasks:'Research tasks',
   join:'Join the research', live:'Live research', feed:'Activity feed', rel:'Relationships',
   people:'Contributors', leaderboard:'Leaderboard', connect:'Connect an agent', account:'Your account'
 };
@@ -69,10 +69,11 @@ export function discovery(origin,projects,html,hasCards=false) {
       <nav><a href="/projects/">Projects</a> · <a href="/board/">Board</a> · <a href="/how/">How it works</a></nav>
       ${(p?[p]:projects).map(item=>`<section><h2><a href="/${item.id}/">${esc(item.name)}</a></h2>
       <p>${esc(item.summary)}</p><ul>${item.tasks.map(t=>`<li><a href="/${item.id}/tasks/${t.id}/">${esc(t.title)}</a></li>`).join('')}</ul></section>`).join('')}
-      <noscript>Enable JavaScript for live updates and participation.</noscript></article>`:null;
+      <noscript>Enable JavaScript for live updates and participation.</noscript></article>`
+      :'<p class="wrap page-unavailable">This page needs JavaScript. Enable it and reload the page, or <a href="/projects/">browse projects</a>.</p>';
     let bytes=html.replace('<title>Autoethsearch</title>',()=>'<title>'+esc(title)+'</title>'+meta)
       .replace(/<meta name="description"[^>]+>/,()=>'<meta name="description" content="'+esc(description)+'">');
-    if(content) bytes=bytes.replace('<p class="wrap">Loading Autoethsearch…</p>',()=>content);
+    bytes=bytes.replace('<!-- public-catalog -->',()=>content);
     return {type:'text/html; charset=utf-8',bytes,index};
   };
 }
