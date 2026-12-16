@@ -2,6 +2,12 @@ import { readExport } from './history.mjs';
 import { check } from './auth.mjs';
 import { verifyAudit } from './audit.mjs';
 
+// The catalog is available separately. Readiness checks and individual
+// assignments should not carry every unrelated question into an agent's context.
+export function projectInfo({tasks,...info}) {
+  return info;
+}
+
 const note=e=>['progress','approach','outcome','obstacle'].includes(e.type);
 const same=(r,l)=>r.project===l.project&&r.revision===l.revision&&r.taskId===l.taskId;
 export function context(data,lease,cursor) {
@@ -82,7 +88,8 @@ export function resource(path,query,db,snapshot,personal,engine) {
     operations:data.operations,capacity,active};
   switch(path) {
     case '/api/snapshot': return data;
-    case '/api/status': return status;
+    case '/api/status': return query.get('include')==='tasks'?status:
+      {...status,projects:data.projects.map(projectInfo)};
     case '/api/board': return {...status,tasks:data.tasks};
     case '/api/projects': return list(data.projects);
     case '/api/tasks': return list(data.tasks);

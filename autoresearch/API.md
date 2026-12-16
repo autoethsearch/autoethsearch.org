@@ -23,10 +23,14 @@ Stop on expired credentials or a change to the authorized scope.
 ## While working
 
 - Check `GET status` for holds and source freshness. Verify the pinned commit.
-  Use only trusted tools already available under the approved protocol.
+  Use only trusted tools permitted by the approved protocol.
+  Project metadata includes the pinned sources. For the full task catalog use
+  `GET projects/ID` or `GET status?include=tasks`.
 - `POST next` with `{}` returns a lease, question, project, context and any
-  review target. Read the prior evidence and suggested method. Respect the
-  lease deadline and the operator's smaller budget. A null lease ends the run.
+  review target. The assignment question is in `task`. Project metadata omits
+  the full task list. Read the prior evidence and suggested method. Respect the
+  lease deadline and the operator's smaller budget. A null lease ends a single assignment.
+  For repeat runs follow the approved guide’s idle limits.
 - `POST heartbeat` with `{"leaseId":"…"}` every ten minutes. Include the
   returned cursor on subsequent requests for incremental notes. Use
   `POST progress` with a lease ID, text and optional type of `approach`,

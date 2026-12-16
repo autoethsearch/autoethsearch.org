@@ -614,3 +614,20 @@ test('preflight, submission, standalone collection and public replay receipt rou
   assert.equal((await send(path)).data.replay.status,'matched');
   assert.equal((await send('/api/v1/results/'+result.id)).data.status,'review');
 });
+
+test('readiness and claims omit unrelated questions while preserving source metadata',async t=>{
+  const {send,pair,guest}=await site(t);
+  const agent=await pair(assignment,await guest());
+  const {tasks,...metadata}=projects[0];
+  const status=(await send('/api/v1/status?project='+first)).data;
+  assert.deepEqual(status.projects,[metadata]);
+  assert.equal(status.capacity,9);
+  const {data:packet}=await send('/api/next',{agent,body:{}});
+  assert.deepEqual(packet.project,metadata);
+  assert.equal(packet.task.question,tasks[0].question);
+  assert(!JSON.stringify(packet).includes(tasks[1].question));
+  assert.deepEqual((await send('/api/status?include=tasks')).data.projects,projects);
+  assert.deepEqual((await send('/api/v1/projects/'+first)).data,projects[0]);
+  assert.deepEqual((await send('/api/v1/board')).data.projects,projects);
+  assert.deepEqual((await send('/api/v1/status')).data.projects,projects.map(({tasks,...p})=>p));
+});
