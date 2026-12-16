@@ -23,7 +23,7 @@ export function context(data,lease,cursor) {
     prerequisites:prerequisites(data,task),
     focus:task?.brief?.parts?.find(p=>p.id===lease.partId)?.focus,
     confirmation:lease.confirmation?'Derive a separate answer first. Then compare evidence and record differences.':undefined,
-    history:prior.slice(0,5).map(({id,status,title,createdAt,evidence,needsRecheck})=>({id,status,title,createdAt,needsRecheck,
+    history:prior.slice(0,5).map(({id,status,title,sourceRevision,createdAt,evidence,needsRecheck})=>({id,status,title,sourceRevision,createdAt,needsRecheck,
       limits:evidence?.limits?.slice(0,400)??''})),
     notes:(last<0?peers.slice(0,8):peers).reverse(),
     cursor:notes[0]?.id??null,
