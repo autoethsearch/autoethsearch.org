@@ -148,7 +148,7 @@ try {
   await p.goto(device.approvalUrl);
   await click(p,'Approve connection');
   await p.waitForURL(/tab=agents/);
-  await expect(p.locator('.agentrow')).toContainText('Test device');
+  await expect(p.locator('.agentrow').filter({hasText:'Test device'})).toContainText('Test device');
   const status=()=>fetch(origin+'/api/pair/status',{headers:{authorization:'Bearer '+device.key}});
   expect((await (await status()).json()).approved).toBe(true);
   p.once('dialog',d=>d.accept());

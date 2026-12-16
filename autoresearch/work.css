@@ -39,3 +39,19 @@ body:has(dialog[open]){overflow:hidden}
 :root[data-theme=dark] .issue{color:#ffa3b2}
 .connectPrompt label.repeat{display:flex;align-items:center;gap:10px;font-weight:550;cursor:pointer}
 .repeat input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--accent);flex:none}
+.work-panels,.work-health,.work-budget {display:grid;min-width:0;gap:14px}
+.work-panels {grid-template-columns:100%;gap:18px}
+.work-alert:empty {display:none}
+.work-alert {border-radius:14px;background:var(--tint);padding:16px}
+.work-budget {grid-template-columns:repeat(2,minmax(0,1fr));padding:16px;background:var(--tint);border-radius:14px}
+.work-budget .note {grid-column:1/-1}
+.work-details {padding:15px 18px;border:1px solid var(--line);border-radius:14px}
+.work-details summary {cursor:pointer;font-weight:650;color:var(--accent)}
+.work-details label,.work-details .note {margin-top:14px}
+.work-methods {margin:0;padding:16px;display:flex;flex-wrap:wrap;gap:12px 24px;min-width:0;border:1px solid var(--line);border-radius:14px}
+.work-methods legend {font-weight:650;padding-inline:5px}
+.work-methods label {display:flex;align-items:center;cursor:pointer;font-weight:550}
+.work-methods input[type=checkbox] {width:18px;height:18px;accent-color:var(--accent)}
+@media(max-width:500px){
+ .work-budget {grid-template-columns:100%}
+}
