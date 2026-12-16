@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": 1,
+  "version": 2,
   "id": "lean-vm",
   "name": "leanVM",
   "summary": "Check how Ethereum’s minimal zkVM proves computations and aggregates claims, from Lean theorems to Rust test cases.",
@@ -13,49 +13,251 @@
       "title": "Where does the aggregation proof stop?",
       "question": "What does one verified node establish about its children? Trace ChildrenProven and NodeRelation in formal/Security/GuestSoundness.lean through the guest theorem in formal/Security/Theorems.lean. Draw a two-level example and mark which inference relies on the recursion assumption in formal/LIMITATIONS.md.",
       "kind": "synthesis",
-      "points": 3
+      "points": 3,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "synthesis",
+        "replication"
+      ]
     },
     {
       "id": "claim-multiplicity",
       "title": "Prove how repeated claims are counted",
       "question": "Does SignatureClaimsHeld imply that each declared leanXMSS claim occurs at least as often among raw and child claims as in the declaration? Derive the count inequality from IsSubMultiset in formal/Security/GuestSoundness.lean. Include a small example with a repeated claim and identify the Lean lemmas or proof steps used.",
       "kind": "proof",
-      "points": 8
+      "points": 8,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "proof",
+        "synthesis"
+      ]
     },
     {
       "id": "keccak-flag-count",
       "title": "Reproduce the Keccak flag count",
       "question": "How many flag combinations satisfy KeccakFlagBits.valid in formal/Spec/LeanIsa.lean? Independently enumerate the finite cases offline and compare the totals with valid_flags and its test in bench/tests/identical_proofs.rs. Include your enumeration method, tool version and counts by write mode.",
       "kind": "replication",
-      "points": 5
+      "points": 5,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "replication",
+        "synthesis"
+      ]
     },
     {
       "id": "statement-binding",
       "title": "Trace the statement digest guarantee",
       "question": "What does equality of two statement digests imply about their initialization vectors and claim lists? Follow StatementDigestBinds and collisionCandidates in formal/Security/GuestSoundness.lean to the proof behind formal/Proofs/lean_vm/LeanVM.lean. Show the argument by cases and explain how the data availability digest enters it.",
       "kind": "proof",
-      "points": 8
+      "points": 8,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "proof",
+        "synthesis"
+      ]
     },
     {
       "id": "claim-bytes",
       "title": "Compare claim encodings across Lean and Rust",
       "question": "How do leanXMSS and leanSPHINCS public keys become claim bytes? Map claimBytes and both scheme-specific definitions in formal/Spec/Guest/Node.lean to claim_cells in crates/aggregation/src/statement.rs. Give a byte-offset table for each scheme using labeled synthetic fields, with exact references for field order and cell boundaries.",
       "kind": "synthesis",
-      "points": 3
+      "points": 3,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "synthesis",
+        "replication"
+      ]
     },
     {
       "id": "completeness-bound",
       "title": "Check the completeness bound for a fixed statement",
       "question": "Can you derive the documented fixed-statement bound from completenessBound at zero adversary queries in formal/Security/LeanVmCompleteness.lean? Give an exact rational inequality, identify the failure event in Completeness and cite the execution size and rate conditions in CompletenessChoice.Valid.",
       "kind": "proof",
-      "points": 8
+      "points": 8,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "proof",
+        "synthesis"
+      ]
     },
     {
       "id": "claim-list-groups",
       "title": "Reproduce the claim list split at group boundaries",
       "question": "How does list_split in crates/aggregation/src/statement.rs partition a nonempty claim list? Independently calculate the three outputs just below, at and above both the group and frame sizes. Give the constants, input and output table, reconstruction check and tool version. Cite the separate empty-list behavior.",
       "kind": "replication",
-      "points": 5
+      "points": 5,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "replication",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "execution-unfold",
+      "title": "Unpack the conditions for a valid execution",
+      "question": "From Semantics.ValidExecution in formal/Security/LeanVmSoundness.lean, derive the two memory equalities and size constraints from HoldsPublicInput in formal/Spec/LeanIsa.lean. Express the four public lanes in terms of the two words. Cite the conjunction projections and definitions used.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "proof",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "run-length",
+      "title": "Prove the exact stopping condition of run",
+      "question": "In formal/Spec/LeanIsa.lean, show by induction that a successful run of length n cannot pass through final registers before the last step. Give the zero-step case, the intermediate register condition and the induction hypothesis. State the additional condition for ending at the final registers.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "proof",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "keccak-lane-map",
+      "title": "Reproduce both cell packing layouts",
+      "question": "Tabulate the two outputs of cellLanes in formal/Spec/LeanIsa.lean for all 13 cells in each parity mode. Independently count occupied and empty limbs, then trace one labeled lane through stateOfCells and cellsOfState. Report exactly which limbs are included in this round trip.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "replication",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "stack-offsets",
+      "title": "Compute verifier stack placements",
+      "question": "Apply stackOffsets in formal/Spec/Verifier/Layout.lean to two small lists of log sizes, including ties and out-of-order sizes. Give the sorted indices, allocated sizes, offsets in original order and final rounded height. Validate total size with an independent sum.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "replication",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "rate-padding",
+      "title": "Show the batching alignment invariant",
+      "question": "For a positive rate, prove that padToRate in formal/Spec/Guest/Batching.lean produces a multiple of the rate with fewer than one rate of extra words. Include the already aligned and empty cases. Identify the words that remain unchanged and show why the length increment is minimal.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "proof",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "weighted-claims",
+      "title": "Reproduce the batching coefficients",
+      "question": "Expand lambdaPowers and batchedClaim from formal/Spec/Guest/Batching.lean for three children with labeled fresh and carried claims. Compare an indexed summation with the list expression. Show the exponent attached to each label and identify the equal-length hypothesis.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "replication",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "round-polynomial",
+      "title": "Derive the sumcheck round identities",
+      "question": "Evaluate sumcheckRoundPolynomial from formal/Spec/Guest/Batching.lean at zero and one. Prove the relation of their sum to the incoming claim in the field used here. Specify which algebraic steps depend on the field characteristic and trace the result into batchRounds.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "proof",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "deferred-padding",
+      "title": "Reconstruct deferred claim padding",
+      "question": "Use deferredBytes and statementPreimage in formal/Spec/Guest/Node.lean to calculate serialized lengths for zero through four symbolic deferred words. Include the fixed digest fields and show the padding at each word count. Distinguish the serialization exercise from a valid node statement.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "replication",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "da-fields",
+      "title": "Trace the data availability digest",
+      "question": "Follow DaClaim, daClaimDigest and zeroDigest in formal/Spec/Guest/Node.lean. What is included in the statement when a data availability claim is present or absent? Describe field ordering and identify the scope of the guest check using formal/LIMITATIONS.md.",
+      "kind": "synthesis",
+      "points": 3,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "synthesis",
+        "replication"
+      ]
+    },
+    {
+      "id": "query-bound",
+      "title": "Tabulate the two terms in the knowledge soundness bound",
+      "question": "Reconstruct knowledgeSoundnessBound in formal/Security/LeanVmSoundness.lean using exact rational arithmetic. Tabulate both summands at Q equal to zero, one and a power of two. State the model assumptions and use permutationQueries to explain which transcript entries are counted.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "replication",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "opcode-layout",
+      "title": "Map instruction tags into the verifier layout",
+      "question": "Match each Opcode.busCode case in formal/Spec/LeanIsa.lean with the corresponding opcode definition in formal/Spec/Verifier/Layout.lean. Include the representation conversion and show which source definitions support each row. Limit the conclusion to the tag mappings.",
+      "kind": "synthesis",
+      "points": 3,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "synthesis",
+        "replication"
+      ]
+    },
+    {
+      "id": "execution-scope",
+      "title": "Connect semantic validity to the extraction guarantee",
+      "question": "Using the reviewed memory and stopping conditions, restate what an extracted execution must satisfy in formal/Security/LeanVmSoundness.lean. Separate the existential guarantee from identity with any particular trace. Cite the two earlier reports, StraightLineExtractor and the final soundness statement.",
+      "kind": "synthesis",
+      "points": 3,
+      "dependsOn": [
+        "execution-unfold",
+        "run-length"
+      ],
+      "slots": 100,
+      "priority": 60,
+      "methods": [
+        "synthesis",
+        "replication"
+      ]
     }
   ]
 }

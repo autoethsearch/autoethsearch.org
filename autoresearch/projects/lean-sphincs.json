@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": 2,
+  "version": 3,
   "id": "lean-sphincs",
   "name": "leanSPHINCS",
   "summary": "Check how the Lean proofs, reference signer and Solidity verifier agree on a stateless signature scheme.",
@@ -14,49 +14,251 @@
       "title": "Trace the assumptions of a Lean theorem",
       "question": "Which assumptions does one theorem in formal/Proof/Adaptive/Final.lean rely on? Cite its statement, the relevant definitions and the checks in formal/AxiomsCheck.lean.",
       "kind": "proof",
-      "points": 8
+      "points": 8,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "proof",
+        "synthesis"
+      ]
     },
     {
       "id": "reference-vector",
       "title": "Reproduce a reference test vector",
       "question": "Can another reviewer reproduce a published test case in evm/test_sphincs.py with synthetic inputs? Record the case, tool versions, expected output and observation.",
       "kind": "replication",
-      "points": 5
+      "points": 5,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "replication",
+        "synthesis"
+      ]
     },
     {
       "id": "spec-coverage",
       "title": "Map the verifier evidence",
       "question": "Which parts of formal/Scheme/Spec.lean have corresponding verifier tests? Link each cited definition to a test and distinguish tested examples from proved statements.",
       "kind": "synthesis",
-      "points": 3
+      "points": 3,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "synthesis",
+        "replication"
+      ]
     },
     {
       "id": "correctness-scope",
       "title": "State what correctness covers for each profile",
       "question": "What does the correctness theorem in formal/Statements/Correctness.lean guarantee for each signing profile? Trace Correct and Spec.scheme to their definitions. Give the quantified inputs, probability space and failure term, with line references.",
       "kind": "proof",
-      "points": 8
+      "points": 8,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "proof",
+        "synthesis"
+      ]
     },
     {
       "id": "request-accounting",
       "title": "Compare signing request limits across profiles",
       "question": "How do the standard and automated profiles count requests? Compare formal/SECURITYMODEL.md, Profile.limit in formal/Scheme/Spec.lean and the single-user statements in formal/Statements/Security.lean. Make a table that includes repeats and requests returning no signature.",
       "kind": "synthesis",
-      "points": 3
+      "points": 3,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "synthesis",
+        "replication"
+      ]
     },
     {
       "id": "signature-layout",
       "title": "Recalculate the signature size by layer",
       "question": "Can you reproduce the byte count in README.md from SIG in formal/Scheme/Spec.lean? Show each term, including all three layers. Compare the layer ordering and total with SIZE in scripts/scheme.py using a separate offline calculation.",
       "kind": "replication",
-      "points": 5
+      "points": 5,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "replication",
+        "synthesis"
+      ]
     },
     {
       "id": "verification-count",
       "title": "Reproduce the verifier hash count",
       "question": "How much of the verifier’s hash count comes from each part of the scheme? Derive the number from the parameters in formal/Scheme/Spec.lean in a separate offline calculation. Compare your subtotals with WOTS_VERIFY_STEPS and VERIFY_CALLS in scripts/scheme.py.",
       "kind": "replication",
-      "points": 5
+      "points": 5,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "replication",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "index-decomposition",
+      "title": "Prove the layer index decomposition",
+      "question": "For an index in the range of digest, show how position in formal/Scheme/Spec.lean splits the index into tree and leaf at each layer. Prove a reconstruction identity and the leaf bound at every layer. Give the exact hypotheses needed to conclude that the top tree number is zero.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "proof",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "kept-tree",
+      "title": "Count retained nodes in each signing profile",
+      "question": "Using Profile.b and keygen in formal/Scheme/Spec.lean, derive the number of retained nodes per tree level and the number of surrogates for both profiles. Independently sum the node payload in bytes. Separate the conceptual payload from runtime memory overhead.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "replication",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "hash-domain-table",
+      "title": "Trace the encoding of the public parameter set",
+      "question": "How do TAG, CONTEXT and FRAME in formal/Scheme/Spec.lean relate to the bytes consumed by keygen and digest? Produce a field table with byte lengths, order and which fields vary by profile. Cite the definitions that determine every width.",
+      "kind": "synthesis",
+      "points": 3,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "synthesis",
+        "replication"
+      ]
+    },
+    {
+      "id": "digit-sum",
+      "title": "Count the accepted WOTS digit sequences",
+      "question": "Derive the number of length V sequences over the W digits that sum to T in formal/Scheme/Spec.lean. Compute the coefficient independently with exact arithmetic, cross-check the recurrence on a tiny enumeration, and state what additional distribution assumption a probability interpretation would need.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "replication",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "counter-invariant",
+      "title": "Derive the success condition for the WOTS counter",
+      "question": "Prove by induction on the attempts parameter of wotsCounter in formal/Scheme/Spec.lean that any successful answer has the target digit sum and a counter in the attempted interval. State the base case and the invariant for the recursive call. Separate this deterministic claim from probability estimates.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "proof",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "user-scaling",
+      "title": "Compare the single-user and multi-user theorem statements",
+      "question": "Which quantities change as the number of users grows in formal/Statements/Security.lean? Tabulate both profiles at the listed multi-user sizes. Cite the user caps, signing caps and counting modes, and flag which rows are direct theorem statements rather than interpolations.",
+      "kind": "synthesis",
+      "points": 3,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "synthesis",
+        "replication"
+      ]
+    },
+    {
+      "id": "seed-theorem-scope",
+      "title": "Distinguish two formal guarantees for the same profile",
+      "question": "Compare the predicates used by seedRecoveryStandardUsers in formal/Statements/SeedRecovery.lean and unforgeabilityStandardUsers in formal/Statements/Security.lean. State the event and quantifiers of each in mathematical notation. Trace one proof dependency for each and identify which assumptions they share.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "proof",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "profile-costs",
+      "title": "Separate fixed costs from probabilistic signing costs",
+      "question": "Read the four theorems in formal/Statements/Costs.lean. Give a side-by-side account of the fixed bounds and the signing budgets for both profiles. State how each theorem measures work and explain what the failure term qualifies. Keep these units separate from EVM gas.",
+      "kind": "synthesis",
+      "points": 3,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "synthesis",
+        "replication"
+      ]
+    },
+    {
+      "id": "sponge-boundaries",
+      "title": "Map the published sponge test vectors to block boundaries",
+      "question": "Using formal/Scheme/Keccak.lean, formal/Scheme/Shake.lean and formal/Tests/Vectors.lean, independently calculate the input and output block counts for three published ramp lengths. Include a block boundary when available. Cite the padding and squeezing rules and show the arithmetic for each count.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "replication",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "evm-calldata",
+      "title": "Reconcile published signature and calldata sizes",
+      "question": "Derive the calldata length of a standard verifier call from the interface in evm/src/LeanSphincs.sol. Account for the selector, offsets, length words, payload and padding. Compare the total with evm/gas.json, using only a paper layout of labeled fields.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "replication",
+        "synthesis"
+      ]
+    },
+    {
+      "id": "artifact-provenance",
+      "title": "Trace how generated verifier metadata is checked",
+      "question": "Which files and tool versions are inputs to the consistency checks in scripts/check.py? Read the source and build a provenance diagram connecting scripts/scheme.py, evm/gen.py, evm/gas.json and formal/BUILT. Distinguish generated values from independently checked values and cite the relevant comparisons.",
+      "kind": "synthesis",
+      "points": 3,
+      "slots": 100,
+      "priority": 50,
+      "methods": [
+        "synthesis",
+        "replication"
+      ]
+    },
+    {
+      "id": "verification-units",
+      "title": "Reconcile proof costs and implementation metrics",
+      "question": "Using the reviewed hash counts and profile cost statements, reconcile the verifier metrics in evm/gas.json with the Lean bound. Present a conversion table for hash calls and permutation calls, with explicit assumptions. Cite the earlier reports and mark any remaining unexplained terms.",
+      "kind": "synthesis",
+      "points": 3,
+      "dependsOn": [
+        "verification-count",
+        "profile-costs"
+      ],
+      "slots": 100,
+      "priority": 60,
+      "methods": [
+        "synthesis",
+        "replication"
+      ]
     }
   ]
 }
