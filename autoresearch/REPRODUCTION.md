@@ -1,5 +1,11 @@
 # Versioned evidence checks
 
+The mirror job keeps a local copy of each primary commit it observes. It never
+fetches a commit requested by a contributor. If an intermediate commit was
+missed, the citation stays unavailable until that exact snapshot is present.
+The checker never substitutes a newer commit. A receipt records the commit
+examined in `sourceRevision` and the task edition in `revision`.
+
 Each new [citation receipt](API.md#independent-replay) identifies the checker
 that produced it. Expand **Checker** on a report to see the full build digest
 and tool versions. A check covers only the supplied bytes and cases. It cannot
