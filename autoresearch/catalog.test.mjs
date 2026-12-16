@@ -15,7 +15,15 @@ function fixture(t) {
   return dir;
 }
 
-test("the preview includes each real project and keeps the Hegota example separate", () => {
+test("accepts the exact leanVM source without allowing arbitrary repositories", () => {
+  const repository = "leanEthereum/leanVM";
+  assert.equal(validateProject({ ...template, repository }).repository, repository);
+  for (const other of ["leanEthereum/other", "leanEthereum/leanVM.git", "example/leanVM", repository + "/tree/main"]) {
+    assert.throws(() => validateProject({ ...template, repository: other }), /repository/);
+  }
+});
+
+test("the catalog includes each real project and keeps the Hegota example separate", () => {
   const catalog = loadCatalog();
   for (const id of ["lean-sphincs", "lean-xmss"]) {
     assert.ok(catalog.some(p => p.id === id));
