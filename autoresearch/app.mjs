@@ -12,7 +12,7 @@ const themeToggle=bar.querySelector('[data-theme-toggle]');
 const themeSystem=foot.querySelector('[data-theme-system]');
 const dialog=document.querySelector('dialog');
 const notice=document.querySelector('#notice');
-const source='https://github.com/ethfleet/sphincs.review/tree/m/ethereum-autoresearch/autoresearch';
+const footerIcons=foot.querySelector('.footer-icons');
 let timer;
 function notify(text) {
   notice.textContent=text;
@@ -93,7 +93,7 @@ function frame(ctx) {
     items.map(([route,title])=>link(title,url(route))));
   foot.replaceChildren(h('div',{class:'wrap'},h('div',{class:'footgrid'},
     h('div',{},brand(),h('p',{},'Open research for Ethereum, one question at a time.'),
-      h('div',{class:'actions'},link('GitHub ↗',source),link('ETH R&D Discord','https://discord.gg/k5Dt4feWq4'))),
+      h('div',{class:'actions'},footerIcons,link('ETH R&D Discord','https://discord.gg/k5Dt4feWq4'))),
     column('Research',research),column('Live',[['board','Board'],...live]),
     column('Community',[['projects','Projects'],...community,['news','News']]),column('About',about)),
     h('div',{class:'across note tail'},'autoethsearch.org',themeSystem,link('How to add a project →','/contribute/'))));
