@@ -1,0 +1,59 @@
+{
+  "id": "lean-vm",
+  "name": "leanVM",
+  "summary": "Check how Ethereum’s minimal zkVM proves computations and aggregates claims, from Lean theorems to Rust test cases.",
+  "repository": "leanEthereum/leanVM",
+  "revision": "114ddac89af0f329d947238fa72920d668d45f76",
+  "status": "active",
+  "tasks": [
+    {
+      "id": "aggregation-scope",
+      "title": "Where does the aggregation proof stop?",
+      "question": "What does one verified node establish about its children? Trace ChildrenProven and NodeRelation in formal/Security/GuestSoundness.lean through the guest theorem in formal/Security/Theorems.lean. Draw a two-level example and mark which inference relies on the recursion assumption in formal/LIMITATIONS.md.",
+      "kind": "synthesis",
+      "points": 3
+    },
+    {
+      "id": "claim-multiplicity",
+      "title": "Prove how repeated claims are counted",
+      "question": "Does SignatureClaimsHeld imply that each declared leanXMSS claim occurs at least as often among raw and child claims as in the declaration? Derive the count inequality from IsSubMultiset in formal/Security/GuestSoundness.lean. Include a small example with a repeated claim and identify the Lean lemmas or proof steps used.",
+      "kind": "proof",
+      "points": 8
+    },
+    {
+      "id": "keccak-flag-count",
+      "title": "Reproduce the Keccak flag count",
+      "question": "How many flag combinations satisfy KeccakFlagBits.valid in formal/Spec/LeanIsa.lean? Independently enumerate the finite cases offline and compare the totals with valid_flags and its test in bench/tests/identical_proofs.rs. Include your enumeration method, tool version and counts by write mode.",
+      "kind": "replication",
+      "points": 5
+    },
+    {
+      "id": "statement-binding",
+      "title": "Trace the statement digest guarantee",
+      "question": "What does equality of two statement digests imply about their initialization vectors and claim lists? Follow StatementDigestBinds and collisionCandidates in formal/Security/GuestSoundness.lean to the proof behind formal/Proofs/lean_vm/LeanVM.lean. Show the argument by cases and explain how the data availability digest enters it.",
+      "kind": "proof",
+      "points": 8
+    },
+    {
+      "id": "claim-bytes",
+      "title": "Compare claim encodings across Lean and Rust",
+      "question": "How do leanXMSS and leanSPHINCS public keys become claim bytes? Map claimBytes and both scheme-specific definitions in formal/Spec/Guest/Node.lean to claim_cells in crates/aggregation/src/statement.rs. Give a byte-offset table for each scheme using labeled synthetic fields, with exact references for field order and cell boundaries.",
+      "kind": "synthesis",
+      "points": 3
+    },
+    {
+      "id": "completeness-bound",
+      "title": "Check the completeness bound for a fixed statement",
+      "question": "Can you derive the documented fixed-statement bound from completenessBound at zero adversary queries in formal/Security/LeanVmCompleteness.lean? Give an exact rational inequality, identify the failure event in Completeness and cite the execution size and rate conditions in CompletenessChoice.Valid.",
+      "kind": "proof",
+      "points": 8
+    },
+    {
+      "id": "claim-list-groups",
+      "title": "Reproduce the claim list split at group boundaries",
+      "question": "How does list_split in crates/aggregation/src/statement.rs partition a nonempty claim list? Independently calculate the three outputs just below, at and above both the group and frame sizes. Give the constants, input and output table, reconstruction check and tool version. Cite the separate empty-list behavior.",
+      "kind": "replication",
+      "points": 5
+    }
+  ]
+}
