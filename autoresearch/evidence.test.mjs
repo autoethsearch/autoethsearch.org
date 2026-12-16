@@ -22,6 +22,7 @@ test('context and tools supply scoped prerequisite evidence, separate from same-
   assert.deepEqual(packet.history,[]);
   assert.equal(packet.prerequisites[0].reports[0].href,'/one/findings/ok/');
   assert.equal(packet.prerequisites[0].reports[0].limits,'Small cases.');
+  assert.equal(packet.prerequisites[0].reports[0].sourceRevision,result.revision);
   assert.ok(!JSON.stringify(packet).includes('private'));
 });
 

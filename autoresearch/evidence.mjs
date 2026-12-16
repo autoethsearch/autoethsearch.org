@@ -5,8 +5,8 @@ export function prerequisites(data,task) {
   return (task?.dependsOn??[]).map(taskId=>{
     const candidates=data.results.filter(r=>local(r)&&r.taskId===taskId);
     const accepted=candidates.filter(r=>r.status==='accepted'&&!r.withheld&&!r.correction&&!r.needsRecheck);
-    const reports=accepted.slice(0,8).map(({id,title,revision,project,evidence})=>({
-      id,title,revision,paths:evidence?.paths?.slice(0,500)??'',limits:evidence?.limits?.slice(0,400)??'',
+    const reports=accepted.slice(0,8).map(({id,title,revision,sourceRevision=revision,project,evidence})=>({
+      id,title,revision,sourceRevision,paths:evidence?.paths?.slice(0,500)??'',limits:evidence?.limits?.slice(0,400)??'',
       href:'/'+encodeURIComponent(project)+'/findings/'+encodeURIComponent(id)+'/',
     }));
     return {taskId,title:data.tasks.find(t=>local(t)&&t.id===taskId)?.title??taskId,
