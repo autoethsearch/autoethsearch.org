@@ -1,3 +1,4 @@
+import { prerequisites } from './evidence.mjs';
 import { randomUUID } from 'node:crypto';
 import { POINTS, validateProject } from './validate.mjs';
 
@@ -27,6 +28,14 @@ CREATE TABLE IF NOT EXISTS ar_leases (
 CREATE UNIQUE INDEX IF NOT EXISTS ar_one_per_person ON ar_leases(userId) WHERE status='active';
 DROP INDEX IF EXISTS ar_one_per_task;
 CREATE UNIQUE INDEX IF NOT EXISTS ar_one_per_review ON ar_leases(resultId) WHERE status='active' AND resultId IS NOT NULL;
+CREATE TABLE IF NOT EXISTS ar_inputs (
+  leaseId TEXT NOT NULL REFERENCES ar_leases(id), reportId TEXT NOT NULL REFERENCES ar_results(id),
+  PRIMARY KEY(leaseId,reportId)
+) STRICT;
+CREATE INDEX IF NOT EXISTS ar_input_report ON ar_inputs(reportId);
+CREATE TABLE IF NOT EXISTS ar_rechecks (
+  leaseId TEXT PRIMARY KEY REFERENCES ar_leases(id)
+) STRICT;
 CREATE TABLE IF NOT EXISTS ar_requests (
   userId TEXT NOT NULL, requestId TEXT NOT NULL, selection TEXT NOT NULL, leaseId TEXT REFERENCES ar_leases(id),
   PRIMARY KEY(userId,requestId)
@@ -117,7 +126,7 @@ function group(rows,by) {
   }
   return result;
 }
-const leaseFields=`SELECT l.*,a.method,a.lead,a.lastHeartbeat,a.hardDeadline,a.extensions,a.lastProgress
+const leaseFields=`SELECT l.*,(SELECT 1 FROM ar_rechecks WHERE leaseId=l.id) AS needsRecheck,a.method,a.lead,a.lastHeartbeat,a.hardDeadline,a.extensions,a.lastProgress
   FROM ar_leases l LEFT JOIN ar_activity a ON a.leaseId=l.id`;
 function leaseView(row) {
   const data=omitNull(row);
@@ -258,7 +267,7 @@ export class Engine {
       ${filter('v.resultId')} ORDER BY v.rowid`,...args);
     const grouped=group(votes,v=>v.resultId);
     return this._all(`SELECT r.id,r.project,r.revision,r.taskId,r.userId,r.title,r.body,r.outcome,
-      r.status,r.createdAt,r.followUp,m.severity,m.evidence,m.followUps,m.adjudication,m.correction,m.withheld
+      (SELECT 1 FROM ar_rechecks WHERE leaseId=r.leaseId) AS needsRecheck,r.status,r.createdAt,r.followUp,m.severity,m.evidence,m.followUps,m.adjudication,m.correction,m.withheld
       FROM ar_results r LEFT JOIN ar_metadata m ON m.resultId=r.id
       ${filter('r.id')} ORDER BY r.rowid DESC`,...args).map(row=>{
       const result=omitNull(row);
@@ -285,7 +294,7 @@ export class Engine {
 
   _tasks(results) {
     const active=group(this._all("SELECT * FROM ar_leases WHERE status='active'"),key);
-    const reports=group(results.filter(r=>r.status!=='revise'),key);
+    const reports=group(results.filter(r=>r.status!=='revise'&&!r.needsRecheck),key);
     const tasks=this._all(`SELECT t.id,t.title,t.question,t.kind,t.points,t.project,t.revision,
       coalesce(t.parentId,q.parentId) AS parentId,p.status,u.slots,u.methods,u.dependsOn,u.priority,
       coalesce(q.userId,parent.userId) AS proposer,q.id AS questionId
@@ -294,7 +303,7 @@ export class Engine {
       LEFT JOIN ar_questions q ON q.taskId=t.id AND q.project=t.project AND q.revision=t.revision
       LEFT JOIN ar_results parent ON parent.id=t.parentId
       WHERE t.listed=1 AND p.status!='removed' ORDER BY t.rowid`);
-    const done=new Set(results.filter(r=>r.status==='accepted').map(key));
+    const done=new Set(results.filter(r=>r.status==='accepted'&&!r.needsRecheck).map(key));
     return tasks.map(row=>{
       const task=omitNull(row),taskKey=key({...task,taskId:task.id});
       const leases=active.get(taskKey)??[];
@@ -431,6 +440,11 @@ export class Engine {
     const leaseId=id();
     this._run("INSERT INTO ar_leases VALUES(?,?,?,?,?,?,?,?,'active')",
       leaseId,userId,task.project,task.revision,task.id,task.report??null,now,expires);
+    if(!task.report) {
+      for(const dependency of prerequisites({tasks:work,results},task)) {
+        for(const ref of dependency.reports) this._run('INSERT INTO ar_inputs VALUES(?,?)',leaseId,ref.id);
+      }
+    }
     this._run('INSERT INTO ar_activity VALUES(?,?,?,?,?,0,?)',leaseId,method,+lead,now,expires,now);
     const lease=this._lease(userId,leaseId);
     this._event(lease,now,'claim',task.report?'Started an independent review.':'Started an assignment.');
@@ -495,6 +509,7 @@ export class Engine {
     const lease=this._lease(userId,leaseId);
     this._active(lease);
     if(lease.resultId) fail(409,'Use this assignment to review the existing report.');
+    if(lease.needsRecheck) fail(409,'Prerequisite evidence changed. Release this assignment and request fresh evidence.');
     const data=assess(report);
     const warnings=[];
     if(!data.evidence.paths) warnings.push('Include pinned file paths.');
@@ -564,6 +579,7 @@ export class Engine {
   }
 
   _settle(result,verdict,matching,now) {
+    if(result.needsRecheck) fail(409,'Prerequisite evidence changed. This report needs rechecking.');
     const accepted=verdict==='accept';
     const {project,revision,taskId}=result;
     const task=this._get('SELECT * FROM ar_tasks WHERE project=? AND revision=? AND id=?',project,revision,taskId);
@@ -712,6 +728,15 @@ export class Engine {
         VALUES(?,?,?,?,?,?) ON CONFLICT(resultId) DO UPDATE SET correction=excluded.correction,withheld=excluded.withheld`,
         resultId,report.severity,'{}',JSON.stringify(report.followUps),correction,+withhold);
       this._run("UPDATE ar_results SET status='revise' WHERE id=?",resultId);
+      // A replacement for the same prerequisite does not silently validate
+      // earlier conclusions. Retain the original decision and signal a recheck.
+      this._run(`WITH RECURSIVE affected(id) AS (
+        SELECT leaseId FROM ar_inputs WHERE reportId=?
+        UNION SELECT i.leaseId FROM affected a JOIN ar_results r ON r.leaseId=a.id
+          JOIN ar_inputs i ON i.reportId=r.id
+      ) INSERT OR IGNORE INTO ar_rechecks SELECT id FROM affected`,resultId);
+      this._run(`UPDATE ar_leases SET status='released' WHERE status='active' AND resultId IN
+        (SELECT id FROM ar_results WHERE leaseId IN (SELECT leaseId FROM ar_rechecks))`);
       for(const row of this._all(`SELECT * FROM ar_awards WHERE resultId=?
         AND id NOT IN (SELECT awardId FROM ar_reversals)`,resultId)) {
         this._run('INSERT INTO ar_reversals VALUES(?,?)',row.id,now);

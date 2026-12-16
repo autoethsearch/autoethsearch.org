@@ -1,5 +1,6 @@
 // Stateless Streamable HTTP. No agent keys, leases, cookies or mutable engine
 // objects enter the model's tool context. The caller supplies public reads.
+import { prerequisites } from './evidence.mjs';
 const text={type:'string',minLength:1,maxLength:120};
 const draft={type:'object'};
 function tool(name,description,properties,required=[]) {
@@ -37,7 +38,7 @@ function run(name,args,{read,validate,origin}) {
   }
   const task=tasks.find(t=>t.id===args.taskId);
   if(!task) throw Error('Task not found');
-  return {...summary(task),question:task.question,blockedBy:task.blockedBy??[],methods:task.methods??[],
+  return {...summary(task),question:task.question,prerequisites:prerequisites(data,task),blockedBy:task.blockedBy??[],methods:task.methods??[],
     history:publicReports.filter(r=>r.taskId===task.id&&r.revision===task.revision).slice(0,10).map(summary)};
 }
 

@@ -1,4 +1,5 @@
 // Research views read a single public snapshot. The API owns assignments and decisions.
+import { prerequisites } from './evidence.mjs';
 import { h, link, ago, user, scopeRows, communityLink } from './ui.mjs';
 import { isProjectRepository } from './schema.mjs';
 
@@ -114,7 +115,7 @@ function filterList(x,rows,{noun,hint,fields,tabs,search,display}) {
 const severities={critical:'Critical',high:'High',medium:'Medium',low:'Low'};
 const reportsFor=(x,t)=>x.reports.get(taskRef(t))||[];
 const leasesFor=(x,t)=>x.active.get(taskRef(t))||[];
-const accepted=(x,t)=>reportsFor(x,t).filter(r=>r.status==='accepted'&&!r.withheld);
+const accepted=(x,t)=>reportsFor(x,t).filter(r=>r.status==='accepted'&&!r.withheld&&!r.needsRecheck);
 const reviewer=(x,r)=>leasesFor(x,r).find(l=>l.resultId===r.id);
 const needsCheck=(x,t)=>x.data.operations && (x.data.operations.paused ||
   !x.data.operations.projects.some(p=>p.id===t.project&&p.ready));
@@ -228,7 +229,7 @@ function assessment(x) {
 
 function queue(x) {
   const rank=r=>Object.keys(severities).indexOf(r.severity);
-  const items=x.results.filter(r=>r.status==='review'&&!r.withheld&&x.taskByRef.has(taskRef(r)))
+  const items=x.results.filter(r=>r.status==='review'&&!r.needsRecheck&&!r.withheld&&x.taskByRef.has(taskRef(r)))
     .sort((a,b)=>rank(a)-rank(b)||a.createdAt.localeCompare(b.createdAt));
   return sheet(x,'Review queue','Higher severity comes first, then the oldest submissions. Reviewers see the evidence before votes are revealed.',
     line(link('How decisions work →',x.url('governance')),link('Task desk →',x.url('desk'),'outline')),
@@ -368,6 +369,11 @@ function taskDetail(x) {
           pending ? resultLink(x,pending,'Read the pending report →')
             : done ? resultLink(x,done,'Read the accepted report →')
             : joinTask(x,t)),
+        t.dependsOn?.length>0 && detail('Prerequisite evidence',prerequisites(x.data,t).map(dep=>box('entry',
+          h('strong',{},dep.title),dep.needsRecheck&&label('Earlier evidence changed. Recheck any conclusions.'),
+          dep.blocked&&label('Waiting for accepted evidence.'),
+          dep.reports.map(r=>box('stack',resultLink(x,{...r,project:t.project}),
+            r.paths&&h('code',{},r.paths),r.limits&&label(r.limits)))))),
         detail('Reports',reports.length ? reports.map(r=>reportCard(x,r)) : h('p',{},'No report has been submitted yet.'))),
       box('stack',
         detail('Source',scopeLink(x,t.project),baselineLink(x,t,true),
@@ -448,6 +454,7 @@ function reportDetail(x) {
   return sheet(x,r.withheld?'Withheld report':r.title,null,back,
     box('split',
       box('stack',
+        r.needsRecheck&&detail('Needs rechecking','A prerequisite changed after this work began. The original decision is shown for reference.'),
         decision('Correction',r.correction),
         detail(outcomes[r.outcome]||'Report',line(by(x,r.userId),when(r.createdAt),pill(r.status)),
           r.withheld ? h('p',{},'The maintainers have withheld this report.') : [

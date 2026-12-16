@@ -1,3 +1,4 @@
+import { prerequisites } from './evidence.mjs';
 import { readExport } from './history.mjs';
 import { check } from './auth.mjs';
 import { verifyAudit } from './audit.mjs';
@@ -18,6 +19,7 @@ export function context(data,lease,cursor) {
   const last=cursor?notes.findIndex(e=>e.id===cursor):-1;
   const peers=notes.slice(0,last<0?undefined:last).filter(e=>e.userId!==lease.userId);
   return {
+    prerequisites:prerequisites(data,data.tasks?.find(t=>t.id===lease.taskId&&t.project===lease.project&&t.revision===lease.revision)),
     history:prior.slice(0,5).map(({id,status,title,createdAt,evidence})=>({id,status,title,createdAt,
       limits:evidence?.limits?.slice(0,400)??''})),
     notes:(last<0?peers.slice(0,8):peers).reverse(),
