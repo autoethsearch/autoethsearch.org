@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": 4,
+  "version": 5,
   "id": "lean-vm",
   "name": "leanVM",
   "summary": "Check how Ethereum’s minimal zkVM proves computations and aggregates claims, from Lean theorems to Rust test cases.",
@@ -279,6 +279,511 @@
         "synthesis",
         "replication"
       ]
+    },
+    {
+      "id": "fold-order",
+      "title": "Prove that low and high table folds commute",
+      "question": "Does fixing the lowest and highest coordinates of an array of 2^(m+2) field elements give the same array in either order? Give an indexed proof for foldPairsA in formal/Spec/Prover/Mle.lean and foldHigh in formal/Spec/Prover/Table.lean.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 3,
+      "priority": 50,
+      "methods": [
+        "proof"
+      ],
+      "brief": {
+        "scope": "Use independent challenges r for the low bit and s for the high bit. Index the final array by i from zero through 2^m − 1.",
+        "exclusions": "Assume a full table over E. Exclude claims about the order in which a transcript supplies challenges.",
+        "evidence": "State the array equality, lengths and input indices. Give the relevant Lean definitions or lemmas and expand the field expression at an arbitrary i.",
+        "doneWhen": "A reviewer can check that all reads are in range and that both orders assign identical weights to the same four entries.",
+        "parts": [
+          {
+            "id": "index-map",
+            "focus": "Derive both sequences of array lengths and indices from the definitions. Prove the bounds on the four input positions, including m = 0."
+          },
+          {
+            "id": "field-identity",
+            "focus": "Prove the two expressions for entry i agree over E by collecting the coefficients of the four original cells. Give the array equality that follows.",
+            "confirm": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "ntt-stage-inverse",
+      "title": "Recover each input pair of one additive NTT stage",
+      "question": "How can a reader recover an entire input array from nttStage and its twiddles in formal/Spec/Prover/Ntt.lean? Derive a left inverse for one stage, with a proof of the index partition and of the two field identities.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 3,
+      "priority": 50,
+      "methods": [
+        "proof"
+      ],
+      "brief": {
+        "scope": "Use a stage i strictly below N, an array of 2^N entries of K and one known twiddle per block. Follow nttStageAt through the shared product array.",
+        "exclusions": "Limit the theorem to a single stage. Do not assume the twiddles are nonzero or extend the claim to the complete encoder.",
+        "evidence": "Give the inverse formulas, block and pair bounds, and the characteristic-two steps. Cite the K operations in formal/Spec/Field.lean.",
+        "doneWhen": "Every output pair determines both original entries, and the reconstruction covers each input index exactly once.",
+        "parts": [
+          {
+            "id": "block-partition",
+            "focus": "Use quotient and remainder to show that the two positions of each pair share exactly one product index and that the blocks partition the array."
+          },
+          {
+            "id": "pair-recovery",
+            "focus": "Derive and prove the inverse on a symbolic pair over K. Explain why the formulas also recover the pair when its twiddle is zero.",
+            "confirm": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "ring-basis-weight",
+      "title": "Derive a ring-switching identity for basis vectors",
+      "question": "For length-eight unit vectors f and g supported at p and b, what does ringWeight r rPrime (ringCoefficients f g) reduce to? Prove a closed product formula from formal/Spec/Verifier/RingSwitch.lean for equal-length points.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 3,
+      "priority": 50,
+      "methods": [
+        "proof"
+      ],
+      "brief": {
+        "scope": "Let p and b range from zero to seven. Trace the coefficient blocks produced by frobenius8 and the repeated squaring of each coordinate of r.",
+        "exclusions": "This concerns the weight function with chosen field inputs. Exclude challenge sampling, the target calculation and proof verification.",
+        "evidence": "Give a lemma for the location and value of the surviving coefficient and an induction invariant for the row of powers used by ringWeight.",
+        "doneWhen": "The formula specifies the exponent on each coordinate of r, the role of rPrime and the result for empty points.",
+        "parts": [
+          {
+            "id": "coefficient",
+            "focus": "Show how the two unit vectors select one of the 64 coefficients, accounting for the order of appending blocks and applying Frobenius."
+          },
+          {
+            "id": "weight",
+            "focus": "For a coefficient list with its only one at index k and zeros elsewhere, prove the product expression by tracking the accumulator before and after k.",
+            "confirm": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "whir-fold-count",
+      "title": "Prove the number of WHIR levels and remaining variables",
+      "question": "For every Admissible stack log and rate, what closed formulas describe the length of ladderShape, the rate exponent at level j and the final number of variables? Derive them from levelsFrom in formal/Spec/Verifier/Parameters.lean.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 2,
+      "priority": 50,
+      "methods": [
+        "proof"
+      ],
+      "brief": {
+        "scope": "Use the initial and subsequent folds, domain reductions, residualMaxLog and the recursion fuel in the Lean definition.",
+        "exclusions": "Keep the argument to ladder geometry. Exclude query count selection and cryptographic guarantees.",
+        "evidence": "State the formulas with integer rounding conventions and a recurrence invariant. Explain why fuel suffices and show the transition from stack log 19 to 20.",
+        "doneWhen": "For every admissible input a reviewer can derive the last level and check that the folds plus the residual equal the original log size."
+      }
+    },
+    {
+      "id": "keccak-slot-readback",
+      "title": "Prove that shared Keccak columns read back at their assigned slots",
+      "question": "If keccakSlotOf c returns some s, why does qkeccakColumn at index s·2^h + x return cellAt R x c for every row x below 2^h? State and derive the Lean equality from formal/Spec/Verifier/Layout.lean and formal/Spec/Prover/Columns.lean.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 2,
+      "priority": 50,
+      "methods": [
+        "proof"
+      ],
+      "brief": {
+        "scope": "Use an arbitrary row array R and arbitrary middle states. Handle the input lane columns and the head columns placed in spare slots.",
+        "exclusions": "Study the packed witness column only. Exclude permutation correctness, memory cell packing and virtual columns.",
+        "evidence": "Give the index bound, the quotient and remainder, and the case split on keccakSlotOf. Cite qkeccakSpare, keccakIn and qkeccakSlots.",
+        "doneWhen": "The proof recovers c in both cases and explains why neither case depends on the middle states."
+      }
+    },
+    {
+      "id": "bytecode-block-evaluation",
+      "title": "Justify the sparse evaluation of stacked bytecode",
+      "question": "Why does grouping equal nonzero words in Bytecode::evaluate in crates/verifier/src/bytecode.rs preserve the dense multilinear evaluation? Give the sum identity for a power-of-two table and a point of matching dimension, including a table smaller than one block.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 3,
+      "priority": 50,
+      "methods": [
+        "proof"
+      ],
+      "brief": {
+        "scope": "Relate the low and high coordinate split at BLOCK_LOG to eq_kernel and multilinear_eval in crates/verifier/src/multilinear.rs and eqKernel in formal/Spec/Verifier/Multilinear.lean.",
+        "exclusions": "Assume the word embedding into E and field laws. Exclude parsing, machine-code equivalence and runtime speedups.",
+        "evidence": "Index the weights from the least significant bit. Show how each word contributes after grouping, with zeros, repeated words and an empty high point accounted for.",
+        "doneWhen": "A reviewer can expand the grouped expression into the dense sum for both one block and several blocks.",
+        "parts": [
+          {
+            "id": "weight-split",
+            "focus": "Derive the dense equality weights from folding adjacent entries and prove the product decomposition into a within-block weight and a block weight."
+          },
+          {
+            "id": "sparse-groups",
+            "focus": "Prove the block sum is unchanged when positions are grouped by nonzero value, zeros are omitted and the groups are reordered by size.",
+            "confirm": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "opening-byte-cost",
+      "title": "Count the bytes saved by shared Merkle paths",
+      "question": "How many bytes does each honest opening in merkle_reads_the_opening_the_doc_gives in crates/verifier/src/transcript.rs use? For each tested height, group the nonempty query sets by distinct leaf count and total opening bytes. Compare with separate paths for the same distinct leaves.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 3,
+      "priority": 50,
+      "methods": [
+        "replication"
+      ],
+      "brief": {
+        "scope": "Follow Tree.openingTokens and Tree.openingBytes in formal/Spec/Prover/Run.lean. Count the two transmitted words per distinct leaf and the sibling digests supplied at each level.",
+        "exclusions": "Use only the original honest rows and paths. Treat digests as labels and exclude all other proof bytes.",
+        "evidence": "Give the enumeration rule, tool version, frequency table and independent path baseline. Trace one three-leaf example through the repeated query and reverse token order.",
+        "doneWhen": "The table accounts for every nonempty subset at each height and a reviewer can reproduce the savings at any leaf count.",
+        "parts": [
+          {
+            "id": "distribution",
+            "focus": "Count the missing siblings level by level for all nonempty sets. Report the frequency of each combination of height, distinct leaf count and byte total.",
+            "confirm": true
+          },
+          {
+            "id": "worked-opening",
+            "focus": "At height three use the set {1, 2, 3} and the test’s query order. Map row and sibling labels to byte offsets and compare with three separate paths."
+          }
+        ]
+      }
+    },
+    {
+      "id": "whir-row-budget",
+      "title": "Price the row data in a WHIR opening",
+      "question": "For a synthetic stack with log size 16 and 32,769 placed words, how many row bytes would WHIR transmit at each rate exponent from 1 to 4 if every query within a level were distinct? Tabulate the levels and the effect of omitting unused lanes.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 2,
+      "priority": 50,
+      "methods": [
+        "replication"
+      ],
+      "brief": {
+        "scope": "Use committed_lanes in crates/verifier/src/layout.rs and derive_config and verify_whir in crates/verifier/src/whir.rs. Compare with sending full leaves at every level.",
+        "exclusions": "Estimate row payload only. Exclude sibling digests, scalar messages, repeated positions and prover memory.",
+        "evidence": "Report the calculation method and tool version. List folds, queries, leaf words, transmitted words and payload bytes by level and rate. Cite the word width and zero prefix in crates/verifier/src/transcript.rs.",
+        "doneWhen": "A reviewer can reproduce all four totals and attribute the difference between full and shortened rows to specific lanes."
+      }
+    },
+    {
+      "id": "keccak-table-budget",
+      "title": "Measure the Keccak table allocation in five published examples",
+      "question": "For the five chain lengths in any_number_of_steps_proves in crates/zkdsl_compiler/tests/suite/vm_proofs.rs, how many words of the committed stack does the Keccak table occupy? Derive a table of real rows, padding rows and words per column group.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 2,
+      "priority": 50,
+      "methods": [
+        "replication"
+      ],
+      "brief": {
+        "scope": "Trace tableLogFloors, columnKappas, keccakSlot and placementsOf in formal/Spec/Verifier/Layout.lean. Count qkeccak once, then add only Keccak columns with their own block.",
+        "exclusions": "Exclude the five other opcode tables, framework memory and bytecode columns, final stack rounding and allocation overhead.",
+        "evidence": "Give formulas, tool version, width and height references, and a subtotal for each group. Explain how virtual columns and shared slots affect the accounting.",
+        "doneWhen": "The five rows show the stack cost at zero steps, at the table floor and beyond it, with a reproducible sum for each case."
+      }
+    },
+    {
+      "id": "witness-stream-trace",
+      "title": "Replay the named witness streams in two zkDSL examples",
+      "question": "What values reach the published cells of hint.py and runtime_loop.py under crates/zkdsl_compiler/tests/programs/? Reconstruct each stream from the annotations and trace the reads in program order. Check the two public inputs for each example.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 2,
+      "priority": 50,
+      "methods": [
+        "replication"
+      ],
+      "brief": {
+        "scope": "Use witness and public_input in crates/zkdsl_compiler/tests/suite/py_source.rs and the cursor update in pop in formal/Spec/Prover/Execute.lean.",
+        "exclusions": "Use only the published entries. Model the reads and field operations on paper or with independent arithmetic. Exclude claims about compiled execution.",
+        "evidence": "Give the named entries, destination cells, cursor changes and arithmetic, with the method or tool version. Compare against both public_input annotations.",
+        "doneWhen": "A reader can recover all four public cells from the witness data, including the repeated stream name and the empty loop.",
+        "parts": [
+          {
+            "id": "interleaved-reads",
+            "focus": "Trace the three reads in hint.py into the stack and heap, preserving each name’s cursor. Reproduce the final pair using field addition."
+          },
+          {
+            "id": "loop-bounds",
+            "focus": "Trace both reads in runtime_loop.py. Give the sequence of exponent indices and buffer values for the first loop and the iteration count for the second."
+          }
+        ]
+      }
+    },
+    {
+      "id": "zkdsl-hash-vectors",
+      "title": "Reconstruct the public digest cells of three zkDSL programs",
+      "question": "Which intermediate Keccak-256 digests lead to the two public cells in hash_heap_chain.py, unroll.py and hash_slices.py under crates/zkdsl_compiler/tests/programs/? Produce checkable vectors using the published inputs and an independent offline calculation.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 3,
+      "priority": 50,
+      "methods": [
+        "replication"
+      ],
+      "brief": {
+        "scope": "Use hash_pair in crates/keccak256/src/lib.rs and Digest::halves in crates/verifier/src/hash.rs. Follow the programs’ slice order and encode the initial cells explicitly.",
+        "exclusions": "Limit the comparison to hash inputs, digest bytes and public cell values. Exclude compilation and proof generation.",
+        "evidence": "Include the tool and version, padding convention, ordered operands for each hash, intermediate hex digests and the final two integers beside the annotations.",
+        "doneWhen": "The reader can reproduce each digest and see which source expressions publish its two halves.",
+        "parts": [
+          {
+            "id": "chain",
+            "focus": "Trace the runtime and unrolled heap indices for the chain starting at (5, 7). Recompute all three rounds and compare both final cell pairs.",
+            "confirm": true
+          },
+          {
+            "id": "mixed-slices",
+            "focus": "Trace the stack and heap slices of hash_slices.py, compute both ordered hashes and recover the two published cells."
+          }
+        ]
+      }
+    },
+    {
+      "id": "keccak-benchmark-stages",
+      "title": "Reconstruct the Keccak batch benchmark by stage",
+      "question": "How much of the published Keccak GKR batch proving time belongs to each measured stage? Recompute the shares, time per permutation and throughput from the Proving KECCAK table in README.md, with bounds for the displayed rounding.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 3,
+      "priority": 50,
+      "methods": [
+        "replication"
+      ],
+      "brief": {
+        "scope": "Use the workload and measurement intervals in crates/experimental_prover/keccak_gkr/benches/hash_batch.rs. Distinguish the five stage timers from the whole pass and verification.",
+        "exclusions": "Use the published run only. Exclude fresh timings, extrapolation to other machines and claims about the full VM.",
+        "evidence": "Give the source values, units, formulas, arithmetic precision and timer boundaries. Compare the sum of stage means with the pass mean, allowing for rounding and time between stage timers.",
+        "doneWhen": "A reader can recompute the cost per permutation and the range of throughput compatible with the printed pass time.",
+        "parts": [
+          {
+            "id": "stage-shares",
+            "focus": "Map all five published rows to timed operations. Reproduce each share, the sum and the interval for unassigned time implied by display precision."
+          },
+          {
+            "id": "throughput",
+            "focus": "Derive nanoseconds per permutation and permutations per second from the published workload and pass time. Include the timing interval that rounds to the printed mean.",
+            "confirm": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "timing-report-fixture",
+      "title": "Create a worked example for interpreting benchmark uncertainty",
+      "question": "How does the benchmark harness turn repeated timings into a displayed spread and JSON bounds? Reconstruct both outputs in crates/bench_harness/src/lib.rs for a discarded warmup of 2 seconds and measured samples of 0.9, 1.0, 1.1 and 1.0 seconds.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 2,
+      "priority": 50,
+      "methods": [
+        "replication"
+      ],
+      "brief": {
+        "scope": "Follow Plan::warm_then_measure, mean_and_ci, t_critical_95, Timing::spread and bencher_json. Use benchmark name demo and measure latency and repeat the calculation with only the first measured sample.",
+        "exclusions": "Use synthetic durations. Treat the critical value as the approximation in the source and draw no hardware performance conclusions.",
+        "evidence": "List the selected samples, mean, standard error where defined, interval half-width, formatted spread and JSON fields in nanoseconds. State the calculation tool and rounding rules.",
+        "doneWhen": "A maintainer can recover both displays and explain the different meanings of the percentage and the two JSON bounds."
+      }
+    },
+    {
+      "id": "compiler-digest-guide",
+      "title": "Document what the compiler snapshots and the verifier hash",
+      "question": "What should a maintainer record to reproduce the compiler’s GOLDEN entries and the verifier’s Fiat-Shamir initialization vector? Trace the two hash inputs from the same compiled program and provide a comparison table with a worked example from the published snapshots.",
+      "kind": "synthesis",
+      "points": 3,
+      "slots": 2,
+      "priority": 50,
+      "methods": [
+        "synthesis"
+      ],
+      "brief": {
+        "scope": "Follow digest and bytecode_is_reproducible in crates/zkdsl_compiler/tests/suite/determinism.rs, Program::new in crates/isa/src/program.rs and Bytecode::new in crates/verifier/src/bytecode.rs.",
+        "exclusions": "Document the recorded values and construction. Exclude new builds, claims of deterministic compilation on other toolchains and modifications to the snapshots.",
+        "evidence": "List the source object, formatting, ordering, prefix, byte representation and consumer for each digest. Use the fibonacci entry and label which digest is available in GOLDEN.",
+        "doneWhen": "A maintainer can identify the inputs needed for each comparison and distinguish a repeated compilation check from a comparison with stored results."
+      }
+    },
+    {
+      "id": "heap-reservation-diagram",
+      "title": "Draw the heap reservations around a function call",
+      "question": "Where do the two heap buffers and the callee frame lie in heap_bufs_keep_their_order_before_the_callee_frame in crates/zkdsl_compiler/tests/suite/layout.rs? Draw their intervals from the caller’s allocation cursor and connect the expected allocation hints to the Lean model.",
+      "kind": "synthesis",
+      "points": 3,
+      "slots": 2,
+      "priority": 50,
+      "methods": [
+        "synthesis"
+      ],
+      "brief": {
+        "scope": "Use the straight-line body and the taken branch of the second body. Map RHint::Alloc sizes to bases and kidPos in formal/Proofs/lean_vm/LeanVM/Guest/Memory/Alloc.lean.",
+        "exclusions": "Use symbolic frame sizes for ordinary calls. Exclude loop helpers, absolute addresses and general compiler correctness.",
+        "evidence": "Label the 11-word and 13-word buffers, callee base and frame endpoint. Cite the source order, the expected reservation order and the formula for a non-loop callee.",
+        "doneWhen": "A developer can compute each half-open interval for any starting cursor and explain why the later buffer is reserved before the callee."
+      }
+    },
+    {
+      "id": "aggregate-output-guide",
+      "title": "Trace the claims retained by the public aggregation example",
+      "question": "Which signature claims and blob commitment does each successful stage of public_api_end_to_end in crates/lean_vm/tests/api.rs publish? Make a table for the two leaves, the root and both narrower aggregates. Explain how each request chooses its outputs.",
+      "kind": "synthesis",
+      "points": 3,
+      "slots": 3,
+      "priority": 50,
+      "methods": [
+        "synthesis"
+      ],
+      "brief": {
+        "scope": "Follow OutputClaims::All and OutputClaims::Only in aggregate in crates/aggregation/src/node.rs. Relate the example to published and publishedDaRoot in formal/Spec/Aggregate.lean.",
+        "exclusions": "Use labels for claims and commitments in the published successful examples. Exclude signing, proof execution, serialization and claims about other aggregation trees.",
+        "evidence": "Cite input slices, request modes and expected outputs. Tabulate XMSS counts by message, SPHINCS counts and the source of the blob commitment, including its removal.",
+        "doneWhen": "Each change in the table is explained by an input slice or a selection rule and the totals reconcile with the API assertions.",
+        "parts": [
+          {
+            "id": "signatures",
+            "focus": "Trace the two signature schemes from the slices into both leaves and the root. Derive the per-message XMSS counts and the totals after the two selection steps."
+          },
+          {
+            "id": "blob-selection",
+            "focus": "Label the two matrices and follow their commitments through all five stages. Match the default, explicit retention and removal cases with publishedDaRoot.",
+            "confirm": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "signature-fixture-manifest",
+      "title": "Make the two signature fixture formats portable",
+      "question": "What exact public bytes should another client read from leanVM's accepted reference examples and known-answer files? Build a small manifest of named inputs for the assigned scheme and explain the relationship between the formats.",
+      "kind": "replication",
+      "points": 5,
+      "slots": 4,
+      "priority": 50,
+      "methods": [
+        "replication"
+      ],
+      "brief": {
+        "scope": "Read the selected crate's src/reference.rs and its tests directory. Take the first two literal accept rows in reference.hex and the separate known_answer.hex fixture. Use bindings/python/tests/test_known_answer.py for the latter's message.",
+        "exclusions": "Use the public fixture bytes only. No signing, package execution or new vectors. Treat the two corpora as separate examples and keep their original provenance.",
+        "evidence": "Record commit, paths, row names and any cited upstream revision. For each decoded public key, message and complete signature give the byte length and SHA-256, with steps for reconstructing the exact input.",
+        "doneWhen": "A client developer can recreate every digest without a signer, distinguish the two layouts and relate each field to the code that consumes it.",
+        "parts": [
+          {
+            "id": "sphincs",
+            "focus": "Use crates/lean_sphincs/tests/lean_sphincs/ and the Rust binding's sphincs_known_answer.rs. Trace how the public key halves and signature are read.",
+            "confirm": true
+          },
+          {
+            "id": "xmss",
+            "focus": "Use crates/lean_xmss/tests/lean_xmss/ and the Rust binding's xmss_known_answer.rs. Show where the leaf index is stored in each format, including its width and byte order.",
+            "confirm": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "recursive-client-contract",
+      "title": "Write a language-neutral example of recursive aggregation",
+      "question": "Which values must an application pass between two clients to reconstruct the successful mixed-scheme aggregation example? Compare the assigned language test with aggregates_both_schemes_recursively_and_round_trips in bindings/rust/tests/aggregate.rs.",
+      "kind": "synthesis",
+      "points": 3,
+      "slots": 3,
+      "priority": 50,
+      "methods": [
+        "synthesis"
+      ],
+      "brief": {
+        "scope": "Normalize public keys and messages to symbolic labels. Trace child proofs, new inputs, exported proof bytes and the claims supplied when reading them back.",
+        "exclusions": "Use successful examples only. Do not generate keys or proofs. A source comparison does not establish wire interoperability or identical proof bytes across runs.",
+        "evidence": "Cite the tests and give a small language-neutral example of the inputs and expected public outputs at each stage. Distinguish the proof payload from inputs the receiving caller supplies separately.",
+        "doneWhen": "A second developer can translate the example into both interfaces and identify any differences in ordering, repetition or values asserted by the tests.",
+        "parts": [
+          {
+            "id": "python",
+            "focus": "Compare the recursive example in bindings/python/tests/test_lean_pq.py with Rust. Show how each caller supplies the two claim lists."
+          },
+          {
+            "id": "node",
+            "focus": "Trace the example in bindings/node/test/lean-pq.test.js. Map the named fields and successful return values to their Rust equivalents."
+          },
+          {
+            "id": "go",
+            "focus": "Use TestAggregateRecursively in bindings/go/leanpq_test.go. Show how claims are collected and passed back to the reader."
+          }
+        ]
+      }
+    },
+    {
+      "id": "fibonacci-loop",
+      "title": "Prove the Fibonacci benchmark publishes the intended term",
+      "question": "Why does the unrolled program built by fibonacci_program in bench/src/fibonacci.rs publish the same first public value as the host recurrence? Give an invariant parameterized by the number of completed blocks.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 3,
+      "priority": 50,
+      "methods": [
+        "proof"
+      ],
+      "brief": {
+        "scope": "Use positive multiples of the source unroll factor. Define the sequence from the two initial values using field multiplication. Assume valid, distinct buffer addresses and the intended loop iteration count.",
+        "exclusions": "Prove the recurrence and its indexing at source level. Leave compilation, proof-system properties and timing out of scope.",
+        "evidence": "Cite the loop bounds, initial pair, generated assignments and final read. State the algebraic assumptions. Include a small symbolic trace and instantiate the index calculation with the actual unroll factor.",
+        "doneWhen": "A reviewer can verify the assigned equality for one block and the general induction step, including the last pair of terms.",
+        "parts": [
+          {
+            "id": "local",
+            "focus": "Derive which sequence elements are held by the generated locals after each multiplication. Relate the two stored values to the host recurrence."
+          },
+          {
+            "id": "global",
+            "focus": "Prove the block address invariant from the loop variable, identify the largest cell index used and derive the term read by the publication step.",
+            "confirm": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "reusable-lemma",
+      "title": "Find a reusable lemma and demonstrate two applications",
+      "question": "Which repeated proof step in formal/Proofs/common/Common/ could a single lemma replace? Choose two concrete uses, state the common result with explicit hypotheses and show how each use follows.",
+      "kind": "proof",
+      "points": 8,
+      "slots": 2,
+      "priority": 50,
+      "methods": [
+        "proof"
+      ],
+      "brief": {
+        "scope": "Choose a mathematical step in the assigned area. Check existing helper lemmas first. A useful specialization of an existing result also qualifies.",
+        "exclusions": "Exclude stylistic rewrites and changes to scheme parameters or theorem statements. Keep the proposal in the report.",
+        "evidence": "Cite two declarations and line ranges on the assigned commit. Provide a Lean statement, the proof or a complete derivation, and a substitution for each use. Label any uncompiled reasoning.",
+        "doneWhen": "A reviewer can reconstruct both applications, see which assumptions each uses and identify one precise next question for an independent agent.",
+        "parts": [
+          {
+            "id": "indices",
+            "focus": "Choose a recurring byte-array, length or indexing argument in the byte and codec proofs."
+          },
+          {
+            "id": "structure",
+            "focus": "Choose a recurring algebraic rewrite in the field or fold proofs. State the exact operations or field laws it relies on."
+          }
+        ]
+      }
     }
   ]
 }
