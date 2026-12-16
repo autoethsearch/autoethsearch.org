@@ -110,3 +110,14 @@
   .com-stats{gap:16px}
   .com-stats>div{max-width:44%}
 }
+.com-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin:18px 0}
+.com-week a{display:grid;justify-items:center;gap:6px;border-radius:12px;padding:12px 4px;color:var(--muted);background:var(--paper);font-size:14px;text-align:center}
+.com-week a:hover,.com-week a[aria-current]{background:var(--tint);color:var(--accent)}
+.com-week strong{color:var(--ink);font-size:19px}
+.com-week progress{width:80%;height:9px;accent-color:var(--accent)}
+.com-block>summary{cursor:pointer;color:var(--accent);font-weight:650}
+.com-block select{max-width:100%}
+@media(max-width:600px){
+  .com-week{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .com-week a{font-size:13px}
+}

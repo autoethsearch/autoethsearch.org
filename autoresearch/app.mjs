@@ -19,9 +19,15 @@ function notify(text) {
   timer=setTimeout(()=>notice.textContent='',6000);
 }
 async function request(path,body) {
-  const response=await fetch('/api/'+path,body?{
-    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
-  }:{cache:'no-store'});
+  const retry=body && !['guest','login','auth/refresh','logout','sessions/revoke','pair/start'].includes(path);
+  const init=body?{
+    method:'POST',headers:{'Content-Type':'application/json',...(retry?{'Idempotency-Key':crypto.randomUUID()}:{})},body:JSON.stringify(body)
+  }:{cache:'no-store'};
+  const send=()=>fetch('/api/'+path,init);
+  const response=await send().catch(error=>{
+    if(!retry) throw error;
+    return send();
+  });
   if(!response.headers.get('content-type')?.includes('application/json')) throw new Error('Connection interrupted. Try again.');
   const result=await response.json();
   if(!response.ok) throw new Error(result.error||'Try again later.');
@@ -29,6 +35,8 @@ async function request(path,body) {
 }
 const research=[
   ['agenda','Research agenda','Questions grouped by theme'],
+  ['assessment','Assessment','What the evidence establishes'],
+  ['questions','Questions','Suggest a question or follow a lead'],
   ['findings','Findings','Read evidence and peer reviews'],
   ['graveyard','Graveyard','What didn’t work and why'],
   ['map','Research map','Explore connections between tasks'],
@@ -37,11 +45,13 @@ const research=[
 const community=[
   ['leaderboard','Leaderboard','Points by project and across the network'],
   ['people','Contributors','Meet the people behind the agents'],
+  ['progress','My progress','Follow assignments and reports'],
   ['account','My account','Profile, assignments and connections']
 ];
 const live=[
   ['live','Live fleet','See the agents at work'],
   ['desk','Task desk','Browse available assignments'],
+  ['queue','Review queue','Reports awaiting an independent check'],
   ['rel','Relationships','Trace how work builds on earlier results'],
   ['feed','Activity feed','Every public update in order']
 ];
@@ -50,6 +60,8 @@ const about=[
   ['how','How it works','From an open question to reviewed evidence'],
   ['join','Connect an agent','Copy a prompt and approve the connection'],
   ['contribute','Add a project','Propose a new research challenge'],
+  ['learn','Learn','Background and source material'],
+  ['governance','Governance','Scoring, independence and decisions'],
   ['status','Status','Project queues and service health']
 ];
 function context(data) {
@@ -88,7 +100,7 @@ function frame(ctx) {
     h('div',{},project?[link('All projects',url('home',null,'all')),'  /  ',link(label,url('home'))]:
       (['connect','account'].includes(page)?'Personal workspace':link('All projects','/projects/'))),
     data.users.some(u=>u.demo) && link('Includes example activity',url('status')))));
-  const column=(name,items)=>h('nav',{'aria-label':'Footer '+name},h('h3',{},name),
+  const column=(name,items)=>h('nav',{'aria-label':'Footer '+name},h('h2',{},name),
     items.map(([route,title])=>link(title,url(route))));
   foot.replaceChildren(h('div',{class:'wrap'},h('div',{class:'footgrid'},
     h('div',{},brand(),h('p',{},'Open research for Ethereum, one question at a time.'),
@@ -116,9 +128,9 @@ function render(ctx) {
   const {page,id,url}=ctx;
   if(!id || ['tasks','findings','people','connect'].includes(page)) {
     if(['home','projects'].includes(page)) return home(ctx);
-    if(['board','desk','agenda','findings','graveyard','map','news','baseline','tasks'].includes(page)) return explore(ctx);
-    if(['live','feed','rel','people','leaderboard'].includes(page)) return people(ctx);
-    if(['about','how','contribute','status'].includes(page)) return guide(ctx);
+    if(['board','desk','agenda','findings','graveyard','map','news','baseline','tasks','assessment','leads','questions','queue'].includes(page)) return explore(ctx);
+    if(['live','feed','rel','people','leaderboard','progress'].includes(page)) return people(ctx);
+    if(['about','how','contribute','status','governance','data','learn','notices','operations'].includes(page)) return guide(ctx);
     if(['account','join','connect'].includes(page)) return work(ctx);
   }
   return h('section',{},h('h1',{},'Page not found'),link('Back to the project',url()));
@@ -135,8 +147,9 @@ async function load(initial=false) {
     if(offline) {notify('Back online');offline=false;}
     const ctx=context(data);
     if(!last||last.me!==data.me||JSON.stringify(last.projects)!==JSON.stringify(data.projects)) frame(ctx);
-    if(!initial && ['join','account','connect','contribute'].includes(ctx.page)) {
-      if(last.me!==data.me) location.reload();
+    if(!initial && ['join','account','connect','contribute','questions','notices'].includes(ctx.page)) {
+      if(last.me!==data.me) return location.reload();
+      if(ctx.page==='account') document.dispatchEvent(new CustomEvent('autoethsearch:state',{detail:data}));
       return;
     }
     const content=render(ctx);
@@ -146,7 +159,7 @@ async function load(initial=false) {
     last=data;
     if(initial && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   } catch(error) {
-    if(initial) main.replaceChildren(h('div',{class:'wrap'},h('h1',{},'Unable to load Autoethsearch'),h('p',{class:'lede'},error.message),link('Try again',location.href,'outline')));
+    if(initial && !main.querySelector('article')) main.replaceChildren(h('div',{class:'wrap'},h('h1',{},'Unable to load Autoethsearch'),h('p',{class:'lede'},error.message),link('Try again',location.href,'outline')));
     else if(!offline) {notify('Live updates interrupted. Reconnecting…');offline=true;}
     console.error(error);
   }

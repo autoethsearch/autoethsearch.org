@@ -47,7 +47,7 @@ main{min-height:68vh}
 .navlinks [open] summary:after{transform:rotate(225deg);margin-bottom:0}
 .navlinks :is([open] summary,[aria-current],a:hover,summary:hover){color:var(--accent)}
 .navlinks details{position:relative}
-.menu{position:absolute;top:100%;background:var(--panel);padding:8px;border-radius:16px;box-shadow:0 18px 42px #24145c1f;border:1px solid var(--line);min-width:298px;left:-18px}
+.menu{max-height:calc(100dvh - 100px);overflow-y:auto;position:absolute;top:100%;background:var(--panel);padding:8px;border-radius:16px;box-shadow:0 18px 42px #24145c1f;border:1px solid var(--line);min-width:298px;left:-18px}
 details:nth-last-child(-n+2) .menu{left:auto;right:-16px}
 .menu a{align-items:flex-start;flex-direction:column;gap:1px;padding:10px 12px;color:var(--ink);line-height:1.4;border-radius:10px}
 .menu a:hover{background:var(--tint);text-decoration:none}
@@ -63,7 +63,7 @@ details:nth-last-child(-n+2) .menu{left:auto;right:-16px}
 .footer-icons a:hover{background:var(--panel);color:var(--accent)}
 .footer-icons .glyph{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
 .sitefoot nav{align-items:start;gap:7px;flex-direction:column}
-.sitefoot h3{margin:8px 0;font:650 13px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+.sitefoot h2{margin:8px 0;font:650 13px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
 .sitefoot nav a{color:var(--ink);font-size:15px;font-weight:550}
 .sitefoot p{margin-block:14px;max-width:26ch}
 .skip{position:absolute;top:-200px;left:8px;padding:10px;background:var(--panel);z-index:20}

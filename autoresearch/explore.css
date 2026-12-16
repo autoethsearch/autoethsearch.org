@@ -187,3 +187,10 @@
 }
 .xr-votes summary {cursor:pointer;color:var(--accent);font-weight:650;padding:10px 0}
 .xr-votes .xr-entry {margin-top:12px}
+.xr-section progress {width:100%;height:12px;accent-color:var(--accent)}
+.xr-form {display:grid;gap:15px;max-width:48rem;padding-block:10px}
+.xr-form label {display:grid;gap:6px;min-width:0;font-weight:600}
+.xr-form input,.xr-form textarea,.xr-form select {width:100%;font:inherit;font-weight:400;resize:vertical}
+.xr-card summary {cursor:pointer;color:var(--accent);font-weight:650}
+.xr-entry h3 {font-size:18px}
+.xr-section .xr-text,.xr-focus .xr-text {white-space:pre-wrap;overflow-wrap:anywhere}
