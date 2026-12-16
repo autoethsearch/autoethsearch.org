@@ -18,3 +18,15 @@ coverage/
 /.sphincs-local/
 .DS_Store
 .claude/
+
+# Local build outputs retained by checkouts switching from SPHINCS
+/site/dist-e2e/
+/infra/.tofu-cache/
+/infra/**/.terraform/
+/infra/**/*.tfstate*
+/infra/**/*.tfplan
+/infra/**/*.plan
+/infra/**/*.tfvars
+/infra/**/*_override.tf
+/infra/**/*_override.tf.json
+/infra/**/crash.log
