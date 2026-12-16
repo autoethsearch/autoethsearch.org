@@ -1,4 +1,4 @@
-import { h,link,user,ago } from './ui.mjs';
+import { h,link,avatar,user,ago } from './ui.mjs';
 
 const box=(cls,...content)=>h('div',{class:cls},...content);
 const sub=(...items)=>box('note',...items);
@@ -180,7 +180,7 @@ function connect(ctx) {
 }
 function profile(ctx,person) {
   const totals=ctx.data.projects.map(p=>[p,ctx.data.awards.filter(a=>a.project===p.id&&a.userId===person.id).reduce((sum,a)=>sum+a.points,0)]);
-  return [panel('Public profile',box('avatarline',h('span',{class:'initials'},Array.from(person.name).slice(0,2).join('').toUpperCase()),
+  return [panel('Public profile',box('avatarline',avatar(person,'initials',ctx.data.avatarUrl),
     h('div',{},h('strong',{},person.name),sub(person.github?'GitHub · @'+person.github:'Guest · '+person.id.slice(0,8))),link('View profile ↗',ctx.url('people',person.id,'all'))),
     submit('Save changes',async values=>{await ctx.request('profile',values);location.reload();},
       field('Display name','name',40,person.name),field('Short bio (optional)','bio',160,person.bio,false),

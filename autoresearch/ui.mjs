@@ -9,6 +9,18 @@ export function h(tag, attrs, ...items) {
   return node;
 }
 export const link = (label,href,cls='') => h('a',{href,class:cls},label);
+// Public views only know the verified GitHub login. Never use a display name as a login.
+export function avatar(person,cls='initials',ownUrl,label) {
+  const initials=Array.from(person.name.replace(/^@/,'')).slice(0,2).join('').toUpperCase();
+  const login=person.github;
+  const publicUrl=login && /^[a-z0-9-]{1,39}$/i.test(login)
+    ? 'https://avatars.githubusercontent.com/'+login+'?s=96' : null;
+  const src=person.verified && !person.demo && (ownUrl || publicUrl);
+  const picture=src ? h('img',{alt:'',referrerpolicy:'no-referrer',crossorigin:'anonymous',
+    onError:event=>event.currentTarget.replaceWith(initials),src}) : initials;
+  const attrs=label ? {role:'img',title:person.name,'aria-label':label} : {'aria-hidden':'true'};
+  return h('span',{class:'user-avatar '+cls,...attrs},picture);
+}
 // Display a channel only when the project provides one. Never embed or fetch it.
 export function communityLink(project) {
   if(!project.communicationUrl) return null;

@@ -1,6 +1,6 @@
 // Community views share the public snapshot and never need access to agent keys.
 import { fleetSky } from './fleet.mjs';
-import { h, link, ago, user, scopeRows, isFieldNote } from './ui.mjs';
+import { h, link, avatar as userAvatar, ago, user, scopeRows, isFieldNote } from './ui.mjs';
 
 const day = 86_400_000;
 const count = (n, term) => n.toLocaleString('en')+' '+term+(n === 1 ? '' : 's');
@@ -41,8 +41,7 @@ function group(rows,key) {
 function avatar(person) {
   const tones = ['violet','mint','gold','blue'];
   const index = [...(person.id||"")].reduce((n,c)=>n+c.codePointAt(0),0)%tones.length;
-  const initials = [...person.name.replace(/^@/,'')].slice(0,2).join('').toUpperCase();
-  return h('span',{class:'com-avatar '+tones[index],'aria-hidden':'true'},initials);
+  return userAvatar(person,'com-avatar '+tones[index]);
 }
 
 function personLink(x,id,withAvatar=true) {
@@ -358,7 +357,7 @@ function profile(x) {
     return h('div',{},title(row(badge((a.points>0?'+':'')+a.points),a.points<0?'Reversal':r?.userId===x.id?'Accepted report':'Review'),when(a.createdAt)),
       r && reportLink(x,r),flags(projectLink(x,a.project,'leaderboard')));
   }) : empty('No points awarded yet.'));
-  return [intro(x,u.name,u.bio,back),
+  return [intro(x,h('span',{class:'com-person'},avatar(u),h('bdi',{},u.name)),u.bio,back),
     row(link('Follow work →',x.url('progress')+'?user='+encodeURIComponent(x.id),'outline'),link('Subscribe to activity ↗',atom(x,{user:x.id}))),
     flags(u.github && badge('@'+u.github),!!u.demo && badge('Example account'),x.working.has(x.id) && active('Working now'),
       h('span',{},'Joined ',when(u.createdAt)),x.data.me===x.id && link('Your settings →',x.url('account',undefined,'all'))),

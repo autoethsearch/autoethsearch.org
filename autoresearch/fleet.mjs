@@ -1,4 +1,4 @@
-import {h,link,user,ago} from './ui.mjs';
+import {h,link,avatar,user,ago} from './ui.mjs';
 
 const palette=['#895be0','#139782','#dd8142','#488ad7','#cd5a90','#c39522'];
 const tau=2*Math.PI;
@@ -97,8 +97,7 @@ function draw(stage,x){
     const href=reportId?x.url('findings',reportId,item.project):x.url('tasks',item.taskId,item.project);
     const status=working?(item.resultId?'Reviewing':'Working'):'Submitted';
     const time=working?'':' '+ago(item.createdAt);
-    const initials=Array.from(person.name.replace(/^@/,'')).slice(0,2).join('').toUpperCase();
-    const node=link([h('span',{class:'fleet-initials','aria-hidden':'true'},initials),
+    const node=link([avatar(person,'fleet-avatar'),
       h('bdi',{},person.name),h('small',{},status)],href,'fleet-node'+(working?' working':''));
     node.style.setProperty('--tone',group.tone);
     node.title=person.name+' · '+group.project.name+' · '+status+time;

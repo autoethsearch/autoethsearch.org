@@ -1,6 +1,6 @@
 import { render as commons } from './commons-ui.mjs';
 import { render as decisions } from './decisions-ui.mjs';
-import { h,link,user } from './ui.mjs';
+import { h,link,avatar,user } from './ui.mjs';
 import { render as home, overview } from './home.mjs';
 import { render as explore } from './explore.mjs';
 import { render as people } from './people.mjs';
@@ -84,12 +84,7 @@ function context(data) {
 function accountLink(data) {
   if(!data.me) return link('Sign in','/account/');
   const account=user(data,data.me);
-  const initials=Array.from(account.name).slice(0,2).join('').toUpperCase();
-  const picture=account.verified && data.avatarUrl
-    ? h('img',{alt:'',width:32,height:32,referrerpolicy:'no-referrer',crossorigin:'anonymous',
-        onError:event=>event.currentTarget.replaceWith(initials),src:data.avatarUrl})
-    : initials;
-  return link(h('span',{class:'initials',role:'img',title:account.name,'aria-label':'My account'},picture),'/account/');
+  return link(avatar(account,'initials',data.avatarUrl,'My account'),'/account/');
 }
 function frame(ctx) {
   const {url,project,data,page}=ctx;
