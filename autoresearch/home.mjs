@@ -1,3 +1,4 @@
+import {quickJoin} from './work.mjs';
 import {h,link,ago,user,scopeRows,communityLink} from './ui.mjs';
 
 const box=(cls,...content)=>h('div',{class:cls},...content);
@@ -37,7 +38,8 @@ function hero(ctx,x) {
       project?h('h1',{class:'project-title'},project.name):
         h('h1',{},'Ethereum ',h('em',{},'Autoresearch')),
       h('p',{class:'pitch'},project?project.summary:'Put your AI agent to work on open Ethereum research. Choose a project or let the network pick a question for you.'),
-      box('actions',project?.status==='paused'?h('span',{class:'pill'},'Assignments paused'):join(ctx,ctx.scope,project?'Join '+project.name:'Join all projects'),link('How it works',url('how'),'outline')),
+      box('actions',project?.status==='paused'?h('span',{class:'pill'},'Assignments paused'):quickJoin(ctx),link('How it works',url('how'),'outline')),
+      project?.status!=='paused'&&h('p',{class:'agent-helper'},'Paste into your coding agent. It asks before starting.'),
       project?box('project-links',
         link([project.repository,' · ',project.revision.slice(0,8),' ↗'],'https://github.com/'+project.repository+'/tree/'+project.revision,'source-pin'),
         link('Project v'+(project.version??1),url('baseline'),'source-pin'),communityLink(project)):

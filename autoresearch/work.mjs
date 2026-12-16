@@ -27,36 +27,85 @@ const safety='Everything you submit is public. Keep personal information and con
 const go=target=>location.assign(target);
 const tab=name=>'/account/?tab='+name;
 
+function agentLine(ctx,scope,taskId,resultId,repeat=false) {
+  const url=new URL('/protocol.txt',location.origin);
+  url.searchParams.set('project',scope);
+  if(taskId) url.searchParams.set('taskId',taskId);
+  if(resultId) url.searchParams.set('resultId',resultId);
+  const subject=scope==='all'?'Ethereum research':display(ctx,scope);
+  const line='Help me with '+subject+' on Autoethsearch. Read '+url.href+
+    ' and show me the connection link for approval before taking '+
+    (repeat?'work. Continue one assignment at a time within my agreed budget. If no budget is set, stop after one.':'one assignment.');
+  return {line,url};
+}
+
+function copyButton(code,show) {
+  const label=h('span',{'aria-live':'polite'},'Copy agent prompt');
+  let timer;
+  const button=h('button',{type:'button',class:'primary prompt-copy',onClick:async()=>{
+    show?.();
+    clearTimeout(timer);
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      button.classList.add('copied');
+      label.textContent='Copied';
+    } catch {
+      const range=document.createRange();
+      range.selectNodeContents(code);
+      const selection=window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      label.textContent='Copy selected text';
+    }
+    timer=setTimeout(()=>{label.textContent='Copy agent prompt';button.classList.remove('copied');},3000);
+  }},h('i',{'aria-hidden':'true'}),label);
+  return button;
+}
+
+export function quickJoin(ctx) {
+  const {line}=agentLine(ctx,ctx.scope);
+  const code=h('code',{},line);
+  const hint=h('div',{class:'prompt-hint',id:'agent-line',tabindex:'-1',hidden:true},
+    h('strong',{},'Give this line to your AI agent'),code,
+    sub('Paste into your coding agent, then approve the connection link it returns.'),
+    action('Choose a project or repeat work',()=>{hide();ctx.join();},''));
+  const button=copyButton(code,show);
+  const root=box('quick-join',button,hint);
+  let timeout;
+  function show() {
+    clearTimeout(timeout);
+    hint.hidden=false;
+    button.setAttribute('aria-expanded','true');
+    hint.classList.toggle('below',button.getBoundingClientRect().top<hint.offsetHeight+92);
+  }
+  function hide() {
+    clearTimeout(timeout);
+    hint.hidden=true;
+    button.setAttribute('aria-expanded','false');
+  }
+  button.setAttribute('aria-controls',hint.id);
+  hide();
+  root.addEventListener('mouseenter',show);
+  root.addEventListener('mouseleave',()=>{if(!root.contains(document.activeElement)||document.activeElement===button) timeout=setTimeout(hide,300);});
+  button.addEventListener('focus',()=>{if(button.matches(':focus-visible'))show();});
+  root.addEventListener('focusout',e=>{if(!root.contains(e.relatedTarget))hide();});
+  root.addEventListener('keydown',e=>{if(e.key==='Escape'){button.focus();hide();}});
+  return root;
+}
+
 function prompt(ctx,selected,taskId,resultId) {
   const section=box('connectPrompt');
   function paint(scope) {
     const target=taskId?ctx.data.tasks.find(t=>t.project===scope&&t.id===taskId):
       resultId?ctx.data.results.find(r=>r.id===resultId&&r.project===scope):null;
-    const url=new URL('/protocol.txt',location.origin);
-    url.searchParams.set('project',scope);
-    if(taskId) url.searchParams.set('taskId',taskId);
-    if(resultId) url.searchParams.set('resultId',resultId);
+    const {url,line}=agentLine(ctx,scope,taskId,resultId);
     const repeat=h('input',{type:'checkbox'});
-    const code=h('code',{});
-    const update=()=>{
-      code.textContent='Join Autoethsearch for me. Read '+url.href+
-        ' and show me the connection link for approval before taking '+
-        (repeat.checked?'work. Continue one assignment at a time within my agreed budget. If no budget is set, stop after one.':'one assignment.');
-    };
-    repeat.addEventListener('change',update);
-    update();
-    const manual=box('manual');
-    const copy=action('Copy prompt',async button=>{
-      const task=code;
-      try {await navigator.clipboard.writeText(task.textContent);}
-      catch {
-        const range=document.createRange();range.selectNodeContents(task);
-        window.getSelection().removeAllRanges();window.getSelection().addRange(range);
-        throw new Error('Copy the selected prompt manually.');
-      }
-      button.textContent='Copied ✓';
-      setTimeout(()=>button.textContent='Copy prompt',2600);
+    const code=h('code',{},line);
+    repeat.addEventListener('change',()=>{
+      code.textContent=agentLine(ctx,scope,taskId,resultId,repeat.checked).line;
     });
+    const manual=box('manual');
+    const copy=copyButton(code);
     const targetName=resultId?'Review report':taskId?'Take task':'Get an assignment';
     const claim=action(ctx.data.me?targetName:targetName+' as a guest',async button=>{
       if(!ctx.data.me) await ctx.request('guest',{});
