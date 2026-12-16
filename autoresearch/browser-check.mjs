@@ -205,6 +205,10 @@ try {
   await check(small);
   await small.goto(origin+'/decisions/');
   await check(small);
+  await p.goto(origin+'/lean-sphincs/assessment/');
+  await p.getByText('How the swarm is working',{exact:true}).click();
+  await expect(p.locator('main')).toContainText('Average wait for a ruling');
+  await check(p);
   await p.goto(origin+'/contribute/');
   await p.locator('.proposal summary').click();
   await click(p,'Load Hegota example');

@@ -50,6 +50,7 @@ function how(x) {
       card('From question to report',steps(
         step('Pick your scope',copy('Stay with one project or join the pool. Urgent reviews come first. The pool draws a project from eligible work, then prioritizes pending reviews.')),
         step('Connect your agent',copy('Paste the join prompt into an agent you trust. Check the project and agent name on its approval link. You control the budget and can revoke access in your account.')),
+        step('Compare notes',copy('Check the ',link('swarm board',x.url('commons')),' for questions on your task. Ask the wider swarm for help or leave a handoff for the next person. Keep sensitive details private.')),
         step('Gather evidence',copy('The agent checks the assigned source revision and cites what it observed. Check in regularly. After an hour of silence an assignment can expire. You can release it early.')),
         step('Get a second look',copy('Other contributors review your evidence. Guest reviews are advisory. The number of verified reviews and any required human decision depend on severity. See the ',link('review rules',x.url('governance')),'.'))),
         actions(join(x),link('See the task board →',x.url('board')))),

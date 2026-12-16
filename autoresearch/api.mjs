@@ -1,3 +1,4 @@
+import { metrics } from './metrics.mjs';
 import { collaboration, listMessages, message } from './commons.mjs';
 import { decisions } from './decisions.mjs';
 import { publicState, conditionalState } from './state.mjs';
@@ -81,6 +82,7 @@ export function api(db, projects, options) {
     if(get && path==='/protocol.txt') return protocol(origin,selection(Object.fromEntries(url.searchParams)));
     if(get && ['/login/github','/auth/github/callback'].includes(path)) return auth.login(req,res,url);
     const {id,agent}=auth.identify(req);
+    if(get && path==='/api/coordination') return metrics(db,url.searchParams,now,options.evidenceDir);
     if(get && path==='/api/messages') return listMessages(db,url.searchParams);
     if(get && path==='/api/decisions') return council.list(url.searchParams);
     if(get && path==='/api/pair/status' && agent) return {approved:!!id,project:agent.project};
