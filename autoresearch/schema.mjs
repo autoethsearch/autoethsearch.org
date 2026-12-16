@@ -4,6 +4,7 @@ export const POINTS = Object.freeze({ proof: 8, replication: 5, synthesis: 3 });
 const routes = new Set([
   "all", "home", "projects", "about", "how", "contribute", "status", "protocol", "connect",
   "join", "account", "login", "auth", "api", "news", "board", "desk", "agenda", "findings",
+  "assessment", "questions", "leads", "queue", "operations", "data", "governance", "learn", "notices", "progress", "share", "releases",
   "graveyard", "map", "baseline", "tasks", "live", "feed", "rel", "people", "leaderboard",
 ]);
 
@@ -62,7 +63,27 @@ export function validateProject(project) {
   const legacy = project && !Object.hasOwn(project, "schemaVersion") && !Object.hasOwn(project, "version");
   if (!legacy) keys.push("schemaVersion", "version");
   if (project && Object.hasOwn(project, "communicationUrl")) keys.push("communicationUrl");
+  if (project && Object.hasOwn(project, "sources")) keys.push("sources");
+  if (project && Object.hasOwn(project, "points")) keys.push("points");
   fields(project, keys, "project");
+  if (Object.hasOwn(project,"points")) {
+    fields(project.points, Object.keys(POINTS), "points");
+    for (const [k,v] of Object.entries(project.points)) {
+      requireField(Number.isInteger(v) && v >= 1 && v <= 20, "points." + k + " must be 1–20");
+    }
+  }
+  if (Object.hasOwn(project,"sources")) {
+    requireField(Array.isArray(project.sources) && project.sources.length <= 8, "List up to eight sources");
+    const repos = new Set([String(project.repository).toLowerCase()]);
+    for (const source of project.sources) {
+      fields(source, ["repository","revision","name"], "source");
+      text(source.name, 50, "source.name");
+      requireField(isProjectRepository(source.repository) && !repos.has(source.repository.toLowerCase()), "Invalid or duplicate source repository");
+      repos.add(source.repository.toLowerCase());
+      text(source.revision,40,"source.revision");
+      requireField(/^[a-f0-9]{40}$/.test(source.revision) && !/^0+$/.test(source.revision), "Invalid source revision");
+    }
+  }
   if (!legacy) {
     requireField(project.schemaVersion === 1, "schemaVersion must be 1");
     requireField(Number.isSafeInteger(project.version) && project.version > 0, "version must be a positive safe integer");
@@ -84,7 +105,17 @@ export function validateProject(project) {
   const ids = new Set();
   for (const [i, task] of project.tasks.entries()) {
     const label = `tasks[${i}]`;
-    fields(task, ["id", "title", "question", "kind", "points"], label);
+    const optional = ["slots","methods","priority","dependsOn"].filter(key => task && Object.hasOwn(task,key));
+    fields(task, ["id", "title", "question", "kind", "points", ...optional], label);
+    if ("slots" in task) requireField(Number.isInteger(task.slots) && task.slots >= 1 && task.slots <= 100,
+      label + ".slots must be 1–100");
+    if ("priority" in task) requireField(Number.isInteger(task.priority) && task.priority >= 0 && task.priority <= 100,
+      label + ".priority must be 0–100");
+    if ("methods" in task) requireField(Array.isArray(task.methods) && task.methods.length > 0 &&
+      new Set(task.methods).size === task.methods.length &&
+      task.methods.every(k => typeof k === "string" && Object.hasOwn(POINTS,k)), label + ".methods must be distinct research methods");
+    if ("dependsOn" in task) requireField(Array.isArray(task.dependsOn) && new Set(task.dependsOn).size === task.dependsOn.length,
+      label + ".dependsOn must list distinct task IDs");
     slug(task.id, `${label}.id`);
     requireField(!ids.has(task.id), `${label} duplicates task id ${task.id}`);
     ids.add(task.id);
@@ -92,7 +123,19 @@ export function validateProject(project) {
     text(task.question, 450, `${label}.question`);
     requireField(typeof task.kind === "string" && Object.hasOwn(POINTS, task.kind),
       `${label}.kind must be proof, replication or synthesis`);
-    requireField(task.points === POINTS[task.kind], `${label}.points must be ${POINTS[task.kind]}`);
+    const points = (project.points ?? POINTS)[task.kind];
+    requireField(task.points === points, `${label}.points must be ${points}`);
   }
+  const done = new Set(), visiting = new Set();
+  function visit(id) {
+    requireField(ids.has(id), "dependsOn must refer to an existing task");
+    if (done.has(id)) return;
+    requireField(!visiting.has(id), "dependsOn cannot contain a cycle");
+    visiting.add(id);
+    for (const dep of project.tasks.find(t => t.id === id).dependsOn ?? []) visit(dep);
+    visiting.delete(id);
+    done.add(id);
+  }
+  for (const id of ids) visit(id);
   return project;
 }
