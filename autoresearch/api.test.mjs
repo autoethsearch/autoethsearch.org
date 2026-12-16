@@ -1,0 +1,304 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { request } from 'node:http';
+import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import { gunzipSync } from 'node:zlib';
+import { DatabaseSync } from 'node:sqlite';
+import { application } from './serve.mjs';
+
+const origin = 'https://preview.example';
+const first = 'lean-sphincs', second = 'lean-xmss';
+const assignment = {project:first,taskId:'proof-assumptions'};
+// Stable fixtures keep these tests independent of the current review pins and queue.
+const projects = [
+  [first, ['proof-assumptions','reference-vector','spec-coverage']],
+  [second, ['leaf-assumption','verifier-build','signer-state']],
+].map(([id,tasks])=>({
+  id, name:id, repository:'ethereum/'+id, summary:'Sample project', status:'active',
+  revision:'a'.repeat(40),
+  tasks:tasks.map(id=>({id,title:id,question:'What is known about '+id+'?',kind:'proof',points:8})),
+}));
+const day = 86400_000;
+const cookie = (response,key='session') => response.headers['set-cookie']
+  .find(item=>item.startsWith('__Host-ar_'+key+'=')).split(';')[0];
+
+// This fixture talks only to an ephemeral loopback socket. Even the OAuth
+// callback goes through the same HTTP handler, with the provider stubbed.
+async function site(t, options={}) {
+  const db = new DatabaseSync(':memory:');
+  const app = application(db,{origin,projects,...options});
+  app.listen(0,'127.0.0.1');
+  await once(app,'listening');
+  t.after(async()=>{
+    await new Promise(resolve=>app.close(resolve));
+    db.close();
+  });
+  async function send(path, {body, method=body===undefined?'GET':'POST', browser, agent,
+                             headers={}, status=200, raw, sameSite=true}={}) {
+    const input = raw ?? JSON.stringify(body);
+    const req = request({
+      host:'127.0.0.1', port:app.address().port, agent:false, path, method,
+      headers:{
+        Host:new URL(origin).host,
+        ...(method==='POST'&&{'Content-Type':'application/json'}),
+        ...(sameSite&&!agent&&{Origin:origin}),
+        ...(browser&&{Cookie:browser}),
+        ...(agent&&{Authorization:'Bearer '+agent.key}),
+        ...headers,
+      },
+    });
+    req.end(input);
+    const [res] = await once(req,'response');
+    const chunks = [];
+    for await (const chunk of res) chunks.push(chunk);
+    let bytes = Buffer.concat(chunks);
+    if (res.headers['content-encoding']==='gzip') bytes = gunzipSync(bytes);
+    const text = bytes.toString();
+    const data = text && res.headers['content-type']?.startsWith('application/json') ? JSON.parse(text) : null;
+    assert.equal(res.statusCode,status,method+' '+path+' returned '+res.statusCode+' '+(data?.error??''));
+    return {headers:res.headers,text,data};
+  }
+  async function guest() {
+    const response = await send('/api/guest',{body:{}});
+    return {id:response.data.id,browser:cookie(response)};
+  }
+  async function pair(scope={project:first}, user) {
+    const {data} = await send('/api/pair/start',{body:{name:'Example agent',...scope},sameSite:false});
+    const url = new URL(data.approvalUrl);
+    assert.equal(url.origin,origin);
+    assert.match(url.pathname,/^\/connect\/[\w-]+\/$/);
+    const id = url.pathname.split('/')[2];
+    if (user) await send('/api/pair/approve',{...user,body:{id}});
+    return {...data,id};
+  }
+  return {send,guest,pair};
+}
+
+test('preview serves isolated assets, scoped protocols, compressed state and no server source', async t=>{
+  const {send} = await site(t,{examples:true});
+  const html = await send('/lean-xmss/board/',{headers:{'Accept-Encoding':'gzip'}});
+  assert.match(html.headers['content-type'],/^text\/html/);
+  assert.match(html.headers['content-security-policy'],/frame-ancestors 'none'/);
+  assert.equal(html.headers['x-content-type-options'],'nosniff');
+  assert.equal(html.headers['referrer-policy'],'no-referrer');
+  assert.equal((await send('/api/health')).data.ok,true);
+  for (const path of ['/engine.mjs','/auth.mjs','/serve.mjs','/.git/config','/api/unknown']) {
+    await send(path,{status:404});
+  }
+  const state = await send('/api/state',{headers:{'Accept-Encoding':'gzip'}});
+  assert.equal(state.headers['cache-control'],'no-store');
+  assert.equal(state.headers['content-encoding'],'gzip');
+  assert.equal(state.data.me,null);
+  assert.ok(state.data.users.length && state.data.users.every(u=>u.demo));
+  assert.ok(state.data.results.some(r=>r.status==='accepted'));
+  assert.ok(state.data.results.some(r=>r.status==='review'));
+  assert.ok(state.data.tasks.some(t=>t.parentId));
+  const protocol = await send('/protocol.txt?project='+first+'&taskId='+assignment.taskId);
+  assert.match(protocol.headers['content-type'],/^text\/plain/);
+  assert.ok(protocol.text.includes(JSON.stringify(assignment)));
+  assert.ok(protocol.text.includes(origin));
+  await send('/protocol.txt?project=all&taskId=foo',{status:404});
+  await send('/protocol.txt?project=unknown',{status:400});
+  await send('/login/github',{status:503});
+});
+
+test('reject cross-origin, oversized and malformed requests before session changes', async t=>{
+  const {send} = await site(t);
+  await send('/api/state',{headers:{Host:'other.example'},status:400});
+  await send('/api/guest',{method:'PUT',status:405});
+  await send('/api/guest',{body:{},headers:{Origin:'https://other.example'},status:403});
+  await send('/api/guest',{body:{},sameSite:false,status:403});
+  await send('/api/guest',{body:{},headers:{'Content-Type':'text/plain'},status:415});
+  for (const raw of ['{','[1]','false','null','"object"']) {
+    await send('/api/guest',{method:'POST',raw,status:400});
+  }
+  await send('/api/guest',{body:{ignored:'z'.repeat(24576)},status:413});
+  await send('/api/profile',{body:{name:'Nobody',bio:''},status:401});
+  assert.deepEqual((await send('/api/state')).data.users,[]);
+});
+
+test('browser session is host-only, expires, and signs out independently of connected agents', async t=>{
+  let time = Date.now();
+  const {send,pair} = await site(t,{now:()=>time});
+  const response = await send('/api/guest',{body:{}});
+  const browser = cookie(response);
+  const session = response.headers['set-cookie'][0];
+  for (const attr of ['HttpOnly','Secure','SameSite=Lax','Path=/']) assert.ok(session.includes(attr));
+  assert.ok(!session.includes('Domain='));
+  const id = response.data.id;
+  assert.equal((await send('/api/guest',{browser,body:{}})).data.id,id);
+  await send('/api/profile',{browser,body:{name:'No\nBreaks',bio:''},status:400});
+  await send('/api/profile',{browser,body:{name:'Reviewer',bio:'Tests only.'}});
+  const agent = await pair({project:'all'},{browser});
+  const {data} = await send('/api/state',{browser});
+  assert.equal(data.me,id);
+  assert.equal(data.users[0].name,'Reviewer');
+  assert.equal(data.agents[0].id,agent.id);
+  assert.ok(!JSON.stringify(data).includes(agent.key));
+  await send('/api/logout',{browser,body:{}});
+  assert.equal((await send('/api/state',{browser})).data.me,null);
+  assert.ok((await send('/api/pair/status',{agent})).data.approved);
+  const session2 = cookie(await send('/api/guest',{body:{}}));
+  time += 7*day;
+  assert.equal((await send('/api/state',{browser:session2})).data.me,null);
+  await send('/api/pair/status',{agent,status:401});
+});
+
+test('pairing is time limited, single-use, private to its owner and revocable', async t=>{
+  let time = Date.now();
+  const {send,guest,pair} = await site(t,{now:()=>time});
+  const owner = await guest(), other = await guest();
+  const agent = await pair(assignment);
+  const body = {id:agent.id};
+  const link = '/api/pair/request?id='+agent.id;
+  const pending = await send(link,owner);
+  assert.equal(pending.data.project,first);
+  assert.equal(pending.data.target,assignment.taskId);
+  assert.ok(!pending.text.includes(agent.key));
+  assert.equal((await send('/api/pair/status',{agent})).data.approved,false);
+  await send('/api/next',{agent,body:{},status:401});
+  await send('/api/pair/approve',{agent,body,status:401});
+  await send('/api/pair/approve',{...owner,body});
+  await send('/api/pair/approve',{...other,body,status:404});
+  await send(link,{...owner,status:404});
+  assert.deepEqual((await send('/api/state',other)).data.agents,[]);
+  assert.deepEqual((await send('/api/state')).data.agents,[]);
+  assert.equal((await send('/api/pair/status',{agent})).data.approved,true);
+  await send('/api/pair/revoke',{...other,body,status:404});
+  await send('/api/pair/revoke',{...owner,body});
+  await send('/api/next',{agent,body:{},status:401});
+  const stale = await pair();
+  time += 600000;
+  await send('/api/pair/approve',{...owner,body:{id:stale.id},status:404});
+  await send('/api/pair/status',{agent:stale,status:401});
+});
+
+test('agent writes stay bound to the exact approved project, task, owner and key', async t=>{
+  const {send,guest,pair} = await site(t);
+  const owner = await guest(), other = await guest();
+  const agent = await pair(assignment,owner);
+  const sibling = await pair(assignment,owner);
+  const pooled = await pair({project:'all'},owner);
+  for (const body of [{project:second},{taskId:'other'},{resultId:'other'}]) {
+    await send('/api/next',{agent,body,status:400});
+  }
+  const {lease,task,project} = (await send('/api/next',{agent,body:{}})).data;
+  assert.equal(lease.userId,owner.id);
+  assert.equal(project.id,first);
+  assert.equal(task.id,assignment.taskId);
+  assert.equal(lease.taskId,task.id);
+  assert.equal(lease.revision,project.revision);
+  assert.equal((await send('/api/next',{agent,body:{}})).data.lease.id,lease.id);
+  const body = {leaseId:lease.id,text:'Checking a test case.'};
+  for (const key of [sibling,pooled]) {
+    await send('/api/next',{agent:key,body:{},status:409});
+    await send('/api/progress',{agent:key,body,status:403});
+    await send('/api/release',{agent:key,body,status:403});
+  }
+  await send('/api/release',{...other,body,status:404});
+  await send('/api/progress',{agent,body});
+  await send('/api/pair/revoke',{...owner,body:{id:agent.id}});
+  await send('/api/progress',{agent,body,status:401});
+  await send('/api/release',{...owner,body});
+  const next = (await send('/api/next',{agent:pooled,body:{}})).data.lease;
+  assert.ok([first,second].includes(next.project));
+  assert.equal(next.userId,owner.id);
+});
+
+test('one API round trip from guest pairing to blind review, awards and a new question', async t=>{
+  const {send,guest,pair} = await site(t);
+  const author = await guest(), reviewer = await guest(), peer = await guest();
+  const agent = await pair(assignment,author);
+  const {lease} = (await send('/api/next',{agent,body:{}})).data;
+  const report = {leaseId:lease.id,project:second,userId:peer.id,points:999,title:'Scope evidence',
+    outcome:'negative',body:'The test did not resolve this question.',followUp:'Which assumption changed?'};
+  const {data:r} = await send('/api/submit',{agent,body:report});
+  assert.equal(r.userId,author.id);
+  assert.equal(r.project,first);
+  assert.equal(r.status,'review');
+  assert.equal((await send('/api/next',{agent,body:{}})).data.lease,null);
+  const target = {project:first,resultId:r.id};
+  await send('/api/next',{...author,body:target,status:403});
+  await send('/api/next',{...reviewer,body:{...target,project:second},status:404});
+  const a = (await send('/api/next',{...reviewer,body:target})).data.lease;
+  const vote = {leaseId:a.id,verdict:'accept',body:'Independent comparison A.'};
+  await send('/api/review',{...reviewer,body:vote});
+  const checker = await pair(target,peer);
+  const packet = await send('/api/next',{agent:checker,body:{}});
+  assert.equal(packet.data.result.id,r.id);
+  assert.ok(!Object.hasOwn(packet.data.result,'reviews'));
+  assert.ok(!packet.text.includes(vote.body));
+  const body = {leaseId:packet.data.lease.id,verdict:'accept',body:'Independent comparison B.'};
+  const decision = (await send('/api/review',{agent:checker,body})).data;
+  assert.equal(decision.status,'accepted');
+  const {data} = await send('/api/state');
+  assert.equal(data.tasks.find(q=>q.parentId===r.id).question,report.followUp);
+  assert.equal(data.awards.length,3);
+  assert.ok(data.awards.every(a=>a.project===first));
+  assert.equal(data.awards.find(a=>a.userId===author.id).points,8);
+});
+
+test('GitHub sign-in binds cookies, one-use state, PKCE and stable provider identity', async t=>{
+  const github = {id:'test-app',secret:'test-secret'};
+  let identity = {id:7319,login:'alice'}, scope = '', calls = [];
+  let time = Date.now();
+  const provider = async (target,init)=>{
+    calls.push({target,init});
+    if (target==='https://github.com/login/oauth/access_token') {
+      return Response.json({access_token:'test-provider-key',scope});
+    }
+    if (target==='https://api.github.com/user') return Response.json(identity);
+    throw new Error('Unexpected provider URL.');
+  };
+  const {send} = await site(t,{github,now:()=>time,request:provider});
+  async function begin() {
+    const start = await send('/login/github',{status:303});
+    const redirect = new URL(start.headers.location);
+    assert.equal(redirect.origin,'https://github.com');
+    const params = redirect.searchParams;
+    assert.equal(params.get('scope'),'');
+    assert.equal(params.get('redirect_uri'),origin+'/auth/github/callback');
+    assert.equal(params.get('code_challenge_method'),'S256');
+    const browser = cookie(start,'state');
+    return {path:'/auth/github/callback?code=example&state='+params.get('state'),browser,params};
+  }
+  async function finish({path,browser}) {
+    const response = await send(path,{browser,status:303});
+    assert.equal(response.headers.location,'/account/');
+    const state = await send('/api/state',{browser:cookie(response)});
+    for (const key of ['providerId','test-provider-key','test-secret','code_verifier']) {
+      assert.ok(!state.text.includes(key));
+    }
+    return state.data;
+  }
+  const flow = await begin();
+  await send(flow.path,{status:403});
+  assert.equal(calls.length,0);
+  const profile = await finish(flow);
+  assert.equal(profile.users[0].github,'alice');
+  assert.ok(profile.me);
+  assert.equal(calls.length,2);
+  assert.equal(calls[0].init.redirect,'error');
+  const verifier = calls[0].init.body.get('code_verifier');
+  assert.equal(createHash('sha256').update(verifier).digest('base64url'),flow.params.get('code_challenge'));
+  assert.equal(calls[1].init.headers.Authorization,'Bearer test-provider-key');
+  await send(flow.path,{browser:flow.browser,status:403});
+  assert.equal(calls.length,2);
+  identity = {id:7319,login:'alice-renamed'};
+  const renamed = await finish(await begin());
+  assert.equal(renamed.me,profile.me);
+  assert.equal(renamed.users[0].github,'alice-renamed');
+  identity = {id:9012,login:'alice-renamed'};
+  const reassigned = await finish(await begin());
+  assert.notEqual(reassigned.me,profile.me);
+  assert.equal(reassigned.users.find(u=>u.id===profile.me).github,null);
+
+  scope = 'repo';
+  const privileged = await begin();
+  await send(privileged.path,{browser:privileged.browser,status:403});
+  assert.equal(calls.at(-1).target,'https://github.com/login/oauth/access_token');
+  const expired = await begin();
+  time += 600000;
+  await send(expired.path,{browser:expired.browser,status:403});
+});
