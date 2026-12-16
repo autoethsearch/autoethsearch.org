@@ -103,8 +103,8 @@ fleet-chart canvas,fleet-chart svg{position:absolute;inset:0;width:100%;height:1
 .fleet-sky a,.community .fleet-sky button{color:inherit;font-size:14px;min-height:44px}
 .fleet-sky a:focus-visible,.fleet-sky button:focus-visible{outline:2px solid #fff}
 .fleet-tools,.fleet-key{position:absolute;inset:12px 22px auto;display:flex;align-items:center;gap:20px;pointer-events:none}
-.fleet-tools a,.fleet-tools button,.fleet-key a{display:inline-flex;align-items:center;gap:9px;pointer-events:auto}
-.fleet-tools button:first-of-type,.fleet-key a{margin-left:auto}
+.fleet-tools a,.fleet-tools button,.fleet-key :is(a,button){display:inline-flex;align-items:center;gap:9px;pointer-events:auto}
+.fleet-tools button:first-of-type,.fleet-key :is(a,button){margin-left:auto}
 .fleet-key{top:auto;bottom:10px;font-size:13px;color:#deddfb}
 .fleet-key span{display:inline-flex;align-items:center;gap:9px}
 .fleet-tools i,.fleet-key span:before,.fleet-node:before{
@@ -128,6 +128,8 @@ fleet-chart canvas,fleet-chart svg{position:absolute;inset:0;width:100%;height:1
   animation:fleet-spin 24s linear infinite;
 }
 .fleet-project{width:116px;gap:4px}
+fleet-chart.dense{height:580px}
+fleet-chart.dense .fleet-project{width:min(34%,116px)}
 .fleet-project:not(.solo):before{
   content:"";position:absolute;top:-35px;width:42px;height:42px;background:#fff;
   clip-path:polygon(50% 0,56% 43%,100% 50%,56% 57%,50% 100%,44% 57%,0 50%,44% 43%);

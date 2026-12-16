@@ -236,6 +236,30 @@ try {
   await click(p,'Revoke access');
   await expect(p.locator('main')).toContainText('No connected agents');
   expect((await status()).status).toBe(401);
+  // A larger catalog should add galaxies without losing projects on small screens.
+  const expansion=await browser.newPage({viewport:{width:375,height:812}});
+  const fixture=await fetch(origin+'/api/state').then(r=>r.json());
+  await expansion.route('**/api/state',route=>route.fulfill({json:fixture}));
+  for(const size of [6,9]){
+    while(fixture.projects.length<size) {
+      const id='extra-'+fixture.projects.length;
+      fixture.projects.push({...fixture.projects[0],id,name:id,status:'active'});
+      fixture.tasks.push({...fixture.tasks[0],project:id});
+    }
+    await expansion.goto(origin+'/map/');
+    await expect(expansion.locator('.um-label')).toHaveCount(size);
+    await expansion.goto(origin+'/live/');
+    await expect(expansion.locator('.fleet-project')).toHaveCount(6);
+    const pager=expansion.locator('[data-sky-control="projects"]');
+    if(size===6) await expect(pager).toHaveCount(0);
+    else {
+      await pager.click();
+      await expect(expansion.locator('.fleet-project')).toHaveCount(3);
+      await pager.click();
+      await expect(expansion.locator('.fleet-project')).toHaveCount(6);
+    }
+  }
+  await expansion.close();
   const small=await visit('/',320);
   await small.emulateMedia({colorScheme:'light'});
   await click(small,'Change theme');
