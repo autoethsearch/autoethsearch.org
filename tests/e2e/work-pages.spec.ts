@@ -529,7 +529,7 @@ test("the site's own text on these pages does not use unsupported security guara
 });
 
 test("both finders can follow the same merged submission to its review outcome", async ({ page }) => {
-  const pr = "https://github.com/ethfleet/sphincs.review/pull/801";
+  const pr = "https://github.com/autoethsearch/autoethsearch.org/pull/801";
   for (const login of ["erin-fixture", "grace-fixture"]) {
     await page.goto(`/people/${login}/`);
     const row = page.locator("tr").filter({ has: page.locator("[data-merged-pull]") });

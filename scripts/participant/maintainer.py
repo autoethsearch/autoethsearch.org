@@ -9,7 +9,7 @@ import tempfile
 import warnings
 from pathlib import Path
 
-BASE = "ethfleet/sphincs.review"
+BASE = "autoethsearch/autoethsearch.org"
 BASE_ID = 1494257570
 BRANCH = re.compile(r"t/(?:TASK-[0-9]+|unsolicited-finding)/[0-9]+(?:/FND-[0-9]+)?"
                     r"|r/REV-[0-9]+|[wa]/FND-[0-9]+|p/[a-z0-9]+(?:-[a-z0-9]+)*")

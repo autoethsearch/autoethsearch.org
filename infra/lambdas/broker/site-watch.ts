@@ -1,7 +1,7 @@
 // Fixed endpoints only. No caller-supplied payload, URL or token leaves this function.
 import type { FetchLike } from "../lib/ports.ts";
 
-export const SITE_REPO = "ethfleet/sphincs.review";
+export const SITE_REPO = "autoethsearch/autoethsearch.org";
 const base = "https://api.github.com/repos/" + SITE_REPO;
 const minute = 60_000;
 export type WatchResult = { fresh: boolean; action: "current" | "busy" | "cooldown" | "refresh" | "limited" };

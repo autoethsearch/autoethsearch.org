@@ -79,7 +79,7 @@ describe("content sync (ADR 0031)", () => {
     const { env, stateDir, f, sync } = setup();
     expect(taskRow(env.ctx, "TASK-000900")).toBeFalsy();
     f.head = { sha: SHA_B, date: "2026-12-11T03:00:00Z" };
-    f.tars.set(SHA_B, tarOf(contentTree("TASK-000900"), `ethfleet-sphincs.review-${SHA_B.slice(0, 7)}`));
+    f.tars.set(SHA_B, tarOf(contentTree("TASK-000900"), `autoethsearch-autoethsearch.org-${SHA_B.slice(0, 7)}`));
     const out = await sync.sync();
     expect(out.status).toBe("imported");
     expect(taskRow(env.ctx, "TASK-000900")?.title).toBe("Synced task");
@@ -93,7 +93,7 @@ describe("content sync (ADR 0031)", () => {
     const { env, stateDir, f, sync, lines } = setup();
     const before = env.ctx.repoRoot;
     f.head = { sha: SHA_B, date: "2026-12-11T03:00:00Z" };
-    f.tars.set(SHA_B, tarOf(contentTree("TASK-000901"), `ethfleet-sphincs.review-${SHA_C.slice(0, 7)}`));
+    f.tars.set(SHA_B, tarOf(contentTree("TASK-000901"), `autoethsearch-autoethsearch.org-${SHA_C.slice(0, 7)}`));
     const out = await sync.sync();
     expect(out.status).toBe("failed");
     expect(env.ctx.repoRoot).toBe(before);
@@ -107,7 +107,7 @@ describe("content sync (ADR 0031)", () => {
     const tree = contentTree();
     writeFileSync(join(tree, "tasks", "TASK-000902.md"), "---\nid: [unclosed\n---\n");
     f.head = { sha: SHA_B, date: "2026-12-11T03:00:00Z" };
-    f.tars.set(SHA_B, tarOf(tree, `ethfleet-sphincs.review-${SHA_B.slice(0, 7)}`));
+    f.tars.set(SHA_B, tarOf(tree, `autoethsearch-autoethsearch.org-${SHA_B.slice(0, 7)}`));
     expect((await sync.sync()).status).toBe("failed");
     expect(env.ctx.repoRoot).toBe(FIXTURE);
   });
@@ -124,7 +124,7 @@ describe("content sync (ADR 0031)", () => {
   it("an earlier commit date does not block main when the content in use does not contain it", async () => {
     // Merge-queue commits carry the date their group was built, and a release can be cut from a later-dated commit.
     const { env, f, sync } = setup();
-    f.tars.set(SHA_C, tarOf(contentTree("TASK-000904"), `ethfleet-sphincs.review-${SHA_C.slice(0, 7)}`));
+    f.tars.set(SHA_C, tarOf(contentTree("TASK-000904"), `autoethsearch-autoethsearch.org-${SHA_C.slice(0, 7)}`));
     f.head = { sha: SHA_C, date: "2026-12-01T00:00:00Z" };
     const asked: string[] = [];
     (f as ContentFetcher).contains = async (head, sha) => { asked.push(`${head}>${sha}`); return false; };
@@ -143,8 +143,8 @@ describe("content sync (ADR 0031)", () => {
     const [P, C] = [SHA_B, SHA_C];
     f.dates.set(P, "2026-12-11T05:00:00Z");
     f.dates.set(C, "2026-12-11T04:00:00Z");
-    f.tars.set(P, tarOf(contentTree("TASK-000905"), `ethfleet-sphincs.review-${P.slice(0, 7)}`));
-    f.tars.set(C, tarOf(contentTree("TASK-000906"), `ethfleet-sphincs.review-${C.slice(0, 7)}`));
+    f.tars.set(P, tarOf(contentTree("TASK-000905"), `autoethsearch-autoethsearch.org-${P.slice(0, 7)}`));
+    f.tars.set(C, tarOf(contentTree("TASK-000906"), `autoethsearch-autoethsearch.org-${C.slice(0, 7)}`));
     const parent = new Map([[P, SHA_A], [C, P]]);
     (f as ContentFetcher).contains = async (head, sha) => {
       for (let h: string | undefined = head; h; h = parent.get(h)) if (h === sha) return true;
@@ -162,12 +162,12 @@ describe("content sync (ADR 0031)", () => {
     // GitHubContentFetcher against a fake GitHub: main stays at B with one ETag throughout.
     const env = makeEnv();
     const stateDir = join(tmp(), "content");
-    const tgz = tarOf(contentTree("TASK-000907"), `ethfleet-sphincs.review-${SHA_B.slice(0, 7)}`);
+    const tgz = tarOf(contentTree("TASK-000907"), `autoethsearch-autoethsearch.org-${SHA_B.slice(0, 7)}`);
     let compareFails = 1;
     let tarballFails = 1;
     const calls: string[] = [];
     vi.stubGlobal("fetch", async (url: string | URL, init?: RequestInit): Promise<Response> => {
-      const path = new URL(String(url)).pathname.replace("/repos/ethfleet/sphincs.review/", "");
+      const path = new URL(String(url)).pathname.replace("/repos/autoethsearch/autoethsearch.org/", "");
       const auth = new Headers(init?.headers).get("Authorization");
       if (auth !== "Bearer t") return new Response("", { status: 401 });
       if (path === "commits/main") {
@@ -181,7 +181,7 @@ describe("content sync (ADR 0031)", () => {
       if (path === `tarball/${SHA_B}`) return tarballFails-- > 0 ? new Response("", { status: 502 }) : new Response(tgz);
       return new Response("", { status: 404 });
     });
-    const sync = new ContentSync(env.ctx, { stateDir, fetcher: new GitHubContentFetcher("ethfleet/sphincs.review", async () => "t"), log: () => {} }, { sha: SHA_A, date: "2026-12-10T16:00:00Z" });
+    const sync = new ContentSync(env.ctx, { stateDir, fetcher: new GitHubContentFetcher("autoethsearch/autoethsearch.org", async () => "t"), log: () => {} }, { sha: SHA_A, date: "2026-12-10T16:00:00Z" });
     expect((await sync.sync()).status).toBe("failed"); // the compare fails
     expect((await sync.sync()).status).toBe("failed"); // main again (no 304), then the tarball fails
     expect(taskRow(env.ctx, "TASK-000907")).toBeFalsy();
@@ -196,7 +196,7 @@ describe("content sync (ADR 0031)", () => {
 
   it("a push event to main triggers a sync of the pushed commit", async () => {
     const { env, f, sync } = setup();
-    f.tars.set(SHA_B, tarOf(contentTree("TASK-000903"), `ethfleet-sphincs.review-${SHA_B.slice(0, 7)}`));
+    f.tars.set(SHA_B, tarOf(contentTree("TASK-000903"), `autoethsearch-autoethsearch.org-${SHA_B.slice(0, 7)}`));
     const res = await env.internal("/internal/events", { type: "push", ref: "refs/heads/main", after: SHA_B });
     expect(res.status).toBe(200);
     expect(JSON.stringify(await res.json())).toContain(SHA_B);

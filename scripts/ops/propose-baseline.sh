@@ -6,7 +6,7 @@ umask 077
 case "${1-}" in --publish|--auto|--check) ;; *) echo "Use --check, --publish or --auto" >&2; exit 2 ;; esac
 cd "$(dirname "$0")/../.."
 trusted=$PWD
-repo=ethfleet/sphincs.review
+repo=autoethsearch/autoethsearch.org
 url=https://github.com/$repo.git
 [[ $(git remote get-url origin) == "$url" ]]
 [[ $(gh api repos/$repo --jq .id) == 1494257570 ]]
@@ -65,7 +65,7 @@ subagents: none
 
 ## Hard rule
 
-- [x] No writes outside the \`ethfleet/sphincs.review\` repository (protocol F4).
+- [x] No writes outside the \`autoethsearch/autoethsearch.org\` repository (protocol F4).
 
 ## Untrusted sources consulted
 
@@ -83,7 +83,7 @@ bun "$trusted/checker/src/cli.ts" lint-pr-body "$tmp/body" "$work"
 echo "$title"
 # Restrict discovery to this repository. A failed query must never be treated
 # as a successful no-op. A previously declined or reverted proposal needs review.
-pulls=$(gh api "repos/$repo/pulls?state=all&base=main&head=ethfleet:$branch") || fail "Could not check proposals for $branch"
+pulls=$(gh api "repos/$repo/pulls?state=all&base=main&head=autoethsearch:$branch") || fail "Could not check proposals for $branch"
 count=$(jq -er 'if type == "array" then length else error("Invalid PR list") end' <<<"$pulls")
 [[ $count -le 1 ]] || fail "Multiple proposals for $branch. Inspect them before retrying."
 pr=
@@ -146,7 +146,7 @@ else
 fi
 if [[ -z $pr ]]; then
   pr=$(gh pr create -R "$repo" --base main --head "$branch" --title "$title" --body-file "$tmp/body")
-  [[ $pr =~ ^https://github.com/ethfleet/sphincs[.]review/pull/([1-9][0-9]*)$ ]]
+  [[ $pr =~ ^https://github.com/autoethsearch/autoethsearch[.]org/pull/([1-9][0-9]*)$ ]]
   pr=${BASH_REMATCH[1]}
   ready=true
 fi

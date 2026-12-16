@@ -11,7 +11,7 @@ import type { Logger } from "../lib/env.ts";
 const WEBHOOK = "whsec-test";
 const HMAC = "internal-hmac-test";
 const NOW = new Date("2026-12-10T12:00:00Z");
-const REPO = "ethfleet/sphincs.review";
+const REPO = "autoethsearch/autoethsearch.org";
 
 const env = {
   WEBHOOK_SECRET_ARN: "arn:webhook", AUDIT_BUCKET: "audit-bucket", JOB_QUEUE_URL: "https://sqs/jobs", ORCHESTRATOR_QUEUE_URL: "https://sqs/orch",

@@ -1,7 +1,7 @@
 // Platform bug reports (session 16): POST /api/v1/reports/bug and the MCP `report_bug` tool share this code path.
 // Validate and cap -> redact -> format markdown -> dedupe against open `bug` issues -> file (or +1) through the
 // issue filer, or return Markdown and a prefilled form URL when no filer with
-// `issues: write` is configured. Filing only ever targets ctx.config.contentRepo (ethfleet/sphincs.review, F4).
+// `issues: write` is configured. Filing only ever targets ctx.config.contentRepo (autoethsearch/autoethsearch.org, F4).
 import { releaseVersion } from "./release.ts";
 import { all, get, run, tx } from "./db.ts";
 import { appendAudit } from "./audit.ts";
@@ -27,7 +27,7 @@ export const BUG_FIELDS: Record<string, Field> = {
   request_ids: { type: "array", items: 10, max: 40, description: "X-Request-Id values (req_...) from the failing responses. Signed-in reports include recorded state changes." },
   lease_id: { type: "string", max: 40, description: "Lease ID (LSE-...) if a lease was involved." },
   task_id: { type: "string", max: 40, description: "Task ID (TASK-...) if a task was involved." },
-  urls: { type: "array", items: 10, max: 300, description: "PR or issue URLs in github.com/ethfleet/* involved." },
+  urls: { type: "array", items: 10, max: 300, description: "PR or issue URLs in github.com/autoethsearch/* involved." },
   endpoint: { type: "string", max: 200, description: "Method and path, e.g. 'POST /api/v1/leases/claim', or the MCP tool name." },
   http_status: { type: "string", max: 3, description: "HTTP status returned, e.g. '409'." },
   error_body: { type: "string", max: 3000, description: "The error response body (JSON). Tokens and keys are removed before filing." },
@@ -71,7 +71,7 @@ export function validateBug(body: Record<string, unknown>): BugInput {
     }
   }
   if (out.http_status && !/^[1-5]\d\d$/.test(out.http_status as string)) throw new ApiError("invalid-input", "http_status: three digits");
-  for (const u of (out.urls as string[] | undefined) ?? []) if (!/^https:\/\/github\.com\/ethfleet\/sphincs\.review\/(pull|issues)\/\d+$/i.test(u)) throw new ApiError("invalid-input", "urls: only https://github.com/ethfleet/<repo>/(pull|issues)/<n>");
+  for (const u of (out.urls as string[] | undefined) ?? []) if (!/^https:\/\/github\.com\/autoethsearch\/autoethsearch\.org\/(pull|issues)\/\d+$/i.test(u)) throw new ApiError("invalid-input", "urls: only https://github.com/autoethsearch/<repo>/(pull|issues)/<n>");
   for (const r of (out.request_ids as string[] | undefined) ?? []) if (!/^req_[A-Za-z0-9_-]{4,36}$/.test(r)) throw new ApiError("invalid-input", "request_ids: req_... values");
   return out;
 }

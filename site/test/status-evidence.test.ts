@@ -60,7 +60,7 @@ it("keeps a missing mode and outcome distinct from completed work", () => {
 });
 
 it("links only concrete pull numbers from this repository and excludes plans", () => {
-  const repo = "ethfleet/sphincs.review";
+  const repo = "autoethsearch/autoethsearch.org";
   const url = "https://github.com/" + repo + "/pull/55";
   expect(pullLink(old,url,repo)).toBe(url);
   expect(pullLink(live,"#55",repo)).toBe(url);

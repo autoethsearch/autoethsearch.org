@@ -81,7 +81,7 @@ export interface SigstoreBundle {
 }
 
 export interface ExpectedAttestation {
-  /** owner/repo, e.g. ethfleet/sphincs.review. */
+  /** owner/repo, e.g. autoethsearch/autoethsearch.org. */
   repo: string;
   /** e.g. .github/workflows/site.yml */
   workflowPath: string;

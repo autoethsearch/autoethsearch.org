@@ -333,7 +333,7 @@ test("recent work stays separate from active assignments and finding verdicts", 
   const pr = recent.locator("[data-ended-pull]");
   await expect(page.locator("[data-watch-list]")).toBeEmpty();
   await expect(recent.locator("[data-ended-task]")).toHaveAttribute("href","/node/"+task+"/#work");
-  await expect(pr).toHaveAttribute("href","https://github.com/ethfleet/sphincs.review/pull/45");
+  await expect(pr).toHaveAttribute("href","https://github.com/autoethsearch/autoethsearch.org/pull/45");
   const findings = recent.locator("[data-ended-findings]");
   await expect(findings).toHaveAttribute("href","/findings/#filters?pr=45");
   await expect(pr).toContainText("open");

@@ -1,7 +1,7 @@
 # Protocol proposals
 
 Choose a short feature note, a draft or a release ready to publish. Either way, open a PR from
-[your fork](https://github.com/ethfleet/sphincs.review/fork) to `ethfleet/sphincs.review` on `main`.
+[your fork](https://github.com/autoethsearch/autoethsearch.org/fork) to `autoethsearch/autoethsearch.org` on `main`.
 You can leave the PR description blank. A maintainer reviews the change before it can merge.
 
 ## Suggest a feature

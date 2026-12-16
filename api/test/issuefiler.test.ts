@@ -9,7 +9,7 @@ import { awsRequestHandler, BrokerIssueFiler, brokerReadToken, issueFilerEnabled
 import { makeEnv } from "./helpers.ts";
 
 const BUG = { title: "Merge queue stalls on a green record PR", component: "merge-queue", severity: "major", steps: "1. open PR", expected: "merged", actual: "stuck" };
-const REPO = "ethfleet/sphincs.review";
+const REPO = "autoethsearch/autoethsearch.org";
 
 function stubs(opts: { permissions?: Record<string, string>; brokerFails?: boolean; open?: unknown[]; githubStatus?: number } = {}) {
   const invocations: { fn: string; payload: unknown }[] = [];

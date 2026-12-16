@@ -43,7 +43,7 @@ function fixture() {
       prsForMergeGroup: unexpected, postCheckRun: unexpected, close: unexpected, setLabels: unexpected,
     },
     api: {person: async () => ({ tier:"T1", open_prs:1 }), verifyLease: unexpected, approvers: unexpected, postEvent: unexpected},
-    isQueueTip: unexpected, validateTree: async () => [], repoUrl: "https://github.com/ethfleet/sphincs.review",
+    isQueueTip: unexpected, validateTree: async () => [], repoUrl: "https://github.com/autoethsearch/autoethsearch.org",
   };
   const evaluate = async (group = false) => (await evaluatePr(deps, group ? "merge_group" : "pull_request", pr.number, group ? head : undefined)).decision;
   return {pr, deps, files, contents, commits, responses, read, getCommitParents, archive, evaluate};

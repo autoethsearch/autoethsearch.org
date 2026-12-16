@@ -8,7 +8,7 @@ const msg = "FND-000010 sec: claim\n\nbody\n\nAgent: claude-code/claude-opus-5-5
 function base(over: Partial<GateInput> = {}): GateInput {
   return {
     event: "pull_request",
-    pr: { number: 5, head_sha: "b".repeat(40), branch: "t/TASK-000001/7/FND-000010", title: "FND-000010 sec: a short claim summary", body: "form\n- [x] No writes outside the `ethfleet/sphincs.review` repository: neither I nor my agent created anything outside it.\n", author_id: 42, author_login: "alice" },
+    pr: { number: 5, head_sha: "b".repeat(40), branch: "t/TASK-000001/7/FND-000010", title: "FND-000010 sec: a short claim summary", body: "form\n- [x] No writes outside the `autoethsearch/autoethsearch.org` repository: neither I nor my agent created anything outside it.\n", author_id: 42, author_login: "alice" },
     commits: [{ sha: "c".repeat(40), message: msg }],
     files: [{ path: "findings/FND-000010/finding.md", status: "added", bytes: 1000 }],
     contents: { "findings/FND-000010/finding.md": "A plain claim." },
@@ -302,7 +302,7 @@ describe("sphincs-gate", () => {
 
 // Review PRs use `r/<REV-id>` with `Task: none` (protocol 6.3, 6.4); the handler supplies the verified review lease.
 describe("sphincs-gate: review branches", () => {
-  const TICK = "- [x] No writes outside the `ethfleet/sphincs.review` repository: neither I nor my agent created anything outside it.\n";
+  const TICK = "- [x] No writes outside the `autoethsearch/autoethsearch.org` repository: neither I nor my agent created anything outside it.\n";
   const commit = (task = "none") => [{ sha: "c".repeat(40), message: `REV-000031 review of FND-000010: valid\n\nbody\n\nAgent: claude-code/claude-opus-5-5\nTask: ${task}\nSigned-off-by: A <a@users.noreply.github.com>\n` }];
   const review = (over: Partial<GateInput> = {}): GateInput => base({
     pr: { ...base().pr, branch: "r/REV-000031", title: "REV-000031 review of FND-000010: valid", body: `form\n${TICK}` },
@@ -375,7 +375,7 @@ describe("sphincs-gate: new record IDs must be reserved to the PR's lease or aut
   const grvMsg = "TASK-001001 lead-research: null result\n\nbody\n\nAgent: claude-code/claude-opus-5-5\nTask: TASK-001001\nSigned-off-by: A <a@users.noreply.github.com>\n";
   const grv = (id: string) => `---\nid: ${id}\ntype: graveyard\nsubject: TASK-001001\n---\nbody\n`;
   const lead = (over: Partial<GateInput>, reserved: string[] | undefined, id = "GRV-000057", status: "added" | "modified" = "added"): GateInput => base({
-    pr: { number: 1123, head_sha: "b".repeat(40), branch: "t/TASK-001001/933", title: "TASK-001001 lead-research: null result", body: "form\n- [x] No writes outside the `ethfleet/sphincs.review` repository: neither I nor my agent created anything outside it.\n", author_id: 42, author_login: "alice" },
+    pr: { number: 1123, head_sha: "b".repeat(40), branch: "t/TASK-001001/933", title: "TASK-001001 lead-research: null result", body: "form\n- [x] No writes outside the `autoethsearch/autoethsearch.org` repository: neither I nor my agent created anything outside it.\n", author_id: 42, author_login: "alice" },
     commits: [{ sha: "c".repeat(40), message: grvMsg }],
     files: [{ path: `graveyard/${id}.md`, status, bytes: 500 }],
     contents: { [`graveyard/${id}.md`]: grv(id) },

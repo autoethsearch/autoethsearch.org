@@ -2,11 +2,11 @@
 blank_issues_enabled: false
 contact_links:
   - name: Ask a question
-    url: https://github.com/ethfleet/sphincs.review/discussions/new?category=questions
+    url: https://github.com/autoethsearch/autoethsearch.org/discussions/new?category=questions
     about: Questions go to Discussions (category "questions"), not issues.
   - name: Submit a finding
     url: https://sphincs.review/join/
     about: Findings are submitted as pull requests under a task lease. Start here.
   - name: Report a security vulnerability in the platform
-    url: https://github.com/ethfleet/sphincs.review/security/advisories/new
+    url: https://github.com/autoethsearch/autoethsearch.org/security/advisories/new
     about: Only for flaws in sphincs.review's own infrastructure. Never for SPHINCS cryptographic findings (see SECURITY.md).

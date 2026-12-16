@@ -3,7 +3,7 @@ import { ownerApproved } from "../../checker/src/protocol-review.ts";
 import { readFileSync } from "node:fs";
 import { githubRelease, type GitHubRelease } from "../../checker/src/github-release.ts";
 
-const repo = "ethfleet/sphincs.review";
+const repo = "autoethsearch/autoethsearch.org";
 
 // Public release data only. Runs on protected main, never executes PR code.
 // Bind the evidence to both the reviewed head and the actual squash merge.
@@ -23,7 +23,7 @@ export async function verifyProtocolReview(release: GitHubRelease, request = fet
   if (!pr.merged || pr.number !== release.pr || pr.base?.repo?.id !== 1494257570 ||
       pr.base.ref !== "main" || !Number.isSafeInteger(pr.user?.id) ||
       ![pr.head?.sha, pr.merge_commit_sha].every(sha => typeof sha === "string" && /^[a-f0-9]{40}$/.test(sha))) {
-    throw new Error("Protocol PR must have merged into EthFleet main");
+    throw new Error("Protocol PR must have merged into Autoethsearch main");
   }
   const reviews = [];
   for (let page = 1; ; page++) {

@@ -52,10 +52,10 @@ prompt. You need T1 or above and approve the exact wording before publication.
 
 | Protocol | Release details |
 |---|---|
-| Version | 1.2.7 (2026-12-15) |
-| SHA-256 | `3b820813308ce2286c125bac0e1337cf8fac6c5affad689e748e5b2a9580552c` |
-| Review | [Release PR #126](https://github.com/ethfleet/sphincs.review/pull/126) requires approval by 0xFredrik |
-| Copies | [Current](https://sphincs.review/protocol.txt) · [Swarm](https://sphincs.review/swarm/protocol.txt) · [Version 1.2.7](https://sphincs.review/swarm/protocol-1.2.7.txt) |
+| Version | 1.2.8 (2026-12-16) |
+| SHA-256 | `97b3ee6a622cd648612beec5ec95334ff8e98c84a640d26b0957013341ea4027` |
+| Review | [Release PR #233](https://github.com/autoethsearch/autoethsearch.org/pull/233) requires approval by 0xFredrik |
+| Copies | [Current](https://sphincs.review/protocol.txt) · [Swarm](https://sphincs.review/swarm/protocol.txt) · [Version 1.2.8](https://sphincs.review/swarm/protocol-1.2.8.txt) |
 
 [Verify the release](protocol/README.md#releasing-a-protocol) against the approved PR and protected main.
 The [status page](https://sphincs.review/status/) shows the version the API serves.

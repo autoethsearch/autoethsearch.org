@@ -8,7 +8,7 @@ const stubs = `
 git() {
   if [[ $1 == -C ]]; then shift 2; fi
   case "$*" in
-    "remote get-url origin") echo https://github.com/ethfleet/sphincs.review.git ;;
+    "remote get-url origin") echo https://github.com/autoethsearch/autoethsearch.org.git ;;
     clone*) [[ $9 == */candidate ]] || exit 87; mkdir -p "$9/baseline/R2" "$9/config"
       echo R1 >"$9/baseline/CURRENT"
       echo '{"protocolVersion":"1.2.6"}' >"$9/config/project.json" ;;
@@ -31,7 +31,7 @@ bun() {
 }
 gh() {
   case "$*" in
-    "api repos/ethfleet/sphincs.review --jq .id") echo 1494257570 ;;
+    "api repos/autoethsearch/autoethsearch.org --jq .id") echo 1494257570 ;;
     *"/commits/main "*) echo "$base" ;;
     *"/git/ref/heads/main "*) echo "$sha" ;;
     *"/pulls?"*) [[ $list != error ]] || return 42; echo "$list" ;;
@@ -39,8 +39,8 @@ gh() {
     *"/check-runs?"*) echo "$runs" ;;
     "api graphql "*) echo "ENQUEUED $*" >&2 ;;
 
-    "pr create "*) [[ $* != *--draft* ]] || exit 91; echo CREATED >&2; echo https://github.com/ethfleet/sphincs.review/pull/7 ;;
-    "pr ready -R ethfleet/sphincs.review 7") echo READY >&2 ;;
+    "pr create "*) [[ $* != *--draft* ]] || exit 91; echo CREATED >&2; echo https://github.com/autoethsearch/autoethsearch.org/pull/7 ;;
+    "pr ready -R autoethsearch/autoethsearch.org 7") echo READY >&2 ;;
     *) echo "Unexpected gh $*" >&2; exit 89 ;;
   esac
 }

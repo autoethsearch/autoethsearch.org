@@ -201,7 +201,7 @@ test("the homepage pairs Copy agent prompt with How it works and keeps the detai
   await more.locator("summary").click();
   await expect(more.locator("[data-eligibility]")).toBeVisible();
   expect(await more.locator("[data-join-integrity] a").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual([
-    "/status/", "/join/#proto", "https://github.com/ethfleet/sphincs.review/blob/main/protocol/protocol.txt", "/join/",
+    "/status/", "/join/#proto", "https://github.com/autoethsearch/autoethsearch.org/blob/main/protocol/protocol.txt", "/join/",
   ]);
 });
 
