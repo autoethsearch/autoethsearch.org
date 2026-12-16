@@ -2,28 +2,35 @@
 const taskKey=(row,id=row.taskId??row.id)=>`task:${row.project}:${row.revision}:${id}`;
 const reportKey=id=>'report:'+id;
 
-// Walk three spiral arms from the inside out. Keep each task and its reports
-// together on the shortest arm. Equal increments in squared radius leave
-// roughly equal space between stars as the arms curve outwards.
-function layout(nodes,index) {
-  const arms=[[],[],[]];
-  const families=Map.groupBy(nodes,n=>n.task??n.report);
-  for(const family of families.values()) {
-    const arm=arms.reduce((a,b)=>a.length<=b.length?a:b);
-    // Put the task between its reports so the first two each get a neighboring slot.
-    const parent=family.shift();
-    family.splice(Math.floor(family.length/2),0,parent);
-    for(const node of family) arm.push(node);
+// Pack one mark per public record. Start with the records with the most
+// connections, then place their neighbors in the closest free positions.
+function layout(nodes,edges,index) {
+  const size=nodes.length;
+  if(!size) return;
+  const step=Math.min(46,154/Math.sqrt(size));
+  const places=Array.from({length:size},(_,i)=>{
+    const angle=i*Math.PI*(3-Math.sqrt(5))+index*.89;
+    const r=Math.min(100-step*.47,step*.54*Math.sqrt(size))*Math.sqrt((i+.5)/size);
+    return {x:r*Math.cos(angle),y:r*Math.sin(angle)};
+  }).reverse();
+  const neighbors=new Map(nodes.map(n=>[n,[]]));
+  for(const {from,to} of edges) {
+    neighbors.get(from).push(to);
+    neighbors.get(to).push(from);
   }
-  const span=Math.max(20,...arms.map(a=>3*a.length-1));
-  const tilt=index%2 ? .34 : -.34,cos=Math.cos(tilt),sin=Math.sin(tilt);
-  arms.forEach((arm,j)=>arm.forEach((node,i)=>{
-    const r=Math.sqrt(24**2+(94**2-24**2)*(3*i+j)/span);
-    const angle=index*1.7+j*2*Math.PI/3+r*.053*Math.sqrt(span/20);
-    const x=r*Math.cos(angle),y=.78*r*Math.sin(angle);
-    node.x=x*cos-y*sin;
-    node.y=x*sin+y*cos;
-  }));
+  const order=[...nodes].sort((a,b)=>neighbors.get(b).length-neighbors.get(a).length);
+  for(const node of order) {
+    if(node.x===undefined) Object.assign(node,places.pop(),{step});
+    for(const next of neighbors.get(node)) {
+      if(next.x!==undefined) continue;
+      let nearest=Infinity,at=0;
+      for(const [j,p] of places.entries()) {
+        const d=(p.x-node.x)**2+(p.y-node.y)**2;
+        if(d<nearest) {nearest=d;at=j}
+      }
+      Object.assign(next,places.splice(at,1)[0],{step});
+    }
+  }
 }
 
 export function universe(data) {
@@ -48,7 +55,6 @@ export function universe(data) {
     if(target && taskKey(target.report??target.task)===taskKey(lease)) target.active.push(lease);
   }
   groups.forEach(({nodes,edges},index)=>{
-    layout(nodes,index);
     for(const to of nodes) {
       const {task,report}=to;
       if(report) {
@@ -65,6 +71,7 @@ export function universe(data) {
           edges.push({from,to,kind:'follow-up'});
       }
     }
+    layout(nodes,edges,index);
   });
   return groups;
 }

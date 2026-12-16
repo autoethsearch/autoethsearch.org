@@ -204,6 +204,12 @@ try {
   await expect(map.locator('.um-panel a[href="'+task+'"]')).toBeVisible();
   await map.keyboard.press('Escape');
   await expect(map.locator('.um-panel')).toBeHidden();
+  await map.keyboard.press('/');
+  const search=map.getByLabel('Search research and files');
+  await expect(search).toBeFocused();
+  await search.fill(report.split('/').at(-2));
+  await search.press('Enter');
+  await expect(map.locator('.um-panel a[href="'+report+'"]')).toBeVisible();
   await map.goto(origin+'/lean-sphincs/map/?question=proof-assumptions');
   await expect(map.locator('.um-panel a[href="'+task+'"]')).toBeVisible();
   await check(map);
@@ -236,7 +242,7 @@ try {
   await click(p,'Revoke access');
   await expect(p.locator('main')).toContainText('No connected agents');
   expect((await status()).status).toBe(401);
-  // A larger catalog should add galaxies without losing projects on small screens.
+  // A larger catalog should add clusters without losing projects on small screens.
   const expansion=await browser.newPage({viewport:{width:375,height:812}});
   const fixture=await fetch(origin+'/api/state').then(r=>r.json());
   await expansion.route('**/api/state',route=>route.fulfill({json:fixture}));

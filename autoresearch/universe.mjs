@@ -1,6 +1,6 @@
 import {h,link,user} from './ui.mjs';
 import {universe,matches} from './universe-layout.mjs';
-import {sky,arrange,palette} from './universe-sky.mjs';
+import {connections,overview,arrange,palette} from './universe-sky.mjs';
 
 const labels={open:'Open',leased:'In progress',review:'In review',done:'Complete',accepted:'Accepted',revise:'Revision requested',paused:'Paused'};
 const item=n=>n.report??n.task;
@@ -61,7 +61,14 @@ export function researchMap(ctx) {
   const summary=box('summary');
   const message=h('div',{class:'um-message',role:'status'});
   const canvas=h('canvas',{'aria-hidden':'true'});
-  const paint=sky(canvas);
+  const mini=h('canvas',{'aria-hidden':'true'});
+  const locator=button('Recenter map',mini,e=>{
+    if(!e.detail) return reset();
+    const rect=mini.getBoundingClientRect();
+    camera.x=(.5-(e.clientX-rect.x)/rect.width)*width()*camera.zoom;
+    camera.y=(.5-(e.clientY-rect.y)/rect.height)*height()*camera.zoom;
+    queueDraw();
+  },'um-locator');
   const objects=box('objects');
   const tip=box('tip');
   tip.hidden=true;
@@ -77,12 +84,13 @@ export function researchMap(ctx) {
   const external=link('Open full map ↗',ctx.url('map'));
   const zoomIn=button('Zoom in','+',()=>zoomBy(1.35));
   const zoomOut=button('Zoom out','−',()=>zoomBy(1/1.35));
-  const controls=box('controls',zoomOut,zoomIn,button('Reset view',icon('M3 4v6h6 M3.5 10a9 9 0 1 1 1 7'),reset),full);
+  const controls=box('controls',zoomIn,zoomOut,button('Reset view',icon('M3 4v6h6 M3.5 10a9 9 0 1 1 1 7'),reset),full);
   const legend=box('legend');
   const root=h('section',{id:'map',class:'universe','aria-label':'Research map'},
     box('bar',box('heading',h(home?'h2':'h1',{},'Research map'),summary),
-      box('tools',search,scope,list,home&&external,ctx.project&&link('All projects ↗','/map/'))),
-    box('field',stage,message,panel),box('bottom',legend,controls));
+      box('tools',box('search',icon('M16 16l5 5 M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0'),search,h('kbd',{},'/')),
+        box('filters',scope,list,home&&external,ctx.project&&link('All projects ↗','/map/')))),
+    box('field',stage,message,panel),box('bottom',legend,locator,controls));
   let all,groups,nodes,selected,origin,frame;
   const camera={zoom:1,x:0,y:0};
   const width=()=>stage.clientWidth,height=()=>stage.clientHeight;
@@ -111,15 +119,19 @@ export function researchMap(ctx) {
     camera.x=clamp(camera.x,-w*camera.zoom/2,w*camera.zoom/2);
     camera.y=clamp(camera.y,-ht*camera.zoom/2,ht*camera.zoom/2);
     arrange(groups,w,ht,camera);
-    paint(groups,w,ht,selected);
+    connections(canvas,groups,w,ht,selected);
+    overview(mini,groups,w,ht,camera);
     zoomIn.disabled=camera.zoom>=6;
     zoomOut.disabled=camera.zoom<=.65;
     for(const g of groups) {
-      const offset=g.side?g.side*(g.r+67):0;
-      put(g.label,g.cx+offset,g.side?g.cy-20:g.cy+g.r*.82+5);
+      const offset=g.side?g.side*(g.r+68):0;
+      put(g.label,g.cx+offset,g.side?g.cy-20:g.cy+g.r+7);
       g.label.hidden=g.cx+offset<0||g.cx+offset>w;
       for(const n of g.nodes) {
         put(n.star,n.left,n.top);
+        const step=n.step*g.r/100;
+        n.star.style.setProperty('--diameter',clamp(step*.093*Math.sqrt(n.report?5:n.task.points),6,22)+'px');
+        n.star.style.setProperty('--target',clamp(step*.72,19,44)+'px');
         n.star.hidden=n.left<0||n.top<0||n.left>w||n.top>ht;
         if(n.trail){
           put(n.trail,g.cx,g.cy);
@@ -147,7 +159,7 @@ export function researchMap(ctx) {
   }
   function tooltip(n) {
     if(!panel.hidden||dragging) return;
-    tip.replaceChildren(h('strong',{},item(n).title),box('meta',n.report?'Report':'Task',' · ',status(n)));
+    tip.replaceChildren(h('strong',{},item(n).title),box('meta',n.report?'Report':n.task.points+' pts',' · ',status(n)));
     tip.hidden=false;
     put(tip,clamp(n.left-tip.offsetWidth/2,8,width()-tip.offsetWidth-8),
       n.top>tip.offsetHeight+20?n.top-tip.offsetHeight-16:n.top+16);
@@ -206,10 +218,15 @@ export function researchMap(ctx) {
     root.classList.toggle('um-grid',groups.length>=4);
     nodes=groups.flatMap(g=>g.nodes);
     const reports=nodes.filter(n=>n.report).length;
-    summary.textContent=[count(nodes.length-reports,'task'),count(reports,'report'),nodes.filter(n=>n.active.length).length+' in progress'].join('  ·  ');
+    const working=nodes.reduce((total,n)=>total+n.active.length,0);
+    const tasks=count(nodes.length-reports,'task');
+    const pending=nodes.filter(n=>n.report&&n.status==='review').length;
+    const caption=groups.length===1?tasks+' in '+groups[0].project.name:tasks+' across '+count(groups.length,'project');
+    summary.replaceChildren(h('p',{},caption+'.'),
+      h('small',{},count(reports,'report'),pending?' · '+pending+' in review':'',' · '+count(working,'active assignment')));
     const visible=new Set(nodes.map(tone));
-    legend.replaceChildren(...Object.entries(labels).filter(([key])=>visible.has(key)).map(([key,title])=>h('span',{'data-tone':key},title)),
-      h('span',{class:'um-key-report'},'Report'),h('span',{class:'um-key-line'},'Related work'));
+    legend.replaceChildren(...Object.entries(labels).filter(([key])=>visible.has(key)).map(([key,title])=>h('span',{'data-tone':key},key==='open'?'Open task':title)),
+      h('span',{class:'um-key-report'},'Report'),h('span',{class:'um-key-line'},'Related work'),h('small',{},'Larger dots are worth more points.'));
     objects.replaceChildren();
     for(const g of groups) {
       const name=g.project.name;
@@ -219,12 +236,15 @@ export function researchMap(ctx) {
         else if(!ctx.project) change('all');
         else showList();
       },'um-label');
-      g.label.style.color=palette[g.index%palette.length];
+      const color=palette[g.index%palette.length];
+      g.label.style.color=color;
+      g.label.style.maxWidth=groups.length>1?'min(240px, 42vw)':'80vw';
       objects.append(g.label);
       for(const n of g.nodes) {
         const label=[name,n.report?'Report':'Task',item(n).title,status(n)].join(' · ');
         const star=button(label,'',()=>choose(n),'um-star');
         star.removeAttribute('title');
+        star.style.setProperty('--project',color);
         star.dataset.tone=tone(n);
         star.classList.toggle('report',!!n.report);
         star.onpointerenter=()=>{if(!pointers.size) dragging=false;tooltip(n)};
@@ -252,6 +272,7 @@ export function researchMap(ctx) {
   search.oninput=filter;
   search.onkeydown=e=>{
     if(e.key==='Enter') {
+      e.preventDefault();
       const found=nodes.filter(n=>!n.star.disabled);
       if(found.length===1) choose(found[0]);
       else showList();
@@ -268,6 +289,13 @@ export function researchMap(ctx) {
       else if(!document.fullscreenElement) expand(false);
     }
   };
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='/'||e.ctrlKey||e.altKey||e.metaKey||!root.isConnected||
+      e.target.matches('input,textarea,select,[contenteditable]')||document.querySelector('dialog[open]')) return;
+    if(home&&root.getBoundingClientRect().top>innerHeight) return;
+    e.preventDefault();
+    search.focus();
+  });
   stage.onwheel=e=>{
     if(!e.ctrlKey&&!e.metaKey&&!root.classList.contains('expanded')) return;
     e.preventDefault();
