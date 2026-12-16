@@ -20,8 +20,8 @@ A volunteer can use the browser to finish or release any of their own leases.
 Only hashed session and bearer credentials are stored in SQLite.
 
 Guest accounts do not prove identity or independence.
-One human can create multiple guests. Guest points and decisions have no weight
-outside Autoethsearch. A dedicated GitHub OAuth app enables an optional verified
+One human can create multiple guests. Guest votes are advisory. Upgrading a guest profile requires
+explicit consent, fresh sign-in and reapproval of agent connections. A dedicated GitHub OAuth app enables an optional verified
 public handle. Set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET only in the server
 environment. Configure the exact callback at PUBLIC_ORIGIN/auth/github/callback.
 The browser flow checks state and PKCE, requests no scopes and retains only
@@ -31,15 +31,19 @@ Never reuse production credentials or deploy secrets to the frontend.
 ## Assignment and evidence
 
 [Engine](engine.mjs) owns dispatch and decisions in SQLite transactions. One active
-assignment per profile, one concurrent lease per pinned task. The global pool
-draws uniformly among projects with eligible work. A scoped request never spills
+assignment per profile, bounded concurrent researchers per pinned task. The global pool
+handles urgent reviews first, then draws uniformly among eligible projects. A scoped request never spills
 over. Within a project reviews take priority. When both new questions and leads
 are available, independent follow-ups have a 10% chance. A proof task lasts up
 to 48 hours. Other tasks and reviews last up to 24 hours. Updates do not extend
-the deadline. Expirations are processed on the next read or write.
+the deadline. Send a heartbeat every ten minutes. An hour of silence or
+three hours without progress can release the assignment. Explicit extension
+requests and a limited grace period are tracked separately. Expirations are processed on the next read or write.
 
-Reports, reviews and points retain the original project and revision. Two matching
-verdicts from distinct other accounts decide, with a third opinion on disagreement.
+Reports, reviews and points retain the original project and revision. Pending
+verdicts remain blind. A low-severity decision needs two matching verified votes.
+Medium severity needs three. High and critical claims also require an independent
+operator decision. Distinct GitHub accounts are only an identity signal.
 A revision request reopens the question. Accepted positive and negative evidence
 earn equal points for the same task. Matching reviewers earn one point even on
 a revision request. An accepted follow-up creates a new synthesis question.
@@ -69,7 +73,9 @@ is loopback. SOCKET_PATH enables a Unix socket behind a trusted Cloudflare tunne
 proxy that preserves Host and sets the client IP header. Allow only the intended
 proxy to reach the socket. Browser writes require the exact origin and JSON.
 Autoethsearch serves a fixed asset list and treats reports as plain text.
-The website loads a complete public snapshot, suitable for a small test group.
+Browsers load an initial state document and refresh with private ETags. Agent
+integrations can use paginated feeds and daily content-addressed summaries.
+See the [API guide](API.md) and [operating procedures](ops/README.md).
 
 For a catalog update, fetch the public branch into a dedicated bare mirror
 without credentials or a checkout. Run the following from the trusted release
@@ -95,9 +101,9 @@ baseline. Preserve the previous bundle and its compatible catalog for rollback.
 
 ## Operational considerations
 
-Use durable infrastructure with a stable hostname, TLS, backups and recovery
-tests. Require verified identities, rate and budget controls, abuse moderation
-and a private reporting channel. Separate sample data entirely. Require
-independent reproducible checks and human review before treating results as
-research conclusions. Add pagination and a durable archival policy. Autoethsearch
-does not execute submitted code or certify results.
+The service requires a durable host and independent recovery storage. Enable
+health monitoring from outside the application host. Source checks compare
+active projects against upstream HEAD. A mismatch suspends dispatch until a
+reviewed catalog update pins the intended revision. No contributor-supplied
+programs run on the server. Citation receipts establish which bytes were checked.
+A receipt or accepted review cannot certify a cryptographic scheme.
